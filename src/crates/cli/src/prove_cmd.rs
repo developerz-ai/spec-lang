@@ -2,9 +2,10 @@
 
 use crate::args::Args;
 use crate::render::{self, count, emit};
-use spec_lang_syntax::SourceMap;
+use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_verbs::prove::{
-    self, Beside, Counter, Kept, LawReport, Level, Open, Options, Proved, Report, Ruling, Standing, Where,
+    self, Beside, Branches, Counter, Kept, LawReport, Level, Open, Options, Proved, Report, Ruling, Side, Standing,
+    Where,
 };
 use spec_lang_verbs::{Overlay, Project};
 
@@ -70,6 +71,9 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
         for c in r.claims.iter().filter(is_told) {
             out += &claim(r, c, sources);
         }
+        if all {
+            out += &missed(&r.audit.branches, sources);
+        }
         for n in &r.not_seen {
             let at = n.span.map(|s| format!("  {}", sources.location(s))).unwrap_or_default();
             out += &format!("  not looked into: {}{at}\n", n.what);
@@ -77,7 +81,12 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
     }
     let is_told = |l: &&LawReport| all || !matches!(l.standing, Standing::Proven { .. }) || !l.beside.is_empty();
     let laws = proved.laws.iter().filter(is_told);
-    laws.for_each(|l| out += &law(l, sources));
+    for l in laws {
+        out += &law(l, sources);
+        if all {
+            out += &missed(&l.branches, sources);
+        }
+    }
     out
 }
 
@@ -158,6 +167,27 @@ fn claim(r: &Report, c: &Ruling, sources: &SourceMap) -> String {
     }
 }
 
+/// Where no run came: a wrong term there was held against nothing.
+fn missed(b: &Branches, sources: &SourceMap) -> String {
+    let shown = |(at, side): (Span, Side)| {
+        let side = match side {
+            Side::Runs => "",
+            Side::Fails => " (fails)",
+            Side::Skips => " (skipped)",
+        };
+        format!("{}{side}", sources.location(at))
+    };
+    let at: Vec<String> = b.missed().map(shown).collect();
+    if at.is_empty() {
+        return String::new();
+    }
+    format!("  no run came to {} of {}: {}\n", at.len(), branches(b.count()), at.join(", "))
+}
+
+fn branches(n: usize) -> String {
+    if n == 1 { "1 branch".into() } else { format!("{n} branches") }
+}
+
 fn trusts() -> String {
     let shown = |t: &String| t.split_once(':').map_or(t.clone(), |(name, level)| format!("{name} ({level})"));
     prove::trusted(false).iter().map(shown).collect::<Vec<_>>().join(", ")
@@ -173,8 +203,17 @@ fn ending(proved: &Proved, kept: Option<Kept>) -> String {
         0 => String::new(),
         n => format!("{}: {law} proven, {broken} refuted, {bounded} bounded, {open} unknown\n", count(n, "law")),
     };
+    // What several declarations call is one text.
+    let mut ways = Branches::default();
+    let all = proved.reports.iter().map(|r| &r.audit.branches).chain(proved.laws.iter().map(|l| &l.branches));
+    all.for_each(|b| ways.add(b));
+    let of_branches = match (ways.count(), ways.missed().count()) {
+        (0, _) => String::new(),
+        (all, 0) => format!("{}: a run came to each\n", branches(all)),
+        (all, n) => format!("{}: no run came to {n}, so what is said of them is held against nothing\n", branches(all)),
+    };
     let mut out = format!(
-        "{}: {proven} proven, {refuted} refuted, {unknown} unknown; {} not looked into\n{laws}\
+        "{}: {proven} proven, {refuted} refuted, {unknown} unknown; {} not looked into\n{laws}{of_branches}\
          proven trusts {}, and speaks of the meaning only, of no backend\n",
         count(claims, "claim"),
         count(not_seen, "piece"),

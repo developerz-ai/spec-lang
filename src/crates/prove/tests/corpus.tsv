@@ -20,7 +20,7 @@ app-parcels	9	0	5	1
 app-remind	10	0	5	0
 app-serves	0	0	1	1
 app-store	8	1	6	0
-app-visits	12	0	3	2
+app-visits	12	1	2	2
 app-without-store	0	0	1	0
 arguments-as-written	0	0	4	1
 claims-that-loop	2	0	5	0
@@ -61,14 +61,14 @@ f08-text-trim	0	0	0	0
 f09-text-interpolation	0	0	1	0
 f10-text-ops	1	2	0	0
 f11-list-access	1	4	0	0
-f12-list-transform	3	5	2	6
+f12-list-transform	3	6	1	6
 f13-list-order	1	0	1	1
 f14-set	1	0	0	1
 f15-map	1	0	2	0
 f16-option-else	4	0	2	0
 f17-equality-order	0	0	0	0
 f18-lambdas	2	2	10	3
-f19-loops-var-return	11	3	15	0
+f19-loops-var-return	11	4	14	0
 f20-conditions-logic	7	1	1	0
 f21-tuples	5	2	11	0
 f22-range-values	3	8	4	1
@@ -160,7 +160,7 @@ test-rows-in-a-world	0	0	2	0
 todo-app	30	0	1	0
 traces-in-vain	6	0	3	1
 types-called-results	0	0	9	3
-types-date	9	1	2	4
+types-date	9	2	1	4
 types-errors-by-path	1	0	0	1
 types-fails	0	1	2	0
 types-generics	13	0	5	7

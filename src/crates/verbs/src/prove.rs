@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
+pub use spec_lang_prove::audit::{Branches, Side};
 pub use spec_lang_prove::law::{Beside, Bound, Break, LawReport, Open, Standing, Where};
 pub use spec_lang_prove::rests::Rest;
 pub use spec_lang_prove::run::{Counter, Level, Options, Report, Ruling};
@@ -253,6 +254,12 @@ impl Proved {
                 .set_opt("why", why)
                 .set_opt("run", broken)
         };
+        let branches = |b: &Branches| {
+            let missed = b
+                .missed()
+                .map(|(at, side)| Object::new().set("at", sources.location(at).to_string()).set("side", side.as_str()));
+            Object::new().set("all", b.count()).set("missed", missed.collect::<Json>())
+        };
         let report = |r: &Report| {
             let not_seen = r.not_seen.iter().map(|n| {
                 Object::new().set("what", &n.what).set_opt("at", n.span.map(|s| sources.location(s).to_string()))
@@ -264,6 +271,7 @@ impl Proved {
                 .set("notSeen", not_seen.collect::<Json>())
                 .set("runs", r.audit.runs)
                 .set("untried", r.audit.untried)
+                .set("branches", branches(&r.audit.branches))
         };
         let pairs =
             |of: &[(String, String)]| -> Object { of.iter().fold(Object::new(), |o, (name, v)| o.set(name, v)) };
@@ -292,7 +300,8 @@ impl Proved {
                 .set("level", l.standing.as_str())
                 .set("rules", l.rules.clone())
                 .set_opt("beside", beside(&l.beside))
-                .set("held", l.held);
+                .set("held", l.held)
+                .set("branches", branches(&l.branches));
             match &l.standing {
                 Standing::Proven { by, steps, leans } => {
                     let o = o.set("by", by.as_str()).set("certificate", *steps).set("leans", leans.clone());

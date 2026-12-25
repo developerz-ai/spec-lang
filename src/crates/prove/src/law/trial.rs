@@ -4,21 +4,23 @@
 use super::Break;
 use super::judge::{Made, Verdict, verdict};
 use super::stage::{Looked, Room, Stage, starts_traces};
-use crate::audit::{same, truth_of_facts};
+use crate::audit::{Branches, Past, TRIES, Went, goes, place, said_of, same, truth_of_facts};
 use crate::draw::{self, Decl, Ended, Ran, Start};
 use crate::encode::law::Place;
+use crate::encode::{Encoder, Entry, Since, Way};
+use crate::fill::Filler;
 use crate::model::Model;
 use crate::run::{LOOKS, Options};
-use crate::solve::Case;
+use crate::solve::{Asked, Case, Part, Reach, reach};
 use crate::value::{Val, val};
-use spec_lang_ir::{LabelSet, LawId, Mentions, RuleId};
+use spec_lang_ir::{LawId, Mentions, RuleId};
 use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Around, Draw, Machine, draw as drawn};
-use spec_lang_lir::{DTy, LTy, Law, Param, StateRole, set_of};
-use spec_lang_proof::{Op, Term, TermId};
+use spec_lang_lir::{LTy, Law, Param, StateRole, set_of};
+use spec_lang_proof::TermId;
 use spec_lang_world::{Rng, seed_for};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How many times as many starts are drawn for a law without a proof.
 const MORE: u32 = 20;
@@ -42,6 +44,10 @@ pub(super) struct Trial<'a, 'l> {
     of: Written<'l>,
     looks: u64,
     looked: Looked,
+    /// What the runs showed of each way of the encoder's.
+    ways: Vec<Went>,
+    /// The places that the evaluation of a law got past.
+    past: BTreeMap<LawId, BTreeSet<Past>>,
 }
 
 /// Where a law is asked: the start, and whether calls led there.
@@ -53,7 +59,16 @@ struct From<'l> {
 
 impl<'a, 'l> Trial<'a, 'l> {
     pub fn new(room: &'a mut Room<'l>, at: &'a Machine<'l>, of: Written<'l>) -> Self {
-        Trial { room, at, of, looks: u64::from(of.options.steps) * LOOKS, looked: Looked::default() }
+        let ways = vec![Went::default(); room.enc.ways.len()];
+        Trial {
+            room,
+            at,
+            of,
+            looks: u64::from(of.options.steps) * LOOKS,
+            looked: Looked::default(),
+            ways,
+            past: BTreeMap::new(),
+        }
     }
 
     /// Tries each of `laws`; those that are `open` with more starts, until a run breaks them.
@@ -82,8 +97,57 @@ impl<'a, 'l> Trial<'a, 'l> {
                 let Some(from) = self.start(l, n) else { continue };
                 self.weigh(l, &from, n);
             }
+            if n + 1 == runs {
+                laws.iter().for_each(|&l| self.go_everywhere(l));
+            }
+        }
+        for &l in laws {
+            let Some(all) = self.room.ways.get(&l).cloned() else { continue };
+            let branches = Branches::of(&self.room.enc.ways[all.clone()], &self.ways[all]);
+            self.looked.laws.entry(l).or_default().branches = branches;
         }
         self.looked
+    }
+
+    /// Asks the law where no run went yet through what it says: from what the search leaves open there. What a rule does
+    /// is held against its runs where the rule itself is looked at. Nor in the world the program starts from: that is one.
+    fn go_everywhere(&mut self, l: LawId) {
+        if self.of.stage == Stage::Start {
+            return;
+        }
+        let mut n = self.of.options.runs.saturating_mul(MORE);
+        for w in self.room.ways.get(&l).cloned().into_iter().flatten() {
+            if self.ways[w].gone || self.looks == 0 {
+                continue;
+            }
+            match self.open_at(l, w) {
+                Reach::Never => self.ways[w].never = true,
+                Reach::By(case) => {
+                    for _ in 0..TRIES {
+                        if !self.ways[w].gone && self.looked.laws[&l].broken.is_none() {
+                            self.case(l, &case, n);
+                            n = n.saturating_add(1);
+                        }
+                    }
+                }
+                Reach::Unknown => {}
+            }
+        }
+    }
+
+    fn open_at(&mut self, l: LawId, w: usize) -> Reach {
+        let Way { at, when, .. } = self.room.enc.ways[w].clone();
+        let others = self.room.of_others(l, &|_| false);
+        let facts = self.room.enc.log[..at].iter().enumerate().filter_map(|(n, e)| match e {
+            Entry::Fact { term, since, .. } if *since != Since::Machine => Some((n, *term)),
+            Entry::Fact { .. } | Entry::Claim(_) => None,
+        });
+        let known: Vec<TermId> =
+            facts.filter(|(n, _)| !others.iter().any(|entries| entries.contains(n))).map(|(_, t)| t).collect();
+        let terms = &mut self.room.enc.terms;
+        let Ok(goal) = terms.and(&when).and_then(|goes| terms.not(goes)) else { return Reach::Unknown };
+        let steps = self.of.options.steps;
+        reach(&Asked { bank: &terms.bank, known: &known, goal }, steps, &mut self.looks)
     }
 
     /// Whether one run of the law differs from another.
@@ -163,8 +227,8 @@ impl<'a, 'l> Trial<'a, 'l> {
         ran
     }
 
-    /// Asks one law where the search left it open: the integers as they are in that case, anything else as the program
-    /// starts with it, or drawn.
+    /// Asks one law where the search left it open: what that case says of the inputs, anything else as the program starts
+    /// with it, or drawn.
     fn case(&mut self, l: LawId, case: &Case, n: u32) {
         let lir = self.at.lir;
         let law = lir.law(l);
@@ -177,36 +241,32 @@ impl<'a, 'l> Trial<'a, 'l> {
                 Place::Nowhere => (&[][..], &[][..]),
             };
             let others = room.here.get(&l).map_or(&[][..], |said| &said.others[..]);
-            let number = |t: &TermId| match room.enc.terms.op(*t) {
-                Ok(Term { op: Op::Var(n, _), .. }) => case.get(n).copied(),
-                _ => None,
+            let said = |of: &[TermId]| -> Vec<Option<Part>> {
+                of.iter().map(|&v| said_of(&room.enc.terms, case, v).cloned()).collect()
             };
-            let numbers = |of: &[TermId]| of.iter().map(number).collect::<Vec<_>>();
-            (numbers(args), numbers(world), numbers(others))
+            (said(args), said(world), said(others))
         };
-        let mut m = self.at.fork();
-        let mut put = |to: &mut Value<'l>, n: Option<i128>, ty: &LTy, check: &DTy| {
-            if let Some(v) = n.and_then(|n| Value::Int(n).dressed(ty))
-                && matches!(m.conform(&v, check, LabelSet::NONE), Ok(None))
-            {
-                *to = v;
-            }
-        };
-        let params = self.rule().into_iter().flat_map(|r| &lir.rule(r).params);
-        for ((to, n), p) in from.start.args.iter_mut().zip(args).zip(params) {
-            put(to, n, &p.ty, &p.check);
-        }
+        let mut rng = Rng::new(seed_for(self.of.options.seed, &law.info.qualified, u64::from(n)));
+        let Some(mut with) = self.others(law, &from.start.world, &mut rng) else { return };
         let mut there = from.clone();
-        for ((to, n), s) in there.start.world.iter_mut().zip(world).zip(&lir.states) {
+        let around = from.start.world.clone();
+        let mut machine = self.at.fork();
+        let params = self.rule().into_iter().flat_map(|r| &lir.rule(r).params);
+        let Encoder { terms, sorts, .. } = &mut self.room.enc;
+        let new = Draw::new(&mut rng, Around::world(&around), &law.mentions);
+        let mut filler = Filler { terms, sorts, machine: &mut machine, new };
+        for ((to, part), p) in from.start.args.iter_mut().zip(&args).zip(params) {
+            filler.put(to, part.as_ref(), &p.ty, &p.check);
+        }
+        there.start.args.clone_from(&from.start.args);
+        for ((to, part), s) in there.start.world.iter_mut().zip(&world).zip(&lir.states) {
             if s.role == StateRole::Program {
-                put(to, n, &s.ty, &s.check);
+                filler.put(to, part.as_ref(), &s.ty, &s.check);
             }
         }
         there.reached = there.start.world == self.at.world;
-        let mut rng = Rng::new(seed_for(self.of.options.seed, &law.info.qualified, u64::from(n)));
-        let Some(mut with) = self.others(law, &from.start.world, &mut rng) else { return };
-        for ((to, n), p) in with.iter_mut().zip(others).zip(law.others()) {
-            put(to, n, &p.ty, &p.check);
+        for ((to, part), p) in with.iter_mut().zip(&others).zip(law.others()) {
+            filler.put(to, part.as_ref(), &p.ty, &p.check);
         }
         // The same call in the first world says more, when that breaks the law too.
         for from in [from, there] {
@@ -277,7 +337,8 @@ impl<'a, 'l> Trial<'a, 'l> {
     fn verdict(&mut self, l: LawId, from: &From<'l>, ran: Option<&Ran<'l>>, others: &[Value<'l>]) -> Verdict {
         let Start { world, args } = &from.start;
         let step = ran.zip(self.rule()).and_then(|(ran, r)| Made::of(self.at, r, world, args, ran));
-        let (verdict, steps) = verdict(self.at, l, world, step.as_ref().as_slice(), others);
+        let (verdict, steps) =
+            verdict(self.at, l, world, step.as_ref().as_slice(), others, Some(self.past.entry(l).or_default()));
         self.spend(steps);
         verdict
     }
@@ -327,6 +388,7 @@ impl<'a, 'l> Trial<'a, 'l> {
         let others = room.of_others(l, &|_| true);
         let log = std::mem::take(&mut room.enc.log);
         let mut wrong = Vec::new();
+        let ways = std::mem::take(&mut room.enc.ways);
         let mut model = Model::new(&mut room.enc, self.at, vars, self.looks);
         truth_of_facts(&mut model, &log, &others, &mut wrong);
         if let (Place::Step(s), Some(ran)) = (&room.place, ran) {
@@ -344,8 +406,22 @@ impl<'a, 'l> Trial<'a, 'l> {
         }
         let mut under = lir.law(l).starts_under.iter();
         let allowed = under.all(|k| room.before.get(k).is_some_and(|before| model.truth(before.allows) == Some(true)));
+        for w in room.ways.get(&l).cloned().into_iter().flatten() {
+            if self.ways[w].gone {
+                continue;
+            }
+            let goes = goes(&mut model, &ways[w]);
+            self.ways[w].told |= goes.is_some();
+            // Of a member the terms do not say it, and the evaluation of the law does.
+            let is_past =
+                ways[w].runs.is_some_and(|at| self.past.get(&l).is_some_and(|past| past.contains(&place(at))));
+            self.ways[w].gone = goes == Some(true) || goes.is_none() && is_past;
+            if goes == Some(true) && self.ways[w].never {
+                wrong.push(format!("`{}` goes where the terms say that no run does", lir.law(l).info.name));
+            }
+        }
         self.looks = model.looks;
-        room.enc.log = log;
+        (room.enc.log, room.enc.ways) = (log, ways);
         if self.looks == 0 {
             // What was not worked out to the end shows nothing.
             return false;

@@ -56,7 +56,7 @@ impl<'l> Encoder<'l> {
         }
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
-        let holes = self.holes.len();
+        let (holes, ways) = (self.holes.len(), self.ways.len());
         let unfolded = if self.unfolds(callee) && !matches!(d.body, Body::Extern(_)) {
             self.calls.push(callee);
             let mut inner = entry.place();
@@ -78,6 +78,8 @@ impl<'l> Encoder<'l> {
                 // What was learned of a body that is not kept is not kept either.
                 self.log.truncate(log);
                 self.holes.truncate(holes);
+                self.ways.truncate(ways);
+                self.entered.clear();
                 self.unknowns = unknowns;
                 self.named_call(&mut entry, f, &params)?
             }
@@ -128,7 +130,7 @@ impl<'l> Encoder<'l> {
         if self.is_given_functions(f) {
             self.forget_all_that_functions_write(fl)?;
         }
-        self.leave_unless(fl, fine, failure)?;
+        self.leave_unless(fl, fine, failure, self.facts.fns[f.index()].can_fail())?;
         // In a claim nothing is stated of a call that may stop: the claim would lean on it. Of what a foreign body gives
         // nobody has seen anything.
         if let (Some(t), None, false) = (&d.result_check, &self.asked, matches!(d.body, Body::Extern(_))) {
@@ -256,13 +258,18 @@ impl<'l> Encoder<'l> {
             }
             let holds = self.holds(fl, &g.cond)?;
             let not = self.terms.not(holds)?;
+            let around = self.now.replace(g.cond.span);
             // Its data is worked out only then.
             let mut other = self.enter(fl, not)?;
             let data = self.values(&mut other, &g.error.args)?;
+            self.now = around;
+            for way in self.entered.drain(..) {
+                self.ways[way].fails = true;
+            }
             if let Some(data) = data {
                 let types: Vec<LTy> = g.error.args.iter().map(|a| a.ty.clone()).collect();
                 let failure = self.sorts.failure(&mut self.terms, &g.error.name, &types, &data)?;
-                self.leave_unless(&mut other, Terms::FALSE, failure)?;
+                self.leave_unless(&mut other, Terms::FALSE, failure, true)?;
             }
             self.exit(fl, &mut other)?;
             fl.live = self.terms.and(&[fl.live, holds])?;
@@ -462,7 +469,7 @@ impl<'l> Encoder<'l> {
                 // What it may write has any value of its type; where it fails, nothing has changed.
                 self.hidden += 1;
                 let (fine, failure) = (self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?);
-                self.leave_unless(&mut entry, fine, failure)?;
+                self.leave_unless(&mut entry, fine, failure, self.facts.rules[r.index()].can_fail())?;
                 let written = self.written_by_rule(r);
                 self.forget(&mut entry, &written)?;
                 let value = self.unknown_of(&d.result)?;

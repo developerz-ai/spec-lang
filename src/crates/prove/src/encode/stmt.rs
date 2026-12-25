@@ -22,6 +22,7 @@ impl<'l> Encoder<'l> {
                 return Ok(());
             }
             let (path, under, locals) = (self.path.len(), self.under.len(), fl.locals.len());
+            let around = self.now.replace(s.span);
             match self.stmt(fl, s) {
                 Err(Gone::Lost { span, what }) if self.asked.is_none() && !walk::returns(std::slice::from_ref(s)) => {
                     self.path.truncate(path);
@@ -31,10 +32,12 @@ impl<'l> Encoder<'l> {
                     self.hidden += 1;
                     let written = self.written(&[std::slice::from_ref(s).into()]);
                     self.forget(fl, &written)?;
-                    self.may_fail(fl)?;
+                    self.now = Some(s.span);
+                    self.may_fail(fl, self.facts.stmts(std::slice::from_ref(s)).can_fail())?;
                 }
                 r => r?,
             }
+            self.now = around;
         }
         Ok(())
     }
@@ -173,7 +176,7 @@ impl<'l> Encoder<'l> {
         round.locals.truncate(mark);
         self.path.pop();
         self.under.pop();
-        self.after_rounds(fl, &before, round, &written)
+        self.after_rounds(fl, &before, round, &written, self.facts.block(body).can_fail())
     }
 
     fn rounds(&mut self, fl: &mut Flow<'l>, cond: &'l Expr, body: &'l Block, span: Span) -> R<()> {
@@ -191,7 +194,8 @@ impl<'l> Encoder<'l> {
         self.branch(&mut round, goes_on, |s, fl| s.scope(fl, body), |_, _| Ok(()))?;
         self.path.pop();
         self.under.pop();
-        self.after_rounds(fl, &before, round, &written)?;
+        let can = self.facts.expr(cond).can_fail() || self.facts.block(body).can_fail();
+        self.after_rounds(fl, &before, round, &written, can)?;
         if fl.live == Terms::FALSE {
             return Ok(());
         }
@@ -208,11 +212,18 @@ impl<'l> Encoder<'l> {
         Ok(())
     }
 
-    /// Where the code goes on after the last round of a loop, `round` being any one of them.
-    fn after_rounds(&mut self, fl: &mut Flow<'l>, before: &Flow<'l>, round: Flow<'l>, written: &Written) -> R<()> {
+    /// Where the code goes on after the last round of a loop, `round` being any one of them, which `can` fail.
+    fn after_rounds(
+        &mut self,
+        fl: &mut Flow<'l>,
+        before: &Flow<'l>,
+        round: Flow<'l>,
+        written: &Written,
+        can: bool,
+    ) -> R<()> {
         self.forget(fl, written)?;
         if !round.fails.is_empty() {
-            self.may_fail(fl)?;
+            self.may_fail(fl, can)?;
             // It failed in some round, whose writes are not known.
             if let Some(left) = fl.fails.last_mut() {
                 let mut other = before.place();

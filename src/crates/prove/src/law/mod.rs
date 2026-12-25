@@ -27,6 +27,7 @@ mod values;
 
 pub use bounded::{Bound, Searched, search};
 
+use crate::audit::Branches;
 use crate::encode::law::{Each, parts};
 use crate::run::{Options, Report};
 use bounded::named;
@@ -150,6 +151,8 @@ pub struct LawReport {
     pub beside: Vec<Beside>,
     /// Runs in which it was asked where it may have broken, and held.
     pub held: u32,
+    /// Of what it says, wherever it was asked.
+    pub branches: Branches,
     /// Defects of this toolchain that showed: nothing the law needs is proven then.
     pub wrong: Vec<String>,
     /// Certificates the kernel did not take, each with the reason.
@@ -419,6 +422,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
         let way = needs(prog, lir, l).map(|needs| Way { under: needs.together.clone(), needs });
         ways.push((l, way));
     }
+    let facts = Facts::of(lir);
     let mut known = Known::default();
     loop {
         let mut asked: BTreeMap<Stage, BTreeSet<Asked>> = BTreeMap::new();
@@ -469,13 +473,12 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 Stage::Step(r) if r.index() < prog.rules.len() => vec![mentions(prog, DeclRef::Rule(*r))],
                 _ => Vec::new(),
             };
-            let looks = stage::Look { lir, stage: *stage, mentions: mentions.first(), options };
+            let looks = stage::Look { lir, facts: &facts, stage: *stage, mentions: mentions.first(), options };
             RunResult::<(), Known> { tally: looks.at(asked), failure: None, record: None }
         };
         known.add(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally);
     }
     let name = |l: LawId| lir.law(l).info.qualified.clone();
-    let facts = Facts::of(lir);
     let mut ends = Ends::new(prog, lir, &facts, claims, options);
     ways.into_iter()
         .map(|(l, way)| {
@@ -488,6 +491,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 rules: Vec::new(),
                 beside: Vec::new(),
                 held: 0,
+                branches: Branches::default(),
                 wrong: Vec::new(),
                 refused: Vec::new(),
                 unsound: false,
@@ -575,6 +579,7 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
             if l == way.needs.law
                 && let Some(seen) = looked.and_then(|k| k.laws.get(&l))
             {
+                report.branches.add(&seen.branches);
                 // That it holds at the start says nothing of a step.
                 if matches!(stage, Stage::Step(_)) || steps_of.is_empty() {
                     report.held += seen.held;

@@ -1,9 +1,11 @@
 //! What the evaluator says of a law, of a trace that was made by hand: a start, and calls one after the other.
 
+use crate::audit::Past;
 use crate::draw::{Ended, Ran, STEPS};
 use spec_lang_ir::{ERR_TAG, LawId, OK_TAG, RuleId};
 use spec_lang_lir::eval::value::{Event, Step, Trace, Value, World};
 use spec_lang_lir::eval::{Env, Halt, Machine};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// What the evaluator says of a law.
@@ -40,16 +42,18 @@ impl<'l> Made<'l> {
 }
 
 /// What the evaluator says of a law, of these steps from this world and these values of its other parameters. With the
-/// steps of the evaluation.
+/// steps of the evaluation; the places that it got past go into `past`.
 pub(super) fn verdict<'l>(
     at: &Machine<'l>,
     l: LawId,
     start: &[Value<'l>],
     steps: &[&Made<'l>],
     others: &[Value<'l>],
+    past: Option<&mut BTreeSet<Past>>,
 ) -> (Verdict, u64) {
     let law = at.lir.law(l);
     let mut m = at.fork_within(STEPS);
+    m.past = past.is_some().then(BTreeSet::new);
     let mut env = Env::default();
     let mut others = others.iter();
     for (i, p) in law.params.iter().enumerate() {
@@ -62,6 +66,9 @@ pub(super) fn verdict<'l>(
         Err(Halt::Fail(_)) => Verdict::Fails,
         Ok(_) | Err(_) => Verdict::None,
     };
+    if let (Some(past), Some(new)) = (past, m.past.take()) {
+        past.extend(new);
+    }
     (given, STEPS - m.steps_left())
 }
 

@@ -12,10 +12,12 @@ fn reports(text: &str) -> Vec<LawReport> {
 }
 
 fn reports_with(text: &str, options: Options) -> Vec<LawReport> {
-    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
-    let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
-    let lir = spec_lang_lir::lower(&checked).unwrap();
-    let done = with_stack(|| prove(&checked.prog, &lir, &laws(&checked.prog, &lir), &[], options));
+    let done = with_stack(|| {
+        let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
+        let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
+        let lir = spec_lang_lir::lower(&checked).unwrap();
+        prove(&checked.prog, &lir, &laws(&checked.prog, &lir), &[], options)
+    });
     for r in &done {
         assert_eq!(r.wrong, Vec::<String>::new(), "{text}");
         assert_eq!(r.refused, Vec::<String>::new(), "{text}");
@@ -614,6 +616,25 @@ fn a_law_beside_others() {
     assert!(open.iter().all(|o| o.why.contains("`--budget 8000`")), "{open:?}");
 }
 
+/// The hint is a budget that is twice as large. Where no number is, there is none; and the law has more cases inside each
+/// other than any budget looks into.
+#[test]
+fn a_hint_never_names_a_budget_that_is_not_twice_as_large() {
+    let cases: Vec<String> = (1..=62).map(|i| format!("(n > {i} or n < -{i})")).collect();
+    let text = format!("law p(n: Int, t: Text) = ({}) implies t.size != 77777;", cases.join(" and "));
+    let why = |steps: u32| {
+        let r = reports_with(&text, Options { steps, runs: 5, ..Options::default() }).remove(0);
+        let Standing::Unknown { why, .. } = r.standing else { panic!("{:?}", r.standing) };
+        assert!(why.starts_with("the search ended before an answer"), "{why}");
+        why
+    };
+    assert!(why(4_000).ends_with("; `--budget 8000` gives twice as many"));
+    assert!(why(u32::MAX / 2).ends_with("; `--budget 4294967294` gives twice as many"));
+    for steps in [u32::MAX / 2 + 1, u32::MAX] {
+        assert!(!why(steps).contains("--budget"), "{}", why(steps));
+    }
+}
+
 /// Of a law over a trace as a whole every step counts, from the start on and in its order.
 #[test]
 fn every_step_of_a_long_trace() {
@@ -740,4 +761,26 @@ fn the_parameter_of_another_law_shows_nothing() {
             );
         }
     }
+}
+
+/// A law has branches of its own. Of one that no draw meets the search says what does, and a run is held against it.
+#[test]
+fn a_run_comes_to_each_branch_of_a_law() {
+    let missed = |text: &str, name: &str| {
+        let l = of(text, name);
+        assert!(l.wrong.is_empty(), "{l:?}");
+        (l.branches.count() > 0, l.branches.missed().count())
+    };
+    let values = "law p(n: Int) = if n * 7 + 1000 == 5719691354 then n > 0 else n == n;";
+    assert_eq!(missed(values, "p"), (true, 0));
+    let states = "state n: Int = 0;\nstate m: Int = 0;\nrule r(k: Int) = { n = k; m = k; }\n\
+                  law same(t: Trace[r]) = t.states.all(w => if w.n * 7 + 1000 == 5719691354 then w.m > 0 else w.m == w.n);";
+    assert_eq!(missed(states, "same"), (true, 0));
+    // The terms do not say which member of a list a run is at; the evaluation of the law does.
+    let members = "state xs: List[Int];\nrule r(k: Int) = { xs.push(k); }\n\
+                   law each(t: Trace[r]) = t.states.all(w => w.xs.all(x => if x > 5 then x > 4 else x < 6));";
+    assert_eq!(missed(members, "each"), (true, 0));
+    // The search does not know how a number is written, so none comes there, and that is counted.
+    let text = "law p(n: Int) = if \"{n}\" == \"978091\" then n > 0 else n == n;";
+    assert_eq!(missed(text, "p"), (true, 1));
 }

@@ -10,6 +10,7 @@
 //! | `solve` | looks for a certificate; `slice.rs` hands the kernel its problem | the slice |
 //! | `spec-lang-proof` | checks the certificate | yes: decision 010 |
 //! | `model` `audit` `draw` | holds the terms against runs of the evaluator, and tries to break every claim | no |
+//! | `fill` | makes a run's input of what the search leaves open | no |
 //! | `run` | one declaration after the other | that "proven" takes all three |
 //! | `rests` | the promises a proof leans on that are not proven | no |
 //! | `law` | the laws, each step of each rule | the same |
@@ -18,6 +19,7 @@ pub mod audit;
 pub mod claim;
 pub mod draw;
 pub mod encode;
+mod fill;
 pub mod law;
 pub mod model;
 pub mod rests;

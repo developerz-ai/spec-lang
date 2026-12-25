@@ -7,14 +7,14 @@
 use crate::audit::{Audit, Auditor, Seen};
 use crate::claim::{Claim, End, Kind, Owed};
 use crate::draw::{self, Decl};
-use crate::encode::{Encoder, Entry, Gone, NotSeen, Since};
+use crate::encode::{Encoder, Entry, Gone, NotSeen};
 use crate::rests::{self, Rest};
-use crate::solve::{Asked, Found, Stop, Why, solve};
-use crate::term::Terms;
+use crate::solve::{Asked, Case, Found, Stop, Why, solve};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
 use spec_lang_ir::{FnId, RuleId, RuleKind};
-use spec_lang_lir::eval::{Call, Callee, Halt, Heard, Machine};
+use spec_lang_lir::eval::{self, Call, Halt, Heard, Machine};
+use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::{Body, Lir};
 use spec_lang_proof::{Fault, TermId};
 use spec_lang_syntax::Span;
@@ -40,6 +40,13 @@ pub struct Options {
 pub const LOOKS: u64 = 5_000;
 /// The part of them that one claim may use, so that a hard one leaves enough for those behind it.
 pub(crate) const SHARE: u64 = 8;
+
+impl Options {
+    /// `; --budget 8000 gives twice as many`, for what ended before an answer. Nothing where no budget is twice as large.
+    pub(crate) fn hint(&self) -> String {
+        self.steps.checked_mul(2).map_or(String::new(), |n| format!("; `--budget {n}` gives twice as many"))
+    }
+}
 
 impl Default for Options {
     fn default() -> Options {
@@ -251,15 +258,16 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
             Halt::Pass(_) | Halt::Open => Diag::load("the program does not start"),
         });
     }
-    let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, *d)).collect();
+    let facts = Facts::of(lir);
+    let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, &facts, *d)).collect();
     let n = u32::try_from(decls.len()).unwrap_or(u32::MAX);
     let one = |heard: &mut Heard<'_>, i: u32| {
         let i = i as usize;
         let who = match decls[i] {
-            Decl::Fn(f) => Callee::Fn(f),
-            Decl::Rule(r) => Callee::Rule(r),
+            Decl::Fn(f) => eval::Callee::Fn(f),
+            Decl::Rule(r) => eval::Callee::Rule(r),
         };
-        let done = Reports(vec![report(lir, decls[i], &texts[i], heard.calls(who), options)]);
+        let done = Reports(vec![report((lir, &facts), decls[i], &texts[i], heard.calls(who), options)]);
         RunResult::<(), Reports> { tally: done, failure: None, record: None }
     };
     let mut reports = decide(n, options.jobs.max(1), |()| Weight::Failed, || Heard::of(lir), one).tally.0;
@@ -273,17 +281,28 @@ struct Written {
     mentions: Mentions,
     elsewhere: Option<&'static str>,
     caller: Caller,
+    /// Whether a call of it may call it again, also through a function that it is given.
+    comes_back: bool,
 }
 
 impl Written {
-    fn of(prog: &Program, lir: &Lir, d: Decl) -> Written {
-        let of =
-            |d| Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d), caller: Caller::of(prog, d) };
-        written(prog, lir, d).map(of).unwrap_or_default()
+    fn of(prog: &Program, lir: &Lir, facts: &Facts, d: Decl) -> Written {
+        let comes_back = facts.is_recursive(match d {
+            Decl::Fn(f) => Callee::Fn(f),
+            Decl::Rule(r) => Callee::Rule(r),
+        });
+        let Some(d) = written(prog, lir, d) else { return Written { comes_back, ..Written::default() } };
+        Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d), caller: Caller::of(prog, d), comes_back }
     }
 }
 
-fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], options: Options) -> Report {
+fn report<'l>(
+    (lir, facts): (&'l Lir, &'l Facts),
+    decl: Decl,
+    text: &'l Written,
+    heard: &[Call<'l>],
+    options: Options,
+) -> Report {
     let from = Instant::now();
     let info = decl.info(lir);
     let mut report = Report {
@@ -304,7 +323,7 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
             return report;
         }
     }
-    let (Ok(at), Some(mut enc)) = (Machine::new(lir), Encoder::new(lir, &info.qualified)) else {
+    let (Ok(at), Some(mut enc)) = (Machine::new(lir), Encoder::new(lir, facts, &info.qualified)) else {
         report.not_seen.push(NotSeen { span: Some(info.span), what: "a program that does not start".into() });
         return report;
     };
@@ -328,41 +347,44 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
     if let Err(gone) = enc.forget_states(outcome.as_ref()) {
         enc.not_seen.push(NotSeen { span: Some(info.span), what: format!("a term that could not be read: {gone:?}") });
     }
-    let log = std::mem::take(&mut enc.log);
-    let claims =
-        || log.iter().enumerate().filter_map(|(n, e)| if let Entry::Claim(c) = e { Some((n, c)) } else { None });
+    let claims: Vec<(usize, Claim)> = (0..)
+        .zip(&enc.log)
+        .filter_map(|(n, e)| if let Entry::Claim(c) = e { Some((n, c.clone())) } else { None })
+        .collect();
     let looks = u64::from(options.steps) * LOOKS;
     let mut left = looks;
     let mut found: BTreeMap<usize, Result<Found, Fault>> = BTreeMap::new();
     let mut leans: BTreeMap<usize, Vec<Owed>> = BTreeMap::new();
-    for (n, c) in claims() {
+    for &(n, ref c) in &claims {
         let share = left.min(looks / SHARE);
         let mut own = share;
-        found.insert(n, asked(&mut enc, &log[..n], c, options.steps, &mut own, leans.entry(n).or_default()));
+        found.insert(n, asked(&mut enc, (n, c), options.steps, &mut own, leans.entry(n).or_default()));
         left -= share - own;
     }
     let proved = found.iter().filter(|(_, f)| matches!(f, Ok(Found::Proved { goal: true, .. }))).map(|(&n, _)| n);
     let proved: BTreeSet<usize> = proved.collect();
-    enc.log = log;
+    let cases =
+        found.values().filter_map(|f| if let Ok(Found::Open(stop)) = f { Some(stop.case.clone()) } else { None });
+    let cases: Vec<Case> = cases.filter(|case| !case.is_empty()).collect();
     let outcome = outcome.as_ref();
-    let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome, looks, endless: 0 };
-    let (audit, seen) = auditor.run((&text.mentions, heard), &proved, options.seed, options.runs);
+    let mut auditor = Auditor::new(&mut enc, &at, decl, (&inputs, outcome), looks);
+    auditor.comes_back = text.comes_back;
+    let (audit, seen) = auditor.run((&text.mentions, heard), &proved, &cases, options);
     let log = std::mem::take(&mut enc.log);
     for (n, entry) in log.iter().enumerate() {
         let (Entry::Claim(c), Some(found)) = (entry, found.remove(&n)) else { continue };
         let seen = seen.get(&n).cloned().unwrap_or_default();
         match (&found, &seen.broken) {
-            (Ok(Found::Proved { .. }), Some(_)) => report.unsound.push(c.key.clone()),
+            (Ok(Found::Proved { .. }), Some(broken)) if !broken.unseen => report.unsound.push(c.key.clone()),
             (Ok(Found::Open(Stop { why: Why::Refused(f), .. })), _) => report.refused.push(format!("{}: {f}", c.key)),
             _ => {}
         }
         if matches!(found, Ok(Found::Open(Stop { why: Why::Looks, .. }))) && seen.broken.is_none() {
-            let twice = options.steps.saturating_mul(2);
             let what = format!(
-                "`{}`: the looks are used up, {looks} for a declaration and {} for a claim; `--budget {twice}` gives \
-                 twice as many",
+                "`{}`: the looks are used up, {looks} for a declaration and {} for a claim{}",
                 c.key,
-                looks / SHARE
+                looks / SHARE,
+                options.hint()
             );
             report.not_seen.push(NotSeen { span: Some(c.span), what });
             continue;
@@ -452,8 +474,7 @@ fn level<'l>(
 /// Asks whether a claim follows from what is known when a run comes to it. `leans`: the promises a proof of it used.
 fn asked(
     enc: &mut Encoder<'_>,
-    before: &[Entry],
-    c: &Claim,
+    (at, c): (usize, &Claim),
     steps: u32,
     looks: &mut u64,
     leans: &mut Vec<Owed>,
@@ -461,28 +482,8 @@ fn asked(
     if *looks == 0 {
         return Ok(Found::Open(Why::Looks.into()));
     }
-    let (mut known, mut promised): (Vec<TermId>, Vec<Option<Owed>>) = (Vec::new(), Vec::new());
-    let mut know = |term: TermId, owed: Option<Owed>| {
-        if term != Terms::TRUE {
-            known.push(term);
-            promised.push(owed);
-        }
-    };
-    for entry in before {
-        match entry {
-            Entry::Fact { term, since, owed, .. } => {
-                if *since != Since::Machine || matches!(c.kind, Kind::Fits | Kind::Room) {
-                    know(*term, owed.clone());
-                }
-            }
-            // A run that broke one did not get here. Of numbers that is not so: a machine holds more than is asked for.
-            Entry::Claim(earlier) if earlier.kind != Kind::Fits => {
-                let owed = Owed { at: Some(earlier.span), end: earlier.end.clone() };
-                know(enc.terms.implies(earlier.path, earlier.goal)?, earlier.kind.promised().then_some(owed));
-            }
-            Entry::Claim(_) => {}
-        }
-    }
+    let (known, promised): (Vec<TermId>, Vec<Option<Owed>>) =
+        enc.known_at(at, matches!(c.kind, Kind::Fits | Kind::Room))?.into_iter().unzip();
     let goal = enc.terms.implies(c.path, c.goal)?;
     let found = solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps, looks);
     if let Found::Proved { known: used, .. } = &found {

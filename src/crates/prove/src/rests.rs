@@ -65,7 +65,11 @@ fn of(lir: &Lir, reports: &[Report], places: &Places, (own, c): ((usize, usize),
                 out.extend(c.rests.iter().cloned());
             } else {
                 let level = if c.sampled().is_some() { "sampled" } else { "stated" };
-                out.insert(Rest { claim: c.key.clone(), level, why: "not proven" });
+                let why = match c.level {
+                    Level::Refuted(_) | Level::Unknown { counter: Some(_), .. } => "a call breaks it",
+                    Level::Proven { .. } | Level::Unknown { counter: None, .. } => "not proven",
+                };
+                out.insert(Rest { claim: c.key.clone(), level, why });
             }
         }
     }

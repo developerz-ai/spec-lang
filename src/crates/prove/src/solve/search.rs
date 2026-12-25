@@ -3,7 +3,7 @@
 use super::arith::{Answer, From, Row, Sums};
 use super::graph::{Graph, Name};
 use super::write::{Closed, End, facts, write};
-use super::{Case as Numbers, Stop, Why};
+use super::{Case as Values, Part, Stop, Why};
 use spec_lang_proof::{
     Bank, Branch, Budget, Cert, Closing, FactId, Fault, Op, Problem, Rule, Sort, SortId, Term, TermId,
 };
@@ -15,6 +15,8 @@ const CHAIN: u32 = 3;
 const DEEP: u32 = 60;
 /// How many members may be taken out of a collection, one after the other, to see whether others are left.
 const TAKEN: u32 = 2;
+/// How many values may stand in each other, of those that a case says something of.
+const NESTED: u32 = 5;
 
 pub(super) fn search(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Cert, Stop> {
     // The kernel's branch stops by the looks too.
@@ -40,7 +42,7 @@ fn run(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Result<Cert, St
     };
     let facts = branch.facts().to_vec();
     let mut s =
-        Search { branch, next: first, fresh, steps, looks, born: BTreeMap::new(), deep: 0, case: Numbers::new() };
+        Search { branch, next: first, fresh, steps, looks, born: BTreeMap::new(), deep: 0, case: Values::new() };
     for (n, &f) in (0..first).zip(&facts) {
         s.learn(&mut state, f, n)?;
     }
@@ -61,8 +63,16 @@ struct Search<'a> {
     /// How many made-up members led to a made-up one, by its number.
     born: BTreeMap<u32, u32>,
     deep: u32,
-    /// The numbers of the branch that nothing was left to do in.
-    case: Numbers,
+    /// What the branch says that nothing was left to do in.
+    case: Values,
+}
+
+/// A branch that nothing is left to do in, for whoever reads the values out of it.
+struct Reads<'a> {
+    st: &'a State,
+    numbers: &'a BTreeMap<u32, i128>,
+    /// The terms that read a part of a value, by its class.
+    reads: BTreeMap<u32, Vec<TermId>>,
 }
 
 /// What is known in a branch.
@@ -228,7 +238,7 @@ impl Search<'_> {
                 continue;
             }
             let Some(case) = self.cases(&mut st, &mut steps, &between)? else {
-                self.case = self.numbers(&st, &between)?;
+                self.case = self.said(&st, &between)?;
                 return Ok(Err(Why::Stuck));
             };
             if st.names.len() > before {
@@ -1100,19 +1110,97 @@ impl Search<'_> {
         })
     }
 
-    /// What the integer variables are worth.
-    fn numbers(&self, st: &State, between: &Result<BTreeMap<u32, i128>, (TermId, i128)>) -> Step<Numbers> {
-        let mut out = Numbers::new();
+    /// What the branch says of the variables, with the numbers found for the classes.
+    fn said(&self, st: &State, between: &Result<BTreeMap<u32, i128>, (TermId, i128)>) -> Step<Values> {
+        let mut out = Values::new();
         let Ok(numbers) = between else { return Ok(out) };
+        let mut reads: BTreeMap<u32, Vec<TermId>> = BTreeMap::new();
         for &t in st.graph.terms() {
-            if let Op::Var(n, sort) = self.bank().term(t)?.op
-                && sort == Bank::INT
-                && let Some(worth) = self.worth(st, numbers, t)?
+            let term = self.bank().term(t)?;
+            if matches!(term.op, Op::Sel(..) | Op::Has | Op::Get)
+                && let Some(class) = st.graph.class(term.args[0])
             {
-                out.insert(n, worth);
+                reads.entry(class).or_default().push(t);
+            }
+        }
+        let of = Reads { st, numbers, reads };
+        for &t in st.graph.terms() {
+            if let Op::Var(n, _) = self.bank().term(t)?.op
+                && let Some(part) = self.part(&of, t, NESTED)?
+            {
+                out.insert(n, part);
             }
         }
         Ok(out)
+    }
+
+    /// What is said of one value: what it is equal to, and what is read of it.
+    fn part(&self, of: &Reads<'_>, t: TermId, deep: u32) -> Step<Option<Part>> {
+        let st = of.st;
+        let sort = self.bank().sort_of(t)?;
+        let Some(deep) = deep.checked_sub(1) else { return Ok(None) };
+        if sort == Bank::BOOL {
+            return Ok(st.graph.truth(t).map(Part::Bool));
+        }
+        if sort == Bank::INT {
+            return Ok(self.worth(st, of.numbers, t)?.map(Part::Int));
+        }
+        let reads = st.graph.class(t).and_then(|class| of.reads.get(&class)).map_or(&[][..], Vec::as_slice);
+        let read = |t: TermId| self.bank().term(t);
+        Ok(match self.bank().sort_at(sort)? {
+            Sort::Bool | Sort::Int => None,
+            Sort::Opaque(_) => {
+                let mut named = st.graph.equals(t).into_iter().filter_map(|x| read(x).ok());
+                named.find_map(|x| if let Op::Lit(n, _) = x.op { Some(Part::Lit(n)) } else { None })
+            }
+            Sort::Data(_) => {
+                if let Some(built) = st.graph.built(t)
+                    && let Term { op: Op::Con(con), args } = read(built)?
+                {
+                    let fields = args.iter().map(|&x| self.part(of, x, deep)).collect::<Result<_, _>>()?;
+                    return Ok(Some(Part::Data(*con, fields)));
+                }
+                // One that nobody took apart: a record is built in one way.
+                let &[con] = self.bank().cons_of(sort)? else { return Ok(None) };
+                let mut fields = vec![None; self.bank().fields_of(con)?.len()];
+                for &r in reads {
+                    if let Op::Sel(_, i) = read(r)?.op
+                        && let Some(field) = fields.get_mut(i as usize)
+                    {
+                        *field = self.part(of, r, deep)?;
+                    }
+                }
+                Some(Part::Data(con, fields))
+            }
+            Sort::Map(..) => {
+                let mut keys = Vec::new();
+                for &r in reads {
+                    let Term { op: Op::Has, args } = read(r)? else { continue };
+                    let (Some(there), Some(key)) = (st.graph.truth(r), self.part(of, args[1], deep)?) else { continue };
+                    let mut value = None;
+                    for &r in reads.iter().filter(|_| there) {
+                        if let Term { op: Op::Get, args: at } = read(r)?
+                            && st.graph.same(at[1], args[1])
+                        {
+                            value = self.part(of, r, deep)?;
+                        }
+                    }
+                    keys.push((key, there.then_some(value)));
+                }
+                Some(Part::Map(keys))
+            }
+            Sort::Seq(_) => {
+                let mut members = Vec::new();
+                for &r in reads {
+                    if let Term { op: Op::Has, args } = read(r)?
+                        && st.graph.truth(r) == Some(true)
+                    {
+                        members.extend(self.part(of, args[1], deep)?);
+                    }
+                }
+                Some(Part::Seq(members))
+            }
+        })
     }
 
     /// What a term is worth under the numbers found for the classes.

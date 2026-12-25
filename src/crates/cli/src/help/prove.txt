@@ -27,6 +27,8 @@ Each function and rule is looked at alone, for every argument its types allow. A
 step it asks about keeps it, from any world that the laws over states allow, and every call of its rules ends in a step:
 none meets a broken promise, a hole or a loop nobody shows to end. A rule or a case that stays open is named. That none
 runs out of room, by a number, a text or a collection too large to hold, is assumed.
+Drawn runs are held against each proof, and one more for each branch that none of them came to, with inputs that the
+search finds. How many branches no run came to is counted; `--all` says where they are.
 What a proof leans on stands behind `trusts`, with how it is known: also a promise of what is called that is not proven
 itself, or that a `foreign` body makes. What else writes a state that a law speaks of stands under the law.
 The evidence of the whole program goes into `spec-lang.ledger` in the project; with a declaration named, or with an

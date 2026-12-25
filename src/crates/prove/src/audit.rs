@@ -7,19 +7,25 @@
 
 use crate::claim::{End, Kind};
 use crate::draw::{self, Decl, Ended, Ran, Start};
-use crate::encode::{Encoder, Entry, Inputs, Outcome, Since};
+use crate::encode::{Encoder, Entry, Inputs, Outcome, Since, Way};
+use crate::fill::Filler;
 use crate::model::Model;
+use crate::run::Options;
+use crate::solve::{Asked, Case, Part, Reach, reach};
 use crate::term::Terms;
 use crate::value::{Val, val};
 use spec_lang_diag::Diag;
 use spec_lang_ir::Mentions;
-use spec_lang_lir::LTy;
 use spec_lang_lir::eval::value::Value;
-use spec_lang_lir::eval::{Call, Machine};
-use spec_lang_proof::TermId;
-use spec_lang_syntax::Span;
+use spec_lang_lir::eval::{Around, Call, Draw, Machine};
+use spec_lang_lir::{LTy, StateRole};
+use spec_lang_proof::{Op, Term, TermId};
+use spec_lang_syntax::{FileId, Span};
+use spec_lang_world::{Rng, seed_for};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Runs from what the search leaves open at one place, each with other draws of the rest.
+pub(crate) const TRIES: u32 = 4;
 /// How many times as many starts are drawn while no run has come to a claim that has a proof. Not of a declaration that
 /// does not end: with as many runs that took all their steps as there were to be at first, the others are left out.
 const MORE: u32 = 20;
@@ -40,7 +46,73 @@ pub struct Audit {
     /// Of each run that was stopped by a claim, and the terms do not say by which: the ones it may be, by their places in
     /// the log. They are not all true.
     pub one_of: BTreeSet<Vec<usize>>,
+    pub branches: Branches,
 }
+
+/// The branches of what was looked at, each a place in the text and a side there, and whether a run came to it: in one of
+/// the calls that the text is unfolded for. Not those that the kernel accepted no run comes to.
+#[derive(Clone, Debug, Default)]
+pub struct Branches(BTreeMap<(Past, Side), bool>);
+
+/// What the branch at a place is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Side {
+    /// It begins there.
+    Runs,
+    /// What stands there fails, or refuses.
+    Fails,
+    /// What stands there is skipped, or the rest of it: an `if` without an `else`, an `and` whose left side is false.
+    Skips,
+}
+
+impl Side {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Side::Runs => "runs",
+            Side::Fails => "fails",
+            Side::Skips => "skips",
+        }
+    }
+}
+
+impl Branches {
+    pub(crate) fn of(ways: &[Way], went: &[Went]) -> Branches {
+        let mut out = Branches::default();
+        for (way, went) in ways.iter().zip(went).filter(|(way, went)| went.is_told(way)) {
+            let side = match (way.runs, way.fails) {
+                (Some(_), _) => Side::Runs,
+                (None, true) => Side::Fails,
+                (None, false) => Side::Skips,
+            };
+            if let Some(at) = way.runs.or(way.from) {
+                *out.0.entry((place(at), side)).or_default() |= went.gone;
+            }
+        }
+        out
+    }
+
+    pub fn add(&mut self, others: &Branches) {
+        others.0.iter().for_each(|(side, came)| *self.0.entry(*side).or_default() |= came);
+    }
+
+    pub fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Those that no run came to: what the terms say there was held against nothing.
+    pub fn missed(&self) -> impl Iterator<Item = (Span, Side)> {
+        let missed = self.0.iter().filter(|(_, came)| !**came);
+        missed.map(|(&((file, lo, hi), side), _)| (Span::new(FileId(file), lo, hi), side))
+    }
+}
+
+/// A place as a run knows it.
+pub(crate) fn place(at: Span) -> Past {
+    (at.file.0, at.lo, at.hi)
+}
+
+/// By file, first and last byte.
+pub(crate) type Past = (u32, u32, u32);
 
 /// What the runs showed of one claim.
 #[derive(Clone, Debug, Default)]
@@ -59,6 +131,8 @@ pub struct Broken<'l> {
     pub says: String,
     /// It starts where the program starts.
     pub from_the_start: bool,
+    /// The proof need not be wrong for it: the text may have run once more, in a piece that nobody looked into.
+    pub unseen: bool,
 }
 
 /// How a run bears on a claim.
@@ -81,8 +155,51 @@ pub struct Auditor<'a, 'l> {
     pub outcome: Option<&'a Outcome>,
     /// What may still be looked at: terms, and steps of runs. At 0 no more is tried.
     pub looks: u64,
+    /// Whether a call of the declaration may call it again.
+    pub comes_back: bool,
     /// Runs that took all the steps they have.
-    pub endless: u32,
+    endless: u32,
+    /// What the runs showed of each way of the encoder's.
+    ways: Vec<Went>,
+}
+
+/// What the runs showed of one way.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Went {
+    pub gone: bool,
+    /// Some run was told by the terms whether it goes there.
+    pub told: bool,
+    /// The kernel accepted that no run goes there.
+    pub never: bool,
+}
+
+/// Whether a run goes this way; `None` where the terms do not say.
+pub(crate) fn goes(model: &mut Model<'_, '_>, way: &Way) -> Option<bool> {
+    let mut goes = Some(true);
+    for &t in &way.when {
+        match model.truth(t) {
+            Some(true) => {}
+            Some(false) => return Some(false),
+            None => goes = None,
+        }
+    }
+    goes
+}
+
+impl Went {
+    /// Whether a run that goes there can be told from one that does not: of a member of a list the terms do not say it.
+    pub fn is_told(self, way: &Way) -> bool {
+        !self.never && (self.gone || self.told || way.runs.is_some())
+    }
+}
+
+/// What the runs of one declaration are weighed into.
+#[derive(Default)]
+struct Weighed<'l> {
+    audit: Audit,
+    seen: BTreeMap<usize, Seen<'l>>,
+    /// Facts that a run gave a truth to.
+    tried: BTreeSet<usize>,
 }
 
 /// One run beside the terms.
@@ -91,6 +208,11 @@ struct Look {
     /// Of each claim, by its place in the log: whether the run came to it, and what it showed.
     claims: BTreeMap<usize, (bool, Bears)>,
     facts: BTreeMap<usize, bool>,
+    /// The claim it was stopped at, where that is one that only the text of the declaration makes: whatever the terms say of
+    /// it, a call broke it.
+    at: Option<usize>,
+    /// That may have been in a piece that nobody looked into.
+    unseen: bool,
     /// How it was stopped, when it was.
     stopped: Option<Diag>,
     ended: bool,
@@ -106,21 +228,32 @@ impl Look {
     }
 }
 
-impl<'l> Auditor<'_, 'l> {
-    /// `runs` drawn runs. Then, for the claims `proved` that none of them came to, and while none got past `@pre`, the
+impl<'a, 'l> Auditor<'a, 'l> {
+    pub fn new(
+        enc: &'a mut Encoder<'l>,
+        at: &'a Machine<'l>,
+        decl: Decl,
+        (inputs, outcome): (&'a Inputs, Option<&'a Outcome>),
+        looks: u64,
+    ) -> Self {
+        let ways = vec![Went::default(); enc.ways.len()];
+        Auditor { enc, at, decl, inputs, outcome, looks, comes_back: true, endless: 0, ways }
+    }
+
+    /// Drawn runs, as many as `options` say. Then one for each way that none of them went and for each of `cases`, what the
+    /// search left open of a claim. Then, for the claims `proved` that no run came to, and while none got past `@pre`, the
     /// calls that the tests of the program make, `heard`, and more draws, until some run comes. The answer is by the place
     /// of a claim in the log.
     pub fn run(
         &mut self,
         (mentions, heard): (&'l Mentions, &[Call<'l>]),
         proved: &BTreeSet<usize>,
-        seed: u64,
-        runs: u32,
+        cases: &[Case],
+        options: Options,
     ) -> (Audit, BTreeMap<usize, Seen<'l>>) {
-        let mut audit = Audit::default();
+        let Options { seed, runs, .. } = options;
         let claims = self.enc.log.iter().enumerate().filter(|(_, e)| matches!(e, Entry::Claim(_)));
-        let mut seen: BTreeMap<usize, Seen<'l>> = claims.map(|(n, _)| (n, Seen::default())).collect();
-        let mut tried = BTreeSet::new();
+        let mut into = Weighed { seen: claims.map(|(n, _)| (n, Seen::default())).collect(), ..Weighed::default() };
         for n in 0..runs {
             if self.looks == 0 {
                 break;
@@ -128,17 +261,18 @@ impl<'l> Auditor<'_, 'l> {
             let (start, steps) = draw::start(self.at, self.decl, mentions, seed, n);
             self.looks = self.looks.saturating_sub(steps);
             let Some(start) = start else {
-                audit.undecided += 1;
+                into.audit.undecided += 1;
                 continue;
             };
-            self.weigh(start, &mut audit, &mut seen, &mut tried);
+            self.weigh(start, &mut into);
         }
+        self.go_everywhere((mentions, cases), options, &mut into);
         let places = |s: &Self, at: usize| match &s.enc.log[at] {
             Entry::Claim(c) => Some((at, (c.span.file.0, c.span.lo, c.span.hi))),
             Entry::Fact { .. } => None,
         };
         let mut left: BTreeMap<usize, (u32, u32, u32)> = proved.iter().filter_map(|&at| places(self, at)).collect();
-        left.retain(|at, _| seen[at].reached == 0);
+        left.retain(|at, _| into.seen[at].reached == 0);
         let (at, decl) = (self.at, self.decl);
         let own = heard.iter().map(|c| Some(Start { world: c.world.clone(), args: c.args.clone() }));
         let more = (runs..runs.saturating_mul(MORE)).map(|n| draw::start(at, decl, mentions, seed, n));
@@ -148,7 +282,7 @@ impl<'l> Auditor<'_, 'l> {
             }
             self.looks = self.looks.saturating_sub(steps);
             let Some(start) = start else { continue };
-            let shut = audit.runs > 0 && audit.entered == 0;
+            let shut = into.audit.runs > 0 && into.audit.entered == 0;
             if left.is_empty() && !shut || self.looks == 0 {
                 break;
             }
@@ -157,10 +291,11 @@ impl<'l> Auditor<'_, 'l> {
             if self.enters(&ran) && (shut || matches!(ran.ended, Ended::Stops(_)))
                 || left.values().any(|place| ran.past.contains(place))
             {
-                self.weigh(start, &mut audit, &mut seen, &mut tried);
-                left.retain(|at, _| seen[at].reached == 0);
+                self.weigh(start, &mut into);
+                left.retain(|at, _| into.seen[at].reached == 0);
             }
         }
+        let Weighed { mut audit, mut seen, tried } = into;
         let mut broken: Vec<_> = seen.iter_mut().filter(|(_, s)| s.broken.is_some()).collect();
         if !broken.is_empty() {
             for start in own.flatten() {
@@ -174,17 +309,92 @@ impl<'l> Auditor<'_, 'l> {
         }
         let facts = self.enc.log.iter().enumerate().filter(|(_, e)| matches!(e, Entry::Fact { .. }));
         audit.untried = u32::try_from(facts.filter(|(n, _)| !tried.contains(n)).count()).unwrap_or(u32::MAX);
+        audit.branches = Branches::of(&self.enc.ways, &self.ways);
         (audit, seen)
     }
 
-    /// Holds one run against the terms.
-    fn weigh(
+    /// One run for each case in which a claim may break, and for each way that no run went: what the search leaves open
+    /// there, and the rest drawn. A term that is wrong behind a condition no draw meets differs from the first of them.
+    fn go_everywhere(&mut self, (mentions, cases): (&'l Mentions, &[Case]), options: Options, into: &mut Weighed<'l>) {
+        let mut n = 0;
+        for case in cases {
+            self.go((case, mentions), options, &mut n, into, None);
+        }
+        for way in 0..self.ways.len() {
+            if self.ways[way].gone || self.looks == 0 || self.endless >= options.runs {
+                continue;
+            }
+            match self.open_at(way, options.steps) {
+                Reach::Never => self.ways[way].never = true,
+                Reach::By(case) => self.go((&case, mentions), options, &mut n, into, Some(way)),
+                Reach::Unknown => {}
+            }
+        }
+    }
+
+    /// What the search leaves open where a run goes this way.
+    fn open_at(&mut self, way: usize, steps: u32) -> Reach {
+        let Way { at, when, .. } = self.enc.ways[way].clone();
+        let made = self.enc.known_at(at, false).and_then(|known| {
+            let goes = self.enc.terms.and(&when)?;
+            Ok((known.into_iter().map(|(t, _)| t).collect::<Vec<_>>(), self.enc.terms.not(goes)?))
+        });
+        let Ok((known, goal)) = made else { return Reach::Unknown };
+        reach(&Asked { bank: &self.enc.terms.bank, known: &known, goal }, steps, &mut self.looks)
+    }
+
+    /// Runs from a case, until one goes `way`; `n` counts them all.
+    fn go(
         &mut self,
-        start: Start<'l>,
-        audit: &mut Audit,
-        seen: &mut BTreeMap<usize, Seen<'l>>,
-        tried: &mut BTreeSet<usize>,
+        (case, mentions): (&Case, &'l Mentions),
+        options: Options,
+        n: &mut u32,
+        into: &mut Weighed<'l>,
+        way: Option<usize>,
     ) {
+        for t in 0..TRIES {
+            if self.looks == 0 || way.is_some_and(|way| self.ways[way].gone) {
+                break;
+            }
+            *n += 1;
+            // Behind every number of a draw that is taken elsewhere, and of the same parity: an even one starts from the
+            // world that the program starts from.
+            let draw = options.runs.saturating_mul(MORE).saturating_add(*n * TRIES + t);
+            if let Some(start) = self.made(case, mentions, options.seed, (draw, t)) {
+                self.weigh(start, into);
+            }
+        }
+    }
+
+    /// What is said of the inputs, the rest drawn. The first time the world is the one the program starts from: a call that
+    /// breaks something there is one that anybody can make.
+    fn made(&mut self, case: &Case, mentions: &'l Mentions, seed: u64, (n, t): (u32, u32)) -> Option<Start<'l>> {
+        let (lir, at) = (self.at.lir, self.at);
+        let (start, steps) = draw::start(at, self.decl, mentions, seed, n);
+        self.looks = self.looks.saturating_sub(steps);
+        let mut start = start?;
+        let mut rng = Rng::new(seed_for(seed, &format!("{}#case", self.decl.info(lir).qualified), u64::from(n)));
+        let around = start.world.clone();
+        let mut machine = at.fork();
+        let Encoder { terms, sorts, .. } = &mut *self.enc;
+        let vars = |of: &[TermId]| -> Vec<Option<&Part>> { of.iter().map(|&v| said_of(terms, case, v)).collect() };
+        let (args, world) = (vars(&self.inputs.args), vars(&self.inputs.world));
+        let new = Draw::new(&mut rng, Around::world(&around), mentions);
+        let mut filler = Filler { terms, sorts, machine: &mut machine, new };
+        for ((to, part), p) in start.args.iter_mut().zip(args).zip(self.decl.params(lir)) {
+            filler.put(to, part, &p.ty, &p.check);
+        }
+        for ((to, part), s) in start.world.iter_mut().zip(world).zip(&lir.states).filter(|_| t > 0) {
+            if s.role == StateRole::Program {
+                filler.put(to, part, &s.ty, &s.check);
+            }
+        }
+        Some(start)
+    }
+
+    /// Holds one run against the terms.
+    fn weigh(&mut self, start: Start<'l>, into: &mut Weighed<'l>) {
+        let Weighed { audit, seen, tried } = into;
         let look = self.look(&start);
         tried.extend(look.facts.keys().copied());
         if look.ended || look.stopped.is_some() {
@@ -205,7 +415,7 @@ impl<'l> Auditor<'_, 'l> {
         }
         match self.broken(&look) {
             Some(at) if seen.get(&at).is_some_and(|s| s.broken.is_none()) => {
-                let broken = self.smallest(start, at);
+                let broken = Broken { unseen: look.unseen, ..self.smallest(start, at) };
                 if let Some(s) = seen.get_mut(&at) {
                     s.broken = Some(broken);
                 }
@@ -250,12 +460,12 @@ impl<'l> Auditor<'_, 'l> {
             Ended::Fails(f) => format!("fails with {}", f.name),
             Ended::Gives(_) | Ended::Undecided => String::new(),
         };
-        Broken { from_the_start: start.world == at.world, says, start }
+        Broken { from_the_start: start.world == at.world, says, start, unseen: false }
     }
 
     /// The one claim a run is sure to have ended at.
     fn broken(&self, look: &Look) -> Option<usize> {
-        if let Some(sure) = look.that(Bears::Breaks).next() {
+        if let Some(sure) = look.that(Bears::Breaks).next().or(look.at) {
             return Some(sure);
         }
         // The terms do not say which: it is the only one that ends a run so, here and in all that is called.
@@ -285,6 +495,8 @@ impl<'l> Auditor<'_, 'l> {
         let mut look = Look {
             claims: BTreeMap::new(),
             facts: BTreeMap::new(),
+            at: None,
+            unseen: false,
             stopped: None,
             ended: matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_)),
             enters: self.enters(&ran),
@@ -316,8 +528,23 @@ impl<'l> Auditor<'_, 'l> {
         if let Ended::Fails(f) = &ran.ended {
             look.failed = Some(f.name.clone());
         }
-        let log = std::mem::take(&mut self.enc.log);
+        let (log, ways) = (std::mem::take(&mut self.enc.log), std::mem::take(&mut self.enc.ways));
+        let (decl, hidden, comes_back) = (self.decl, self.enc.hidden > 0, self.comes_back);
         let mut model = Model::new(self.enc, self.at, vars, self.looks);
+        // What is asked of what the declaration gives, once in each call of it.
+        let of_the_call = |end: &End| {
+            let End::Stop { span, .. } = end else { return false };
+            let post = match decl {
+                Decl::Fn(f) => &lir.func(f).post,
+                Decl::Rule(r) => &lir.rule(r).post,
+            };
+            *span == decl.info(lir).span || post.iter().any(|c| c.span == *span)
+        };
+        let in_the_text = |end: &End| {
+            let within = |b: Span, s: Span| b.file == s.file && b.lo <= s.lo && s.hi <= b.hi;
+            let body = decl.body(lir).expr().map(|e| e.span);
+            matches!((end, body), (End::Stop { span, .. }, Some(body)) if within(body, *span))
+        };
         // Whether the run was stopped before here, by what somebody else answers for.
         let mut over = false;
         for (n, entry) in log.iter().enumerate() {
@@ -363,15 +590,38 @@ impl<'l> Auditor<'_, 'l> {
                         Some(path) => path,
                         None => past,
                     };
+                    let of_the_call = of_the_call(&c.end);
+                    if ends
+                        && look.at.is_none_or(|at| look.claims[&at].1 == Bears::Not)
+                        && (of_the_call || in_the_text(&c.end))
+                    {
+                        look.at = Some(n);
+                        look.unseen = hidden && !(of_the_call && !comes_back) && bears == Bears::Not;
+                    }
                     look.claims.insert(n, (look.ended && came || bears == Bears::Breaks, bears));
                 }
+            }
+        }
+        if let Some((came, _)) = look.at.and_then(|at| look.claims.get_mut(&at)) {
+            *came = true;
+        }
+        for (went, way) in self.ways.iter_mut().zip(&ways).filter(|(went, _)| !went.gone) {
+            let goes = goes(&mut model, way);
+            let is_past = way.runs.is_some_and(|at| ran.past.contains(&place(at)));
+            went.told |= goes.is_some();
+            went.gone = goes != Some(false) && is_past || goes == Some(true) && look.ended;
+            if went.never && goes == Some(true) && look.ended {
+                look.wrong.push(format!(
+                    "the run goes where none does: {}",
+                    way.when.iter().map(|&t| model.show(t)).collect::<Vec<_>>().join(" and ")
+                ));
             }
         }
         if let Some(o) = self.outcome {
             same(&mut model, o, &ran.ended, gave, &world, (self.at.lir.has_labels(), &mut look.wrong));
         }
         self.looks = model.looks;
-        self.enc.log = log;
+        (self.enc.log, self.enc.ways) = (log, ways);
         if self.looks == 0 {
             // What was not worked out to the end shows nothing.
             return Look::default();
@@ -390,6 +640,11 @@ impl<'l> Auditor<'_, 'l> {
     fn untyped(&mut self, v: &Value<'l>, t: &LTy) -> Option<Val> {
         val(&mut self.enc.sorts, &mut self.enc.terms, v, t).ok()?
     }
+}
+
+/// What a case says of a variable.
+pub(crate) fn said_of<'c>(terms: &Terms, case: &'c Case, var: TermId) -> Option<&'c Part> {
+    if let Ok(Term { op: Op::Var(n, _), .. }) = terms.op(var) { case.get(n) } else { None }
 }
 
 /// Whether a run that breaks a claim with this end is stopped like that.

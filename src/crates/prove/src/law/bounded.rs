@@ -273,7 +273,7 @@ impl<'l> Search<'l> {
 
     /// What the law says of a trace without steps; `None` when nobody can say.
     fn ask(&mut self, l: LawId, world: &[Value<'l>], with: &[Value<'l>]) -> Option<Verdict> {
-        let (said, took) = verdict(&self.at, l, world, &[], with);
+        let (said, took) = verdict(&self.at, l, world, &[], with, None);
         self.spend(took)?;
         (said != Verdict::None).then_some(said)
     }
@@ -356,7 +356,7 @@ impl<'l> Search<'l> {
 
     /// The trace and the values with which the law does not hold of it, if it does not.
     fn breaks(&mut self, n: usize, i: usize) -> Option<Option<Found>> {
-        let (said, took) = verdict(&self.at, self.law, &self.nodes[n].base, &self.steps(n), &self.others[i]);
+        let (said, took) = verdict(&self.at, self.law, &self.nodes[n].base, &self.steps(n), &self.others[i], None);
         self.spend(took)?;
         match said {
             Verdict::True => Some(None),
