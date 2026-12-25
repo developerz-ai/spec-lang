@@ -479,7 +479,8 @@ fn report<'l>(
     report
 }
 
-/// A run was stopped by one of these claims: if each has a proof, one of the proofs is wrong, and none counts.
+/// A run was stopped by one of these claims: if each has a proof, one of the proofs is wrong, and none counts. One without
+/// a ruling, for the looks were used up on it, may be what stopped the run.
 fn contradicted(report: &mut Report, log: &[Entry], one_of: &BTreeSet<Vec<usize>>) {
     for of in one_of {
         let keys: Vec<&str> = of
@@ -488,7 +489,7 @@ fn contradicted(report: &mut Report, log: &[Entry], one_of: &BTreeSet<Vec<usize>
             .collect();
         let mut rulings: Vec<&mut Ruling> =
             report.claims.iter_mut().filter(|r| keys.contains(&r.key.as_str())).collect();
-        if rulings.iter().all(|r| matches!(r.level, Level::Proven { .. })) {
+        if rulings.len() == of.len() && rulings.iter().all(|r| matches!(r.level, Level::Proven { .. })) {
             for r in &mut rulings {
                 r.level = Level::Unknown { why: "a run is stopped here or at a claim like it".into(), counter: None };
                 report.unsound.push(Unsound { claim: r.key.clone(), by: "a run".into() });

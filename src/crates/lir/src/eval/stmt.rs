@@ -39,7 +39,8 @@ impl<'l> Machine<'l> {
 
     pub fn exec(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {
         self.tick(s.span)?;
-        let flow = self.nest(Some(s.span), |m| m.exec_kind(env, s))?;
+        let flow =
+            self.nest(Some(s.span), |m| m.exec_kind(env, s)).inspect_err(|halt| self.ends_at(s.span, halt, false))?;
         self.got_past(s.span);
         Ok(flow)
     }

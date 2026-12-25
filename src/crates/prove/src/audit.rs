@@ -5,7 +5,7 @@
 //! the terms call false there. A difference is a defect of this toolchain (`E-PROVE-AUDIT`), and nothing of the
 //! declaration is proven then. The same runs try to break each claim, whoever says that it is proven.
 
-use crate::claim::End;
+use crate::claim::{Claim, End};
 use crate::copies;
 use crate::draw::{self, Decl, Ended, Ran, Start};
 use crate::encode::{Encoder, Entry, Inputs, Outcome, Since, Way};
@@ -525,15 +525,13 @@ impl<'a, 'l> Auditor<'a, 'l> {
 
     /// Whether something that is called ends a run as this one was.
     fn others_end_so(&self, look: &Look) -> bool {
-        if look.stopped.as_ref().is_some_and(|d| self.enc.elsewhere.iter().any(|end| ends_so(end, d))) {
-            return true;
-        }
-        self.enc.log.iter().enumerate().skip(self.enc.of_inputs).any(|(n, e)| match (e, &look.stopped) {
-            (Entry::Fact { owed: Some(o), .. }, Some(d)) => ends_so(&o.end, d) && look.facts.get(&n) != Some(&true),
-            // A failure of what is called is no entry.
-            (Entry::Fact { owed: Some(o), .. }, None) => o.end != End::Body,
-            _ => false,
-        })
+        // A failure is held against what stands at its place alone.
+        let Some(d) = &look.stopped else { return false };
+        self.enc.elsewhere.iter().any(|end| ends_so(end, d))
+            || self.enc.log.iter().enumerate().skip(self.enc.of_inputs).any(|(n, e)| match e {
+                Entry::Fact { owed: Some(o), .. } => ends_so(&o.end, d) && look.facts.get(&n) != Some(&true),
+                _ => false,
+            })
     }
 
     /// Runs from `start`, and works out the terms there.
@@ -588,10 +586,15 @@ impl<'a, 'l> Auditor<'a, 'l> {
             };
             *span == decl.info(lir).span || post.iter().any(|c| c.span == *span)
         };
-        let in_the_text = |end: &End| {
-            let within = |b: Span, s: Span| b.file == s.file && b.lo <= s.lo && s.hi <= b.hi;
-            let body = decl.body(lir).expr().map(|e| e.span);
-            matches!((end, body), (End::Stop { span, .. }, Some(body)) if within(body, *span))
+        // The error of a failure is that of many operations, here and in what is called, and of a `fail`. Its place tells.
+        // The text of a default is worked out for each caller, so of that only what this one asked for is its own.
+        let body = decl.body(lir).expr().map(|e| e.span);
+        let is_own = |s: Span| body.is_some_and(|b| b.file == s.file && b.lo <= s.lo && s.hi <= b.hi);
+        let in_the_text = |end: &End| matches!(end, End::Stop { span, .. } if is_own(*span));
+        let failed = ran.trail.failed_at();
+        let is_there = |c: &Claim| {
+            !matches!(ran.ended, Ended::Fails(_))
+                || failed.is_some_and(|f| f.place == place(c.span) && (!f.is_below || is_own(c.span)))
         };
         // Whether the run was stopped before here, by what somebody else answers for.
         let mut over = false;
@@ -627,7 +630,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
                             }
                             Bears::Not
                         }
-                        _ if ends => Bears::Maybe,
+                        _ if ends && is_there(c) => Bears::Maybe,
                         _ => Bears::Not,
                     };
                     // What a run was stopped before it did not come to. That an arm takes the value is asked of every

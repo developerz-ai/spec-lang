@@ -3,9 +3,10 @@
 //! (`E-PROVE-UNSOUND`), and it is not proven.
 //!
 //! What stopped a run is known by its place in the text and the error, and one place may stand for several claims: the
-//! default of a parameter, worked out for each caller; a lambda that is called twice; a write that an `@access` refuses with
-//! the error of a key that is not there. So a correct program can come out as a defect, and only who tests the prover asks
-//! for this ([`crate::run::Options::stops`]).
+//! default of a parameter, worked out for each caller; a lambda that is called twice. So a correct program can come out as a
+//! defect, and only who tests the prover asks for this ([`crate::run::Options::stops`]). A write that an `@access` refuses
+//! has the place of the write and the error of a key that is not there, and is none: a `fail` that is said is not noted
+//! ([`spec_lang_lir::eval::Trail`]).
 
 use crate::audit::Stopped;
 use crate::draw::Decl;
