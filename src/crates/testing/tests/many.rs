@@ -22,7 +22,8 @@ const FEW: Config = Config {
 };
 
 /// Green and red of every kind: rows, tests that start from the end of another, one that a hole blocks, properties and
-/// laws that hold, that break early and late, and one that has no run, for its start cannot be built.
+/// laws that hold, that break early and late, and one that has no run, for its start cannot be built. Two start from the
+/// end of a test, and one mentions a constant that its runs never read: each thread needs these for itself.
 const PROGRAM: &str = "
 state level: Int = 0;
 @guard(level + by <= 30 else Full)
@@ -45,6 +46,12 @@ law low(t: Trace[fill | drain]) = t.states.all(w => w.level <= 20);
 law still(t: Trace[fill | drain]) = t.steps.all(s => s.after.level == s.before.level);
 @given(wrong)
 law nowhere(t: Trace[fill | drain]) = t.states.all(w => w.level <= 30);
+@given(filled)
+test from_there(n: 1..=9) = { fill(n); assert level == 9 + n; }
+@given(filled)
+law stays(t: Trace[fill | drain]) = t.states.all(w => w.level <= 30);
+const far: Int = (1..=50).sum();
+test near(n: 0..=9) = { assert n < 10 or n == far; }
 law adds(n: 0..=99, m: 0..=99) = n + m >= n;
 law grows(n: 0..=99) = n + 1 > n;
 ";
@@ -86,7 +93,7 @@ fn each_check_is_told_once_and_judged_as_when_it_runs_alone() {
     let p = program();
     let alone = alone(&p);
     let green = alone.iter().filter(|(_, c)| c.contains(": Pass ")).count();
-    assert_eq!((alone.len(), green), (16, 7), "{alone:#?}");
+    assert_eq!((alone.len(), green), (19, 10), "{alone:#?}");
     for jobs in [1, 2, 8] {
         assert_eq!(many(&p, jobs, &|| false), alone, "{jobs} threads");
     }

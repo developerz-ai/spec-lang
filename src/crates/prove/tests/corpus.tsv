@@ -237,6 +237,7 @@ world-given-away	5	0	13	1
 world-idempotent	5	0	6	1
 world-ids	0	0	0	4
 world-liveness	1	0	4	11
+world-race-limits	2	0	1	4
 world-random	0	0	2	2
 world-retry	0	0	0	8
 world-run-facts	0	0	0	5

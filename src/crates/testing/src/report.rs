@@ -5,7 +5,7 @@ use crate::pending::Pending;
 use crate::plan::Check;
 use crate::premises::{Premise, premises};
 use spec_lang_diag::Diag;
-use spec_lang_engine::watch::Took;
+use spec_lang_engine::watch::{Took, is_out_of_steps};
 use spec_lang_ir::Program;
 use spec_lang_ir::laws::looks_ahead;
 use spec_lang_syntax::SourceMap;
@@ -253,8 +253,8 @@ pub struct CheckResult {
     pub unmet: Vec<u32>,
     /// It passed and nothing was asked: every call it traces was refused, or no premise was met.
     pub vacuous: bool,
-    /// The evaluation steps of a check that was run or passed before. They hang on `jobs`: each thread works out a constant
-    /// for itself, and the end of a test that the check starts from. So no answer may hang on them.
+    /// The evaluation steps of a check that was run or passed before. Those of a pass are the same with any `jobs`; what a
+    /// red one takes hangs on how many runs the other threads had begun.
     pub took: Took,
     /// What broke it, of a check that draws its cases: to run that alone ([`Found::read`]). For no file, since it may hold a
     /// value that nobody is to read.
@@ -287,6 +287,12 @@ impl CheckResult {
             pending: Vec::new(),
             micros: 0,
         }
+    }
+
+    /// Whether the run that speaks for it was stopped for want of steps: then it may be right all the same. On many threads
+    /// one that nobody waited for can have run out too, which [`crate::Runner::ran_out`] tells and this does not.
+    pub fn ran_out(&self) -> bool {
+        self.diag.as_ref().is_some_and(is_out_of_steps)
     }
 
     /// The premises that no run met.

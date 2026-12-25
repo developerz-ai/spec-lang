@@ -1,0 +1,156 @@
+// world-race-limits pins: a `race` whose `timeout` reads a state. The limit is what the state held when the race was
+// reached: a later write does not move it, a crash does not lose it, and the next attempt reads it again.
+
+type Limit = 1s..=9s;
+
+state patience: Limit = 5s;
+state least: Limit = 5s;
+state open: Bool = false;
+state begun: Map[Int, Time];
+state log: List[Text];
+
+@why("the shortest limit there ever was: no race is lost before")
+rule wait_for(limit: Limit) = {
+  patience = limit;
+  least = least.min(limit);
+}
+
+rule unlock() = {
+  open = true;
+}
+
+rule begin(n: Int) = {
+  begun[n] = now();
+}
+
+rule end(n: Int, late: Bool) = {
+  log.push(if late then "late {n}" else "in time {n}");
+}
+
+rule give_up(n: Int) = {
+  log.push("gave up {n}");
+}
+
+@guard(open else Shut)
+rule knock() -> Int = {
+  return 7;
+}
+
+@why("a run of its own, which sleeps between its tries: whoever waits for it waits for the clock")
+@idempotent(n)
+@retry(9, on: Shut, backoff: 2s)
+task answered(n: Int) -> Int = knock();
+
+fn limit_of(n: Int) -> Time = patience * n;
+
+@why("the state is read where the limit stands")
+@idempotent(n)
+task direct(n: 1..=3) = {
+  begin(n);
+  let p = race(answered(n), timeout(patience)) else 0;
+  end(n, late: p == 0);
+}
+
+@why("through a `fn` that reads it")
+@idempotent(n)
+task called(n: 1..=3) = {
+  begin(n);
+  let p = race(answered(n), timeout(limit_of(n))) else 0;
+  end(n, late: p == 0);
+}
+
+@why("the next attempt has an empty journal")
+@idempotent(n)
+@retry(2, on: Timeout, exhausted: give_up)
+task again(n: 1..=3) -> Int = {
+  begin(n);
+  return race(answered(n), timeout(patience));
+}
+
+test lost_when_the_limit_is_over = {
+  direct.start(1);
+  clock.advance(4s);
+  assert log.size == 0;
+  clock.advance(1s);
+  assert log == ["late 1"];
+  tasks.drain();
+}
+
+test a_longer_limit_comes_too_late = {
+  direct.start(1);
+  clock.advance(2s);
+  wait_for(9s);
+  clock.advance(3s);
+  assert log == ["late 1"];
+  tasks.drain();
+}
+
+test a_shorter_limit_comes_too_late = {
+  direct.start(1);
+  wait_for(1s);
+  clock.advance(4s);
+  assert log.size == 0;
+  clock.advance(1s);
+  assert log == ["late 1"];
+  tasks.drain();
+}
+
+test the_next_race_reads_the_state_anew = {
+  wait_for(1s);
+  direct.start(1);
+  clock.advance(1s);
+  assert log == ["late 1"];
+  tasks.drain();
+}
+
+test a_crash_does_not_begin_the_limit_again = {
+  direct.start(1);
+  clock.advance(3s);
+  crash();
+  wait_for(9s);
+  clock.advance(2s);
+  assert log == ["late 1"];
+  tasks.drain();
+}
+
+test who_answers_before_the_limit_wins = {
+  direct.start(1);
+  clock.advance(1s);
+  unlock();
+  crash();
+  clock.advance(1s);
+  assert log == ["in time 1"];
+  tasks.drain();
+}
+
+test a_function_reads_it_once_too = {
+  called.start(2);
+  clock.advance(1s);
+  wait_for(1s);
+  crash();
+  clock.advance(8s);
+  assert log.size == 0;
+  clock.advance(1s);
+  assert log == ["late 2"];
+  tasks.drain();
+}
+
+@why("5s from the start, and then 1s: the second attempt found another limit")
+test the_next_attempt_reads_it_again = {
+  again.start(1);
+  wait_for(1s);
+  clock.advance(5s);
+  assert begun[1] == 5s and log.size == 0;
+  crash();
+  clock.advance(1s);
+  assert log == ["gave up 1"];
+  tasks.drain();
+}
+
+law the_least_is_no_longer(t: Trace[wait_for]) =
+  t.states.all(w => w.least <= w.patience);
+
+@why("whatever is written meanwhile, and wherever the process stops")
+law not_before_the_shortest_limit(t: Trace[direct | wait_for | unlock]) =
+  t.steps.all(s => s.event.is(end(1, late: true)) implies
+    s.at >= s.before.begun[1] + s.before.least);

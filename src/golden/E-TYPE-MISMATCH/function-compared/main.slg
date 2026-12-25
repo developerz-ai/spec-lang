@@ -1,0 +1,9 @@
+// A function equals nothing, not even itself: no list has one, no row and no step says which one comes out, and no error
+// carries one. What it does with an argument can be compared.
+fn over(n: Int) -> (Int -> Bool) = x => x > n;
+test among = { let f = over(1); assert f in [f]; } //~ E-TYPE-MISMATCH
+@cases(1 -> over(1)) //~ E-TYPE-MISMATCH
+fn made(n: Int) -> (Int -> Bool) = over(n);
+test gives = { over(1) -> over(1); } //~ E-TYPE-MISMATCH
+fn refuses(n: Int) -> Int = fail Refused(over(n)); //~ E-TYPE-MISMATCH
+test does = { assert over(1)(2); assert not over(1)(1); }

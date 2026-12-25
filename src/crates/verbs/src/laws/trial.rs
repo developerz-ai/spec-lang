@@ -44,6 +44,10 @@ const SEEDS: u64 = 4;
 /// What one check may take: a program with a mistake may have no end.
 const ALLOWED: Allowance = Allowance { together: 100_000_000, each: 1_000_000 };
 
+/// The same for a check that is run on many threads. Together they may take what they take: where that ends which run
+/// is stopped hangs on how many there are.
+const EACH: Allowance = Allowance { together: u64::MAX, ..ALLOWED };
+
 /// What a guess needs has to be so in each of so many looks, or it was hardly asked.
 const LOOKS: u32 = 4;
 
@@ -159,7 +163,7 @@ impl Bench<'_> {
             let config =
                 Config { seed: seed.wrapping_add((*n).into()), runs: runs * 2, traces: traces / 4, ..self.config };
             let config = Config { digests: false, verdict_only: true, ..config };
-            let mut runner = Runner::allowed(&with.loaded.program, config, ALLOWED).growing(GROWTH);
+            let mut runner = Runner::allowed(&with.loaded.program, config, EACH).growing(GROWTH);
             runner.check(Check::Law(with.law)).check.diag.is_some_and(|d| d.code == "F-LAW")
         };
         u32::try_from((1..=LOOKS).take_while(meets).count()).unwrap_or(0)
@@ -224,9 +228,9 @@ impl Bench<'_> {
             let config = Config { digests: false, verdict_only: true, ..config };
             // First as `test` asks it, for that is what it has to pass.
             let growth = if n == 0 { 0 } else { GROWTH };
-            let mut runner = Runner::tracing(program, config, ALLOWED).growing(growth);
+            let mut runner = Runner::tracing(program, config, EACH).growing(growth);
             let Judged { check, came: of_it, .. } = runner.check(Check::Law(with.law));
-            match (check.status, runner.ran_out(), n) {
+            match (check.status, check.ran_out(), n) {
                 (Status::Pass, ..) => {}
                 (_, true, 0) => return Err(Fell::AsksNothing),
                 (_, true, _) => break,
@@ -297,7 +301,13 @@ impl Bench<'_> {
         // A mistake may stop a run before it makes the law false: other draws come to the one before the other.
         let look = |n: u64| {
             let seed = self.config.seed.wrapping_add(n);
-            let config = Config { digests: false, verdict_only: false, seed, ..self.config };
+            let quick = Config { digests: false, verdict_only: true, seed, ..self.config };
+            let red = Runner::allowed(&changed.program, quick, EACH).check(Check::Law(with.law)).check.diag?;
+            if red.code != "F-LAW" {
+                return Some((red, None));
+            }
+            // On one thread, for how small the run gets hangs on the steps that are left for that.
+            let config = Config { jobs: 1, verdict_only: false, ..quick };
             let judged = Runner::allowed(&changed.program, config, ALLOWED).check(Check::Law(with.law));
             judged.check.diag.map(|d| (d, judged.found.map(|f| f.case)))
         };

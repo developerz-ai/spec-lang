@@ -3,7 +3,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::load_sources;
-use spec_lang_testing::{Config, checks, covered};
+use spec_lang_testing::{Config, Status, checks, covered};
 use spec_lang_types::Checked;
 
 /// `what text: missing nearest`, a line each, and what only drawn values refused.
@@ -139,4 +139,27 @@ law deep(t: Trace[drain]) = t.states.all(w => w.level > 30 implies (w.level > 31
     let (report, coverage) = covered(&p, &all, Config { reached_only: true, ..Config::default() });
     assert!(coverage.uncovered.iter().any(of_a_law), "{:?}", coverage.uncovered);
     assert_eq!(report.checks[1].unmet, [0], "the second premise stands behind the first");
+}
+
+/// Every run breaks it and takes long, so other threads begin some that one thread would not have made. Where these go the
+/// other way it is no part of the check. Nothing is made smaller, for that goes both ways by itself.
+#[test]
+fn a_red_check_came_to_what_it_would_have_on_one_thread() {
+    let text = "fn slow(n: Int) -> Int = { var x = n; for i in 0..<20000 { x = (x * 31 + i) mod 1009; } return x; }
+fn far(n: Int) -> Int = if n > 500 then slow(n) else slow(n + 1);
+test wrong(n: 0..=1000) = { assert far(n) > 1009; }
+";
+    let p = load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap();
+    let p = Checked::typed(p).unwrap();
+    let on = |jobs| {
+        let config = Config { runs: 40, jobs, verdict_only: true, ..Config::default() };
+        let (report, coverage) = covered(&p, &checks(&p.prog)[..1], config);
+        assert!(report.checks.iter().all(|c| c.status == Status::Fail));
+        coverage.uncovered.iter().map(|u| (u.at, u.missing)).collect::<Vec<_>>()
+    };
+    let alone = on(1);
+    for jobs in [2, 8] {
+        assert_eq!(on(jobs), alone, "{jobs} threads");
+    }
+    assert_eq!(alone.len(), 1, "{alone:?}");
 }

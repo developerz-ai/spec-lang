@@ -448,6 +448,8 @@ world-liveness/lamp.who_asks_gets_an_answer	unknown
 world-liveness/lamp.who_asks_gets_it_done	unknown
 world-liveness/lamp.no_offer_stays_open	unknown
 world-liveness/lamp.no_offer_stays_open_for_long	unknown
+world-race-limits/limits.the_least_is_no_longer	unknown
+world-race-limits/limits.not_before_the_shortest_limit	unknown
 world-random/dice.a_die_has_six_sides	unknown
 world-random/dice.never_the_same_twice	refuted
 world-retry/mail.it_gives_up_after_four_tries	unknown

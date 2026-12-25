@@ -218,7 +218,11 @@ impl<'p> Body<'_, 'p> {
                 self.data(ty, &f.args, f.error.span);
             }
             None => f.args.iter().flatten().for_each(|x| {
-                self.synth(x);
+                let t = self.synth(x);
+                if self.it.solver.known(&t).holds_function() {
+                    let what = "a function is no data: it is an argument or the result of a `fn`";
+                    self.wrong(Diag::error("E-TYPE-MISMATCH", x.span, what));
+                }
             }),
         }
     }
@@ -702,7 +706,8 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
-    fn comparable(&mut self, t: &Type, span: Span) {
+    /// Whoever compares a `t` with another one by `==`, `in`, a row of a table or a step asks for this.
+    pub(super) fn comparable(&mut self, t: &Type, span: Span) {
         if self.it.solver.known(t).holds_function() {
             self.wrong(Diag::error("E-TYPE-MISMATCH", span, "a function equals nothing, not even itself"));
         }
@@ -802,6 +807,7 @@ impl<'p> Body<'_, 'p> {
                 }
             }
         }
+        self.comparable(&item, left.span);
         t
     }
 

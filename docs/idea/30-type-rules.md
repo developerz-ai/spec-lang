@@ -111,6 +111,8 @@ T-Else    d ⇐ T (or d = fail E) in each row ; e an item is m[k], or a member t
           an e with F = ∅ that is no Option, or has `none` for d, needs no `else`       W-LINT-DEAD-ELSE
           d is an operator's expression without brackets: two readings remain                 E-OPEN
 T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
+          S holds no function, for one equals nothing, not even itself: nor does it as an item of `in`, as what a
+          row of @cases or a step `e -> v` compares ; and no failure carries one           E-TYPE-MISMATCH
 T-Chain   a op b op' c  is  a op b and b op' c , b once ; all of == < <= , or all of == > >=       else E-OPEN
 T-Fail    E names an error; a new name declares itself ⊢ fail E ⇐ any T ! {E}
 T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches ;  a and b are not
