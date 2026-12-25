@@ -22,7 +22,7 @@ The order below is the order to read in. A size is that of the file, about four 
 
 ## To work on this repository
 
-- [AGENTS.md](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/CLAUDE.md): the rules, the map and the commands (7 kB)
+- [AGENTS.md](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/CLAUDE.md): the rules, the map and the commands (10 kB)
 - [Contributing](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/CONTRIBUTING.md): from a clone to a merged change (5 kB)
 - [The rules of the toolchain](src/CLAUDE.md): and which file holds what (7 kB)
 - [The grammar](docs/idea/25-grammar.md): as the parser and the reference checker read it (3 kB)
