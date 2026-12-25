@@ -14,7 +14,20 @@ import { ROOT, treeFiles } from "../lib/files.ts";
 import { Pool } from "./pool.ts";
 import { BUILD_LIMITS, capture, endAll, RUN_LIMITS } from "./process.ts";
 import { type Program, programs } from "./programs.ts";
-import { asked, changed, type Decl, declares, LEFT_OUT, type Question, questions, tested } from "./verbs.ts";
+import {
+  asked,
+  type Beside,
+  calls,
+  changed,
+  type Decl,
+  declares,
+  LEFT_OUT,
+  type Question,
+  questions,
+  tested,
+  theEnd,
+  written,
+} from "./verbs.ts";
 
 const HELP = `Usage: src/bin/same <binary>|itself [program]... [--verbs] [--threads N]... [--full] [--shard I/N] [--jobs N]
 
@@ -22,7 +35,7 @@ Asks <binary>, one built before a change, and the toolchain as it is now to test
 say byte for byte. \`itself\`: the one of now is asked both times. A program is the end of a path: \`sheet/src\`,
 \`corpus/f02-sums\`.
 
-  --verbs      ask every other verb too that only looks at a program, and print it in every language
+  --verbs      ask every other verb too, none of which changes a program, and print it in every language
   --threads N  how many threads the second one uses for a program (repeatable; default: 1 and 4; with \`itself\`: 4)
   --full       \`test\` samples as much as it does; else a fifth of it, which takes about a minute on eight cores
   --shard I/N  every N-th program, from the I-th
@@ -57,9 +70,9 @@ export function shard<T>(all: T[], part: string | undefined): T[] {
 }
 
 /** The whole reply; `undefined` when there was none in time. */
-async function said(binary: string, { args, threads }: Question, on: number): Promise<string | undefined> {
+async function said(binary: string, { args, threads, end }: Question, on: number): Promise<string | undefined> {
   const ran = await capture([binary, ...args, ...(threads ? ["--jobs", String(on)] : [])], RUN_LIMITS, ALONE);
-  return ran.ended ? undefined : `exit ${ran.code}\n${ran.out}${ran.err}`;
+  return ran.ended ? undefined : `exit ${ran.code}\n${end ? theEnd(ran.out) : ran.out}${ran.err}`;
 }
 
 /** One asked first, on one thread, and the one of now after it. */
@@ -109,24 +122,56 @@ class Asked {
 }
 
 /** The result in a reply to `--json`, as far as it has one. */
-function result(reply: string | undefined): { decls?: Decl[]; holes?: { name: string }[] } {
+function result(reply: string | undefined): { decls?: Decl[]; holes?: { name: string }[]; source?: string } {
   const line = reply?.split("\n")[1] ?? "";
   return (line.startsWith("{") ? JSON.parse(line).result : undefined) ?? {};
 }
 
-/** A program beside this one that differs from it a little; `undefined` when nothing in it can be changed so. */
-function neighbour(program: string, files: string[]): string | undefined {
+/**
+ * What some verbs need beside a program ([`Beside`]), in tmp/same/beside. A program finds the libraries of its proof of
+ * concept beside its directory, so both have to go along.
+ */
+function beside(program: string, files: string[], decls: Decl[]): Beside {
   const own = files.filter((f) => f.startsWith(`${program}/`) && f.endsWith(".slg"));
   const texts = own.map((f) => ({ f, text: readFileSync(join(ROOT, f), "utf8") }));
   const at = texts.findIndex(({ text }) => changed(text) !== undefined);
-  if (at < 0) return undefined;
-  const to = `tmp/same/changed/${program.replaceAll("/", "_")}`;
-  texts.forEach(({ f, text }, i) => {
-    const file = join(ROOT, to, f.slice(program.length + 1));
+  const to = `tmp/same/beside/${program.replaceAll("/", "_")}`;
+  const libs = files.filter((f) => f.startsWith(`${dirname(program)}/libs/`) && f.endsWith(".slg") && program.startsWith("pocs/"));
+  const write = (dir: string, source: string, text = readFileSync(join(ROOT, source), "utf8")) => {
+    const file = join(ROOT, dir, source);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, i === at ? (changed(text) ?? text) : text);
-  });
-  return to;
+    writeFileSync(file, text);
+  };
+  rmSync(join(ROOT, to), { recursive: true, force: true });
+  const out: Beside = {};
+  const log = calls(decls);
+  if (log !== undefined) {
+    write(to, "calls.jsonl", log);
+    out.log = `${to}/calls.jsonl`;
+  }
+  if (at < 0) return out;
+  for (const dir of [`${to}/changed`, `${to}/repository`]) for (const f of libs) write(dir, f);
+  for (const { f, text } of texts) write(`${to}/repository`, f, text);
+  commit(join(ROOT, to, "repository"));
+  for (const [i, { f, text }] of texts.entries()) {
+    for (const dir of ["changed", "repository"]) write(`${to}/${dir}`, f, i === at ? changed(text) : text);
+  }
+  return { ...out, changed: `${to}/changed/${program}`, repository: `${to}/repository/${program}` };
+}
+
+/** Makes `dir` a repository of git with all that is in it as its one commit, by nobody and at no time. */
+function commit(dir: string): void {
+  const nobody = { NAME: "nobody", EMAIL: "nobody", DATE: "2000-01-01T00:00:00Z" };
+  const by = Object.entries(nobody).flatMap(([key, v]) => [`GIT_AUTHOR_${key}`, `GIT_COMMITTER_${key}`].map((name) => [name, v]));
+  const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...Object.fromEntries(by) };
+  for (const args of [
+    ["init", "-q"],
+    ["add", "-A"],
+    ["commit", "-q", "-m", "as it was"],
+  ]) {
+    const { exitCode, stderr } = Bun.spawnSync(["git", ...args], { cwd: dir, env });
+    if (exitCode !== 0) throw new Error(`git ${args[0]} in ${dir}: ${stderr}`);
+  }
 }
 
 /** Whether both print the same files of these programs, in every language. Those that have none are left out. */
@@ -194,7 +239,8 @@ async function main(): Promise<number> {
         program,
         decls,
         holes.map((h) => h.name),
-        neighbour(program, files),
+        beside(program, files, decls),
+        await other(program, decls, (question) => ask(question, of)),
       );
       const rest = asked(program, every);
       leftOut += every.length - rest.length;
@@ -216,6 +262,15 @@ async function main(): Promise<number> {
     `${chosen.length} programs, ${replies} replies, ${threads.join(" and ")} thread(s): ${differ === 0 ? "every one is the same" : `${differ} differ`}${others}`,
   );
   return differ + late === 0 ? 0 : 1;
+}
+
+/** The first `fn` or rule that can be changed a little, so changed. Few are asked for: most programs have one early. */
+async function other(program: string, decls: Decl[], ask: (question: Question) => Promise<string | undefined>) {
+  for (const { decl } of decls.filter((d) => d.kind === "fn" || d.kind === "rule").slice(0, 8)) {
+    const source = changed(result(await ask(written(program, decl))).source ?? "");
+    if (source !== undefined) return { decl, source };
+  }
+  return undefined;
 }
 
 /** What a program is: its files with their names. */

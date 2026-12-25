@@ -137,14 +137,17 @@ A program can behave right and still be one that nobody would take. So a target 
 
 `src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. Nothing in the gate has the binary from before, so whoever makes the interpreter faster runs it. It samples a fifth of what `test` does; `--full` samples all of it.
 
-`src/bin/same itself --verbs` asks the one of now twice: in two processes, on one thread and on four, with no place to keep a result in. What an answer takes from an address in memory, from the order of a hash map or from which thread was first is another one the second time. The leg `same` runs it. It asks what each verb says that only looks at a program ([`verbs.ts`](verbs.ts)):
+`src/bin/same itself --verbs` asks the one of now twice: in two processes, on one thread and on four, with no place to keep a result in. What an answer takes from an address in memory, from the order of a hash map or from which thread was first is another one the second time. The leg `same` runs it. It asks what each verb says that can be asked without changing the program ([`verbs.ts`](verbs.ts)):
 
 | Verb | Asked |
 |---|---|
-| `test` | with digests; with the search for mends; `--coverage`; `--mutate` |
+| `test` | with digests; with the search for mends; `--coverage`; `--mutate`; as text, of which the end is compared: the mends, the verdict and the counts, without the time |
 | `edges` | each `fn` and each rule |
 | `fill` | each hole |
 | `diff` | against the same program with one bound, number or sign another |
+| `edit` | with `--dry-run`: one name another; one `fn` or rule with a bound, number or sign another |
+| `land` | in a repository of its own under `tmp/`, whose one commit is the program and whose files are that other one |
+| `retrace` | a log that calls each rule three times whose arguments are numbers, texts or truths. Each call is said to have replied nothing, so where a rule replies something the app was wrong |
 | `laws`, `ask`, `prove`, `story`, `lir`, `lir --eval`, `view` with its diagrams | the whole program |
 | `build` | the checks of every program in every language: each file is compared |
 
@@ -156,5 +159,5 @@ That one process says the same however it works something out is asked by the le
 
 - Agreement is of statuses and digests: a diagnostic's code and message are compared for the engine alone, through `expected.tsv`.
 - A digest says that two runs differ, not where; run the check on both sides to see.
-- `same` does not ask the verbs that write (`edit`, `init`, `land --dispute`), that need a history (`land`), a log (`retrace`) or a call (`run`), nor `bench`, whose answer is a time. It compares `--json`: for a person `test` prints a red check when it is known, so with many threads the order of those is another each time. Two processes can agree by chance. The questions of `LEFT_OUT` in [`verbs.ts`](verbs.ts) are not asked at all: each took more than 60 s of processor time on a runner. Any other that gets no answer in 180 s makes the leg red, so a hang shows, but not one of a question on that list.
+- `same` does not ask `init`, which writes, `run`, which needs a call, nor `bench`, whose answer is a time. For a person `test` prints a red check when it is known, so with many threads the order of those is another each time, and with it which of two that fail alike is told in full; only what stands behind them is compared. Two processes can agree by chance. The questions of `LEFT_OUT` in [`verbs.ts`](verbs.ts) are not asked at all: each took more than 60 s of processor time on a runner. Any other that gets no answer in 180 s makes the leg red, so a hang shows, but not one of a question on that list.
 - CPU seconds count the processes of a command's group. A daemon that outlives it, such as a compiler cache, is not in them, and they are read from `/proc`: on a system without it only the clock ends a command.
