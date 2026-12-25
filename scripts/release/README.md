@@ -11,7 +11,9 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 | `install.sh`, `install.ps1` | what a user runs: the file for the machine, checked against its sum, put into place |
 | `try-npm.sh`, `try-brew.sh` | installs what npm and Homebrew would get, from a registry and a tap on this machine |
 | `version.sh`, `bump.ts <version>` | the version of this commit, from `src/Cargo.toml`; and setting it there and where it is repeated |
-| `promises.ts`, `promised.json` | the codes and tools that programs go by, as the last release had them: a test asks that none is gone within a major version |
+| `promises.ts`, `promised.json` | what people and programs go by, as the last release had it: codes, words, names, notes, options, tools, the keys of `--json` ([stability](../../docs/STABILITY.md)) |
+| `promised.ts` | whether all of that is there still, and what is new; the leg `promises`. `ask.ts` has its questions, `replies.ts` takes the answers apart. Before 1.0 what is meant to go goes with `--write` |
+| `keep.ts` | a program, a lock file, a ledger and a store of this version, for the later ones to read: [`src/kept/`](../../src/kept/README.md) |
 | `licenses.ts`, `musl.txt` | `LICENSES.txt` in every archive and package: the crates inside, Rust's standard library and musl, each with its notices |
 | `compare.ts` | what the same work costs with several binaries: [the allocator](#the-allocator-on-linux) |
 | `platforms.ts` | the machines there is a release for, and what npm calls them |
@@ -25,7 +27,7 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 ## To make one
 
 1. Write in [`CHANGELOG.md`](../../CHANGELOG.md) what has changed, under `## [<version>] - unreleased`. Its section becomes the notes.
-2. `bun scripts/release/bump.ts <version>` writes the version into `src/Cargo.toml`, the lock file and the manifests of the editors, and today's date into the changelog. A test holds them together. Land it.
+2. `bun scripts/release/bump.ts <version>` writes the version into `src/Cargo.toml`, the lock file and the manifests of the editors, and today's date into the changelog; a test holds them together. Then it builds the toolchain, asks it for what it promises, writes `promised.json` and `src/kept/<version>/`, and says what is new, for the changelog. It ends with 1 where something is gone that this major version promised. Land it.
 3. Rehearse that commit, below.
 4. Tag it `v<version>` and push the tag. The workflow refuses a tag that names another version, attests every file, and leaves a draft.
 5. Read the draft, then publish it. From then on this works on Linux, macOS and in Git Bash:

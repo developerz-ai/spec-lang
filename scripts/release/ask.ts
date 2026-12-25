@@ -1,0 +1,261 @@
+// Asks a binary of the toolchain for what it promises: its options, and the keys of `--json` in every answer of every verb.
+// A key counts once a question here shows it, so a test holds the keys that the sources set against what is shown.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { join } from "node:path";
+import { beside, commit } from "../corpus/beside.ts";
+import { Pool } from "../corpus/pool.ts";
+import { capture, RUN_LIMITS } from "../corpus/process.ts";
+import { type Decl, declares, written as inFull, questions } from "../corpus/verbs.ts";
+import { ROOT, treeFiles } from "../lib/files.ts";
+import { options, type Promises, sorted, written } from "./promises.ts";
+import { formOf, forms, isObject, type Json, type Seen, see, shown } from "./replies.ts";
+
+/** Asked all that src/bin/same asks. The fewest that show what every program of the corpus and of golden/ shows together. */
+const PROGRAMS = [
+  ...["app-parcels", "app-without-store", "draws-of-patterns", "f02-sums", "f26-state-ownership", "holes-in-lambdas"],
+  ...["laws-given-a-world", "laws-over-two-traces-in-a-world", "laws-that-stop", "notes-budgets", "runs-of-a-check"],
+  ...["vocab-infra-cluster", "vocab-remembers", "world-faults"],
+].map((name) => `src/corpus/${name}`);
+const GOLDEN = [
+  ...["E-ACCESS-MISSING/app", "E-CLAIM-POST/old-without-a-value", "E-CLAIM-PRE/prove-a-call-that-owes", "E-LABEL-FLOW/tenant-stop"],
+  ...[
+    "E-NOTE-PLACE/cases-on-rule",
+    "E-PENDING/a-task-nobody-waits-for",
+    "E-VACUOUS/nobody-came",
+    "F-LAW/prove-a-law-that-is-missing",
+    "F-TEST/what-an-assert-saw",
+  ],
+  ...["W-LINT-FAIL-UNUSED/divisor", "W-LINT-UNUSED-DECL/state-read-by-a-law"],
+].map((name) => `src/golden/${name}`);
+
+const SUMS = "src/corpus/f02-sums";
+const DIR = "tmp/promises";
+/** No place to keep a result in, and one: with it a check that fails again says so, and printed checks are built. */
+const ALONE = { SPEC_LANG_CACHE: "", XDG_CACHE_HOME: "", HOME: "" };
+const KEEPS = { ...ALONE, SPEC_LANG_CACHE: join(ROOT, DIR, "cache") };
+
+/** Small programs: one to change, two with a law that is false, of which one is about somebody, and one that is well; the start of a law that another leaves no world for. */
+const TOYS = {
+  shop: `type Card = Plain | Gift(to: Text);
+
+state cards: List[Card] = [];
+
+fn price(n: 0..=9) -> Int = n * 3;
+
+fn says(c: Card) -> Text = match c {
+  Plain => "plain";
+  _ => "a gift";
+}
+
+fn open(n: Int) -> Int = ?open;
+
+@cases(1 -> 1, 2 -> 4)
+fn square(n: Int) -> Int = ?square;
+
+@uses(cards.write)
+@guard(cards.size < 3 else Full)
+pub rule buy(c: Card) = { cards.push(c); }
+
+test one = {
+  buy(Plain);
+  assert price(cards.size) == 3 and says(Plain) == "plain";
+}
+`,
+  tank: `state level: Int = 0;
+
+@uses(level.write)
+pub rule fill(n: 1..=9) = { level = level + n; }
+
+law low(t: Trace[fill]) = t.states.all(it.level < 12);
+`,
+  hall: `state rows: List[Int] = [];
+
+@uses(rows.write)
+pub rule up() = { rows.push(0); }
+
+pub rule native() = foreign c "native";
+
+law is_long(t: Trace[up]) = t.states.all(it.rows.size >= 50);
+
+law keyed(t: Trace[up]) = t.steps.all(it.after.rows.size == it.before.rows.size + 1);
+`,
+  door: `@pii
+state inside: List[Text] = [];
+
+@uses(inside.write)
+pub rule enter(@pii name: Text) = { inside.push(name); }
+
+law empty(t: Trace[enter]) = t.states.all(it.inside.size < 2);
+`,
+  till: `state sum: Int = 0;
+
+@uses(sum.write)
+pub rule put(n: 1..=9) = { sum = sum + n; }
+
+@cases(1 -> 2)
+fn twice(n: Int) -> Int = n * 2;
+
+test one = {
+  put(3);
+  assert sum == 3 and twice(2) == 4;
+}
+`,
+};
+type Toy = (of: keyof typeof TOYS) => string;
+
+type Reply = { [key: string]: Json };
+type Ask = (args: string[], env?: Record<string, string>) => Promise<Reply | undefined>;
+
+/**
+ * What there is to ask that `same` does not: the modes of a verb, and what a program has to be changed for. Each with the form
+ * of the answer it is here for: one that says something else shows nothing, so it is an error.
+ */
+function others(toy: Toy): [form: string, ...args: string[]][] {
+  const shop = toy("shop");
+  const edit = (...args: string[]) => ["edit", shop, "--dry-run", ...args];
+  return [
+    ["doctor", "doctor", "src/corpus/app-store"],
+    ["test", "test", toy("door")],
+    ["explain", "explain"],
+    ["explain", "explain", "1"],
+    ["explain", "explain", "@guard"],
+    ["explain", "explain", "E-CASE"],
+    ["run", "run", SUMS, "area(Dot)"],
+    ["run", "run", shop, "buy(Plain); cards"],
+    ["test", "test", SUMS, "--stream"],
+    ["test", "test", toy("tank"), "--stream"],
+    ["test", "test", "src/golden/F-CASE/refusal", "--fail-fast"],
+    ["test", "test", toy("hall")],
+    ["test --find", "test", toy("hall"), "--find", "t.states.last.rows.size == 2"],
+    ["test --find", "test", toy("till"), "--find", "t.states.last.sum == 11"],
+    ["test --find", "test", toy("till"), "--find", "t.states.last.sum < 0", "--traces", "5"],
+    ["test", "test", SUMS, "sums.area"],
+    ["test", "test", SUMS, "--on", "ts"],
+    ["view <decl>", "view", shop, "shop.buy"],
+    ["view <decl>", "view", "src/golden/B-FOREIGN/every-check", "main.bit"],
+    ["a question without an answer", "view", shop, "nowhere"],
+    ["view --as", "view", shop, "--as", "pseudo"],
+    ["edges", "edges", "src/corpus/vocab-own-kind", "hall.seats.up"],
+    ["build", "build", "src/corpus/app-store", "--app", "ShelfBun", "--out", `${DIR}/app`],
+    ["build", "build", SUMS, "--target", "ts", "--tests", "--out", `${DIR}/tests`],
+    ["bench", "bench", SUMS, "--target", "ts", "--times", "1", "--out", `${DIR}/bench`],
+    ["edit", ...edit("--remove", "shop.one")],
+    ["edit, refused", ...edit("--replace", "shop.price", "--with", "")],
+    ["edit, refused", ...edit("--remove", "shop.none")],
+    ["edit, refused", ...edit("--replace", "shop.price", "--with", "fn price(n: 0..=9) -> Int = n * 4;", "--base", "i:000000000000")],
+    ["edit", ...edit("--replace", "shop.Card", "--with", "type Card = Plain | Gift(to: Text) | Lost;")],
+    ["fill", "fill", shop],
+    ["fill <hole>", "fill", shop, "open"],
+    ["fill <hole>", "fill", shop, "square"],
+    ["fill <hole>", "fill", toy("shop"), "square", "--write", "1"],
+    ["laws --write", "laws", toy("till"), "--write", "1"],
+  ];
+}
+
+/** Questions in turn: a case that fails is kept, fails again and is replayed; a commit says why something is weaker. */
+async function inTurn(toy: Toy, ask: Ask): Promise<void> {
+  const tank = toy("tank");
+  const found = await ask(["test", tank], KEEPS);
+  writeFileSync(join(ROOT, tank, "tank.slg"), TOYS.tank.replace("< 12", "< 11"));
+  // Behind a name that is no place for a source: it is not read, and that is said.
+  mkdirSync(join(ROOT, tank, "out"));
+  writeFileSync(join(ROOT, tank, "out/other.slg"), TOYS.till);
+  await ask(["test", tank], KEEPS);
+  const [, handle] = /"replay":"([^"]+)"/.exec(JSON.stringify(found)) ?? [];
+  if (handle === undefined) throw new Error("no counterexample can be replayed");
+  await ask(["test", tank, "--replay", handle], KEEPS);
+
+  const till = toy("till");
+  const other = toy("till");
+  writeFileSync(join(ROOT, other, "till.slg"), TOYS.till.replace("n * 2", "n * 3"));
+  await ask(["diff", till, other, "--story"], KEEPS);
+  const file = join(ROOT, till, "till.slg");
+  commit(join(ROOT, till));
+  writeFileSync(file, TOYS.till.replace("@cases(1 -> 2)\n", ""));
+  commit(join(ROOT, till), "Less is asked\n\nWeakens: till.twice: the test asks it\nWeakens: till.none: there is no such name");
+  await ask(["land", "HEAD~1", till], KEEPS);
+}
+
+/** All that this binary promises, and every key it was seen to say, promised or not. */
+export async function promises(binary: string, version: string): Promise<{ now: Promises; keys: Set<string> }> {
+  const seen: Seen = new Map();
+  const say = async (args: string[], env: Record<string, string>): Promise<Reply | undefined> => {
+    const { out, ended, err } = await capture([binary, ...args, "--json"], RUN_LIMITS, env);
+    if (ended !== undefined) throw new Error(`${args.join(" ")}: ${err.trim()}`);
+    const lines = out.split("\n").filter((line) => line.startsWith("{"));
+    if (lines.length === 0) throw new Error(`${args.join(" ")}: no answer: ${err.trim()}`);
+    const replies = lines.map((line) => JSON.parse(line) as Reply);
+    for (const reply of replies) see(seen, args[0] ?? "", reply);
+    return replies.at(-1);
+  };
+  const pool = new Pool(availableParallelism());
+  const ask: Ask = (args, env = ALONE) =>
+    pool.run(0, () =>
+      say(
+        args.filter((a) => a !== "--json"),
+        env,
+      ),
+    );
+
+  rmSync(join(ROOT, DIR), { recursive: true, force: true });
+  const files = treeFiles();
+  let copies = 0;
+  // Each time another copy: some questions write into it, and all are asked at once.
+  const toy: Toy = (of) => {
+    const dir = `${DIR}/${of}-${++copies}`;
+    mkdirSync(join(ROOT, dir), { recursive: true });
+    writeFileSync(join(ROOT, dir, `${of}.slg`), TOYS[of]);
+    return dir;
+  };
+  await Promise.all([
+    ...[...PROGRAMS, ...GOLDEN].map(async (program) => {
+      const [{ decls = [] }, { holes = [] }] = [await ask(declares(program).args), await ask(["fill", program])].map(
+        (reply) => (reply?.result ?? {}) as { decls?: Decl[]; holes?: { name: string }[] },
+      ) as [{ decls?: Decl[] }, { holes?: { name: string }[] }];
+      const made = beside(`${DIR}/beside`, program, files, decls);
+      const all = questions(
+        program,
+        decls,
+        holes.map((h) => h.name),
+        made,
+      );
+      const inJson = all.map(({ args }) => args).filter((args) => args.includes("--json") && args[0] !== "lir");
+      await Promise.all([...inJson, ...decls.slice(0, 1).map((d) => inFull(program, d.decl).args)].map((args) => ask(args)));
+    }),
+    ...others(toy).map(async ([form, ...args]) => {
+      const { result } = (await ask(args, KEEPS)) ?? {};
+      const got = isObject(result) ? formOf(args[0] ?? "", result) : args[0];
+      if (got !== form) throw new Error(`${args.join(" ")}: meant to show \`${form}\`, and it answers with \`${got}\``);
+    }),
+    inTurn(toy, ask),
+    // Where there is no compiler it says what is lacking.
+    ask(["doctor"], { ...ALONE, PATH: "" }),
+  ]);
+  const fish = await capture([binary, "completions", "fish"], RUN_LIMITS, ALONE);
+  const all = options(fish.out);
+  // No shell completes these, so each is tried: one that is not known ends with 2.
+  const known = async (...args: string[]) => (await capture([binary, ...args], RUN_LIMITS, ALONE)).code === 0;
+  const tried = [
+    ...["--help", "-h", "--version", "-V"].map((flag) => [flag]),
+    ...Object.keys(all).flatMap((of) => [
+      [of, "--help"],
+      [of, "-h"],
+    ]),
+  ];
+  await Promise.all(
+    tried.map(async (args) => {
+      const [flag = "", of = "spec-lang"] = args.toReversed();
+      if (await pool.run(0, () => known(...args))) all[of] = { ...all[of], [flag]: "nothing" };
+    }),
+  );
+  return {
+    now: {
+      version,
+      ...written(),
+      options: sorted(Object.entries(all).map(([of, own]) => [of, sorted(Object.entries(own))])),
+      replies: forms(seen),
+    },
+    keys: shown(seen),
+  };
+}

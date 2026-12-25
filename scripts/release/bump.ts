@@ -1,11 +1,16 @@
 // Makes this commit the one of a version: writes it into src/Cargo.toml and wherever else it has to stand, the date into
-// CHANGELOG.md, and what the release promises into promised.json. Usage: bun scripts/release/bump.ts <version>
+// CHANGELOG.md, what the release promises into promised.json, and what a project of it has on its disk into src/kept/. For the
+// last two it builds the toolchain. Usage: bun scripts/release/bump.ts <version>
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { matching } from "../gate/inputs.ts";
+import { matching, Tree } from "../gate/inputs.ts";
+import { toolchain } from "../gate/toolchain.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
+import { promises } from "./ask.ts";
 import { CHANGELOG } from "./changelog.ts";
-import { PROMISED, promises } from "./promises.ts";
+import { keep } from "./keep.ts";
+import { gone, write } from "./promised.ts";
+import { added, promised } from "./promises.ts";
 
 /** The manifests of the editors, each with a version of its own field: their shops read nothing else. */
 const MANIFESTS = ["editors/*/{package.json,tree-sitter.json,extension.toml}"];
@@ -48,6 +53,17 @@ if (import.meta.main) {
     console.error(`CHANGELOG.md has no section "## [${to}] - unreleased": write what has changed, then run this again`);
     process.exit(1);
   }
-  writeFileSync(PROMISED, `${JSON.stringify(promises(to), null, 2)}\n`);
+  const binary = await toolchain(new Tree());
+  const then = promised();
+  const { now } = await promises(binary, to);
+  const lost = then === undefined ? [] : gone(then, now);
+  if (lost.length > 0) {
+    console.error(`${then?.version} promised this for its whole major version (docs/STABILITY.md):\n${lost.join("\n")}`);
+    process.exit(1);
+  }
+  write(now);
   console.log("scripts/release/promised.json");
+  console.log(keep(binary, to));
+  const comes = then === undefined ? [] : added(then, now);
+  if (comes.length > 0) console.log(`new since ${then?.version}, for CHANGELOG.md:\n  ${comes.join("\n  ")}`);
 }

@@ -5,29 +5,17 @@
 // Usage: src/bin/same --help.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
 import { PRINTERS } from "../gate/sources.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
+import { beside } from "./beside.ts";
 import { Pool } from "./pool.ts";
 import { BUILD_LIMITS, capture, endAll, RUN_LIMITS } from "./process.ts";
 import { type Program, programs } from "./programs.ts";
-import {
-  asked,
-  type Beside,
-  calls,
-  changed,
-  type Decl,
-  declares,
-  LEFT_OUT,
-  type Question,
-  questions,
-  tested,
-  theEnd,
-  written,
-} from "./verbs.ts";
+import { asked, changed, type Decl, declares, LEFT_OUT, type Question, questions, tested, theEnd, written } from "./verbs.ts";
 
 const HELP = `Usage: src/bin/same <binary>|itself [program]... [--verbs] [--threads N]... [--full] [--shard I/N] [--jobs N]
 
@@ -127,53 +115,6 @@ function result(reply: string | undefined): { decls?: Decl[]; holes?: { name: st
   return (line.startsWith("{") ? JSON.parse(line).result : undefined) ?? {};
 }
 
-/**
- * What some verbs need beside a program ([`Beside`]), in tmp/same/beside. A program finds the libraries of its proof of
- * concept beside its directory, so both have to go along.
- */
-function beside(program: string, files: string[], decls: Decl[]): Beside {
-  const own = files.filter((f) => f.startsWith(`${program}/`) && f.endsWith(".slg"));
-  const texts = own.map((f) => ({ f, text: readFileSync(join(ROOT, f), "utf8") }));
-  const at = texts.findIndex(({ text }) => changed(text) !== undefined);
-  const to = `tmp/same/beside/${program.replaceAll("/", "_")}`;
-  const libs = files.filter((f) => f.startsWith(`${dirname(program)}/libs/`) && f.endsWith(".slg") && program.startsWith("pocs/"));
-  const write = (dir: string, source: string, text = readFileSync(join(ROOT, source), "utf8")) => {
-    const file = join(ROOT, dir, source);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, text);
-  };
-  rmSync(join(ROOT, to), { recursive: true, force: true });
-  const out: Beside = {};
-  const log = calls(decls);
-  if (log !== undefined) {
-    write(to, "calls.jsonl", log);
-    out.log = `${to}/calls.jsonl`;
-  }
-  if (at < 0) return out;
-  for (const dir of [`${to}/changed`, `${to}/repository`]) for (const f of libs) write(dir, f);
-  for (const { f, text } of texts) write(`${to}/repository`, f, text);
-  commit(join(ROOT, to, "repository"));
-  for (const [i, { f, text }] of texts.entries()) {
-    for (const dir of ["changed", "repository"]) write(`${to}/${dir}`, f, i === at ? changed(text) : text);
-  }
-  return { ...out, changed: `${to}/changed/${program}`, repository: `${to}/repository/${program}` };
-}
-
-/** Makes `dir` a repository of git with all that is in it as its one commit, by nobody and at no time. */
-function commit(dir: string): void {
-  const nobody = { NAME: "nobody", EMAIL: "nobody", DATE: "2000-01-01T00:00:00Z" };
-  const by = Object.entries(nobody).flatMap(([key, v]) => [`GIT_AUTHOR_${key}`, `GIT_COMMITTER_${key}`].map((name) => [name, v]));
-  const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...Object.fromEntries(by) };
-  for (const args of [
-    ["init", "-q"],
-    ["add", "-A"],
-    ["commit", "-q", "-m", "as it was"],
-  ]) {
-    const { exitCode, stderr } = Bun.spawnSync(["git", ...args], { cwd: dir, env });
-    if (exitCode !== 0) throw new Error(`git ${args[0]} in ${dir}: ${stderr}`);
-  }
-}
-
 /** Whether both print the same files of these programs, in every language. Those that have none are left out. */
 async function printed(before: string, now: string, programs: Program[]): Promise<string[]> {
   const dirs = ["was", "now"].map((side) => join(ROOT, "tmp/same/printed", side));
@@ -239,7 +180,7 @@ async function main(): Promise<number> {
         program,
         decls,
         holes.map((h) => h.name),
-        beside(program, files, decls),
+        beside("tmp/same/beside", program, files, decls),
         await other(program, decls, (question) => ask(question, of)),
       );
       const rest = asked(program, every);

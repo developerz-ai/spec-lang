@@ -11,7 +11,6 @@ import { formula, sums } from "./homebrew.ts";
 import { library, linked, page } from "./licenses.ts";
 import { nameOf, packages } from "./npm.ts";
 import { archive, binary, PLATFORMS } from "./platforms.ts";
-import { broken, promised, promises } from "./promises.ts";
 import { registry } from "./registry.ts";
 import { version } from "./version.ts";
 
@@ -107,35 +106,6 @@ describe("one version", () => {
     expect(files.map((f) => f.file)).toContain("editors/vscode/package.json");
     expect(files.filter((f) => f.version !== version())).toEqual([]);
     expect(new Set(locked(readFileSync(join(ROOT, "src/Cargo.lock"), "utf8")))).toEqual(new Set([version()]));
-  });
-});
-
-describe("what a major version promises", () => {
-  it("is all there still", () => {
-    const now = promises(version());
-    expect([now.codes.length > 50, now.codes.includes("E-PARSE"), Object.keys(now.tools).includes("view")]).toEqual([true, true, true]);
-    const last = promised();
-    const major = (v: string) => v.split(".")[0];
-    if (last === undefined) expect(major(version())).toBe("0");
-    else if (major(last.version) === major(version())) expect(broken(last, now)).toEqual([]);
-  });
-
-  it("is broken by what is gone or newly asked for, and by nothing that is new", () => {
-    const tool = (args: string[], required: string[] = []) => ({ arguments: args, required });
-    const then = { version: "1.0.0", codes: ["E-A", "E-B"], tools: { view: tool(["decl", "as"]), edit: tool([]) } };
-    const more = {
-      version: "1.1.0",
-      codes: ["E-A", "E-B", "E-C"],
-      tools: { ...then.tools, view: tool(["decl", "as", "kind"]), test: tool([]) },
-    };
-    expect(broken(then, more)).toEqual([]);
-    const less = { version: "1.1.0", codes: ["E-A"], tools: { view: tool(["decl", "seed"], ["seed"]) } };
-    expect(broken(then, less)).toEqual([
-      "the code E-B is gone",
-      "the tool view takes no as any more",
-      "the tool view asks for seed now",
-      "the tool edit is gone",
-    ]);
   });
 });
 

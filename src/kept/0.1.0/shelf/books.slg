@@ -1,0 +1,50 @@
+// What an app stores: the states of the modules that hold a rule it can reach. This module and shelf.loans are in the
+// app, shelf.room is not. `runs.txt` plays the app, as each target prints it, against exact bytes.
+
+use cli;
+
+type No = Int where self >= 1;
+type Book(no: No, title: Text);
+type Box = Empty | Holds(box: Box);
+
+// Before the single value here, behind it in the file.
+state titles: Map[No, Book];
+// Also a state of shelf.loans: both take their whole path.
+state count: Int = 0;
+// As deep as somebody likes, and the file is not.
+state box: Box = Empty;
+
+@why("one more book, on the next place")
+@on(cli("add"))
+@uses(titles.write, count.write, out.write)
+pub rule add(title: Text) = {
+  count = count + 1;
+  titles[count] = Book(no: count, title: title);
+  out.line("{count}");
+}
+
+@why("a book keeps its number on another place, so the place says no more what stands there")
+@on(cli("move"))
+@uses(titles[from].write, titles[to].write, out.write)
+@guard(from in titles else NoBook)
+pub rule move(from: No, to: No) = {
+  let book = titles[from];
+  titles.remove(from);
+  titles[to] = book;
+  out.line("{book.no} on {to}");
+}
+
+@why("what stands where")
+@on(cli("list"))
+@uses(titles.read, count.read, out.write)
+pub rule all() = {
+  for place in titles.keys { out.line("{place}: {titles[place].title}"); }
+  out.line("{count} added");
+}
+
+@why("the box goes into a new one, as often as asked")
+@on(cli("wrap"))
+@uses(box.write)
+pub rule wrap(times: Int) = {
+  for _ in 1..=times { box = Holds(box: box); }
+}

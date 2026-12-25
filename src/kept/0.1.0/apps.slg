@@ -1,0 +1,37 @@
+// One app, once for each language.
+
+use cli;
+use shelf.books;
+use shelf.loans;
+
+@why("the shelf as one static binary")
+@target(rust)
+@bin("book-shelf")
+@store(file(".shelf.json"))
+app ShelfRust(rules: [
+  books.add, books.move, books.all, books.wrap, loans.lend, loans.clear, loans.show,
+]);
+
+@why("the shelf as a Bun program")
+@target(bun)
+@bin("book-shelf")
+@store(file(".shelf.json"))
+app ShelfBun(rules: [
+  books.add, books.move, books.all, books.wrap, loans.lend, loans.clear, loans.show,
+]);
+
+@why("the shelf as a Ruby program")
+@target(ruby)
+@bin("book-shelf")
+@store(file(".shelf.json"))
+app ShelfRuby(rules: [
+  books.add, books.move, books.all, books.wrap, loans.lend, loans.clear, loans.show,
+]);
+
+@why("the shelf as one static binary")
+@target(cpp)
+@bin("book-shelf")
+@store(file(".shelf.json"))
+app ShelfCpp(rules: [
+  books.add, books.move, books.all, books.wrap, loans.lend, loans.clear, loans.show,
+]);

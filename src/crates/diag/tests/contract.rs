@@ -44,10 +44,6 @@ fn conserved() -> (SourceMap, Diag) {
         shrunk: (9, 1),
         test: "test conserved_counterexample = {\n  deposit(#1, amount: 1);\n}".into(),
     });
-    d.suspects = vec![
-        Suspect { kind: SuspectKind::Body, decl: "bank.transfer".into() },
-        Suspect { kind: SuspectKind::Law, decl: "bank.conserved".into() },
-    ];
     d.fixes = vec![Fix {
         does: "refuses it".into(),
         edits: vec![Edit { span: Span { hi: guard.lo, ..guard }, text: "@guard(from != to else Same)\n".into() }],
@@ -63,10 +59,6 @@ fn conserved() -> (SourceMap, Diag) {
         effect: Effect::Weakens,
         checked: Checked { green: 6, red: 1, breaks: vec![] },
     });
-    d.otherwise = Some("land --dispute conserved".into());
-    d.evidence = Some(Evidence { before: "sampled".into(), after: "refuted".into(), trusts: strings(&["engine"]) });
-    d.owner = Some("the owner of conserved".into());
-    d.hole = Some(Hole { name: "rest".into(), live: vec![("a".into(), "1".into()), ("b".into(), "2".into())] });
     d.related = strings(&["bank.keeps_all", "bank.round_trip"]);
     d.cost = Some(Cost { ran: 3, cached: 32, steps: 10_422, dropped: 2, untried: 5 });
     (map, d)
@@ -95,13 +87,8 @@ failure[F-LAW]: law conserved is false
          test conserved_counterexample = {{
            deposit(#1, amount: 1);
          }}
-   = one of these is wrong: body bank.transfer, law bank.conserved
    = fix: refuses it: insert `@guard(from != to else Same)` at 2:1 (strengthens; 7 checks green; no longer compile: bank.sweep)
    = not: asks for less: delete `law conserved(t: Trace[transfer]) = t.steps.all(same(it));` (weakens; 6 checks green, 1 red)
-   = otherwise: land --dispute conserved
-   = evidence: sampled -> refuted, trusts engine
-   = who decides: the owner of conserved
-   = hole: ?rest, where a = 1, b = 2
    = card: {}
 {form}   = the same cause: bank.keeps_all, bank.round_trip
    = seed 7
@@ -140,7 +127,6 @@ fn json_says_all_of_it() {
         r##""trace":["transfer(#1, to: #1, amount: 1)"],"brokeAt":1,"changed":["bank.accounts[#1]: 1 -> 2"],"##
             .to_string(),
         r##""with":{"n":"3"},"test":"test conserved_counterexample = {\n  deposit(#1, amount: 1);\n}"},"##.to_string(),
-        r#""suspects":[{"kind":"body","decl":"bank.transfer"},{"kind":"law","decl":"bank.conserved"}],"#.to_string(),
         r#""edits":[],"alternatives":[],"#.to_string(),
         format!(
             r#""fixes":[{{"does":"refuses it","edits":[{{"at":{},"text":"@guard(from != to else Same)\n"}}],"#,
@@ -149,10 +135,7 @@ fn json_says_all_of_it() {
         r#""effect":"strengthens","checked":{"green":7,"red":0,"breaks":["bank.sweep"]}}],"#.to_string(),
         format!(r#""refused":{{"does":"asks for less","edits":[{{"at":{},"text":""}}],"#, place(1, 1, 1, 59)),
         r#""effect":"weakens","checked":{"green":6,"red":1,"breaks":[]}},"#.to_string(),
-        r#""otherwise":"land --dispute conserved","#.to_string(),
-        r#""evidence":{"before":"sampled","after":"refuted","trusts":["engine"]},"#.to_string(),
         r#""cost":{"ran":3,"cached":32,"steps":10422,"dropped":2,"untried":5},"#.to_string(),
-        r#""owner":"the owner of conserved","hole":{"name":"rest","live":{"a":"1","b":"2"}},"#.to_string(),
         format!(r#""lesson":{{"card":{},"form":{}}},"#, Json::from(lesson.card), Json::from(lesson.form)),
         r#""related":["bank.keeps_all","bank.round_trip"],"notes":["seed 7"]}"#.to_string(),
     ];

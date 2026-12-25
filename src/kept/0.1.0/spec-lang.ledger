@@ -1,0 +1,7 @@
+{"ledger":3,"by":"0.1.0","kernel":2,"encode":5,"steps":4000,"runs":100,"seed":0}
+{"claim":"shelf.books.add#Book.no","kind":"type","static":"stated","hash":"p:e15d462fa614","trusts":[]}
+{"claim":"shelf.books.add#claims","kind":"claims","static":"proven","count":2,"hash":"p:e15d462fa614","trusts":["encode@5:sampled","kernel@2:assumed","shelf.books.add#Book.no:stated"]}
+{"claim":"shelf.books.move#claims","kind":"claims","static":"proven","count":3,"hash":"p:cebdf4c18a51","trusts":["encode@5:sampled","kernel@2:assumed"]}
+{"claim":"shelf.loans.lend#claims","kind":"claims","static":"proven","count":1,"hash":"p:3f64d26b4e88","trusts":["encode@5:sampled","kernel@2:assumed"]}
+{"claim":"shelf.loans.readers_have_room","kind":"law","static":"proven","count":1,"hash":"p:400102927f14","trusts":["encode@5:sampled","kernel@2:assumed","room:assumed"]}
+{"claim":"shelf.tests.walk.every_step_is_counted","kind":"law","static":"sampled","runs":100,"hash":"p:abc24a11a48f","trusts":[]}
