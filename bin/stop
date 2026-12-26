@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Ends a development session; currently no managed services are configured to stop.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-# shellcheck source=scripts/lib/help.sh
-source scripts/lib/help.sh
-# Nothing detected to stop (no compose file at the repo root). Replace with the command
-# that stops what bin/dev starts: idempotent, exit 0 when nothing runs, never remove data.
-true

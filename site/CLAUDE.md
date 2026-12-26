@@ -17,6 +17,6 @@ The gate is the repo root’s: `bin/check` (see the root `CLAUDE.md`).
 ## Conventions
 
 - Keep printed examples reproducible and source-backed.
-- Use `site/bin/serve` to inspect the built site locally; this run returned HTTP 200 at its root.
+- Use `site/bin/serve` to inspect the built site locally; stop the foreground server with Ctrl+C.
 - Preserve the `/spec-lang/` base-path behavior.
-- Run the site gate leg for generation and browser checks; browser checks failed on this box.
+- Run the site gate leg for generation and browser checks.

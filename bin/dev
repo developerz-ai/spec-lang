@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-# Starts the development commands for this checkout; use --help without starting them.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-# shellcheck source=scripts/lib/help.sh
-source scripts/lib/help.sh
-scripts/setup/tools.sh need bun
-(cd 'editors' && bun dev) & (cd 'play' && bun dev) & (cd 'scripts' && bun dev) & (cd 'site' && bun dev) & (cd 'src' && cargo run) & (cd 'editors/zed' && cargo run) & (cd 'pocs/chess/scripts' && bun dev) & (cd 'pocs/consensus/scripts' && bun dev) & (cd 'pocs/platformer/assets' && bun dev) & (cd 'pocs/platformer/scripts' && bun dev) & (cd 'pocs/sheet/page' && bun dev) & (cd 'pocs/shop-api/scripts' && bun dev) & (cd 'pocs/todo-app/scripts' && bun dev) & (cd 'pocs/together/scripts' && bun dev) & wait

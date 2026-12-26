@@ -27,10 +27,9 @@
 ## `scripts` — unprovable
 
 - bin/setup already present, left alone
-- bin/dev established
+- Development entry point: `site/bin/serve` serves the built site in the foreground.
 - bin/check already present, left alone
-- bin/stop established
-- down: ./bin/stop (bin)
+- Stop the foreground server with Ctrl+C; no root service wrappers are provided.
 - ./bin/setup at head: red, exit 1 (0.0s)
 
 ## `wiring` — ok
@@ -45,17 +44,6 @@
 
 - landed 0 of 3 asked
 - still missing: GITHUB_TOKEN, GITHUB_API_URL, HOMEBREW_TAP_KEY
-
-## `layout` — gap
-
-- migration to the house layout filed as tasks
-- packages/cli: 1 move(s) planned as one task
-- packages/control: 1 move(s) planned as one task
-- packages/core: 1 move(s) planned as one task
-- packages/desktop: 1 move(s) planned as one task
-- packages/embedded: 1 move(s) planned as one task
-- packages/errors: 1 move(s) planned as one task
-- …and 15 more
 
 ## `smoke_test` — unprovable
 
