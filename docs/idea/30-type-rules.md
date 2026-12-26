@@ -39,6 +39,9 @@ lookup of a bare NAME, first hit wins:
   1 locals and pattern bindings   2 parameters   3 this module   4 names bound by use   5 core library
 a NAME found at two of levels 1 to 4, or twice at one level       E-NAME-SHADOW / E-NAME-AMBIG
                       (levels 1 to 4 win over 5: a core name is not reserved)
+`it` in an argument, `self` in a claim, `result` in a @post: a local that no word binds; a NAME of
+level 3 or 4 there, too; so for `old(..)` in a @post, and `by` in an @access without a parameter `by`
+                                                                  E-NAME-SHADOW
 a declaration's kind is neither core nor imported                 E-KIND-UNKNOWN
 a declaration has a part its kind has no use for                  E-KIND-FORM
 the module graph of `use` has a cycle                             E-USE-CYCLE
@@ -62,7 +65,7 @@ T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Toke
     | (x: T, ...) -> T ! ε;F     an argument or the result of a fn, and nowhere else
     | own T | ref T              machine altitude, and foreign signatures (§7)
     | mut T                      parameters, and machine altitude       (§7)
-    | Trace[r | ... | r]         test and law parameters only; `r` a rule, a set of rules or a state
+    | Trace[r | ... | r]         parameters of a law or a fn only; `r` a rule, a set of rules or a state
 
 base(T where φ) = base(T)        claims(T where φ) = claims(T) ∧ φ
 a range lo..=hi  is  Int where lo <= self <= hi ;  over Time, Money[c] or B[u] it has that base,
@@ -237,7 +240,7 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
           @access, @guard, @pre, @post:  ε ⊆ { s.read, h.read, clock.read }, h a handler     E-EFFECT-KIND
           const values, initial state values, `where` claims, defaults that name no parameter
           (one a default binds itself is none) and are no function, the arguments of a timer
-          and the fn behind it:  ε = ∅, through every fn they call                            E-EFFECT-KIND
+          and the fn behind it, the sentence of an error:  ε = ∅, through every fn they call  E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
 E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, or is a claim
@@ -247,9 +250,11 @@ E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, o
 
 An entry is named in [011](../decisions/011-writes-name-their-entries.md): which keys are seen to be the same, what a called rule writes, and when a wide note is a warning.
 
-**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). What `@access` reads is no part of the row that is written: who may call is said by the note, which the interface has too. The failure set of a declaration is: its access error, its guard errors, what the edges of a flow refuse of its own moves (`IllegalMove`, `Forbidden`), `@fails`, and `Missing` if an index obligation is open. `Missing` owes nothing in `@fails`, since the index in the body says it, and neither does a division whose divisor a reader sees to be no 0: it is a constant, its written type leaves 0 out (`1..=n`, `where self > 0`), or the place is reached only where a condition says so of a parameter or a `let` (the `else` of `if b == 0`, the `then` of `if b > 0`, behind `@pre(b != 0)` or `@guard(b != 0 else E)`, right of `b != 0 and`). Of an `Int`, a sum is no 0 where no part is ever negative (by the same signs, and `.size` never is) and one is no 0, and a product where no part is 0. What takes a proof to see is owed, and so is a state, which may have changed since. A constant is worked out by the check, so reading one cannot fail. An error in `@fails` that the body never gives is `W-LINT-FAIL-UNUSED`. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
+**Inference.** For private declarations ε and F are the least fixed point over the module's call graph (finite sets, monotone union, so it terminates). For `pub` declarations both are written and `inferred ⊆ written` is checked (`E-EFFECT-UNDECLARED`, `E-FAIL-UNDECLARED`). What `@access` reads is no part of the row that is written: who may call is said by the note, which the interface has too. The failure set of a declaration is: its access error, its guard errors, what the edges of a flow refuse of its own moves (`IllegalMove`, `Forbidden`), `@fails`, and `Missing` if an index obligation is open. A start of a task adds what it is refused with, and nothing of how the run ends: the access error of the task, `KeyReused` where the key of its `@idempotent` leaves a parameter out, and what the key and the defaults fail with. `Missing` owes nothing in `@fails`, since the index in the body says it, and neither does a division whose divisor a reader sees to be no 0: it is a constant, its written type leaves 0 out (`1..=n`, `where self > 0`), or the place is reached only where a condition says so of a parameter or a `let` (the `else` of `if b == 0`, the `then` of `if b > 0`, behind `@pre(b != 0)` or `@guard(b != 0 else E)`, right of `b != 0 and`). Of an `Int`, a sum is no 0 where no part is ever negative (by the same signs, and `.size` never is) and one is no 0, and a product where no part is 0. What takes a proof to see is owed, and so is a state, which may have changed since. A constant is worked out by the check, so reading one cannot fail. An error in `@fails` that the body never gives is `W-LINT-FAIL-UNUSED`. Labels (`@pii`, `@secret`, `@tenant`, field visibility) are inferred per expression as the join of its operands and enclosing conditions, and checked at each exit (`E-LABEL-FLOW`).
 
-**Guards.** A clause whose comparisons the written types settle refuses nobody, or everybody: `W-LINT-DEAD-GUARD`.
+**Conditions.** A check whose condition is so whatever the values are is green for a program that is wrong, too: `E-VACUOUS`. That is an `assert`, a law, a `@post` or a `where` that always holds; a `@pre`, a `@guard`, an `@access` or the left of an `implies` that always holds or never does; and an `and` or `or` in one of them whose two sides are one. Only what is certain counts: two expressions of one text that call nothing, where `b or b` counts as `b`, literals, the ranges of the written types, and sides of an `and` or an `or` that shut each other out. What a named constant holds is left open, for whoever edits it changes the answer, and `@access(true)` says that anybody may. A call is never one of two equal texts: `f(n) == f(n)` asks whether `f` answers alike twice, which a test may ask.
+
+In a body the same is a slip and no danger, so it is the warning `W-LINT-IDLE`: a condition that is always so, an `else if` that asks what an `if` above it asked, `a - a` and `a * 0` of exact numbers, a loop that its first turn always leaves, and a value of a `var` that is gone before anything reads it. `@guard(true else Never)` is one as well: whoever writes that has not mistaken anything. `if DEBUG` of a constant and `while true` are none.
 
 **Statements.** A statement `e;` of a type other than `()` needs something that can be told from outside: a write, an effect other than a read, a failure, or a call of what has one. Else it is `E-TYPE-MISMATCH`. A write that a later statement of its block replaces, with nothing between that reads the place or calls what could, is `E-VACUOUS`. `Missing` of `xs[k]` is a failure, so `seats[n];` asks that the seat is there. A failure that `else` or `try_call` handles is none, and neither is a broken claim or a number that grows too large. The reply of a rule that writes may be dropped. Two statements are refused whatever their parts can do: a `Bool` that is no call (`n == x;`), and a changed copy of a place that the body may write (`jobs[k].with(done: true);`, `order.sort();`).
 
@@ -298,7 +303,7 @@ World  W = (σ, now, Q, J, out, tr)
   J    task journals                  out  sends awaiting dispatch          tr   the trace so far
 ```
 
-**Arguments.** They run in the order they are written, named or not. Then each that is absent takes its default, in the order of the parameters, and every value is held against the claim of its parameter. What stands before a dot runs before what stands in the parentheses behind it.
+**Arguments.** They run in the order they are written, named or not. Then each that is absent takes its default, in the order of the parameters, and every value is held against the claim of its parameter. Where one of them fails, given or a default, there is no call: the failure is the caller's, and the trace has no step of it. What stands before a dot runs before what stands in the parentheses behind it.
 
 **Rules.** A call `r(v...)` is one step of the world.
 
@@ -311,7 +316,8 @@ R-Claim    a @pre or a @post that is false, or fails, stops the run: E-CLAIM-PRE
            once, also where the condition does not come to it
 R-Commit   the body ends with value v, local store σ', emitted events E, starts S, sends O:
            W → (σ', now, Q ++ deliveries(E) ++ S, J, out ++ O, tr ++ [step])   reply v
-R-Fail     any failure e, including IllegalMove:    W → W with tr ++ [step], before = after, reply fail e
+R-Fail     any failure e behind the arguments, including IllegalMove:
+           W → W with tr ++ [step], before = after, reply fail e
 R-Join     a rule called inside a rule runs in the caller's local store; its failure is the caller's
 R-Move     assigning a flow's field is a move, also to the variant it holds: a self-move needs an edge
            and restarts `after`. Writing a whole record is a move only where the variant changes.
@@ -342,8 +348,13 @@ Tm-Advance   clock.advance(d): target = now + d. While an `every`, `tick`, flow 
              time; it runs, and Q to quiescence. Then now = target
 Tm-At        clock.at(t): now = t, back too. What was due in between does not happen; each timer is
              due next at its first time after t
+Tm-Next      a note `= next` of a trigger: `next(a, args)` is the first time later than a, and next(t) = next(a) for
+             each t from a up to it. One that counts from a instead is E-CLAIM-NEXT: the engine and the LIR
+             evaluator ask again a moment before it is due. A printed program asks once and keeps the answer
 Tm-Trace     in a trace, of all that is due at the least time any one comes first, and a call may come
              between two of them: source order is a promise of a test only
+Tm-Prompt    in a trace of a law that says `within`, Tm-Advance and Tm-Trace are enabled only while Q is empty
+             and no run is awake: what waits runs before time passes
 Tm-Step      in a trace the call of a timer's rule is a step when it changed a state, was refused, or made a
              delivery or a run. One that did nothing is none: five minutes of `every(1s)` are not 300 steps
 ```
@@ -395,14 +406,16 @@ T-Race      the first success wins, the rest are cancelled; if all fail, the low
             the failure Timeout
 ```
 
-Between steps a task body must be deterministic, which is why clock and random reads are steps and state reads are journalled. Under `T-Fail`, a rule step that is neither `@idempotent` nor the same when repeated is `E-OPEN`. An outside call carries its step key instead, and rests on an assumption every report lists: its receiver treats one key as one request.
+Between steps a task body must be deterministic, which is why clock and random reads are steps and state reads are journalled. Under `T-Fail`, a rule step that is neither `@idempotent` nor the same when repeated is `E-OPEN`. An outside call carries its step key instead, and rests on an assumption every report lists: its receiver treats one key as one request. The index `i` in that key has to be the same in each attempt: where a step before the call, or a pass of its loop, hangs on anything but arguments, constants and states that no rule writes, it is `E-OPEN`, and so is a key of the program's own that does, a call without one that is asked with something chosen out of such a thing, and a rule step that is given what hangs on a place that it, or a step after the reading, writes, or that writes what the way to it hangs on while something on that way may still fail ([023](../decisions/023-a-call-is-known-by-its-number.md)).
 
 **Tests.**
 
 ```text
 Ts-Given    build W0: @given items left to right; a test name contributes, of its final world, every module
             it changed; a state may follow a test and replace a part of it; any other two items that give
-            one module differently are E-WORLD; handlers install
+            one module differently are E-WORLD. With it go the handlers: which pretend answers, what it was
+            told and holds, the faults still to come; two that differ are E-WORLD; one named here begins anew.
+            State of a pretend that only a test reads and none changes is a record and begins as it is declared
 Ts-Row      a @cases row on a test is one run: W0, the row's arguments, the body. `args -> v` holds when
             every step holds and the body's return equals v; `args -> fail E`, when E ends the body
 Ts-When     call;              perform the step, then run Q to quiescence in seeded order (time does not move)
@@ -412,7 +425,7 @@ Ts-Blocked  reaching ?h ends the test as Blocked
 Ts-Prop     parameters are generated from types and claims; failures are shrunk and stored
 ```
 
-**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, or a handler event such as `crash`. A generated call that its own `@pre` rules out is not made: whoever generates it is its caller. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. A law with two parameters `Trace[R]` ranges over the pairs of such traces that begin in one world, where a call which is the `n`-th of its kind in both, arguments included, draws the same chance in both; two different sets of rules are `E-TYPE-MISMATCH`, and so are three traces. An `r_i` that is a state stands for every rule and task that can be called from outside and writes it: itself, or through what it calls, starts or emits. From outside means `pub`, with a trigger, named by an app, or called by no other rule or task; where rules call one another and no other comes to them, each of them is. One that nothing writes is `E-VACUOUS` ([014](../decisions/014-a-trace-of-a-state.md)). In a `law`, a failure on the left of `implies` makes that implication true.
+**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, under `within` by `Tm-Prompt`, or a handler event such as `crash`. A generated call that its own `@pre` rules out is not made: whoever generates it is its caller. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. A law with two parameters `Trace[R]` ranges over the pairs of such traces that begin in one world, where a call which is the `n`-th of its kind in both, arguments included, draws the same chance in both; two different sets of rules are `E-TYPE-MISMATCH`, and so are three traces. An `r_i` that is a state stands for every rule and task that can be called from outside and writes it: itself, or through what it calls, starts or emits. From outside means `pub`, with a trigger, named by an app, or called by no other rule or task; where rules call one another and no other comes to them, each of them is. One that nothing writes is `E-VACUOUS` ([014](../decisions/014-a-trace-of-a-state.md)). In a `law`, a failure on the left of `implies` makes that implication true.
 
 `t.eventually(p)` and `t.within(d, p)` are judged on `tr` followed by its fair end: `Ev-Deliver`, the steps of runs and `Tm-Advance` to what is due next, of several things the first, with no call, no fault and no `Ev-Again`, until `rest`. `rest` holds when nothing waits, no run sleeps, and each timer of the trace has rung once and changed nothing since the last change, by a rule that asks no handler. With `w_h` the world here, `eventually` is `∃ w ≥ w_h. p(w)` over `tr` and its end, and `within` the same over the worlds that begin no later than `at(w_h) + d`. Where neither a world shows it nor `rest`, or the time `at(w_h) + d` passed, rules it out, the law has no answer on `tr` and is `F-BLOCKED`. Such a law is judged on `tr` whole: a prefix of it is another trace, with an end of its own.
 
@@ -442,7 +455,7 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 | places | `E-PLACE-MOVED` `E-PLACE-LEAK` `E-PLACE-ALIAS` `E-PLACE-ESCAPE` `E-PLACE-CAPTURE` `E-PLACE-ASSIGN` |
 | effects | `E-EFFECT-KIND` `E-EFFECT-UNDECLARED` `E-FAIL-UNDECLARED` `E-LABEL-FLOW` |
 | access, flows | `E-ACCESS-MISSING` `E-ACCESS-ORPHAN` `E-FLOW-MOVE` `E-FLOW-EDGE` |
-| claims | `E-CLAIM` `E-CLAIM-PRE` `E-CLAIM-POST` `E-LAW` `E-BUDGET` (each: `refuted`, or `open` under `release`) |
+| claims | `E-CLAIM` `E-CLAIM-PRE` `E-CLAIM-POST` `E-CLAIM-NEXT` `E-LAW` `E-BUDGET` (each: `refuted`, or `open` under `release`) |
 | holes, choices | `E-HOLE` `E-HOLE-TYPE` `E-OPEN` |
 
 These refine the list in [07](07-agent-loop.md), which names families: a diagnostic carries the fine code, and the family as a field (`E-NAME-*` and `E-KIND-UNKNOWN` in `E-NAME`, `E-NOTE-*` in `E-NOTE`, `E-ACCESS-*` in `E-ACCESS`, `E-STATE-FOREIGN` in `E-OWNER`, `E-USE-CYCLE` and `E-DECL-CYCLE` in `E-CYCLE`, the types, units, places, effects, flows and claims families and `E-KIND-FORM` in `E-TYPE`; `E-NOTE-AMBIG` and `E-LAW` are families themselves). The codes a toolchain raises, with what each enforces, are in [`codes.md`](../../src/crates/diag/codes.md); a check that fails when run has a code there of its own (`F-LAW` in `E-LAW`, `F-CASE` and `F-TEST` in `E-CASE`). Every diagnostic carries the code, the span, the failed judgment, a counterexample where one exists, and the fixes [07](07-agent-loop.md) allows.

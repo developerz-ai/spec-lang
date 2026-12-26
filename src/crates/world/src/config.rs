@@ -1,6 +1,8 @@
 //! How much the test engine samples, and whether it keeps what it saw. The defaults are fixed and printed in
 //! every report; they are choices, not measured optima.
 
+use crate::kept;
+
 /// Counts and the base seed of one run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -25,6 +27,8 @@ pub struct Config {
     /// from the start. `None`: everything is run, every time and by the tree. Results never depend on it: a check that
     /// they do not sets it.
     pub closures_after: Option<u32>,
+    /// How many bytes the steps of one trace may hold: [`kept::MOST`], or less in a test of what happens then.
+    pub kept: u64,
     /// Give each passing check the digest of what it saw ([`crate::digest`]); without it nothing is kept.
     pub digests: bool,
 }
@@ -42,6 +46,7 @@ impl Default for Config {
             verdict_only: false,
             jobs,
             closures_after: Some(12),
+            kept: kept::MOST,
             digests: false,
         }
     }

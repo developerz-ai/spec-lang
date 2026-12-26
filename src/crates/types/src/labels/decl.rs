@@ -2,11 +2,11 @@
 
 use super::body::Walk;
 use super::flow::Flow;
-use super::place::Holds;
+use super::place::{Holds, foreign};
 use super::{Pass, grow};
 use spec_lang_ir::{
-    Body, Case, ConstId, Contract, DeclRef, Expect, FnId, Given, Guard, LawId, Mode, Param, PretendId, RuleId,
-    RuleKind, StateId, TestId, Trigger, Ty,
+    Body, Case, ConstId, Contract, DeclInfo, DeclRef, Expect, FnId, Given, Guard, LawId, Mode, Param, PretendId,
+    RuleId, RuleKind, StateId, TestId, Trigger, Ty,
 };
 
 /// What one reading of a body says of its declaration.
@@ -44,6 +44,7 @@ impl<'a, 'p> Walk<'a, 'p> {
         }
         let mut walk = Walk::new(pass, Some(DeclRef::Fn(f)));
         let defaults = walk.params(&d.params);
+        walk.foreign_defaults(&d.info, &d.params, &d.body, &defaults);
         d.triggers.iter().for_each(|t| {
             walk.all(t.exprs());
         });
@@ -63,6 +64,7 @@ impl<'a, 'p> Walk<'a, 'p> {
         let d = p.rule(r);
         let mut walk = Walk::new(pass, Some(DeclRef::Rule(r)));
         let defaults = walk.params(&d.params);
+        walk.foreign_defaults(&d.info, &d.params, &d.body, &defaults);
         for t in &d.triggers {
             walk.all(t.exprs());
             if let Trigger::Event { event, .. } = t {
@@ -115,8 +117,16 @@ impl<'a, 'p> Walk<'a, 'p> {
         let result = learned.result.called(&args, Flow::NONE);
         let left: Vec<Flow> = learned.left.into_iter().map(|x| x.called(&args, Flow::NONE)).collect();
         let name = pass.p.info(d).name_span;
+        // Whoever leaves a parameter out gives it its default: the program, and also a command, a request, the clock, an
+        // event or `run`, which stand in no call that is read here. So each declaration gets its own defaults.
+        let Some((given, under)) = pass.known(d).map(|known| (known.params.clone(), known.under)) else { return };
+        let defaults = params.iter().zip(&learned.defaults);
+        let defaults: Vec<Flow> = defaults.map(|(x, flow)| pass.left_out(x, *flow, &given, under)).collect();
         let Some(known) = pass.known(d) else { return };
         let mut new = grow(&mut known.result, result);
+        for (known, default) in known.params.iter_mut().zip(defaults) {
+            new |= grow(known, default);
+        }
         for (known, more) in
             known.defaults.iter_mut().zip(learned.defaults).chain(known.left.iter_mut().zip(left.iter().copied()))
         {
@@ -166,7 +176,15 @@ impl<'a, 'p> Walk<'a, 'p> {
         let handler = p.handler(d.handler);
         let mut walk = Walk::new(pass, None);
         walk.outside(&d.config);
-        walk.outside(&d.state);
+        for x in &d.state {
+            if let Some(first) = &x.default {
+                let flow = walk.expr(first);
+                walk.goes(flow, first.span, &walk.pass.kept(x));
+            }
+            let flow = walk.pass.param(x);
+            walk.env.push((&x.name, flow));
+            walk.pass.note(None, x.span, flow);
+        }
         walk.kept = &d.state;
         let mark = walk.env.len();
         for (op, arm) in handler.ops.iter().zip(&d.arms) {
@@ -203,11 +221,10 @@ impl<'a, 'p> Walk<'a, 'p> {
         }
     }
 
-    /// The parameters of what nobody in the program calls: they have what is written on them.
+    /// The parameters of what nobody in the program calls: they have what is written on them, and what their defaults have.
     fn outside(&mut self, params: &'p [Param]) {
         for x in params {
-            self.all(&x.default);
-            let flow = self.pass.param(x);
+            let flow = self.all(&x.default).join(self.pass.param(x));
             self.env.push((&x.name, flow));
             self.pass.note(None, x.span, flow);
         }
@@ -223,6 +240,18 @@ impl<'a, 'p> Walk<'a, 'p> {
             self.env.push((&x.name, Flow::param(i).join(written)));
         }
         defaults
+    }
+
+    /// A body in another language gets the defaults too, and nobody here reads what it does with them.
+    fn foreign_defaults(&mut self, info: &DeclInfo, params: &[Param], body: &Body, defaults: &[Flow]) {
+        if body.foreign().is_some() {
+            let before: Vec<Flow> = (0..params.len()).map(Flow::param).collect();
+            for (x, flow) in params.iter().zip(defaults) {
+                let flow = self.pass.left_out(x, *flow, &before, Flow::under());
+                let place = self.pass.taken(x, info, &foreign(info));
+                self.goes(flow, x.span, &place);
+            }
+        }
     }
 
     fn body(&mut self, b: &'p Body) -> Flow {

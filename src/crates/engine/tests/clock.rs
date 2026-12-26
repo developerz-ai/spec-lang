@@ -263,16 +263,21 @@ fn a_timer_of_the_program_has_to_go_forward() {
             state n: Int = 0; @on(odd(2s)) rule up() = {{ n = n + 1; }}"
         ))
     };
-    let p = of("if after < d then d else after + d * 2");
+    let p = of("((after + d).div(d * 2, floor) + 1) * (d * 2) - d");
     let mut it = Interp::new(&p).unwrap();
     it.advance(10 * S).unwrap();
     assert_eq!(state(&it, "n"), "3", "at 2s, 6s and 10s");
-    let p = of("d");
-    let mut it = Interp::new(&p).unwrap();
-    match it.advance(2 * S) {
-        Err(Halt::Check(d) | Halt::Fatal(d)) => assert_eq!(d.code, "E-RUNTIME", "{d:?}"),
-        other => panic!("{other:?}"),
-    }
+    let stops = |next: &str| {
+        let p = of(next);
+        match Interp::new(&p).unwrap().advance(S) {
+            Err(Halt::Check(d) | Halt::Fatal(d)) => (d.code, d.message),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(stops("0s").0, "E-RUNTIME");
+    // Two seconds from now, whenever that is asked, is no time at all.
+    let what = "`next_odd` gave 2s as the next time after 0s, and 3999999999ns after 1999999999ns";
+    assert_eq!(stops("after + d"), ("E-CLAIM-NEXT", what.to_string()));
 }
 
 #[test]

@@ -1,0 +1,7 @@
+// The language reads these words itself, so one declared here would never be read.
+@allows(rule) note pre(most: Int); //~ E-LIB-FORM
+@allows(module) kind flow(data: List[Field]) { pub type this(data); } //~ E-LIB-FORM
+// On a state there is no `@pre` of the language.
+@allows(state) note post(most: Int);
+@post(3)
+state n: Int = 0;

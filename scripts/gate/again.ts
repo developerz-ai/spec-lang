@@ -2,8 +2,8 @@
 
 /** `FAIL [   0.1s] (3/9) spec-lang-cli::edit a_test`, as nextest says it; the crate with the test's binary, then the test. */
 const TEST = /^\s*(?:TRY \d+ )?(?:FAIL|TIMEOUT|SIG[A-Z]+|ABORT|LEAK-FAIL) \[[^\]]*\] (?:\([^)]*\) )?spec-lang-([a-z-]+)(::\S+)? (\S+)$/gm;
-/** `f02-sums, cpp:`, as the judge starts what is wrong with a program on a side; the engine is held to the program itself. */
-const PROGRAM = /^([a-z0-9-]+)(?:, (rust|ts|ruby|cpp|lir):|: the engine is not as the program says)$/gm;
+/** `f02-sums, cpp:`, as the judge starts what is wrong with a program on a side; engine and index are held to the program itself. */
+const PROGRAM = /^([a-z0-9-]+)(?:, (rust|ts|ruby|cpp|lir):|: (the engine|the index) is not as the program says)$/gm;
 /** `(fail) a group > a test [1.2ms]`, as bun says it. */
 const BUN = /^\(fail\) (.+?)(?: \[[\d.]+ms\])?$/gm;
 
@@ -15,7 +15,7 @@ export function failures(log: string): string[] {
   const second = secondTry(log);
   const found = [
     ...[...log.matchAll(TEST)].map(([, crate, binary = "", test]) => `${crate}${binary} ${test}`),
-    ...[...log.matchAll(PROGRAM)].map(([, program, side]) => `${program} on ${side ?? "the engine"}`),
+    ...[...log.matchAll(PROGRAM)].map(([, program, side, own]) => `${program} on ${side ?? own}`),
     ...[...log.matchAll(BUN)].map(([, test = ""]) => test),
   ];
   return [...new Set(found)].filter((name) => !second.includes(name)).sort();
@@ -46,6 +46,7 @@ export function again(leg: string, command: string, log: string): string {
   const test = [...log.matchAll(TEST)].find(([, crate, binary = "", name]) => !second.includes(`${crate}${binary} ${name}`));
   if (test) return `bin/test ${test[1]} ${test[3]}`;
   const [program] = log.matchAll(PROGRAM);
+  if (program?.[3] === "the index") return `src/bin/corpus --index ${program[1]}`;
   if (program) return `src/bin/corpus ${program[1]}${program[2] === undefined || program[2] === "lir" ? "" : ` --target ${program[2]}`}`;
   // A command that needs nothing from the gate says more than the leg it is in.
   return /[$"']/.test(command) ? `bin/check ${leg}` : command;

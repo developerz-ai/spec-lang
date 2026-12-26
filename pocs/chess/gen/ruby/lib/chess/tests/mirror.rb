@@ -25,17 +25,13 @@ module Chess
 
       # fn position (chess/tests/mirror.slg:22)
       def self.position(p)
-        turned = p.board
+        turned = p.board.dup
         p.board.keys.each do |s|
-          turned = turned.except(s)
+          turned.delete(s)
         end
         p.board.keys.each do |s|
           piece = Spec::Maps.at(p.board, s)
-          turned = Spec::Maps.put(
-            turned,
-            square(s),
-            Chess::Board::Piece.new(side: Chess::Board.other(piece.side), kind: piece.kind)
-          )
+          turned[square(s)] = Chess::Board::Piece.new(side: Chess::Board.other(piece.side), kind: piece.kind)
         end
         p.with(
           board: turned,

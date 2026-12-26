@@ -52,7 +52,7 @@ fn ended(m: &mut Making<'_>, shared: &Shared<'_>, waited: &Waited, r: &Runs, sit
     for w in all {
         let here: Vec<u32> = sites.iter().copied().filter(|site| w.awaits.contains(site)).collect();
         if !here.is_empty() {
-            stmts.push(w.each(at, |run, w| end.tell(w, run, &here)));
+            stmts.extend(w.each_caller(at, &end.this, |key| end.tell(w, key, &here)));
         }
     }
     m.rule(at, &format!("{}_ended", r.name), &params, at.value(stmts, LTy::Unit))
@@ -69,18 +69,18 @@ struct End<'a> {
 }
 
 impl End<'_> {
-    /// What it does to `run`, one of `w`, that can wait for it at these sites.
-    fn tell(&self, w: &Runs, run: &Named, sites: &[u32]) -> Vec<Stmt> {
+    /// What it does to the run `key` of `w`, whose journal has a call wait for it at one of these sites.
+    fn tell(&self, w: &Runs, key: &Named, sites: &[u32]) -> Vec<Stmt> {
         let at = self.at;
         let entry = &self.shared.entry;
-        let field = |name| at.field(&w.run, at.local(run), name);
-        let (key, bind) = at.let_("caller", field("key"));
+        let (run, bind) = at.let_("run", w.one(at, key));
+        let field = |name| at.field(&w.run, at.local(&run), name);
         let path = named("path", LTy::list(LTy::Int));
         let paths = at.prim(Prim::MapKeys, vec![field("journal")], LTy::list(path.1.clone()));
         let noted = at.prim(Prim::MapIndex, vec![field("journal"), at.local(&path)], entry.ty());
         let put = |site: u32| {
             let given = at.variant(entry, site as usize, vec![at.local(&self.gave)]);
-            at.assign(w.in_journal(at, &key, &path, self.shared), given)
+            at.assign(w.in_journal(at, key, &path, self.shared), given)
         };
         let stands = |mut of: Vec<Expr>| {
             let (on, site) = (of.pop().unwrap_or_else(|| at.unit()), of.pop().unwrap_or_else(|| at.unit()));
@@ -92,7 +92,8 @@ impl End<'_> {
         let other = Arm { pat: Pat::default(), value: at.unit() };
         let look = at.s(StmtKind::Expr(at.choose(noted, vec![waits, other])));
         let is_waiting = at.prim(Prim::ListContains, vec![field("waits"), at.local(&self.this)], LTy::Bool);
-        let on = w.write(at, &key, w.awakes(at, Some(self.waited)));
+        let mut on = w.write(at, key, w.awakes(at, Some(self.waited)));
+        on.extend(w.moves(at, key));
         vec![bind, at.for_(&path, paths, vec![look]), at.when(is_waiting, on)]
     }
 }
@@ -103,6 +104,7 @@ fn hold(m: &mut Making<'_>, waited: &Waited, r: &Runs, blocked: FnId) -> RuleId 
     let params = [r.key_param(), named("on", waited.list()), named("until", LTy::option(LTy::Time))];
     let [key, on, until] = &params;
     let mut stmts = r.write(at, key, vec![("waits", at.local(on)), ("sleeps", at.local(until))]);
+    stmts.extend(r.moves(at, key));
     // Who nobody waits for is never the last of a circle.
     let last = match waited.on(at, r.task, at.local(key)) {
         Some(this) => at.call_fn(blocked, vec![this], LTy::Bool),

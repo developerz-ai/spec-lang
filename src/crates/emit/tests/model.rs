@@ -127,7 +127,9 @@ pub rule ring() = { at = now(); rang.emit(kernel); }
 pub rule set(n: Int) = { kernel = n; }
 @bin(\"a\") app A(rules: [ring]);
 @bin(\"b\") app B(rules: [set]);
-@bin(\"c\") app C(rules: [set, ring]);",
+@bin(\"c\") app C(rules: [set, ring]);
+rule by_hand() = { ring(); }
+@bin(\"d\") app D(rules: [by_hand]);",
     ),
     ("b", "use a;\nstate heard: Int = 0;\n@on(a.rang)\nrule hear(n: Int) = { heard = n; }"),
 ];
@@ -152,10 +154,13 @@ fn an_app_in_which_something_waits_keeps_that_too() {
 #[test]
 fn an_app_names_every_timer_of_its_program() {
     let p = over_shell("timers", WAITS);
-    let refused = AppModel::of(&p.lir, &p.facts, &p.lir.apps[1]).expect_err("a refusal");
-    let said: Vec<_> = refused.iter().map(|d| (d.code, d.decl.as_deref(), d.message.as_str())).collect();
-    let why = "unsupported: a timer that the app `B` does not name: its times would pass unseen";
-    assert_eq!(said, [("E-UNSUPPORTED", Some("a.ring"), why)]);
+    // `D` reaches it by a call: the clock begins only what the app names.
+    for (app, name) in [(&p.lir.apps[1], "B"), (&p.lir.apps[3], "D")] {
+        let refused = AppModel::of(&p.lir, &p.facts, app).expect_err("a refusal");
+        let said: Vec<_> = refused.iter().map(|d| (d.code, d.decl.as_deref(), d.message.as_str())).collect();
+        let why = format!("unsupported: a timer that the app `{name}` does not name: its times would pass unseen");
+        assert_eq!(said, [("E-UNSUPPORTED", Some("a.ring"), why.as_str())]);
+    }
     assert!(AppModel::of(&p.lir, &p.facts, &p.lir.apps[2]).is_ok());
 }
 
@@ -170,6 +175,11 @@ task work() = { one(); }
     let refused = AppModel::of(&p.lir, &p.facts, p.app()).expect_err("a refusal");
     let said: Vec<_> = refused.iter().map(|d| (d.decl.as_deref(), d.message.as_str())).collect();
     assert_eq!(said, [(Some("m.work"), "unsupported: a task that a command calls: let a rule start it")]);
+
+    let started = text
+        .replace("@bin(\"a\") app A(rules: [work]);", "rule go() = { work.start(); }\n@bin(\"a\") app A(rules: [go]);");
+    let p = over_shell("task_started", &[("m", &started)]);
+    assert!(AppModel::of(&p.lir, &p.facts, p.app()).is_ok(), "no command calls one that the app does not name");
 }
 
 /// A handler whose replies come from outside.

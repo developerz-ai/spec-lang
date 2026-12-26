@@ -55,6 +55,14 @@ test an_id_prints_as_it_is_written = {
   assert same(r, b: Ref(Id(1), no: 3)) and not same(r, b: Ref(Id(2), no: 2));
 }
 
+@cases((Id(7)) -> "7", (Id(0)) -> "0", (Id(9007199254740993)) -> "9007199254740993")
+fn number(u: Id[User]) -> Text = u.text;
+
+// The bare number, as somebody outside knows it.
+test the_text_of_an_id_is_its_number(u: Id[User]) = {
+  assert "Id({u.text})" == "{u}" and "{number(u)}/{Ref(u, no: 1).of.text}" == "{u.text}/{u.text}";
+}
+
 test one_id_is_one_user(a: Id[User], b: Id[User]) = {
   join(a, name: "ana");
   join(b, name: "bob");

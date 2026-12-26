@@ -1,0 +1,73 @@
+// app-defaults: who listens takes a price for what was sold, and there is none for all of it. Such a delivery was made and
+// refused: whoever sold it hears nothing of that, and what waits behind it runs.
+use cli;
+
+const PRICES: List[Int] = [20, 5];
+
+state sold: List[Int] = [];
+state earned: List[Int] = [];
+state packed: Int = 0;
+
+event sale(item: Int);
+
+@fails(Missing)
+fn price_of(item: Int) -> Int = PRICES[item];
+
+@why("a sale, whether or not there is a price")
+@on(cli("sell"))
+@uses(sold.write, sale.emit)
+pub rule sell(item: Int) = {
+  sold.push(item);
+  sale.emit(item);
+}
+
+@why("a sale of two, each heard of")
+@on(cli("both"))
+@uses(sold.write, sale.emit)
+pub rule both(item: Int, other: Int) = {
+  sell(item);
+  sell(other);
+}
+
+@on(sale)
+@fails(Missing)
+@uses(earned.write)
+rule earn(item: Int, price: Int = price_of(item)) = {
+  earned.push(price);
+}
+
+@on(sale)
+@fails(Missing)
+@uses(packed.write)
+task pack(item: Int, price: Int = price_of(item), parts: Int = price.div(5, floor)) = {
+  add(parts);
+}
+
+@uses(packed.write)
+rule add(parts: Int) = {
+  packed = packed + parts;
+}
+
+@why("a caller whose own default fails hears of it")
+@on(cli("quote"))
+@fails(Missing)
+@uses(out.write)
+pub rule quote(item: Int, price: Int = price_of(item)) = {
+  out.line("{item} for {price}");
+}
+
+@why("what came of it")
+@on(cli("list"))
+@uses(sold.read, earned.read, packed.read, out.write)
+pub rule list() = {
+  out.line("sold {sold.size}, earned {earned.fold(0, (sum, x) => sum + x)}, packed {packed}");
+}
+
+test a_sale_without_a_price_is_a_sale = {
+  both(7, other: 0);
+  sell(1);
+  assert sold == [7, 0, 1];
+  assert earned == [20, 5];
+  assert packed == 5;
+  quote(7) -> fail Missing;
+}

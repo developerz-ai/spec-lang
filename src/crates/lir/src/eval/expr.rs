@@ -1,6 +1,6 @@
 //! Expressions.
 
-use super::machine::{Env, Flow, Halt, Halted, Machine, mismatch, runtime};
+use super::machine::{Env, Flow, Halt, Halted, Machine, mismatch, runtime, too_large};
 use super::show::{interpolate, said};
 use super::value::{Bounds, Closure, Failure, Value};
 use crate::node::*;
@@ -10,6 +10,7 @@ use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
 use spec_lang_world::room;
+use spec_lang_world::table::Table;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -69,7 +70,7 @@ impl<'l> Machine<'l> {
                         Part::Show(x) => {
                             let v = self.eval(env, x)?;
                             s.push_str(&interpolate(self.lir, &v));
-                            room::cost(s.len(), true).map_err(|why| runtime(x.span, why))?;
+                            room::cost(s.len(), true).map_err(|why| too_large(x.span, why))?;
                         }
                     }
                 }
@@ -251,7 +252,7 @@ impl<'l> Machine<'l> {
                     let v = self.eval(env, v)?;
                     m.insert(k, v);
                 }
-                Ok(Value::Map(Rc::new(m)))
+                Ok(Value::Map(Table::from(m)))
             }
             ExprKind::Range { lo, hi, inclusive } => {
                 let lo = self.eval(env, lo)?;

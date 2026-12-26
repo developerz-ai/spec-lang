@@ -1,0 +1,438 @@
+// What TypeScript knows of the parts of a value, by the way it is written or by what was asked before, and a pattern may ask
+// for something else: of every kind, in a tuple, a tuple in a tuple and an option, held by a `let`, chosen, given on.
+
+type Way = North | South | West;
+type Shape = Dot(n: Int) | Line;
+type Few = 1..=5;
+
+@cases(0 -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], 7 -> [2, 2, 2, 2, 2, 2, 1])
+pub fn ints(y: Int) -> List[Int] = {
+  let pair = (0, 1);
+  let written = match (0, 1) {
+    (7, _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (7, _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((7, _)) then 1 else 2;
+  let deep = match (5, (0, 6)) {
+    (_, (7, _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((0, 5)) {
+    Some((7, _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == 0 then 0 else 9, 1) {
+    (7, _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == 0 {
+    let same = y;
+    let name = match same {
+      7 => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (7, _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(7) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, 7)) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases("a" -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], "b" -> [2, 2, 2, 2, 2, 2, 1])
+pub fn texts(y: Text) -> List[Int] = {
+  let pair = ("a", 1);
+  let written = match ("a", 1) {
+    ("b", _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    ("b", _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is(("b", _)) then 1 else 2;
+  let deep = match (5, ("a", 6)) {
+    (_, ("b", _)) => 1;
+    _ => 2;
+  }
+  let some = match Some(("a", 5)) {
+    Some(("b", _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == "a" then "a" else "c", 1) {
+    ("b", _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == "a" {
+    let same = y;
+    let name = match same {
+      "b" => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      ("b", _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some("b") => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, "b")) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases(1u8 -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], 7u8 -> [2, 2, 2, 2, 2, 2, 1])
+pub fn words(y: u8) -> List[Int] = {
+  let pair = (1u8, 1);
+  let written = match (1u8, 1) {
+    (7u8, _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (7u8, _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((7u8, _)) then 1 else 2;
+  let deep = match (5, (1u8, 6)) {
+    (_, (7u8, _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((1u8, 5)) {
+    Some((7u8, _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == 1u8 then 1u8 else 9u8, 1) {
+    (7u8, _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == 1u8 {
+    let same = y;
+    let name = match same {
+      7u8 => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (7u8, _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(7u8) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, 7u8)) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases(2 -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], 3 -> [2, 2, 2, 2, 2, 2, 1])
+pub fn ranges(y: Few) -> List[Int] = {
+  let pair = (2, 1);
+  let written = match (2, 1) {
+    (3, _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (3, _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((3, _)) then 1 else 2;
+  let deep = match (5, (2, 6)) {
+    (_, (3, _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((2, 5)) {
+    Some((3, _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == 2 then 2 else 4, 1) {
+    (3, _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == 2 {
+    let same = y;
+    let name = match same {
+      3 => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (3, _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(3) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, 3)) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases(0.5 -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], 7.5 -> [2, 2, 2, 2, 2, 2, 1])
+pub fn floats(y: Float) -> List[Int] = {
+  let pair = (0.5, 1);
+  let written = match (0.5, 1) {
+    (7.5, _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (7.5, _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((7.5, _)) then 1 else 2;
+  let deep = match (5, (0.5, 6)) {
+    (_, (7.5, _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((0.5, 5)) {
+    Some((7.5, _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == 0.5 then 0.5 else 9.5, 1) {
+    (7.5, _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == 0.5 {
+    let same = y;
+    let name = match same {
+      7.5 => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (7.5, _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(7.5) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, 7.5)) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases(true -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], false -> [2, 2, 2, 2, 2, 2, 1])
+pub fn yes(y: Bool) -> List[Int] = {
+  let pair = (true, 1);
+  let written = match (true, 1) {
+    (false, _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (false, _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((false, _)) then 1 else 2;
+  let deep = match (5, (true, 6)) {
+    (_, (false, _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((true, 5)) {
+    Some((false, _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (y or true, 1) {
+    (false, _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == true {
+    let same = y;
+    let name = match same {
+      false => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (false, _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(false) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, false)) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases(North -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], South -> [2, 2, 2, 2, 2, 2, 1])
+pub fn ways(y: Way) -> List[Int] = {
+  let pair = (North, 1);
+  let written = match (North, 1) {
+    (South, _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (South, _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((South, _)) then 1 else 2;
+  let deep = match (5, (North, 6)) {
+    (_, (South, _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((North, 5)) {
+    Some((South, _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == North then North else West, 1) {
+    (South, _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == North {
+    let same = y;
+    let name = match same {
+      South => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (South, _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(South) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, South)) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases(none -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], Some(7) -> [2, 2, 2, 2, 2, 2, 1])
+pub fn options(y: Option[Int]) -> List[Int] = {
+  let pair = (none, 1);
+  let written = match (none, 1) {
+    (Some(7), _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (Some(7), _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((Some(7), _)) then 1 else 2;
+  let deep = match (5, (none, 6)) {
+    (_, (Some(7), _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((none, 5)) {
+    Some((Some(7), _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == none then none else Some(9), 1) {
+    (Some(7), _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == none {
+    let same = y;
+    let name = match same {
+      Some(7) => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (Some(7), _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(Some(7)) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, Some(7))) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}
+
+@cases(Line -> [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], Dot(7) -> [2, 2, 2, 2, 2, 2, 1])
+pub fn shapes(y: Shape) -> List[Int] = {
+  let pair = (Line, 1);
+  let written = match (Line, 1) {
+    (Dot(7), _) => 1;
+    _ => 2;
+  }
+  let held = match pair {
+    (Dot(7), _) => 1;
+    _ => 2;
+  }
+  let asked = if pair.is((Dot(7), _)) then 1 else 2;
+  let deep = match (5, (Line, 6)) {
+    (_, (Dot(7), _)) => 1;
+    _ => 2;
+  }
+  let some = match Some((Line, 5)) {
+    Some((Dot(7), _)) => 1;
+    _ => 2;
+  }
+  let chosen = match (if y == Line then Line else Dot(9), 1) {
+    (Dot(7), _) => 1;
+    _ => 2;
+  }
+  let all = [written, held, asked, deep, some, chosen];
+  if y == Line {
+    let same = y;
+    let name = match same {
+      Dot(7) => 1;
+      _ => 2;
+    }
+    let part = match (y, 3) {
+      (Dot(7), _) => 1;
+      _ => 2;
+    }
+    let inside = match Some(y) {
+      Some(Dot(7)) => 1;
+      _ => 2;
+    }
+    let far = match (3, (4, y)) {
+      (_, (_, Dot(7))) => 1;
+      _ => 2;
+    }
+    return all + [name, part, inside, far];
+  }
+  return all + [1];
+}

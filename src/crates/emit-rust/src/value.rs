@@ -5,7 +5,7 @@
 use crate::code::{Code, Fx, before};
 use crate::cx::Cx;
 use crate::decls::VALUE;
-use crate::expr::{int_lit, spelled};
+use crate::expr::{int_lit, is_of_literals, spelled};
 use crate::names::of_core;
 use spec_lang_emit::names::{Unique, pascal};
 use spec_lang_ir::Date;
@@ -298,7 +298,10 @@ impl Fx<'_, '_> {
         if let Some(n) = literal(x) {
             return self.int(w.wrap(n), &LTy::Word(w));
         }
+        // Rust would take a literal that nothing gives a type for a `u16`, where it stands before `as u16`.
+        let around = std::mem::replace(&mut self.spells_ints, is_of_literals(x));
         let (pre, items) = self.bare_args(&[x]);
+        self.spells_ints = around;
         cast(&Code { pre, ..items[0].clone() }, w)
     }
 

@@ -5,8 +5,8 @@ use spec_lang_engine::{Dec, Value};
 use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_ir::url::Path;
 use spec_lang_ir::{Address, Date};
-use spec_lang_world::Automaton;
 use spec_lang_world::draw::UNITS;
+use spec_lang_world::{Automaton, List};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -48,9 +48,9 @@ pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
         }
         Value::List(xs) => (0..xs.len())
             .map(|i| {
-                let mut ys = (**xs).clone();
+                let mut ys = xs.clone();
                 ys.remove(i);
-                Value::list(ys)
+                Value::List(ys)
             })
             .collect(),
         Value::Set(xs) => xs
@@ -93,14 +93,15 @@ pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
         Value::Array(xs) => {
             // All of them as small as the first can be, then one after the other.
             let small = |x: &Value| candidates(x).into_iter().next();
-            let all = || Some(xs.iter().map(|x| small(x).unwrap_or_else(|| x.clone())).collect::<Vec<_>>());
-            let mut c: Vec<Value> =
-                all().filter(|all| *all != **xs).map(|all| Value::Array(Rc::new(all))).into_iter().collect();
+            let all = || Some(xs.iter().map(|x| small(x).unwrap_or_else(|| x.clone())).collect::<List<_>>());
+            let mut c: Vec<Value> = all().filter(|all| all != xs).map(Value::Array).into_iter().collect();
             for (i, x) in xs.iter().enumerate().take(SHRUNK_ITEMS) {
                 for s in candidates(x) {
-                    let mut items = (**xs).clone();
-                    items[i] = s;
-                    c.push(Value::Array(Rc::new(items)));
+                    let mut items = xs.clone();
+                    if let Some(x) = items.get_mut(i) {
+                        *x = s;
+                    }
+                    c.push(Value::Array(items));
                 }
             }
             c

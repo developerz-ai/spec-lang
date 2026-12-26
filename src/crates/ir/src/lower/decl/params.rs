@@ -8,6 +8,7 @@ use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::library::form;
 use crate::lower::reserved::reserved;
+use crate::lower::ty::no_trace;
 use crate::name::Name;
 use crate::native::Native;
 use crate::program::*;
@@ -51,18 +52,14 @@ impl Lowerer {
             };
             let (mode, ty) = mode_of(ty);
             may_be(decl, p, mode)?;
-            let ty = match &ty.kind {
-                // `t: Trace[lines]`: here a trace may name a state too.
-                ast::ExprKind::Index(of, args)
-                    if of.as_name() == Some("Trace") && matches!(decl.kind.dotted().as_str(), "law" | "fn") =>
-                {
-                    Ty::Trace(self.trace_set(m, ty, args)?)
-                }
-                _ => self.lower_ty(m, ty)?,
+            let ty = match self.traced(m, decl, p, ty)? {
+                Some(trace) => trace,
+                None => self.lower_ty(m, ty)?,
             };
             if mode == Mode::Own {
                 ownable(&ty, p.span)?;
             }
+            let twice = self.twice_on(m, p, &ty)?;
             let default = match &p.default {
                 Some(d) => Some(self.lower_default(&mut cx, d)?),
                 None => None,
@@ -73,9 +70,31 @@ impl Lowerer {
                 return Err(IrError::error("E-NAME-AMBIG", p.name.span, what)
                     .with_note("a call could mean either: call this one something else"));
             }
-            out.push(Param { name, mode, ty, default, labels, span: p.span });
+            out.push(Param { name, mode, ty, default, labels, by_default: LabelSet::NONE, twice, span: p.span });
         }
         Ok(out)
+    }
+
+    /// The type of `t: Trace[..]`, where the parameter may be a trace. `None` for any other parameter.
+    fn traced(&mut self, m: ModuleId, decl: &ast::Decl, p: &ast::Param, ty: &ast::Expr) -> R<Option<Ty>> {
+        let AK::Index(of, args) = &ty.kind else { return Ok(None) };
+        if of.as_name() != Some("Trace") {
+            return Ok(None);
+        }
+        match decl.kind.dotted().as_str() {
+            "law" | "fn" => {
+                let set = self.trace_set(m, ty, args).map(Ty::Trace);
+                self.or_unknown(set).map(Some)
+            }
+            "test" => Err(no_trace(ty.span).with_note(format!(
+                "a `test` goes the one way that it writes; what is so in every order is a law: \
+                 `law {0}({1}: {2}) = {1}.states.all(w => ..);`",
+                decl.name.name,
+                p.name.name,
+                self.prog.snippet(ty.span)
+            ))),
+            _ => Ok(None),
+        }
     }
 
     /// The type of the result, and whether the caller owns it (`-> own T`).
@@ -139,20 +158,20 @@ impl Lowerer {
 
     /// The body `= value`, or `= machine { }`.
     pub(super) fn written_body(&mut self, cx: &mut Cx, decl: &ast::Decl) -> R<Body> {
-        let lowered = match &decl.tail {
-            Tail::Body(ast::Body::Machine(b)) => {
-                self.lower_block(cx, b).map(|block| Body::Machine(Expr::new(ExprKind::Block(block), b.span)))
-            }
-            Tail::Body(ast::Body::Value(v)) => self.lower_value(cx, v).map(Body::Define),
+        let at = |e: IrError| if e.at.is_none() { e } else { prefix_at(e, "body") };
+        match &decl.tail {
+            Tail::Body(ast::Body::Machine(b)) => self
+                .placed(at, |lw| lw.lower_block(cx, b))
+                .map(|block| Body::Machine(Expr::new(ExprKind::Block(block), b.span))),
+            Tail::Body(ast::Body::Value(v)) => self.placed(at, |lw| lw.lower_value(cx, v)).map(Body::Define),
             _ => {
                 let kind = decl.kind.dotted();
                 let now = "a hole stands where the body will: it runs until it is reached";
                 let d = reserved(decl.span, format!("a `{kind}` without a body, for a prover to find one,"), now);
                 let end = Span { lo: decl.span.hi.saturating_sub(1), ..decl.span };
-                return Err(d.with_edit(end, format!(" = ?{};", snake(&decl.name.name))));
+                Err(d.with_edit(end, format!(" = ?{};", snake(&decl.name.name))))
             }
-        };
-        lowered.map_err(|e| if e.at.is_none() { e } else { prefix_at(e, "body") })
+        }
     }
 
     /// `foreign <lang> "<symbol>"`, kept as written for the backends.

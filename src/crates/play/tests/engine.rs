@@ -193,7 +193,10 @@ fn a_test_that_holds_can_be_stepped_through() {
         |world: &str| (0..2).map(|i| text(&replay, &format!("{world}.0.rows.{i}.value.text"))).collect::<Vec<_>>();
     assert_eq!((coins("start"), coins("steps.0.world")), (vec!["2", "0"], vec!["1", "1"]));
     // A law that holds has no one run to show.
-    assert_eq!(session("law none(t: Trace[a]) = true;\nrule a() = { }").replay(0), Json::Null);
+    assert_eq!(
+        session("law none(t: Trace[a]) = t.steps.all(s => s.after == s.before);\nrule a() = { }").replay(0),
+        Json::Null
+    );
 }
 
 /// The checks that do not pass: the name of the unit, and which of its checks.

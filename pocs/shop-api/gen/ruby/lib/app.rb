@@ -9,18 +9,29 @@ require_relative "libs/cli"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("ShopRuby")
+  MANIFEST = PROGRAM.apps.fetch("ShopRuby").with(executable: "shop", variables: "SHOP", wanted: {
+  "shop.invite" => {"money" => "Money[EUR], such as 2.50EUR"},
+  "shop.supply" => {
+    "sku" => "Sku",
+    "name" => "Text[1..=80]",
+    "price" => "Money[EUR], such as 2.50EUR",
+    "count" => "Int: 1 to 1000"
+  }
+})
   LIBRARIES = [Libs::Http, Libs::Cli].freeze
   # Whether something in it waits, and can fall due; of each task the hash of its body, for a run ends on the one it
   # began with; and what the tasks ask of the outside, with what the journal of a run is read by.
-  WAITS = { waits: true, falls: true, tasks: { "http.call" => "f631c35e9359d17e" }, asks: {}, sites: [], errors: {} }.freeze
+  WAITS = { waits: true, falls: true, tasks: { "http.call" => "62b16581c263ee65" }, asks: {}, sites: [], errors: {} }.freeze
+  # What the program has for whoever is refused, by the name of the error: made of its data.
+  SENTENCES = {"Declined" => ->(data) { Shop.declined_cause_(data[0]) }}.freeze
   # What whoever asks from outside is told: errors with their status and data, and schemas in JSON.
   ANSWERS = {
     errors: {
       "Declined" => {
         status: 402,
         data: [["missing", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }]],
-        schema: "{\"type\":\"object\",\"properties\":{\"missing\":{\"type\":\"string\",\"pattern\":\"^-?[0-9]+\\\\.[0-9]{2}EUR$\"}},\"required\":[\"missing\"],\"additionalProperties\":false}"
+        schema: "{\"type\":\"object\",\"properties\":{\"missing\":{\"type\":\"string\",\"pattern\":\"^-?[0-9]+\\\\.[0-9]{2}EUR$\"}},\"required\":[\"missing\"],\"additionalProperties\":false}",
+        says: true
       },
       "Short" => {
         data: [["sku", -> { Shop::Sku }], ["left", -> { Spec::Type::INT }]],
@@ -126,6 +137,6 @@ module App
 
   # Runs one command line; gives the exit code.
   def self.run(argv, stdin: $stdin, out: $stdout, err: $stderr, env: ENV)
-    LIBRARIES.first.run(PROGRAM, MANIFEST, argv, **WAITS, answers: ANSWERS, stdin:, out:, err:, env:, libraries: LIBRARIES.drop(1))
+    LIBRARIES.first.run(PROGRAM, MANIFEST, argv, **WAITS, sentences: SENTENCES, answers: ANSWERS, stdin:, out:, err:, env:, libraries: LIBRARIES.drop(1))
   end
 end

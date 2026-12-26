@@ -287,8 +287,7 @@ impl Making<'_> {
     /// A function that no module of the program declares, `next_every` of core, becomes one of the kernel, with all that
     /// it calls: a backend prints nothing else that core has.
     pub(super) fn adopt(&mut self, f: FnId, at: At) {
-        let of = self.lir.func(f).info.module;
-        if self.lir.modules.iter().skip(1).any(|m| m.id == of) {
+        if self.is_of_a_module(f) {
             return;
         }
         let name = self.lir.func(f).info.name.clone();
@@ -300,6 +299,12 @@ impl Making<'_> {
         });
         self.lir.fns[f.index()].info = self.info(at, &name);
         calls.into_iter().for_each(|f| self.adopt(f, at));
+    }
+
+    /// Whether a module of the program or of a library declares it, and not core.
+    pub(super) fn is_of_a_module(&self, f: FnId) -> bool {
+        let of = self.lir.func(f).info.module;
+        self.lir.modules.iter().skip(1).any(|m| m.id == of)
     }
 
     fn info(&mut self, at: At, name: &str) -> Info {
@@ -351,7 +356,15 @@ impl Making<'_> {
     fn add_type(&mut self, at: At, name: &str, def: TypeDef) -> TypeId {
         let id = TypeId(id32(self.lir.types.len()));
         let info = self.info(at, name);
-        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, layout: None, view_of: None, def });
+        self.lir.types.push(TypeDecl {
+            info,
+            builtin: false,
+            recursive: false,
+            layout: None,
+            view_of: None,
+            sentence: None,
+            def,
+        });
         id
     }
 
@@ -394,6 +407,7 @@ impl Making<'_> {
             budget: Budget::default(),
             memo: None,
             copy_of: None,
+            view_of: None,
         });
         id
     }

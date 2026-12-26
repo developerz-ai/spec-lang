@@ -1,0 +1,53 @@
+parse   ok       2 files
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    test     of_one                          example
+        error[E-CLAIM-PRE]: a `@pre` of `half` is false
+          --> <dir>/src/main.slg:4:26-4:42  in main.of_one body.stmt[0]
+          |
+        4 | fn mine(n: Int) -> Int = house.quarter(n); //~ E-CLAIM-PRE
+          |                          ^^^^^^^^^^^^^^^^
+           = in the call half(n: 0)
+           = it stops at `n > 0` (<dir>/libs/house/contract.slg:1:6)
+    FAIL    test     too_much                        example
+        error[E-CLAIM]: the result is not a Small: `0 < self < 10` is false for 12
+          --> <dir>/src/main.slg:11:10-11:25  in main.too_much body.stmt[0]
+           |
+        11 |   assert house.small(12) == 12; //~ E-CLAIM
+           |          ^^^^^^^^^^^^^^^
+           = expected Small, found 12
+           = it stops at `small` (<dir>/libs/house/contract.slg:8:8)
+    FAIL    law      never_less (t: Trace[add])      sampled(0 traces of up to 0 steps, 0 from lawful worlds)
+        error[E-CLAIM-PRE]: a `@pre` of `is_even` is false
+          --> <dir>/src/main.slg:22:6-22:23  in main.never_less
+           |
+        22 | @pre(house.is_even(by)) //~ E-CLAIM-PRE
+           |      ^^^^^^^^^^^^^^^^^
+           = in the call is_even(n: 0)
+           = it stops at `n > 0` (<dir>/libs/house/contract.slg:10:6)
+           = while running main.add(0)
+           = the shortest run found that stops here: `main.add(0);`
+           = trace 0, seed 7481536985231103447
+    FAIL    property drawn (n: 1..=999)              sampled(100)
+        error[E-CLAIM-PRE]: a `@pre` of `half` is false
+          --> <dir>/src/main.slg:16:10-16:26  in main.drawn body.stmt[0]
+           |
+        16 |   assert house.quarter(n) >= 0; //~ E-CLAIM-PRE
+           |          ^^^^^^^^^^^^^^^^
+           = in the call half(n: 0)
+           = it stops at `n > 0` (<dir>/libs/house/contract.slg:1:6)
+           = counterexample: drawn(n: 1)
+           = run 16 of 100, seed 15112369393623814740 (base seed 0)
+mends
+  main.of_one
+    --> <dir>/src/main.slg:4:26-4:42
+     = no small change mends it: 4 were tried
+  main.too_much
+    --> <dir>/src/main.slg:11:10-11:25
+     = no small change mends it: 4 were tried
+  main.drawn
+    --> <dir>/src/main.slg:16:10-16:26
+     = no small change mends it: 4 were tried
+test    failure  seed 0; 100 runs a property; 200 traces of up to 40 calls a law
+4 checks: 0 passed, 4 failed, 0 blocked

@@ -162,9 +162,12 @@ impl Difference {
     /// How hard whole programs were looked at, and how many leaned on a change without a sign of it.
     fn looked(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if self.leaning > 0 {
-            let those =
-                if self.leaning == 1 { "1 other leans".into() } else { format!("{} others lean", self.leaning) };
+        if !self.leaning.is_empty() {
+            let those = if self.leaning.len() == 1 {
+                "1 other leans".into()
+            } else {
+                format!("{} others lean", self.leaning.len())
+            };
             out.push(format!("{those} on a change: no difference found"));
         }
         let (traces, steps) = self.traces;
@@ -173,7 +176,7 @@ impl Difference {
         }
         if let Some(untold) = self.untold.filter(|n| *n > 0) {
             out.push(format!(
-                "{untold} shown without a story: no test says it, or only with a private or a secret value"
+                "{untold} shown without a story: no test is written for it, or only with a private or a secret value"
             ));
         }
         out
@@ -266,7 +269,7 @@ impl Difference {
             .set("new", side(1))
             .set("changed", self.changed.iter().map(Compared::json).collect::<Json>())
             .set("through", self.through.iter().map(Compared::json).collect::<Json>())
-            .set("leaning", self.leaning)
+            .set("leaning", self.leaning.len())
             .set("renamed", self.renamed.iter().map(moved).collect::<Json>())
             .set("added", self.new.iter().map(Named::json).collect::<Json>())
             .set("gone", self.gone.iter().map(Named::json).collect::<Json>())

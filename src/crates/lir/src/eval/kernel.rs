@@ -9,17 +9,22 @@ use super::show::show;
 use super::task::Outside;
 use super::value::{Event, Failure, Value};
 use crate::node::{Expr, ExprKind};
-use crate::program::{Fall, Kernel, TaskRuns, TypeDef};
+use crate::program::{Fall, Info, Kernel, TaskRuns, Timer};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{EngineOp, RuleId, RuleKind, StateId, TypeId};
+use spec_lang_ir::{EngineOp, RuleId, RuleKind, StateId};
 use spec_lang_syntax::Span;
 use spec_lang_world::Rng;
+use spec_lang_world::kept::Kept;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// How many of the commits of one call may lose a race.
 const CONFLICTS: u32 = 5;
 /// How much falls due in one advance of a trace: a second and a week in one program would be a law without an end.
 const FALLEN: u32 = 100;
+
+const NEXT: &str = "a timer is due next at one time, whenever before it is asked: count from the beginning of time and not \
+                    from `after`, as `every` does, `(after.div(d, floor) + 1) * d`";
 
 /// The fields of `Kernel.counters`, in order.
 const COMMITS: usize = 0;
@@ -39,7 +44,7 @@ pub(super) enum Frame<'l> {
 }
 
 /// What a test makes go wrong: how many of the next calls each hits.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Faults {
     pub(super) conflicts: u32,
     pub(super) requests: u32,
@@ -81,6 +86,10 @@ pub(super) struct Around<'l> {
     /// Where an order is drawn from; `None`: nothing overtakes.
     pub(super) order: Option<Rng>,
     pub(super) traced: Option<Traced<'l>>,
+    /// What the steps of the trace hold, those that somebody took out of `traced` too.
+    pub(super) kept: Kept<Value<'l>, Rc<Event<'l>>, RuleId>,
+    /// Those of whose runs and replies the world knows afterwards: the tasks, and the rules with a key.
+    pub(super) known: BTreeSet<RuleId>,
     /// The arguments of the last call from outside, defaults filled in.
     pub(super) bound: Option<Vec<Value<'l>>>,
     /// The rule of that call, until its own `@pre` is asked.
@@ -150,6 +159,15 @@ impl<'l> Machine<'l> {
         given
     }
 
+    /// `world`, whose queue or runs somebody changed, with the indices that follow from them; nothing where none follow.
+    pub fn indexed(&self, world: Vec<Value<'l>>) -> Option<Vec<Value<'l>>> {
+        let Some(index) = self.kernel().and_then(|k| k.index.as_ref()) else { return Some(world) };
+        let mut m = self.fork();
+        m.world = world;
+        m.run_rule(index.again, Vec::new()).ok()?;
+        Some(m.world)
+    }
+
     /// `e` as a rule has it: what it calls is part of no commit of its own.
     pub(super) fn as_a_rule(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         let frame = std::mem::replace(&mut self.around.frame, Frame::Rule);
@@ -185,6 +203,8 @@ impl<'l> Machine<'l> {
         if let Some(k) = self.kernel() {
             self.count(k, COMMITS, |n| n + 1);
         }
+        #[cfg(test)]
+        self.index_holds();
     }
 
     /// Changes a number of `Kernel.counters`; gives what it was.
@@ -201,26 +221,25 @@ impl<'l> Machine<'l> {
         if self.around.traced.is_none() {
             return;
         }
-        let (now, world) = (self.now(), self.seen());
         let result = self.lir.result_type;
-        let Some(traced) = &mut self.around.traced else { return };
         let (tag, v) = match reply {
             Ok(v) => (spec_lang_ir::OK_TAG, v.clone()),
             Err(f) => (spec_lang_ir::ERR_TAG, Value::Failure(f.clone())),
         };
-        traced.log.push(Happened {
-            event: Rc::new(Event { rule, args }),
-            reply: Value::Variant(result, tag, Rc::new(vec![v])),
-            at: now,
-            world,
-        });
+        let (event, reply) = (Rc::new(Event { rule, args }), Value::Variant(result, tag, Rc::new(vec![v])));
+        self.keeps(&event, &reply);
+        let step = Happened { event, reply, at: self.now(), world: self.seen() };
+        if let Some(traced) = &mut self.around.traced {
+            traced.log.push(step);
+        }
     }
 
     /// [`Self::outside`] of a rule of the program, with its step.
     pub(super) fn outcome(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Reply<'l>> {
         let given = self.outside(r, args);
         let given = self.while_running(r, given)?;
-        let mut bound = self.around.bound.take().unwrap_or_default();
+        // One whose argument failed is no call, and a default is an argument.
+        let Some(mut bound) = self.around.bound.take() else { return Ok(given) };
         let r = self.lir.rule(r).on_behalf.map_or(r, |of| {
             bound.drain(..bound.len().min(1));
             of
@@ -249,7 +268,7 @@ impl<'l> Machine<'l> {
     pub(super) fn begin(&mut self, t: &'l TaskRuns, args: Vec<Option<Value<'l>>>) -> Halted<'l, Reply<'l>> {
         let given = self.outside(t.start, args);
         let given = self.while_running(t.task, given)?;
-        let bound = self.around.bound.take().unwrap_or_default();
+        let Some(bound) = self.around.bound.take() else { return Ok(given) };
         match &given {
             Ok(Value::Variant(_, super::task::KNOWN, v)) => {
                 let known = Ok(v.first().cloned().unwrap_or(Value::Unit));
@@ -317,16 +336,9 @@ impl<'l> Machine<'l> {
 
     /// The tasks that have a run under way: one that has not ended, whether it sleeps or not.
     pub(crate) fn under_way(&self) -> impl Iterator<Item = RuleId> {
-        // When a run is due and what it waits for may stand behind its `end`.
-        let end = |ty: TypeId| match &self.lir.ty(ty).def {
-            TypeDef::Record { fields } => fields.iter().position(|f| f.name == "end"),
-            _ => None,
-        };
-        let lives = move |run: &Value<'l>| {
-            let Value::Record(ty, fields) = run else { return false };
-            matches!(end(*ty).and_then(|at| fields.get(at)), Some(Value::Variant(_, 0, _)))
-        };
-        let any = move |t: &&TaskRuns| matches!(self.world.get(t.runs.index()), Some(Value::Map(runs)) if runs.values().any(lives));
+        // A table without keys of the program has no run that has ended.
+        let living = |t: &TaskRuns| self.world.get(t.live.unwrap_or(t.runs).index());
+        let any = move |t: &&TaskRuns| matches!(living(t), Some(Value::Map(runs)) if !runs.is_empty());
         self.kernel().into_iter().flat_map(|k| &k.runs).filter(any).map(|t| t.task)
     }
 
@@ -352,14 +364,46 @@ impl<'l> Machine<'l> {
             let Value::Record(_, of) = d else { continue };
             let [Value::Time(at), Value::Variant(_, tag, args)] = &of[..] else { continue };
             let Some(fall) = k.falls.get(*tag as usize) else { continue };
-            if let (Fall::Timer(i), Some(traced)) = (fall, &self.around.traced)
-                && !traced.fires.contains(&k.timers[*i as usize].rule)
-            {
-                continue;
+            if let Fall::Timer(i) = fall {
+                let timer = &k.timers[*i as usize];
+                if self.around.traced.as_ref().is_some_and(|traced| !traced.fires.contains(&timer.rule)) {
+                    continue;
+                }
+                self.is_due_at(timer, *at)?;
             }
             out.push((*at, fall, args.clone()));
         }
         Ok(out)
+    }
+
+    /// A moment before it is due it is still due then: a `fn` that counts from when it is asked would ring at another time
+    /// wherever it is asked again.
+    fn is_due_at(&mut self, timer: &'l Timer, at: i128) -> Halted<'l, ()> {
+        let Some((again, info)) = self.next_after(timer, at - 1)? else { return Ok(()) };
+        if again == at {
+            return Ok(());
+        }
+        let [at, late, again] = [at, at - 1, again].map(|t| show(self.lir, &Value::Time(t)));
+        let what = format!("`{}` gave {at} as the next time, and {again} after {late}", info.name);
+        Err(Diag::error("E-CLAIM-NEXT", info.span, what).with_note(NEXT).into())
+    }
+
+    /// A timer that has rung rings again later, or it would for ever.
+    fn goes_on_after(&mut self, timer: &'l Timer, at: i128) -> Halted<'l, ()> {
+        let Some((next, info)) = self.next_after(timer, at)?.filter(|(next, _)| *next <= at) else { return Ok(()) };
+        let [next, after] = [next, at].map(|t| show(self.lir, &Value::Time(t)));
+        Err(runtime(info.span, format!("`{}` gave {next} as the next time after {after}: it is not later", info.name)))
+    }
+
+    /// What the `fn` of a timer says of a time, and who says it; nothing of a timer of core.
+    fn next_after(&mut self, timer: &'l Timer, after: i128) -> Halted<'l, Option<(i128, &'l Info)>> {
+        let Some(next) = &timer.next else { return Ok(None) };
+        let mut env = Env::default();
+        env.push("after", Value::Time(after));
+        match (self.eval(&mut env, next)?, &next.kind) {
+            (Value::Time(t), ExprKind::CallFn { func, .. }) => Ok(Some((t, &self.lir.func(*func).info))),
+            _ => Err(mismatch(next.span, "a timer is due at a time that a call gives")),
+        }
     }
 
     /// The same, without what each of them holds.
@@ -373,7 +417,9 @@ impl<'l> Machine<'l> {
         match fall {
             Fall::Timer(i) => {
                 let timer = &k.timers[*i as usize];
+                self.goes_on_after(timer, at)?;
                 self.joined(timer.fired, Vec::new())?;
+                self.begins(timer.rule, &[]);
                 if let Some(t) = k.runs.iter().find(|t| t.task == timer.rule) {
                     self.begin(t, vec![None; self.lir.rule(timer.rule).params.len()])?.ok();
                 } else {
@@ -384,6 +430,7 @@ impl<'l> Machine<'l> {
                 let args: Vec<Value<'l>> = args.to_vec();
                 self.joined(*rule, args.iter().cloned().map(Some).collect())?;
                 self.committed();
+                self.begins(*rule, &args);
                 self.happened(*rule, args, &Ok(Value::Unit));
             }
             Fall::Wake(i) => {
@@ -447,6 +494,7 @@ impl<'l> Machine<'l> {
             && let Some(traced) = &mut self.around.traced
         {
             traced.log.truncate(steps);
+            self.around.kept.drops_last();
         }
         Ok(())
     }

@@ -32,7 +32,7 @@ module Control
       next_ = subject[1]
       now = Science.rk4_world_slope(act.call(now, out), slope, along, every)
       kept = next_
-      run = run + [SampleWorld.new(at:, plant: now)]
+      run.push(SampleWorld.new(at:, plant: now))
       at = Spec.int(at + every)
     end
     run

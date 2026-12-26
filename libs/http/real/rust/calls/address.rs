@@ -1,5 +1,4 @@
-//! Whether everybody reaches an address. The tables are those of `libs/http/contract.slg`, whose `is_public` asks the same of
-//! a host as it is written.
+//! Whether everybody reaches an address, and a host as it is written. The tables are those of `libs/http/contract.slg`.
 
 use std::net::IpAddr;
 
@@ -50,6 +49,47 @@ const GIVEN_6: [&str; 21] = [
     "2c00::/12",
 ];
 const KEPT_6: [&str; 2] = ["2001:db8::/32", "2620:4f:8000::/48"];
+
+/// The names that nobody can register, and what networks and their resolvers call themselves.
+const KEPT_NAMES: [&str; 17] = [
+    "alt",
+    "arpa",
+    "invalid",
+    "local",
+    "localhost",
+    "onion",
+    "test",
+    "internal",
+    "corp",
+    "home",
+    "mail",
+    "intranet",
+    "lan",
+    "private",
+    "localdomain",
+    "svc",
+    "consul",
+];
+
+/// A host without the brackets that one of IPv6 has.
+pub fn bare(host: &str) -> &str {
+    host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host)
+}
+
+/// `is_public` of the contract, of a host as a `Url` writes it: in small letters, an address in one way, and no `xn--`.
+pub fn is_public_host(host: &str) -> bool {
+    if let Ok(address) = bare(host).parse() {
+        return is_public(address);
+    }
+    let is_label = |label: &str| {
+        let is_sign = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+        let is_long = !(1..=63).contains(&label.len());
+        !is_long && label.bytes().all(is_sign) && !label.starts_with('-') && !label.ends_with('-')
+    };
+    let Some((_, last)) = host.rsplit_once('.') else { return false };
+    let is_last = last.len() >= 2 && last.bytes().all(|b| b.is_ascii_lowercase()) && !KEPT_NAMES.contains(&last);
+    is_last && host.len() <= 253 && host.split('.').all(is_label)
+}
 
 pub fn is_public(address: IpAddr) -> bool {
     let is_in = |nets: &[&str]| nets.iter().any(|net| holds(net, address));

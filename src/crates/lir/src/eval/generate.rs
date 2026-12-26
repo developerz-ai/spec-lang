@@ -12,7 +12,7 @@ use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_ir::{Date, LabelSet, Mentions, Open, TypeId};
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, Walk, draw};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// Tries per value before a claim counts as unmet.
@@ -459,7 +459,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         }
         DTy::Map(k, v) => {
             let entries = items(m, draw, end, |m, draw| Ok((part(m, draw, k)?, part(m, draw, v)?)))?;
-            Value::Map(Rc::new(entries.into_iter().collect::<BTreeMap<_, _>>()))
+            Value::Map(entries.into_iter().collect())
         }
         DTy::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| part(m, draw, t)).collect::<Result<_, _>>()?)),
         DTy::Where(b, claim) => match m.walk(*claim) {

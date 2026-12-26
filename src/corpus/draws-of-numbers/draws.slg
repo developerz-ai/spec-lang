@@ -22,8 +22,11 @@ rule charge(by: Money[USD], at: Decimal, to: Float, line: Line) = {
   lines = lines + [line];
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn same[T](a: T, b: T) -> Bool = a == b;
+
 test amounts(a: Money[USD], b: Money[USD], c: Price, d: Money[JPY], e: Money[BHD]) = {
-  assert a == a;
+  assert same(a, b: a);
 }
 
 test decimals(
@@ -34,30 +37,30 @@ test decimals(
   e: Decimal,
   f: Decimal,
 ) = {
-  assert a == a;
+  assert same(a, b: a);
 }
 
 test floats(a: Float, b: Float, c: Share, d: Angle, e: Share) = {
-  assert a == a;
+  assert same(a, b: a);
 }
 
 test lines_of_an_order(a: Line, b: Line, xs: List[Line], m: Map[Decimal[2], Money[USD]]) = {
-  assert a == a;
+  assert same(a, b: a);
 }
 
 test near_a_limit(a: Money[USD], r: Decimal[4], e: Decimal, x: Float, n: Int) = {
-  assert a == 99.99USD or r == vat or a == a;
-  assert e == -0.125 or a == fee or e == e;
-  assert x == 36.6 or n == 4711 or x == x;
+  assert a == 99.99USD or r == vat or same(a, b: a);
+  assert e == -0.125 or a == fee or same(e, b: e);
+  assert x == 36.6 or n == 4711 or same(x, b: x);
 }
 
 test words(a: u8, b: i8, c: u32, d: i64, e: u64, n: Int) = {
-  assert a == 200u8 or b == -100 or c == 70_000 or n == 9 or a == a;
+  assert a == 200u8 or b == -100 or c == 70_000 or n == 9 or same(a, b: a);
 }
 
 law of_what_is_charged(t: Trace[charge], other: Money[USD], share: Share, e: Decimal, x: Float) =
-  t.states.all(w => w.balance == w.balance
-    and w.rate == w.rate
-    and w.load == w.load
-    and w.lines == w.lines)
+  t.states.all(w => same(w.balance, b: w.balance)
+    and same(w.rate, b: w.rate)
+    and same(w.load, b: w.load)
+    and same(w.lines, b: w.lines))
   or other == 12.34USD;

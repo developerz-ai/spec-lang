@@ -5,7 +5,7 @@ import { ROOT } from "../lib/files.ts";
 import type { Expected } from "./judge.ts";
 import { type Kills, parseKills } from "./kills.ts";
 import type { Status } from "./reply.ts";
-import { parseRuns, type Runs } from "./runs.ts";
+import { holdsForm, parseRuns, type Runs } from "./runs.ts";
 
 export type Program = {
   name: string;
@@ -68,6 +68,18 @@ export function parseWarns(text: string): Set<string> {
   return warns;
 }
 
+/** Whether an app of the program keeps a store. */
+const keeps = (path: string): boolean =>
+  [...new Bun.Glob("**/*.slg").scanSync(path)].some((f) => /^@store\(/m.test(readFileSync(join(path, f), "utf8")));
+
+/** The `runs.txt` of a program: one whose app has a store says what an earlier build left there. */
+function runsOf(path: string, text: string, targets: string[]): Runs {
+  const runs = parseRuns(text, targets);
+  if (keeps(join(ROOT, path)) && !holdsForm(runs.cases))
+    throw new Error("runs.txt: its app has a store, and no case begins with one (`<`) and holds what a call makes of it (`=`)");
+  return runs;
+}
+
 function read(name: string, path: string, sides: string[]): Program {
   const file = (f: string) => (existsSync(join(ROOT, path, f)) ? readFileSync(join(ROOT, path, f), "utf8") : "");
   try {
@@ -81,7 +93,7 @@ function read(name: string, path: string, sides: string[]): Program {
       expected: parseExpected(file("expected.tsv")),
       refused,
       warns: parseWarns(file("warns")),
-      ...(runs && { runs: parseRuns(runs, targets) }),
+      ...(runs && { runs: runsOf(path, runs, targets) }),
       ...(kills && { kills: parseKills(kills) }),
     };
   } catch (e) {

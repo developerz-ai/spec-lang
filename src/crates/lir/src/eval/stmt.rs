@@ -46,6 +46,8 @@ impl<'l> Machine<'l> {
     }
 
     fn exec_kind(&mut self, env: &mut Env<'l>, s: &'l Stmt) -> Halted<'l, Flow<'l>> {
+        #[cfg(test)]
+        self.asks_owner(env, s)?;
         match &s.kind {
             StmtKind::Let { name, check, value, .. } => {
                 let v = self.eval(env, value)?;
@@ -54,6 +56,9 @@ impl<'l> Machine<'l> {
                 {
                     return Err(Diag::error("E-CLAIM", s.span, format!("`{name}`: {reason}")).into());
                 }
+                #[cfg(test)]
+                let v =
+                    if self.grown.as_ref().and_then(|g| g.owner(s)).is_some_and(|o| o.copies) { v.copied() } else { v };
                 env.push(name, v);
             }
             StmtKind::Assign { place, value } => {
@@ -294,7 +299,7 @@ fn update<'l>(cur: Value<'l>, keys: &[Key<'l>], v: Value<'l>, span: Span) -> Hal
                 let old = m.get(key).cloned().ok_or_else(Halt::missing)?;
                 update(old, rest, v, span)?
             };
-            Rc::make_mut(&mut m).insert(key.clone(), inner);
+            m.insert(key.clone(), inner);
             Ok(Value::Map(m))
         }
         (Value::List(mut xs), Key::List(Value::Int(i))) => {
@@ -319,5 +324,37 @@ fn update<'l>(cur: Value<'l>, keys: &[Key<'l>], v: Value<'l>, span: Span) -> Hal
             Ok(Value::Record(t, fs))
         }
         _ => Err(mismatch(span, "cannot write inside this value")),
+    }
+}
+
+#[cfg(test)]
+impl<'l> Machine<'l> {
+    /// Stops at a change of a collection that is said to be the local's own while somebody else holds it.
+    fn asks_owner(&self, env: &Env<'l>, s: &Stmt) -> Halted<'l, ()> {
+        let (StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. }) = &s.kind else { return Ok(()) };
+        let PlaceRoot::Local(n) = &place.root else { return Ok(()) };
+        let holders = match env.get(n) {
+            Some(Value::List(x)) => Rc::strong_count(x),
+            Some(Value::Set(x)) => Rc::strong_count(x),
+            Some(Value::Map(x)) => x.holders(),
+            _ => 1,
+        };
+        if holders > 1 && self.grown.as_ref().is_some_and(|g| g.is_own_change(s)) {
+            return Err(runtime(s.span, format!("`{n}` is not alone with what it holds")));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+impl Value<'_> {
+    /// The same collection, held by nobody yet.
+    fn copied(&self) -> Self {
+        match self {
+            Value::List(x) => Value::List(Rc::new((**x).clone())),
+            Value::Set(x) => Value::Set(Rc::new((**x).clone())),
+            Value::Map(x) => Value::Map(x.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
+            _ => self.clone(),
+        }
     }
 }

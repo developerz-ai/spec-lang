@@ -13,6 +13,7 @@ use spec_lang_verbs::diff::diff;
 use spec_lang_verbs::edit::propose;
 use spec_lang_verbs::fill::{Filled, Tries, fill};
 use spec_lang_verbs::{Loaded, Overlay, Project};
+use spec_lang_wire::shown;
 use spec_lang_world::parallel::{RunResult, first_failure};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -82,7 +83,7 @@ fn programs(all: bool) -> Vec<(String, PathBuf)> {
     }
     dirs.sort();
     assert!(dirs.len() > 200, "found only {} programs", dirs.len());
-    let named = |d: PathBuf| (d.strip_prefix(&repo).unwrap().display().to_string(), d);
+    let named = |d: PathBuf| (shown(d.strip_prefix(&repo).unwrap()), d);
     let mut found: Vec<_> = dirs.into_iter().map(named).collect();
     found.extend(all.then(examples).into_iter().flatten());
     let only = std::env::var("FILL_ONLY").unwrap_or_default();

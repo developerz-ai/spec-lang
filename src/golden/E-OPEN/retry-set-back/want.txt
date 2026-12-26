@@ -1,0 +1,9 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-OPEN]: `goes` has no key, so the next try writes `stages` again; `sent` has one, so it is not done again, and what it wrote is lost
+    --> <dir>/main.slg:23:3-23:14  in main.ship
+     |
+  23 |   sent(order); //~ E-OPEN
+     |   ^^^^^^^^^^^
+     = option: once for all tries: `goes` has a key too, of the run and of all else that it is given, `@idempotent((order, to))`
+     = is it right each time? `@assume("why that is right")` on `ship` says so, and every report lists it

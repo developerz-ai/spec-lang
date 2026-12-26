@@ -48,8 +48,8 @@ impl<'p> Body<'_, 'p> {
                     let what = format!("several modules of this trace have a state `{name}`");
                     let module = &self.p.modules[self.p.state(first).info.module.index()].name;
                     let d = Diag::error("E-NAME-AMBIG", e.span, what);
-                    return self
-                        .wrong(d.with_note(format!("say whose: `{}.{module}.{name}`", self.p.snippet(recv.span))));
+                    let note = format!("a law of `{module}` reads its own by this name: write it there, or rename one");
+                    return self.wrong(d.with_note(note));
                 }
             },
             Type::Event(rules) => self.event_argument(rules, name, e.span),
@@ -379,11 +379,14 @@ impl<'p> Body<'_, 'p> {
     #[inline(never)]
     fn bounds(&mut self, e: &'p Expr, recv: &'p Expr, name: &str, sig: &CoreSig, args: &'p [Arg], types: &[TypeArg]) {
         let own = types.len() - sig.generics.len();
+        // It only looks: what a number that is written becomes is not decided here.
+        let is_unknown = types[..own].iter().filter_map(TypeArg::ty).any(|t| *self.it.solver.shallow(t) == Type::Error);
         for (g, t) in sig.generics.iter().zip(&types[own..]) {
             let TypeArg::Ty(t) = t else { continue };
             // What the function gives, or without one what is in the collection.
             let from = args.first().map_or(recv.span, |a| result_of(self.p, &a.value));
             match (g.bound, self.known(t)) {
+                (Bound::Number, Type::Var(_)) if is_unknown => self.it.solver.give_up(t),
                 (Bound::Number, Type::Var(_)) => {
                     self.unify(t, &Type::int());
                 }
@@ -455,6 +458,10 @@ impl<'p> Body<'_, 'p> {
             ("is_empty" | "isEmpty" | "empty", []) if self.names_of(t).iter().any(|n| n == "size") => {
                 (whole(format!("{before}.size == 0")), "how many there are is `size`".into())
             }
+            ("count" | "count_by" | "countBy", [f]) if matches!(t, Type::List(_) | Type::Set(_)) => {
+                let f = self.p.snippet(f.value.span);
+                (whole(format!("{before}.filter({f}).size")), "how many are so is the `size` of those that are".into())
+            }
             ("max_by" | "maxBy" | "min_by" | "minBy" | "max_by_key" | "min_by_key", [key])
                 if matches!(t, Type::List(_)) =>
             {
@@ -482,6 +489,9 @@ impl<'p> Body<'_, 'p> {
 
     #[inline(never)]
     fn no_member(&mut self, e: &'p Expr, recv: &'p Expr, t: &Type, name: &str) -> Type {
+        if t.is_unknown() || self.is_wrong_in(e) {
+            return Type::Error;
+        }
         let text = self.text(t);
         let names = self.names_of(t);
         let at = Span { lo: recv.span.hi, ..e.span };
@@ -490,6 +500,11 @@ impl<'p> Body<'_, 'p> {
             Span { lo, hi: lo + u32::try_from(name.len()).unwrap_or(0), ..at }
         });
         let mut d = Diag::error("E-TYPE-MISMATCH", word, format!("{text} has no `{name}`"));
+        let is_world = matches!(t, Type::World(_)) || self.it.typed.only_state.get(recv.id).is_some();
+        if let Some((says, edits)) = self.asked_of_a_world(e, recv, name, word).filter(|_| is_world) {
+            d.edits.extend(edits);
+            return self.wrong(d.with_note(says));
+        }
         if let Some((edit, says)) = self.written_elsewhere(e, recv, t, name) {
             return self.wrong(d.with_edit(edit.span, edit.text).with_note(says));
         }
@@ -509,7 +524,10 @@ impl<'p> Body<'_, 'p> {
         let meant =
             state.or(other.filter(|n| names.contains(n))).or_else(|| nearest(name, names.iter().filter(|n| alike(n))));
         d = match meant {
-            Some(n) => d.with_edit(word, n.clone()).with_note(format!("did you mean `{n}`?")),
+            Some(n) => {
+                let (at, text) = self.written_as(e, t, word, &n);
+                d.with_edit(at, text).with_note(format!("did you mean `{n}`?"))
+            }
             None if matches!(t, Type::Option(_)) && OUT_OF_AN_OPTION.contains(&name) => {
                 self.blame(recv);
                 d.with_note(self.none_there(recv))
@@ -533,6 +551,24 @@ impl<'p> Body<'_, 'p> {
             }
         };
         self.wrong(d)
+    }
+
+    /// `name` in the place of the `word` in `e`, with parentheses where it is called and without where it is read:
+    /// `xs.len()` is `xs.size`. Where it takes something, whoever wrote `e` says what.
+    fn written_as(&self, e: &Expr, t: &Type, word: Span, name: &str) -> (Span, String) {
+        let form = || crate::offer::members_of(self.p, t).into_iter().find(|o| o.name == name).map(|o| o.form);
+        // Whether it is called, and then whether it takes nothing that has to be written.
+        let called = match self.row(t, name) {
+            Some((_, sig)) => sig.params.as_ref().map(|all| all.iter().all(|x| x.default.is_some())),
+            None => form().filter(|form| form.starts_with('(')).map(|form| form.starts_with("()")),
+        };
+        match (&e.kind, called) {
+            (ExprKind::Method { args, .. }, None) if args.is_empty() => {
+                (Span { hi: e.span.hi, ..word }, name.to_string())
+            }
+            (ExprKind::Prop { .. }, Some(true)) => (word, format!("{name}()")),
+            _ => (word, name.to_string()),
+        }
     }
 
     /// Every name that can stand behind a value of type `t`.

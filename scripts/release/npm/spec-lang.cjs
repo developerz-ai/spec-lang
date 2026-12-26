@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Starts the `spec-lang` of this machine: one of the optional dependencies of this package, the others are not installed.
+// Starts the `spec-lang` of this machine: one of the optional dependencies of this package, whose names begin with its own. The
+// others are not installed.
 const { spawn } = require("node:child_process");
 const { constants } = require("node:os");
+const { name } = require("./package.json");
 
 // Windows on arm64 runs x86-64.
 const machine = process.platform === "win32" ? "win32-x64" : `${process.platform}-${process.arch}`;
@@ -9,11 +11,11 @@ const file = process.platform === "win32" ? "spec-lang.exe" : "spec-lang";
 
 let binary;
 try {
-  binary = require.resolve(`@spec-lang/${machine}/${file}`);
+  binary = require.resolve(`${name}-${machine}/${file}`);
 } catch {
-  console.error(`error: @spec-lang/${machine} is not installed. Either there is no spec-lang for this machine, or optional
+  console.error(`error: ${name}-${machine} is not installed. Either there is no spec-lang for this machine, or optional
 dependencies were left out: install again with them (npm install --include=optional). The other ways to install:
-https://github.com/developerz-ai/spec-lang#install`);
+https://github.com/developerz-ai/spec-lang#try-it`);
   process.exit(1);
 }
 

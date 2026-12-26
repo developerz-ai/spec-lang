@@ -137,7 +137,7 @@ claim marked monitored -> sampled check in production -> violation
   -> a person or the law's owner sets it -> runs on every backend, for ever
 ```
 
-The first half runs today: [`spec-lang retrace <log>`](../../src/README.md#retrace-the-calls-of-an-app-made-again) makes the calls that an app wrote down again in the interpreter, from the store they began with. A reply that is not the program's is a backend's mistake, and comes with a test that says what the program does; a law that the calls break comes with the fewest of them. An app of `cli` writes such a log [where it is told to](../../libs/cli/README.md#a-log-of-its-calls), if nothing in it waits. A call with a `@pii` or `@secret` value is not in it, so what follows from one is not seen: the verb says at which line it stopped.
+The first half runs today: [`spec-lang retrace <log>`](../../src/README.md#retrace-the-calls-of-an-app-made-again) makes the calls that an app wrote down again in the interpreter, from the store they began with. A reply that is not the program's is a backend's mistake, and comes with a test that says what the program does; a law that the calls break comes with the fewest of them. An app of `cli` writes such a log [where it is told to](../../libs/cli/README.md#a-log-of-its-calls), if it has a store and no server, and nothing in it waits, reads the clock or draws. A call with a `@pii` or `@secret` value is not in it, so what follows from one is not seen: the verb says at which line it stopped.
 
 The rest is design. A candidate arrives as source, blocked by a hole:
 

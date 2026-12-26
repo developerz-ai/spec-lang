@@ -129,7 +129,7 @@ impl<'a> Pin<'a> {
         for c in q.given.iter().chain(&q.before).chain([&q.call]) {
             let args = params_of(p, c.to).iter().zip(&c.args);
             out.extend(args.filter_map(|(x, v)| {
-                let (name, labels) = (format!("{} of {}", x.name, name(c.to)), p.labels_of(&x.labels, &x.ty));
+                let (name, labels) = (format!("{} of {}", x.name, name(c.to)), p.labels_of_param(x));
                 Some(Spot { name, labels, default: x.default.as_ref(), value: Cow::Borrowed(v.as_ref()?) })
             }));
         }

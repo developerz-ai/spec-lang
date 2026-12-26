@@ -3,9 +3,10 @@
 use super::Interp;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
-use crate::value::Value;
+use crate::value::{Failure, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
+use std::rc::Rc;
 
 impl<'p> Interp<'p> {
     /// Bind `args` to `params` as a call does: an absent one takes its
@@ -92,6 +93,22 @@ impl<'p> Interp<'p> {
         let d = self.prog.func(f);
         let env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.run_fn(f, env)
+    }
+
+    /// What a refusal says to whoever is refused, `ticket 2 is not paid`: the sentence of its error, made of the data. None
+    /// for an error without one or with an empty one, and where the sentence itself stops: the call was refused for a
+    /// reason of its own, and that is told.
+    pub fn sentence(&self, refused: &Failure) -> Option<Rc<str>> {
+        let told = self.prog.sentence(refused.ty?)?;
+        // A step of a test may name the error alone.
+        if refused.data.len() != self.prog.func(told).params.len() {
+            return None;
+        }
+        let data = refused.data.iter().cloned().map(Some).collect();
+        match self.aside().call_fn(told, &[], data) {
+            Ok(Value::Text(t)) if !t.is_empty() => Some(t),
+            _ => None,
+        }
     }
 
     /// The same where `env` has the arguments and nothing else, and nobody has looked at them yet.

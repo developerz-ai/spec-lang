@@ -39,6 +39,12 @@ module Spec
       @program.states.reject(&:hidden?).each { |state| placed(state) }
     end
 
+    # `world` is from a store, which does not have what follows from the runs.
+    def take_up(world)
+      @world = world
+      rule(@plan.index).call([]) if @plan.index
+    end
+
     # The number that was drawn when this world began.
     def store = @world.public_send(@plan.counters).seed
 
@@ -145,9 +151,11 @@ module Spec
     def time_is_over(due)
       return unless due.fall.kind == :wake && @calls.any?
 
-      run = @plan.runs.fetch(due.fall.of)
-      woken = ready.find { |turn| turn.spec_tag == due.fall.of + 1 && turn.spec_fields.last == due.fields.first }
-      perform(woken) if woken && holds?(run.task, woken.spec_fields.first)
+      task = @plan.runs.fetch(due.fall.of).task
+      # Both have the number of the run and then its key, which is the number again only where the task has none.
+      number = due.fields.first
+      woken = ready.find { |turn| turn.spec_tag == due.fall.of + 1 && turn.spec_fields.first == number }
+      perform(woken) if woken && holds?(task, number)
     end
 
     def run_of(call)

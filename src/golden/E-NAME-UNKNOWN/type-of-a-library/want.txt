@@ -1,5 +1,5 @@
 parse   ok       
-check   error    1 error
+check   error    2 errors
   error[E-NAME-UNKNOWN]: no `Region` in scope
     --> <dir>/main.slg:3:18-3:24  in main.first
     |
@@ -7,3 +7,8 @@ check   error    1 error
     |                  ^^^^^^
      = edit: insert `use infra;` at 3:1
      = it comes from the library infra
+  error[E-NAME-UNKNOWN]: no `nothing_of_this_name` in scope
+    --> <dir>/main.slg:5:22-5:42  in main.second
+    |
+  5 | fn second() -> Int = nothing_of_this_name; //~ E-NAME-UNKNOWN
+    |                      ^^^^^^^^^^^^^^^^^^^^

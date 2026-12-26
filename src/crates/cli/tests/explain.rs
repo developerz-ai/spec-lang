@@ -53,6 +53,47 @@ fn every_code_has_a_wrong_program_and_what_is_said_of_it() {
     }
 }
 
+/// Its page opens with what people mostly do, in a sentence; what else gets the code stands below, each in a few words.
+#[test]
+fn a_page_of_a_code_opens_with_a_sentence() {
+    let codes = page("codes").says;
+    let codes: Vec<&str> = codes.lines().filter_map(|l| l.split_whitespace().next()).collect();
+    for code in codes {
+        let page = page(code);
+        for part in page.also.iter().chain([&page.says]) {
+            let words = part.split_whitespace().count();
+            assert!((3..=45).contains(&words) && !part.contains('\n'), "{code}, {words} words: {part}");
+        }
+    }
+}
+
+/// The program that a page shows first is the case called `usual`, and the right one beside it is that program, mended: what
+/// is different is the lesson.
+#[test]
+fn the_right_program_is_the_usual_one_mended() {
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../golden");
+    let has_it = |code: &str| golden.join(code).join("usual/main.slg");
+    let codes = page("codes").says;
+    let with_one = codes.lines().filter_map(|l| l.split_whitespace().next()).filter(|code| has_it(code).is_file());
+    let mut seen = 0;
+    for code in with_one {
+        let page = page(code);
+        let usual = std::fs::read_to_string(has_it(code)).unwrap();
+        let lines = |text: &str| -> Vec<String> {
+            let code = text.lines().map(|l| l.split("//").next().unwrap_or("").trim_end().to_string());
+            code.filter(|l| !l.is_empty()).collect()
+        };
+        assert_eq!(lines(&page.programs[0].source), lines(&usual), "{code}");
+        seen += 1;
+        let Some(right) = page.programs.iter().find(|shown| shown.title == "right") else { continue };
+        let (wrong, right) = (lines(&usual), lines(&right.source));
+        let gone = wrong.iter().filter(|l| !right.contains(l)).count();
+        let new = right.iter().filter(|l| !wrong.contains(l)).count();
+        assert!(gone <= 2 && new <= 2 && gone + new > 0, "{code}: {gone} lines gone, {new} new");
+    }
+    assert!(seen >= 23, "only {seen}");
+}
+
 #[test]
 fn every_word_has_a_page() {
     for word in words() {
@@ -113,7 +154,7 @@ fn a_topic_is_a_code_a_program_of_one_a_word_or_a_number() {
 fn a_topic_that_is_none_gets_the_nearest() {
     assert!(why("e-name-privat").ends_with("did you mean `E-NAME-PRIVATE`?"));
     assert!(why("@gaurd").ends_with("did you mean `@guard`?"));
-    assert!(why("E-OPEN/divison").contains("one of division"));
+    assert!(why("E-OPEN/divison").contains("one of usual, division"), "{}", why("E-OPEN/divison"));
     assert!(why("frobnicate").ends_with("`explain` alone says what there is"));
     let (code, out, err) = run(&["frobnicate"]);
     assert_eq!((code, out.as_str()), (1, ""));
@@ -229,6 +270,51 @@ fn where_a_name_is_a_note_too_the_sign_says_which_is_meant() {
     assert_eq!(page("index").programs, page("@index").programs);
 }
 
+/// The page of a label is about the label: `http.secret` is a call that makes a key.
+#[test]
+fn a_label_is_no_word_of_a_library() {
+    let labels = "labels on a type, state, field or parameter";
+    for label in ["@secret", "@pii"] {
+        let page = page(label);
+        assert!(page.says.starts_with(labels) && !page.more.iter().any(|m| m.contains("another")), "{page:?}");
+        assert!(page.more.iter().any(|m| m.contains("does not hide a value on the disk")), "{page:?}");
+    }
+    assert!(page("http.secret").programs[0].source.contains("rule secret() -> Secret"));
+    assert!(page("@tenant").programs[0].source.contains("state used: Set[Door];"));
+    assert!(page("E-LABEL-FLOW").more.iter().any(|m| m.contains("`spec-lang explain @tenant`")));
+}
+
+/// Whoever asks for a server gets a whole one, which `spec-lang build` prints.
+#[test]
+fn an_app_of_a_library_is_shown_whole() {
+    for topic in ["http.Http", "server"] {
+        let page = page(topic);
+        let server = page.programs.iter().find(|p| p.title == "for example, libs/http/tests/server.slg");
+        let server = &server.unwrap_or_else(|| panic!("{page:?}")).source;
+        for part in
+            ["@on(http.bearer())", "@on(http.post(", "@on(http.get(", "@target(rust)", "@store(file(", "callers: [who]"]
+        {
+            assert!(server.contains(part), "{topic}, {part}: {server}");
+        }
+    }
+    assert!(page("http.Http").more.iter().any(|m| m.contains("the name of an app is yours")));
+    for topic in ["web.Web", "infra.Infra"] {
+        assert!(
+            page(topic).programs.iter().any(|p| p.source.contains("app ") && p.title.contains("src/corpus/")),
+            "{topic}"
+        );
+    }
+}
+
+/// `Entry` is an entry of a map where a program declares no `Entry` of its own.
+#[test]
+fn a_type_that_every_program_has_is_shown_as_that() {
+    assert!(page("Entry").programs[0].source.contains("stock.entries"), "{:?}", page("Entry"));
+    assert!(!page("core.Entry").programs.iter().any(|p| p.source.contains("log Wal")), "{:?}", page("core.Entry"));
+    assert!(page("Token").programs[0].source.contains("random.token()"));
+    assert!(page("hash").says.contains("nothing here hashes a text"), "{:?}", page("hash"));
+}
+
 #[test]
 fn a_type_is_there_if_the_toolchain_says_so() {
     let (_, bytes, _) = run(&["Bytes.size"]);
@@ -320,4 +406,41 @@ fn a_library_that_a_user_writes_is_explained_too() {
         assert_eq!(steep.more, ["`use tea;` brings it"]);
         assert!(explain(None, from).unwrap().says.contains(" tea"));
     }
+}
+
+/// The word of a library that whoever opens it is after comes with a whole program, and so does the library.
+#[test]
+fn a_task_of_a_library_is_shown_whole_and_so_is_the_library_by_it() {
+    let (call, http) = (page("http.call"), page("http"));
+    let whole = &call.programs[1];
+    assert_eq!(whole.title, "for example, libs/http/tests/call.slg");
+    for part in ["http.reply(402", "net.drop(2)", "backoff: exponential", "\"Idempotency-Key\" -> key"] {
+        assert!(whole.source.contains(part), "{part}: {}", whole.source);
+    }
+    assert_eq!(http.programs, std::slice::from_ref(whole));
+    assert!(http.more.iter().any(|m| m == "one word of it: `spec-lang explain http.call`"), "{:?}", http.more);
+    assert!(page("payments.charge").programs[0].source.contains("@known_by key: Text) -> Receipt;"));
+}
+
+/// A trace shows `http.send(Permitted(..))`, and nothing in the page of `http` says what that is.
+#[test]
+fn a_type_that_a_library_keeps_to_itself_says_so() {
+    for (name, says) in
+        [("Permitted", "the only one that leaves"), ("Refused", "does not leave"), ("Net", "begin alike")]
+    {
+        let page = page(&format!("http.{name}"));
+        assert!(page.says.contains("which no program can name") && page.says.contains(says), "{page:?}");
+    }
+    assert!(page("http.verifies").programs[0].source.contains("fn verifies(c: Call"));
+    assert!(!page("http").says.contains("http.Net"));
+    let why = run(&["http.Nett"]).2;
+    assert!(why.starts_with("error: nothing is called `http.Nett`") && !why.contains("`http.Net`?"), "{why}");
+}
+
+#[test]
+fn an_id_says_how_its_number_is_written() {
+    let id = page("Id");
+    assert!(id.programs.iter().any(|p| p.source.contains("fn text -> Text;")), "{id:?}");
+    assert!(id.more.iter().any(|m| m.contains("{who.text}")), "{id:?}");
+    assert!(page("exponential").more.iter().any(|m| m.contains("1, 2, 4, 8 s")), "{:?}", page("exponential"));
 }

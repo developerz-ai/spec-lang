@@ -7,23 +7,48 @@ import { ROOT } from "../lib/files.ts";
 import { copy, env, git, home, land, onBranch, read, start, take, titles, together, toys, until, waits, write } from "./toy.ts";
 
 /**
- * Files in its folder make it do otherwise: `dead` is what each question is answered with, `hangs` a run that does not end,
- * `mute` jobs that are red and say nothing, `pull` a pull request that waits for a machine. Leg toy comes in two parts.
+ * Files in its folder make it do otherwise: `dead` is what each question is answered with, `hangs` runs that do not end, from the
+ * number in it on,
+ * `mute` jobs that are red and say nothing, `pull` a pull request that waits for a machine, `elsewhere` one of another repository,
+ * `line` runs that have no machine yet, `refuses` how many questions about a run get what other answer. Leg toy comes in two parts.
  */
 const GH = `#!/usr/bin/env bun
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { told } from ${JSON.stringify(join(ROOT, "scripts/gate/told.ts"))};
 const [dir, args] = [process.env.FAKE, process.argv.slice(2)];
 const has = (name) => existsSync(dir + "/" + name);
+// One at a time: each reads the runs there are and writes them back, and the queue asks about several at once.
+for (;;) {
+  try {
+    mkdirSync(dir + "/busy");
+    break;
+  } catch {
+    Bun.sleepSync(5);
+  }
+}
+process.on("exit", () => rmdirSync(dir + "/busy"));
 const file = dir + "/runs.json";
 const runs = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
 const save = () => { writeFileSync(file + process.pid, JSON.stringify(runs)); renameSync(file + process.pid, file); };
-const url = args.find((a) => a.startsWith("repos/")) ?? "";
+const url = args.find((a) => /^(repos|orgs)[/]/.test(a)) ?? "";
 appendFileSync(dir + "/asked", args.join(" ") + "\\n");
 if (has("dead")) { console.error(readFileSync(dir + "/dead", "utf8")); process.exit(1); }
+if (args[0] !== "pr" && has("spent") && Date.now() < 1000 * Number(readFileSync(dir + "/spent", "utf8"))) { // the time of new questions, in seconds
+  if (url === "repos/{owner}/{repo}") console.log("HTTP/2.0 403 Forbidden\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: " + readFileSync(dir + "/spent", "utf8") + "\\r\\n");
+  console.error("gh: API rate limit exceeded for user ID 1. (HTTP 403)");
+  process.exit(1);
+}
 if (process.env.GH_REPO !== "ana/toy") { console.error("failed to run git"); process.exit(1); }
+if (has("refuses") && /[/]runs[/][0-9]+([/](jobs|artifacts)[?].*)?$/.test(url)) {
+  const { times, says } = JSON.parse(readFileSync(dir + "/refuses", "utf8"));
+  if (times > 0) {
+    writeFileSync(dir + "/refuses", JSON.stringify({ times: times - 1, says }));
+    console.error("gh: " + says);
+    process.exit(1);
+  }
+}
 const run = (id) => runs.find((r) => String(r.id) === String(id));
-const say = (value) => console.log(JSON.stringify(value));
+const say = (value) => console.log("HTTP/2.0 200 OK\\r\\n\\r\\n" + JSON.stringify(value));
 /** What the jobs of a run say, once. */
 const jobsOf = (r) => {
   if (r.jobs) return r.jobs;
@@ -54,7 +79,11 @@ else if (args[0] === "run" && args[1] === "download") {
     mkdirSync(to);
     writeFileSync(to + "/told.json", JSON.stringify(says));
   }
-} else if (args[1].startsWith("orgs/")) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
+} else if (has("elsewhere") && url.startsWith("orgs/")) say([{ full_name: "ana/secret", pushed_at: new Date().toISOString() }]);
+else if (url.startsWith("repos/ana/secret/")) {
+  const waits = { id: 9, name: "a", status: "queued", conclusion: null, created_at: new Date(Date.now() - 3600_000).toISOString(), html_url: "" };
+  say(url.includes("/jobs?") ? { jobs: [waits] } : { workflow_runs: [waits] });
+} else if (url.startsWith("orgs/")) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
 else if (url.endsWith("/dispatches")) {
   const input = (name) => args.find((a) => a.startsWith(name + "=")).slice(name.length + 1);
   const ref = input("ref");
@@ -73,13 +102,15 @@ else if (url.includes("/jobs?")) {
   const scope = { id: 1, name: "scope", status: "in_progress", conclusion: "success", created_at: "2026-01-01T00:00:00Z", html_url: "" };
   const job = (name, conclusion, status = "completed") => ({ id: 1, name, status, conclusion, created_at: "2026-01-01T00:00:00Z", html_url: "" });
   if (id === "1") say({ jobs: [job("a", null, "queued")] });
-  else if (has("hangs")) say({ jobs: [scope, job("toy", null, "in_progress")] });
+  else if (has("line")) say({ jobs: [job("scope", null, "queued")] });
+  else if (has("hangs") && Number(id) >= Number(readFileSync(dir + "/hangs", "utf8"))) say({ jobs: [scope, job("toy", null, "in_progress")] });
   else {
     const all = jobsOf(run(id));
     const end = all.some((j) => j.red) ? "failure" : "success";
     say({ jobs: [scope, ...all.map((j) => job(j.name, j.red ? "failure" : "success")), job("check", end)] });
   }
 } else if (/[/]runs[/][0-9]+$/.test(url)) say(run(url.split("/").at(-1)));
+else if (url === "repos/{owner}/{repo}") say({});
 else { console.error("gh: what is " + args.join(" ")); process.exit(1); }
 `;
 
@@ -135,6 +166,27 @@ describe("a landing that GitHub checks", () => {
     expect(ran().map((r) => r.legs.join(" "))).toEqual(["early toy corpus printed", "toy"]);
     expect((await land("a")).code).toBe(1);
     expect(ran()).toHaveLength(3);
+  }, 60_000);
+
+  it("is told of what is new without a question to the branch, though it is red too where nobody has asked that", async () => {
+    await together({ first: { "first.txt": "first\n" } }); // no landing asks leg far for this
+    const { a } = await together({ a: { "a.txt": "BAD\n", "far.txt": "FAR\n" } });
+    expect([a?.code, ran().map((r) => r.legs.join(" "))]).toEqual([1, ["early toy corpus printed", "early toy corpus far printed"]]);
+    expect(a?.out).toContain(
+      "green without it:\n  toy: bad a.txt\nRed too, and nobody has asked whether it is without your change:\n  far\n---",
+    );
+    // Of several the one to blame is told as soon, and the others hear what is left once it is known.
+    const { good, bad } = await together({ good: { "far.txt": "FAR\n" }, bad: { "bad.txt": "BAD\n" } });
+    expect([good?.code, bad?.code, bad?.out.includes("toy: bad bad.txt")]).toEqual([1, 1, true]);
+    expect(good?.out).toContain("green without it:\n  far\n---");
+    const legs = ran().map((r) => `${r.head_branch} ${r.legs.join(" ")}`);
+    expect(legs.slice(2)).toEqual([
+      "try/queue early toy corpus far printed",
+      "try/queue-1 toy",
+      "try/queue-2 toy",
+      "try/queue early toy corpus far printed",
+      "try/queue far",
+    ]);
   }, 60_000);
 
   it("builds nothing here as long as nothing is red there that a built toolchain mends, and then lands what was asked again", async () => {
@@ -221,6 +273,16 @@ describe("a landing that GitHub checks", () => {
     expect(git("ls-tree", "--name-only", "-r", "queue", "src")).toBe(program);
   }, 60_000);
 
+  it("takes along how much a leg asked there, and what was green there counts as green with it", async () => {
+    const numbers = "scripts/gate/asked/toy.txt";
+    expect((await together({ a: { "one.txt": "COUNTS\n" } })).a?.code).toBe(0);
+    expect(onBranch(numbers)).toBe("1 texts");
+    expect(read(join(home, "tmp/queue/remembered")).split("\n")[0]).toBe("early toy corpus printed");
+    expect((await together({ a: { "two.txt": "COUNTS\n" } })).a?.code).toBe(0);
+    expect(onBranch(numbers)).toBe("2 texts");
+    expect(git("rev-parse", `${ran().at(-1)?.head_sha}^{tree}`)).toBe(git("rev-parse", "queue^{tree}"));
+  }, 60_000);
+
   it("with anything private in it goes nowhere: whoever brings it is told, and the others land", async () => {
     const answers = await together({ a: { "a.txt": "a\n" }, leak: { "key.txt": `token = ghp_${"a".repeat(36)}\n` } });
     expect([answers.a?.code, answers.leak?.code]).toEqual([0, 1]);
@@ -245,7 +307,6 @@ describe("a landing that GitHub checks", () => {
 describe("a landing that GitHub does not check", () => {
   for (const [what, message] of [
     ["is out of reach", "error connecting to api.github.com"],
-    ["has no questions left for this hour", "gh: API rate limit exceeded for user ID 1. (HTTP 403)"],
     ["knows no login", "To get started with GitHub CLI, please run:  gh auth login"],
   ] as const)
     it(`for it ${what} is checked here, and that is said`, async () => {
@@ -255,14 +316,67 @@ describe("a landing that GitHub does not check", () => {
       write("a", { "a.txt": "BAD\n" });
       const { code, out } = await land("a");
       expect([code, out.includes("toy: bad a.txt"), branches()]).toEqual([1, true, ["main"]]);
-      const why = `for GitHub gave no answer: gh pr list: ${message}`;
-      expect(out).toContain(`checked here, ${why}`);
+      const why = `checked here, for GitHub gave no answer: gh pr list: ${message}`;
+      expect(out).toContain(why);
       expect(read(join(home, "tmp/queue/logs/a.log"))).toContain(why);
-      expect(await status()).toMatch(/^no run; checked here until \d\d:\d\d:\d\d, for GitHub gave no answer: /);
+      expect(await status()).toMatch(/^no run; GitHub gave no answer, and is asked again at \d\d:\d\d:\d\d: gh pr list: /);
       const before = asked();
       write("a", { "a.txt": "good\n" });
       expect([(await land("a")).code, asked()]).toEqual([0, before]); // and it is left alone for a while
     }, 60_000);
+
+  /** The questions of this hour are used up for so many seconds. */
+  const spend = (seconds: number): void => has("spent", String(Math.ceil(Date.now() / 1000) + seconds));
+  /** There has been a landing, and the legs took five minutes here. */
+  const before = async (): Promise<void> => {
+    await together({ z: { "z.txt": "z\n" } });
+    const last = join(home, "tmp/queue/ground/tmp/gate/last");
+    mkdirSync(last, { recursive: true });
+    writeFileSync(join(last, "last-toy.json"), JSON.stringify({ files: {}, ms: 5 * 60_000 }));
+  };
+
+  it("for no questions are left is waited for where that is shorter, and who comes meanwhile is in the same run", async () => {
+    await before();
+    for (const name of ["a", "b"]) {
+      await take(name);
+      write(name, { [`${name}.txt`]: `${name}\n` });
+    }
+    spend(8);
+    const a = land("a");
+    const waiting =
+      /^a in one run since \S+, waits for GitHub; GitHub gave no answer, and is asked again at \S+: GitHub's limit of questions /;
+    for (let left = 100; left > 0 && !waiting.test(await status()); left--) await Bun.sleep(50);
+    expect(await status()).toMatch(waiting);
+    const b = land("b");
+    expect([(await a).code, (await b).code, titles()]).toEqual([0, 0, ["from b", "from a", "from z", "start"]]);
+    expect([ran().length, wasAskedHere()]).toEqual([2, false]);
+  }, 60_000);
+
+  it("for no questions are left is checked here where this machine is done sooner", async () => {
+    await before();
+    spend(600);
+    await take("a");
+    write("a", { "a.txt": "a\n" });
+    const { code, out } = await land("a");
+    expect([code, wasAskedHere(), ran()]).toEqual([0, true, [expect.anything()]]);
+    expect(out).toMatch(/checked here, for GitHub gave no answer: GitHub's limit of questions for this login is used up until \S+\n/);
+  }, 60_000);
+
+  it("goes there when it answers again and much is left", async () => {
+    await before();
+    has("dead", "error connecting to api.github.com");
+    await take("a");
+    write("a", { "a.txt": "a\n" });
+    writeFileSync(join(home, "tmp/queue/hold"), "1");
+    const landing = land("a");
+    await until(() => wasAskedHere());
+    expect(await status()).toMatch(/^a in one run since \S+, on this machine; GitHub gave no answer, /);
+    rmSync(join(fake(), "dead"));
+    writeFileSync(join(home, "tmp/queue/github.json"), JSON.stringify({ why: "it is over", until: 0 }));
+    const { code, out } = await landing;
+    expect([code, ran().length, titles()]).toEqual([0, 2, ["from a", "from z", "start"]]);
+    expect(out).toContain("GitHub answers again, and is asked what is not green yet\n");
+  }, 60_000);
 
   it("for its run has no end is checked here, and that run is ended", async () => {
     Object.assign(env, { GH_POLL_MS: "50" });
@@ -271,7 +385,18 @@ describe("a landing that GitHub does not check", () => {
     write("a", { "a.txt": "a\n" });
     const { code, out } = await land("a");
     expect([code, wasAskedHere(), ran()[0]?.conclusion, branches()]).toEqual([0, true, "cancelled", ["main"]]);
-    expect(out).toContain("no end after ");
+    expect(out).toContain("no job has begun or ended in ");
+  }, 60_000);
+
+  it("for GitHub no longer knows its run is checked here, and that says which one", async () => {
+    has("refuses", JSON.stringify({ times: 1000, says: "Not Found (HTTP 404)" }));
+    await take("a");
+    write("a", { "a.txt": "a\n" });
+    const { code, out } = await land("a");
+    expect([code, wasAskedHere(), branches()]).toEqual([0, true, ["main"]]);
+    const why = "GitHub gave no answer: repos/{owner}/{repo}/actions/runs/100/jobs?per_page=100: Not Found (HTTP 404)";
+    expect(out).toContain(why);
+    expect(asked().split("/runs/100/jobs?").length - 1).toBe(4);
   }, 60_000);
 
   it("for a job is red without a word is checked here", async () => {
@@ -289,9 +414,54 @@ describe("a landing that GitHub does not check", () => {
     const landing = land("a");
     await until(() => asked().split("/runs/1/jobs?").length > 2);
     expect(branches()).toEqual(["main"]);
+    expect(await status()).toMatch(/^a in one run since \S+, waits for machines since \S+: jobs of feat wait for a machine\n$/);
     rmSync(join(fake(), "pull"));
     const { code, out } = await landing;
     expect([code, out.includes("waiting: jobs of feat wait for a machine"), wasAskedHere()]).toEqual([0, true, false]);
+    expect(out).not.toContain("no longer waiting");
+  }, 60_000);
+
+  it("gives way to those of other repositories for a while, stands in line then, and says which of the two without a name", async () => {
+    Object.assign(env, { GH_POLL_MS: "300" });
+    has("elsewhere");
+    has("line");
+    await take("a");
+    write("a", { "a.txt": "a\n" });
+    const landing = land("a");
+    const why = "pull requests of other repositories wait for a machine";
+    await until(() => asked().includes("secret/actions/runs/9/jobs?"));
+    await until(() => read(join(home, "tmp/queue/run.json")).includes(why));
+    expect(await status()).toMatch(new RegExp(`^a in one run since \\S+, waits for machines since \\S+: ${why}\n$`));
+    await until(() => asked().includes("/runs/100/jobs?"));
+    expect(await status()).toMatch(/^a in one run since \S+, waits for machines since \S+, on GitHub: https:\/\/ci\/100\n$/);
+    has("hangs");
+    rmSync(join(fake(), "line"));
+    await until(() => !read(join(home, "tmp/queue/run.json")).includes("short"));
+    expect(await status()).toMatch(/^a in one run since \S+, on GitHub: https:\/\/ci\/100\n$/);
+    rmSync(join(fake(), "hangs"));
+    const { code, out } = await landing;
+    expect([code, wasAskedHere(), out.includes("secret")]).toEqual([0, false, false]);
+    expect(out).toContain(`waiting: ${why}\nno longer waiting for pull requests, after `);
+  }, 60_000);
+
+  it("is checked here while machines are short, when that is sooner done and builds nothing", async () => {
+    has("elsewhere");
+    const legs = ["early", "toy", "corpus", "far"];
+    const mends = (more: object) => `console.log(${JSON.stringify(JSON.stringify({ now: legs, built: ["printed"], ...more }))});\n`;
+    const bare = [...legs, "printed"];
+    await take("a");
+    write("a", { "a.txt": "a\n", "scripts/gate/mends.ts": mends({ bare }) });
+    const { code, out } = await land("a");
+    expect([code, wasAskedHere(), ran(), onBranch("a.txt")]).toEqual([0, true, [], "a"]);
+    expect(out).toContain("checked here, for that is sooner done than machines are free on GitHub: pull requests of other");
+
+    // Not what takes long, nor what a toolchain is built for.
+    Object.assign(env, { GH_POLL_MS: "50" });
+    for (const [i, more] of [{ bare, seconds: { toy: 600 } }, { bare: legs }].entries()) {
+      await take("a");
+      write("a", { "a.txt": `${i}\n`, "scripts/gate/mends.ts": mends(more) });
+      expect([(await land("a")).code, ran().length]).toEqual([0, i + 1]);
+    }
   }, 60_000);
 });
 
@@ -334,7 +504,8 @@ describe("bin/try in a worktree", () => {
 });
 
 describe("while GitHub is asked", () => {
-  const isUp = () => until(() => branches().includes("try/queue") && asked().includes("/jobs?"));
+  const hasBegun = () => !read(join(home, "tmp/queue/run.json")).includes("short");
+  const isUp = () => until(() => branches().includes("try/queue") && asked().includes("/jobs?") && hasBegun());
 
   it("the status has the link, and who takes its landing back is left out", async () => {
     has("hangs");
@@ -348,6 +519,32 @@ describe("while GitHub is asked", () => {
     expect(git("ls-tree", "--name-only", ran().at(-1)?.head_sha ?? "")).not.toContain("b.txt");
   }, 60_000);
 
+  it("a run goes on while no questions are left, and its answer counts", async () => {
+    has("hangs");
+    await take("a");
+    write("a", { "a.txt": "a\n" });
+    const landing = land("a");
+    await isUp();
+    has("spent", String(Math.ceil(Date.now() / 1000) + 5));
+    rmSync(join(fake(), "hangs"));
+    const { code, out } = await landing;
+    expect([code, wasAskedHere(), ran().map((r) => r.conclusion)]).toEqual([0, false, ["success"]]);
+    expect(out).toMatch(/used up until \S+: what runs there goes on, and is asked about then\n/);
+  }, 60_000);
+
+  for (const [what, times, says] of [
+    ["that GitHub does not know at once by its number is asked about again", 2, "Not Found (HTTP 404)"],
+    ["goes on while GitHub is out of order, and its answer counts", 6, "Bad Gateway (HTTP 502)"],
+  ] as const)
+    it(`a run ${what}`, async () => {
+      has("refuses", JSON.stringify({ times, says }));
+      await take("a");
+      write("a", { "a.txt": "a\n" });
+      const { code, out } = await land("a");
+      expect([code, wasAskedHere(), ran().map((r) => r.conclusion)]).toEqual([0, false, ["success"]]);
+      expect(out.includes(`jobs?per_page=100: ${says}: what runs there goes on, and is asked about again\n`)).toBe(times > 4);
+    }, 60_000);
+
   it("a run that nobody waits for any more is ended", async () => {
     has("hangs");
     await take("a");
@@ -358,6 +555,21 @@ describe("while GitHub is asked", () => {
     expect((await landing).out).toContain("withdrawn");
     await until(() => ran()[0]?.conclusion === "cancelled" && branches().length === 1);
     expect([titles(), wasAskedHere()]).toEqual([["start"], false]);
+  }, 60_000);
+
+  it("so is a question to the branch when nobody waits for its answer any more", async () => {
+    has("hangs", "101");
+    await take("a");
+    write("a", { "a.txt": "BAD\n" });
+    const landing = land("a");
+    await until(() => asked().includes("/runs/101/jobs?"));
+    expect((await start(copy("a"), "land", "--withdraw").done).out).toContain("withdrawn");
+    const { out } = await landing;
+    expect([out.includes("NOT landed"), ran().map((r) => r.conclusion), branches()]).toEqual([false, ["failure", "cancelled"], ["main"]]);
+    expect([(await status()).split(";")[0], wasAskedHere()]).toEqual(["no run", false]);
+    write("a", { "a.txt": "good\n" });
+    rmSync(join(fake(), "hangs"));
+    expect((await land("a")).code).toBe(0);
   }, 60_000);
 
   it("a leader that is told to end takes its run and its branch away, and what one that is killed leaves the next one does", async () => {

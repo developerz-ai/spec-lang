@@ -124,7 +124,10 @@ impl Run {
                     }
                     Heard::Ended(ended) => ended,
                 };
-                desk.put(News::Ended(Ended::of(&ended)));
+                // A guess at what mends it is an edit to offer once it was tried.
+                let mut shown = Ended::of(&ended);
+                shown.diag.as_mut().and_then(Diag::take_guess);
+                desk.put(News::Ended(shown));
                 if ended.diag.is_some() || said.elapsed() > BREATH {
                     desk.ring();
                     said = Instant::now();
@@ -146,7 +149,8 @@ impl Run {
                 return;
             }
             repair(&project, &program, &mut results, Among::All, config, &store, &|| desk.is_unwanted());
-            let mended = results.iter().filter(|r| r.diag.as_ref().is_some_and(|d| !d.fixes.is_empty()));
+            let has_more = |d: &Diag| !d.fixes.is_empty() || d.guess().is_some();
+            let mended = results.iter().filter(|r| r.diag.as_ref().is_some_and(has_more));
             mended.for_each(|r| desk.put(News::Mended(Ended::of(r))));
         })
     }

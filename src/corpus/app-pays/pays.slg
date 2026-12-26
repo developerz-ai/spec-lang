@@ -1,0 +1,180 @@
+// app-pays: whoever is asked again is asked under the key of before, however the next try comes there. A charge looks for the
+// customer first, so its tries differ in their steps and each of its calls has a key of its own; every try of `tell` and of
+// `close` does the same, and the app gives them theirs. `src/bin/strangers` plays the bank.
+use cli;
+use http;
+use jobs;
+
+type Order = 1..=1_000_000;
+
+const NOBODY: http.Status = 404;
+
+state paid: Set[Order];
+state told: Set[Order];
+state given_up: Set[Order];
+state tries: Map[Order, Int];
+
+@uses(paid[order].write, given_up[order].write)
+rule took(order: Order) = {
+  paid.insert(order);
+  given_up.remove(order);
+}
+
+@uses(told[order].write)
+rule heard(order: Order) = {
+  told.insert(order);
+}
+
+@uses(given_up[order].write, paid.read)
+rule give_up(order: Order) = {
+  if not (order in paid) { given_up.insert(order); }
+}
+
+@why("the bank takes the money once for a key, and answers one it knows as it did before")
+@retry(5, backoff: 200ms, on: Unreachable, exhausted: give_up)
+@idempotent(order)
+@fails(Unreachable)
+@uses(http.call, paid[order].write, given_up[order].write)
+task charge(order: Order, at: Url) = {
+  let found = http.call(at, method: http.Get, inside: true);
+  if found.status == NOBODY {
+    let key = "customer-{order}";
+    let made =
+      http.call(at, body: "customer", headers: Map("Idempotency-Key" -> key), inside: true);
+    if not made.ok() { fail Unreachable; }
+  }
+  let key_of_charge = "charge-{order}";
+  let reply =
+    http.call(at, body: "charge", headers: Map("Idempotency-Key" -> key_of_charge), inside: true);
+  if not reply.ok() { fail Unreachable; }
+  took(order);
+}
+
+@why("whoever keeps the books hears of it, and may hear it twice under one key")
+@retry(5, backoff: 200ms, on: Unreachable)
+@idempotent(order)
+@fails(Unreachable)
+@uses(http.call, told[order].write)
+task tell(order: Order, at: Url) = {
+  let reply = http.call(at, body: "told of {order}", inside: true);
+  if not reply.ok() { fail Unreachable; }
+  heard(order);
+}
+
+task asks(at: Url, body: Text) = {
+  let reply = http.call(at, body: body, inside: true);
+  if not reply.ok() { fail Unreachable; }
+}
+
+@idempotent((order, nr))
+@uses(tries[order].write)
+rule tried(order: Order, nr: Int) = {
+  tries[order] = nr;
+}
+
+@why("one after the other, beside each other, in a loop and in a task of its own: each has its number in each try")
+@retry(9, backoff: 100ms, on: Unreachable)
+@idempotent(order)
+@fails(Unreachable)
+@uses(http.call, told[order].write, tries[order].write)
+task close(order: Order, at: Url) = {
+  if order in told { return; }
+  tried(order, nr: run.attempt);
+  match try_call(http.call(at, method: http.Get, inside: true)) {
+    Ok(_) => {}
+    Err(_) => {}
+  }
+  all(asks(at, body: "one of {order}"), asks(at, body: "two of {order}"));
+  if order > 100 { asks(at, body: "large {order}"); }
+  for part in 1..=2 { asks(at, body: "part {part} of {order}"); }
+  asks(at, body: "end of {order}");
+  heard(order);
+}
+
+@why("asks the bank there for the money of an order")
+@on(cli("pay"))
+@uses()
+@fails(KeyReused)
+pub rule pay(order: Order, at: Url) = {
+  charge.start(order, at: at);
+}
+
+@why("tells whoever is there of an order")
+@on(cli("tell"))
+@uses()
+@fails(KeyReused)
+pub rule tell_of(order: Order, at: Url) = {
+  tell.start(order, at: at);
+}
+
+@why("closes an order there")
+@on(cli("close"))
+@uses()
+@fails(KeyReused)
+pub rule close_of(order: Order, at: Url) = {
+  close.start(order, at: at);
+}
+
+@why("an order that was given up is out of the list")
+@on(cli("forget"))
+@uses(given_up[order].write)
+pub rule forget(order: Order) = {
+  given_up.remove(order);
+}
+
+@why("what became of each order")
+@on(cli("list"))
+@uses(paid.read, told.read, given_up.read, out.write)
+pub rule list() = {
+  for order in paid { out.line("{order} paid"); }
+  for order in told { out.line("{order} told"); }
+  for order in given_up { out.line("{order} given up"); }
+}
+
+@why("an order is not said to be given up where the money is there")
+law nothing_is_both(t: Trace[pay | forget | crash]) =
+  t.states.all(w => w.paid.all(not (it in w.given_up)));
+
+const BANK: Url = url"https://bank.example/7";
+
+test the_key_is_the_same_in_each_try(order: 1..=9, lost: 0..=4, twice: Bool) = {
+  net.drop(lost);
+  pay(order, at: BANK);
+  if twice { pay(order, at: BANK); }
+  tasks.drain();
+  assert paid == Set(order) and given_up == Set();
+  let charged = http.calls.filter(it.body == "charge");
+  assert charged.size >= 1 and charged.all(it.headers["Idempotency-Key"] == "charge-{order}");
+}
+
+test nobody_there_after_five_tries = {
+  http.reply(503);
+  pay(7, at: BANK);
+  tasks.drain();
+  assert http.calls.filter(it.body == "charge").size == 5;
+  assert paid == Set() and given_up == Set(7);
+  forget(7);
+  assert given_up == Set();
+}
+
+test a_customer_that_cannot_be_made_is_not_charged = {
+  http.reply(NOBODY);
+  pay(7, at: BANK);
+  tasks.drain();
+  assert http.calls.filter(it.body == "customer").size == 5;
+  assert not http.calls.any(it.body == "charge") and given_up == Set(7);
+}
+
+test told_though_the_answers_are_lost(lost: 0..=4) = {
+  net.drop(lost);
+  tell_of(7, at: BANK);
+  tasks.drain();
+  assert told == Set(7) and http.calls.size == lost + 1;
+}
+
+test closed_though_the_answers_are_lost(lost: 0..=4) = {
+  net.drop(lost);
+  close_of(7, at: BANK);
+  tasks.drain();
+  assert told == Set(7) and tries[7] >= 1 and http.calls.any(it.body == "end of 7");
+}

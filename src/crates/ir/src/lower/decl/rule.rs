@@ -30,35 +30,47 @@ impl Lowerer {
         let kind = self.prog.rule(r).kind;
         let body = if kind == RuleKind::Task { BodyKind::Task } else { BodyKind::Rule };
         let mut cx = self.params_cx(m, body, &decl.params, &self.prog.rule(r).params);
-        let access = self.access_of(&mut cx, decl)?;
-        let of_run = |what| if kind == RuleKind::Task { what } else { OfRun::Nothing };
-        cx.of_run = of_run(OfRun::Due);
-        let idempotent = self.idempotent_of(&mut cx, decl)?;
+        let notes = self.rule_notes(r, m, &mut cx, decl);
+        self.or(notes, None, || ())?;
+        let body = match &decl.tail {
+            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
+            _ => {
+                cx.of_run = if kind == RuleKind::Task { OfRun::All } else { OfRun::Nothing };
+                self.written_body(&mut cx, decl)?
+            }
+        };
+        self.prog.rules[r.index()].body = body;
+        Ok(())
+    }
+
+    /// What its notes ask, each with the names that those before it bind.
+    fn rule_notes(&mut self, r: RuleId, m: ModuleId, cx: &mut Cx, decl: &ast::Decl) -> R<()> {
+        let access = self.access_of(cx, decl);
+        let access = self.part(access)?;
+        cx.of_run = if self.prog.rule(r).kind == RuleKind::Task { OfRun::Due } else { OfRun::Nothing };
+        let idempotent = self.idempotent_of(cx, decl);
+        let idempotent = self.part(idempotent)?;
         cx.of_run = OfRun::Nothing;
-        let (pre, post) = (self.pre_of(&mut cx, &decl.notes)?, self.post_of(&mut cx, &decl.notes)?);
+        let (pre, post) = (self.pre_of(cx, &decl.notes), self.post_of(cx, &decl.notes));
+        let (pre, post) = (self.part(pre)?, self.part(post)?);
         let mut guards = Vec::new();
         for clause in clauses(&decl.notes, "guard") {
             let at = format!("guard[{}]", guards.len());
             // What it binds is in scope of the clauses behind it, and of the body.
-            guards.push(self.guard_clause(&mut cx, clause).map_err(|e| e.with_at(at))?);
+            let guard = self.placed(|e| e.with_at(at.clone()), |lw| lw.guard_clause(cx, clause)).map(Some);
+            guards.extend(self.part(guard)?);
         }
-        let (uses, entries) = self.uses_of(m, &mut cx, &decl.notes)?;
-        let fails = self.errors_of(m, &decl.notes)?;
-        let triggers = self.triggers_of(m, decl)?;
-        let retry = self.retries_of(r, m, decl)?;
-        let budget = self.budget_of(m, decl)?;
+        let uses = self.uses_of(m, cx, &decl.notes);
+        let (uses, entries) = self.part(uses)?;
+        let (fails, triggers) = (self.errors_of(m, &decl.notes), self.triggers_of(m, decl));
+        let (fails, triggers) = (self.part(fails)?, self.part(triggers)?);
+        let (retry, budget) = (self.retries_of(r, m, decl), self.budget_of(m, decl));
+        let (retry, budget) = (self.part(retry)?, self.part(budget)?);
         for t in &triggers {
             if let Trigger::Event { event, span } = t {
                 self.listen(r, *event, *span)?;
             }
         }
-        let body = match &decl.tail {
-            Tail::Body(ast::Body::Foreign { lang, symbol }) => self.foreign_body(m, lang, symbol)?,
-            _ => {
-                cx.of_run = of_run(OfRun::All);
-                self.written_body(&mut cx, decl)?
-            }
-        };
         let x = &mut self.prog.rules[r.index()];
         x.access = access;
         x.idempotent = idempotent;
@@ -70,7 +82,6 @@ impl Lowerer {
         x.triggers = triggers;
         x.retry = retry;
         x.budget = budget;
-        x.body = body;
         x.post = post;
         Ok(())
     }

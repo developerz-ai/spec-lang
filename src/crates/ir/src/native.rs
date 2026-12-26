@@ -53,6 +53,8 @@ ops! {
     CheckOp {
         Exposed = "exposed",
         Raised = "raised",
+        CallKey = "call.key",
+        CallAsks = "call.asks",
         LabelReveals = "label.reveals",
     }
 }

@@ -19,8 +19,14 @@ pub struct Counterexample {
     pub with: Vec<(String, String)>,
     /// How many calls it had when it was found, and how many are left.
     pub shrunk: (usize, usize),
-    /// The same run as a test to paste.
-    pub test: String,
+    /// The same run as a test to paste: taken as it stands, and red until the claim holds of this run. `None` where calls
+    /// and an `assert` cannot say it.
+    pub test: Option<String>,
+    /// Without a test: one could say it, and this toolchain writes none so far.
+    pub yet: bool,
+    /// Its calls as such a test, without what it asks, where it is of one run and that is no `test`. For whoever finds
+    /// another question to put there; no answer has it.
+    pub calls: Option<String>,
 }
 
 /// Whether it can be run again by itself.

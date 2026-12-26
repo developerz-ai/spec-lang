@@ -1,0 +1,13 @@
+// The law is right, and nothing is said of it: which rules write `n` is known beside a mistake too.
+use cli;
+
+state n: Int = 0;
+
+rule up() = {
+  n = n + 1;
+}
+
+@on(cli("ask")) //~ E-NOTE-PLACE
+fn ask() -> Int = n;
+
+law up_adds_one(t: Trace[n]) = t.steps.all(s => s.event.is(up()) implies s.after.n == s.before.n + 1);

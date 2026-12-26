@@ -197,6 +197,10 @@ impl<'p> Body<'_, 'p> {
     /// `?name`: any value, of the type its place wants or the one written behind it.
     #[inline(never)]
     fn hole(&mut self, name: &str, ty: Option<&'p Ty>, goal: Goal<'_, 'p>, span: Span) -> Type {
+        // It is told already what is wrong here.
+        if name.is_empty() {
+            return Type::Error;
+        }
         if let Some(ty) = ty {
             self.written(ty);
             return erase(self.p, ty, &[]);
@@ -517,7 +521,8 @@ impl<'p> Body<'_, 'p> {
                 if params.len() != lambda.params.len() {
                     let (takes, given) = (lambda.params.len(), params.len());
                     let text = format!("the function here is given {given} argument(s), and this one takes {takes}");
-                    let d = Diag::error("E-TYPE-ARITY", lambda.span, text)
+                    // The head alone: a mistake in the body is another one, and both are told.
+                    let d = Diag::error("E-TYPE-ARITY", lambda.head, text)
                         .with_expected(format!("{given} parameter(s)"), takes.to_string());
                     let whole = if let [one] = params.as_slice() { self.taken_apart(one, takes) } else { None };
                     return self.wrong(match whole {
@@ -614,10 +619,14 @@ impl<'p> Body<'_, 'p> {
             }
             other => {
                 let text = self.text(&other);
-                self.wrong(
-                    Diag::error("E-TYPE-MISMATCH", callee.span, "only a function is called")
-                        .with_expected("a function", text),
-                )
+                let d = match &callee.kind {
+                    K::Local(name) if self.p.has_free(name) => {
+                        let what = format!("`{name}` is a local here, so this body cannot call the free `{name}`");
+                        Diag::error("E-NAME-SHADOW", callee.span, what).with_note("rename the local")
+                    }
+                    _ => Diag::error("E-TYPE-MISMATCH", callee.span, "only a function is called"),
+                };
+                self.wrong(d.with_expected("a function", text))
             }
         }
     }
@@ -829,7 +838,11 @@ impl<'p> Body<'_, 'p> {
         let unwrap = !self.is_item(value);
         let whole = self.known(&whole);
         let inside = match &whole {
-            Type::Never | Type::Error => return self.expr(fallback, goal),
+            Type::Never => return self.expr(fallback, goal),
+            Type::Error => {
+                self.synth(fallback);
+                return Type::Error;
+            }
             // The least of `[]`: what it would be, the fallback says.
             Type::Var(_) if unwrap => {
                 let other = self.synth(fallback);
@@ -852,6 +865,10 @@ impl<'p> Body<'_, 'p> {
             return self.or_fallback(value, &inside, fallback, goal);
         }
         let other = self.synth(fallback);
+        if other == Type::Error {
+            // Which `else` it is, the type of the fallback says.
+            return Type::Error;
+        }
         let one = other == Type::Never || self.unify(&other, &inside);
         if !one && self.unify(&other, &whole) {
             // With `none` for a failure there is one reading: a `none` before it is that already.

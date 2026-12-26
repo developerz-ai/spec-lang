@@ -1,0 +1,50 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). 1766448000000 is 2025-12-23
+# 00:00 UTC.
+bin starts
+store .starts.json
+app rust StartsRust
+app ts StartsBun
+app ruby StartsRuby
+app cpp StartsCpp
+
+# case: whoever listens begins, and what they begin
+@ 1766448000000
+< {"version":1,"seen":[],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"starts_hand_on_runs":[],"starts_once_runs":[],"starts_behind_runs":[],"starts_on_the_hour_runs":[],"due_next":[["starts.on_the_hour every(1h)","1766451600000000000"]]}}
+$ ["ring","1"]
+$ ["list"]
+> rule, 1
+> task, 1
+> task that heard a task, 1
+> task that a task began, 1
+= {"version":1,"seen":["rule, 1","task, 1","task that heard a task, 1","task that a task began, 1"],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":12,"starts":3,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"starts_hand_on_runs":[],"starts_once_runs":[{"number":1,"key":1,"args":{"no":1},"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[],"end":{"Well":{"reply":null}}}],"starts_behind_runs":[],"starts_on_the_hour_runs":[],"due_next":[["starts.on_the_hour every(1h)","1766451600000000000"]]}}
+
+# case: what was heard before is not done again, and the hour begins its own
+@ 1766448000000
+$ ["ring","1"]
+@ 1766451600000
+$ ["ring","1"]
+$ ["list"]
+> rule, 1
+> task, 1
+> task that heard a task, 1
+> task that a task began, 1
+> task of the hour
+> rule, 1
+> task, 1
+
+# case: a store that somebody left in the middle of it: a rule, a task and a task that a task told are still to come
+@ 1766448000000
+< {"version":1,"seen":[],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[{"commit":1,"item":{"StartsRangStartsHear":{"no":1}}},{"commit":1,"item":{"StartsRangStartsHandOn":{"no":1}}},{"commit":3,"item":{"StartsPassedStartsOnce":{"no":3}}}],"dead":[],"starts_hand_on_runs":[],"starts_once_runs":[],"starts_behind_runs":[],"starts_on_the_hour_runs":[],"due_next":[["starts.on_the_hour every(1h)","1766451600000000000"]]}}
+@ 1766451600000
+$ ["ring","3"]
+$ ["list"]
+> rule, 1
+> task, 1
+> task that heard a task, 3
+> task that heard a task, 1
+> task that a task began, 3
+> task that a task began, 1
+> task of the hour
+> rule, 3
+> task, 3
+= {"version":1,"seen":["rule, 1","task, 1","task that heard a task, 3","task that heard a task, 1","task that a task began, 3","task that a task began, 1","task of the hour","rule, 3","task, 3"],"kernel":{"code":{},"lines":[],"now":"1766451600000000000","counters":{"commits":30,"starts":7,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"starts_hand_on_runs":[],"starts_once_runs":[[1,{"number":2,"key":1,"args":{"no":1},"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[],"end":{"Well":{"reply":null}}}],[3,{"number":1,"key":3,"args":{"no":3},"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[],"end":{"Well":{"reply":null}}}]],"starts_behind_runs":[],"starts_on_the_hour_runs":[],"due_next":[["starts.on_the_hour every(1h)","1766455200000000000"]]}}

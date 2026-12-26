@@ -92,10 +92,12 @@ std::string lines_of(const rt::meta::App& app, const Logged& call, bool first) {
   const bool unknown = !shown.hidden().empty();
   const std::string gave =
       call.value ? shown.member("ok", "reply", call.rule.result, call.value) : ",\"fails\":" + json_text(call.failed);
-  std::string line = "{\"rule\":" + json_text(call.rule.qualified) + ",\"args\":{" + unled(args) + "}" + gave +
-                     ",\"from\":\"" + hash(call.read.value_or("")) + "\"";
+  std::string line = "{\"rule\":" + json_text(call.rule.qualified) + ",\"args\":{" + unled(args) + "}" + gave;
+  // Whoever knows the program could try short values of a state until the hash is right.
+  if (!app.hidden.world || !call.read) line += ",\"from\":\"" + hash(call.read.value_or("")) + "\"";
   if (!shown.hidden().empty()) line += ",\"hidden\":[" + unled(shown.hidden()) + "]";
-  return (first ? world_line(app, call.read) : "") + line + "}\n" + (unknown ? world_line(app, call.wrote) : "");
+  const std::string begins = first ? world_line(app, call.read ? call.read : call.initial()) : "";
+  return begins + line + "}\n" + (unknown ? world_line(app, call.wrote) : "");
 }
 
 }  // namespace
@@ -112,7 +114,7 @@ bool CallLog::add(const rt::meta::App& app, const Logged& call) const {
 
 std::string unlogged(const rt::meta::App& app) {
   if (variable(app, "LOG").empty()) return {};
-  return "no log: an app writes one that has a store and in which nothing waits\n";
+  return "no log: an app with a store writes one, but no server, and none that waits, reads the clock or draws\n";
 }
 
 }  // namespace lib::cli

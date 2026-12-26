@@ -1,14 +1,15 @@
 //! One place where laws are asked: its terms, what is known there, and a question to the search for each law.
 
 use super::Break;
+use super::aside::at;
 use super::trial::{Trial, Written};
-use crate::audit::{Branches, Stopped};
-use crate::encode::law::{Place, Said};
-use crate::encode::{Encoder, Entry, Gone, Since, Stated};
+use crate::audit::{Branches, Past, Stopped, untested};
+use crate::encode::law::{HIDES, Place, Said};
+use crate::encode::{Encoder, Entry, Gone, NotSeen, Since, Stated};
 use crate::run::{LOOKS, Options, SHARE};
 use crate::solve::{self, Case, Found, Stop, Why, solve};
 use crate::term::Terms;
-use spec_lang_ir::{LawId, Mentions, RuleId};
+use spec_lang_ir::{LawId, Mentions, Program, RuleId};
 use spec_lang_lir::Lir;
 use spec_lang_lir::eval::Machine;
 use spec_lang_lir::facts::Facts;
@@ -44,6 +45,9 @@ pub struct Proof {
     pub steps: usize,
     /// The laws it used.
     pub leans: BTreeSet<LawId>,
+    /// The entries of the log that it used, and the places of those that no run was held against.
+    uses: BTreeSet<usize>,
+    pub(super) untested: BTreeSet<Past>,
 }
 
 #[derive(Clone, Debug)]
@@ -55,6 +59,8 @@ pub struct Answer {
     pub open_ways: Vec<String>,
     /// The search ran out: with less to go through it may find what it did not find.
     pub ran_out: bool,
+    /// What helps, where a piece that nobody looks into is in the way.
+    pub unseen: Option<&'static str>,
     /// Why the kernel did not take what the search found.
     pub refused: Vec<String>,
     /// Cases that nothing known rules out: a run from there may break the law.
@@ -67,6 +73,8 @@ pub struct Looked {
     pub laws: BTreeMap<LawId, LawSeen>,
     /// Differences between a run and the terms.
     pub wrong: Vec<String>,
+    /// The facts that some run was held against, by their place in the log of the stage.
+    pub(super) tried: BTreeSet<usize>,
     /// The runs of each rule that a promise stopped, one for each promise.
     pub stopped: BTreeMap<RuleId, Vec<Stopped>>,
 }
@@ -99,6 +107,7 @@ impl Looked {
 /// Looks at one place.
 #[derive(Clone, Copy, Debug)]
 pub struct Look<'l> {
+    pub prog: &'l Program,
     pub lir: &'l Lir,
     pub facts: &'l Facts,
     pub stage: Stage,
@@ -119,6 +128,8 @@ pub(super) struct Room<'l> {
     came: Vec<(Range<usize>, LawId, Came)>,
     /// Of each law that is asked the ways through what it says, by their places in the encoder's.
     pub ways: BTreeMap<LawId, Range<usize>>,
+    /// The first piece of the place that nobody looks into.
+    hidden: Option<NotSeen>,
     /// What was stated of the place. The terms of each law go on from there, so its entries are all it needs.
     stated: Stated,
 }
@@ -157,11 +168,12 @@ impl<'l> Look<'l> {
         let mut answer = |a: &Asked, answer: Answer| {
             known.answers.entry((self.stage, a.law)).or_default().push(answer);
         };
-        let nothing = |a: &Asked, why: String| Answer {
+        let nothing = |a: &Asked, (why, helps): (String, &'static str)| Answer {
             under: a.under.clone(),
             proof: Err(why),
             open_ways: Vec::new(),
             ran_out: false,
+            unseen: Some(helps),
             refused: Vec::new(),
             cases: Vec::new(),
         };
@@ -172,18 +184,19 @@ impl<'l> Look<'l> {
         let (at, mut room) = match room {
             Ok(both) => both,
             Err(gone) => {
-                let why = format!("not looked into: {}", said(&gone));
-                asked.iter().for_each(|a| answer(a, nothing(a, why.clone())));
+                let (what, helps) = self.says(&gone, None);
+                let why = format!("not looked into: {what}");
+                asked.iter().for_each(|a| answer(a, nothing(a, (why.clone(), helps))));
                 return known;
             }
         };
-        let mut lost: BTreeMap<LawId, String> = BTreeMap::new();
+        let mut lost: BTreeMap<LawId, (String, &'static str)> = BTreeMap::new();
         for a in asked {
             for &l in a.under.iter().chain(&self.lir.law(a.law).starts_under) {
                 if self.stage != Stage::Start && !room.before.contains_key(&l) && !lost.contains_key(&l) {
                     // What nobody can say in terms is not known, and a proof does without it.
                     if let Err(gone) = self.known_before(&mut room, l) {
-                        lost.insert(l, said(&gone));
+                        lost.insert(l, self.says(&gone, room.enc.first_hidden.as_ref()));
                     }
                 }
             }
@@ -198,7 +211,7 @@ impl<'l> Look<'l> {
                     }
                     Err(gone) => {
                         room.enc.log.truncate(log);
-                        lost.insert(a.law, said(&gone));
+                        lost.insert(a.law, self.says(&gone, room.enc.first_hidden.as_ref()));
                     }
                 }
             }
@@ -207,8 +220,8 @@ impl<'l> Look<'l> {
             let given = match room.here.get(&a.law).cloned() {
                 Some(here) => self.ask(&mut room, a, &here),
                 None => {
-                    let what = lost.get(&a.law).cloned().unwrap_or_default();
-                    nothing(a, format!("the law is not looked into: {what}"))
+                    let (what, helps) = lost.get(&a.law).cloned().unwrap_or_default();
+                    nothing(a, (format!("the law is not looked into: {what}"), helps))
                 }
             };
             answer(a, given);
@@ -222,7 +235,13 @@ impl<'l> Look<'l> {
         }
         let laws: Vec<LawId> = asked.iter().map(|a| a.law).collect::<BTreeSet<_>>().into_iter().collect();
         let written = Written { stage: self.stage, mentions: self.mentions, options: self.options };
-        known.looked.insert(self.stage, Trial::new(&mut room, &at, written).run(&laws, &open));
+        let looked = Trial::new(&mut room, &at, written).run(&laws, &open);
+        for a in known.answers.values_mut().flatten() {
+            if let Ok(proof) = &mut a.proof {
+                proof.untested = untested(&room.enc.log, proof.uses.iter().copied(), &looked.tried);
+            }
+        }
+        known.looked.insert(self.stage, looked);
         known
     }
 
@@ -234,8 +253,10 @@ impl<'l> Look<'l> {
             Stage::Values => Place::Nowhere,
         };
         let stated = enc.stated();
+        let hidden = enc.first_hidden.take();
         Ok(Room {
             enc,
+            hidden,
             place,
             before: BTreeMap::new(),
             here: BTreeMap::new(),
@@ -243,6 +264,21 @@ impl<'l> Look<'l> {
             ways: BTreeMap::new(),
             stated,
         })
+    }
+
+    /// What there are no terms for, with its place, and what helps. Of a law that calls what may be stopped it is the
+    /// first piece that nobody follows, `hidden`.
+    fn says(&self, gone: &Gone, hidden: Option<&NotSeen>) -> (String, &'static str) {
+        let piece = match (gone, hidden) {
+            (Gone::Lost { what, .. }, Some(piece)) if what == HIDES => piece.clone(),
+            (Gone::Lost { span, what }, _) => NotSeen { span: *span, what: what.clone() },
+            (Gone::Fault(f), _) => NotSeen { span: None, what: format!("a term that could not be made: {f}") },
+        };
+        (self.stands(&piece), piece.helps())
+    }
+
+    fn stands(&self, piece: &NotSeen) -> String {
+        piece.span.map_or(piece.says(), |span| at(self.prog, &piece.says(), span))
     }
 
     /// The place where the laws that are known are known.
@@ -288,6 +324,7 @@ impl<'l> Look<'l> {
         // Not what came with other laws that were asked here: no answer depends on what else is asked, and the search has
         // less to go through.
         let others = room.of_others(a.law, &|k| a.under.contains(&k));
+        let mut entries: Vec<usize> = Vec::new();
         for (n, entry) in room.enc.log.iter().enumerate() {
             if let Entry::Fact { term, since, .. } = entry
                 && !others.iter().any(|entries| entries.contains(&n))
@@ -296,13 +333,16 @@ impl<'l> Look<'l> {
                 && !known.contains(term)
             {
                 known.push(*term);
+                entries.push(n);
             }
         }
+        let first = known.len() - entries.len();
         let mut answer = Answer {
             under: a.under.clone(),
-            proof: Ok(Proof { steps: 0, leans: BTreeSet::new() }),
+            proof: Ok(Proof { steps: 0, leans: BTreeSet::new(), uses: BTreeSet::new(), untested: BTreeSet::new() }),
             open_ways: Vec::new(),
             ran_out: false,
+            unseen: room.hidden.as_ref().map(NotSeen::helps),
             refused: Vec::new(),
             cases: Vec::new(),
         };
@@ -317,6 +357,7 @@ impl<'l> Look<'l> {
                     if let Ok(proof) = &mut answer.proof {
                         proof.steps += steps;
                         proof.leans.extend(used.iter().filter_map(|&n| laws.get(n).copied()));
+                        proof.uses.extend(used.iter().filter_map(|&n| entries.get(n.checked_sub(first)?).copied()));
                     }
                     None
                 }
@@ -354,9 +395,10 @@ impl<'l> Look<'l> {
             }
         }
         if let Some((why, goal)) = why {
-            let more = match why {
-                Why::Steps | Why::Looks => self.options.hint(),
-                Why::Stuck | Why::Large | Why::Refused(_) => String::new(),
+            let more = match (&why, &room.hidden) {
+                (Why::Steps | Why::Looks, _) => self.options.hint(),
+                (Why::Stuck, Some(piece)) => format!(", and nobody looks into {}", self.stands(piece)),
+                (Why::Stuck | Why::Large | Why::Refused(_), _) => String::new(),
             };
             answer.proof = Err(crate::run::missing(&room.enc, &[goal], why) + &more);
         }
@@ -375,11 +417,4 @@ pub(super) fn here(room: &Room<'_>, lir: &Lir, l: LawId) -> Place {
 /// Whether the law is over states, and rules out the starts of its own traces where it is false.
 pub(super) fn starts_traces(lir: &Lir, l: LawId) -> bool {
     lir.law(l).starts_under.contains(&l)
-}
-
-pub(super) fn said(gone: &Gone) -> String {
-    match gone {
-        Gone::Lost { what, .. } => what.clone(),
-        Gone::Fault(f) => format!("a term that could not be made: {f}"),
-    }
 }

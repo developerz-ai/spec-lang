@@ -108,7 +108,7 @@ module Libs
         def made(call, key)
           @make.call(call.name, key, call.args, @asks.fetch(call.name))
         rescue StandardError, NoMemoryError, SystemStackError => e
-          Waits.log("error: #{call.name}: #{Waits.bug_of(e)}")
+          Waits.log("error: #{call.name}: #{Cli.bug_of(e)}")
         end
 
         def checked(call, reply)

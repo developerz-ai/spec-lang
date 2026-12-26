@@ -15,7 +15,8 @@ use std::collections::BTreeSet;
 
 /// The task with every `fn`, constant, claim and type that its guards and its body reach, and the tasks that are a part
 /// of it. A rule that a step calls is there by its name alone: what it gave is in the journal. No number in the text
-/// hangs on what else the program has. What follows a failed attempt, `@retry`, is the rule `failed` of its runs.
+/// hangs on what else the program has. What follows a failed attempt, `@retry`, is the rule `failed` of its runs; that it
+/// keeps the indices of the queue and of the runs is not said, for no store has them.
 pub fn pass(lir: &Lir, runs: &TaskRuns) -> String {
     let mut reach = Reach { lir, callees: BTreeSet::new(), types: BTreeSet::new(), next: Vec::new() };
     reach.callee(Callee::Rule(runs.task));
@@ -23,7 +24,8 @@ pub fn pass(lir: &Lir, runs: &TaskRuns) -> String {
     while let Some(c) = reach.next.pop() {
         reach.inside(c);
     }
-    let mut p = Printer::alone(lir);
+    let came = lir.kernel.iter().filter_map(|k| k.index.as_ref()?.came);
+    let mut p = Printer::alone(lir, runs.indexed.into_iter().chain(runs.dropped).chain(came).collect());
     let mut all: Vec<String> = reach.callees.iter().map(|c| p.declaration(*c)).collect();
     all.extend(reach.types.iter().map(|t| lir.ty(*t)).filter(|t| !t.builtin).map(|t| p.type_decl(t)));
     all.sort_unstable();

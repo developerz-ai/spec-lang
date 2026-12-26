@@ -24,13 +24,13 @@ rule carry() = { post.bring("ana"); } //~ E-NAME-AMBIG
 
 test either = {
   greet();
-  assert true;
+  assert mail.sent == ["ana"];
 }
 
 @given(Kept())
 test named = {
   greet();
-  assert true;
+  assert mail.sent == ["ana"];
 }
 
 @given(Down())
@@ -38,7 +38,7 @@ test told_by_default = { greet(); assert mail.sent == ["strike"]; }
 
 test untold = {
   carry();
-  assert true;
+  assert post.brought == [2];
 }
 
 @given(Late(by: 3))

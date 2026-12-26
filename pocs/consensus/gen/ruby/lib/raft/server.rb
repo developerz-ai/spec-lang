@@ -76,13 +76,9 @@ module Raft
     # fn new_leader (raft/server.slg:54)
     # @why a leader first believes every log to be as its own, and knows of none (§5.3)
     def self.new_leader(log)
-      next_ = Spec::Type.map(Raft::Model::ServerNo, Raft::Model::Index).check(Spec::Maps::EMPTY, "`next`")
+      next_ = (Spec::Type.map(Raft::Model::ServerNo, Raft::Model::Index).check(Spec::Maps::EMPTY, "`next`")).dup
       Spec::Ranges.list((1..5)).each do |n|
-        next_ = Spec::Maps.put(
-          next_,
-          Raft::Model::ServerNo.check(n, "a key of `next`"),
-          Raft::Model::Index.check(log.size, "`next`")
-        )
+        next_[Raft::Model::ServerNo.check(n, "a key of `next`")] = Raft::Model::Index.check(log.size, "`next`")
       end
       Raft::Model::Role::Leader.new(next_:, held: Spec::Maps::EMPTY)
     end

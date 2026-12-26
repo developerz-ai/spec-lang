@@ -4,12 +4,14 @@ use super::NoteSpec;
 use super::args::{NoteScope, Takes, clauses, dotted};
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
-use crate::ids::{DeclRef, EventId, FnId, ModuleId, NoteId};
+use crate::ids::{DeclRef, EventId, FnId, ModuleId, NoteId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
-use crate::program::{Meaning, NoteUse, NoteValue, Timer, Trigger};
+use crate::native::{CheckOp, Native};
+use crate::program::{Meaning, NoteUse, NoteValue, Timer, Trigger, Twice, TypeDef};
+use crate::ty::Ty;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 use std::collections::BTreeSet;
 
@@ -51,7 +53,50 @@ impl Lowerer {
     /// `@idempotent(key)`: the key, over the parameters of the rule.
     pub(crate) fn idempotent_of(&mut self, cx: &mut Cx, decl: &ast::Decl) -> R<Option<Expr>> {
         let Some(key) = clauses(&decl.notes, "idempotent").next() else { return Ok(None) };
-        self.lower_expr(cx, key).map(Some).map_err(|e| e.with_at("idempotent"))
+        self.placed(|e| e.with_at("idempotent"), |lw| lw.lower_expr(cx, key)).map(Some)
+    }
+
+    /// What `note` says of a call that is made twice, if it is one of those.
+    pub(super) fn twice_of(&self, note: NoteId) -> Option<CheckOp> {
+        match self.prog.note(note).meaning {
+            Meaning::Native(Native::Check(op @ (CheckOp::CallKey | CheckOp::CallAsks))) => Some(op),
+            _ => None,
+        }
+    }
+
+    /// `@known_by("Idempotency-Key")` or `@only_asks(Get)` on the parameter `p`, a `ty`, by the words of `libs/vocab`.
+    pub(crate) fn twice_on(&mut self, module: ModuleId, p: &ast::Param, ty: &Ty) -> R<Option<Twice>> {
+        for n in &p.notes {
+            let Some(note) = self.word_note(module, &n.path.dotted(), n.path.span)? else { continue };
+            let Some(op) = self.twice_of(note) else { continue };
+            let scope = NoteScope { module, decl: None, is_matched: false };
+            let word = self.note_use(scope, note, n.args.as_deref().unwrap_or(&[]), n.span)?;
+            let wrong = |what: String| IrError::error("E-NOTE-ARG", n.span, what);
+            return match (op, word.args.first().map(|a| &a.value)) {
+                (CheckOp::CallKey, Some(NoteValue::Text(name))) if !name.is_empty() => match ty {
+                    Ty::Map(..) => Ok(Some(Twice::KnownBy(Some(name.clone())))),
+                    _ => Err(wrong(format!("the entry \"{name}\" is one of a `Map`, and `{}` is none", p.name.name))),
+                },
+                (CheckOp::CallKey, _) => Ok(Some(Twice::KnownBy(None))),
+                _ => {
+                    let named = n.args.iter().flatten().next().map(|a| &a.value);
+                    let tag = named.and_then(|e| self.variant_in(ty, e));
+                    let text = |e: Option<&ast::Expr>| e.map_or("", |e| self.prog.snippet(e.span)).to_string();
+                    let what = || format!("`{}` is no variant of `{}`", text(named), text(p.ty.as_ref()));
+                    tag.map(|tag| Some(Twice::OnlyAsks(tag))).ok_or_else(|| wrong(what()))
+                }
+            };
+        }
+        Ok(None)
+    }
+
+    /// The variant of `ty` that `e` names.
+    fn variant_in(&self, ty: &Ty, e: &ast::Expr) -> Option<u32> {
+        let Ty::Named(sum, _) = ty else { return None };
+        let TypeDef::Sum(variants) = &self.prog.ty(*sum).def else { return None };
+        let tag = next_id(variants.iter().position(|v| e.as_name() == Some(v.name.as_str()))?);
+        self.record(e.span, NameTarget::Variant(*sum, tag));
+        Some(tag)
     }
 
     /// Every `@on(trigger)` of `decl`: an event, or a trigger of the words its module may use.
@@ -74,7 +119,9 @@ impl Lowerer {
             };
             if let Some(event) = event {
                 let name = self.prog.snippet(word.span);
-                if let Some(note) = note {
+                // A name of core loses to one of the program; its trigger is no event, so what is written like one is it.
+                let is_core = |note: &NoteId| self.prog.is_core(&self.prog.note(*note).info);
+                if let Some(note) = note.filter(|n| !is_core(n) || matches!(on.kind, AK::Call(..))) {
                     let library = self.prog.declared_by(&self.prog.note(note).info);
                     let what =
                         format!("`{name}` is an event and a trigger of the library `{library}`: rename the event");

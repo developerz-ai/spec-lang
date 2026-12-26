@@ -1,6 +1,6 @@
 //! Who a declaration answers, and whose rows they may have.
 
-use super::term::Term;
+use super::term::{Naming, Term};
 use super::{Group, Pass};
 use crate::ty::{Type, erase};
 use spec_lang_diag::Diag;
@@ -58,18 +58,23 @@ impl Answers {
 
 /// What says whose rows each of `params` may have: that of the caller first, and last the field of a row itself, which says
 /// whose that one is.
-pub(super) fn all_theirs(pass: &Pass<'_>, params: &[Param]) -> Vec<Term> {
-    let mut out = Vec::new();
+pub(super) fn naming(pass: &Pass<'_>, params: &[Param]) -> Naming {
+    let (mut all, mut sets) = (Vec::new(), Vec::new());
     for (i, x) in params.iter().enumerate() {
         let one = (Term::Param(next_id(i)), erase(pass.p, &x.ty, &[]));
         for group in 0..pass.groups.len() {
-            let Theirs::One(t) = theirs(pass, group, &one) else { continue };
-            let is_of_a_row = matches!(&t, Term::Field(_, ty, n, _) if pass.of.get(ty) == Some(&(group, *n)));
-            out.push((x.name != CALLER, is_of_a_row, i, t));
+            match theirs(pass, group, &one) {
+                Theirs::One(t) => {
+                    let is_of_a_row = matches!(&t, Term::Field(_, ty, n, _) if pass.of.get(ty) == Some(&(group, *n)));
+                    all.push((x.name != CALLER, is_of_a_row, i, t));
+                }
+                Theirs::In(set) => sets.push((group, set)),
+                Theirs::Unsaid(_) => {}
+            }
         }
     }
-    out.sort_by_key(|(is_no_caller, is_of_a_row, i, _)| (*is_no_caller, *is_of_a_row, *i));
-    out.into_iter().map(|(.., t)| t).collect()
+    all.sort_by_key(|(is_no_caller, is_of_a_row, i, _)| (*is_no_caller, *is_of_a_row, *i));
+    Naming { by_name: pass.by_name.clone(), theirs: all.into_iter().map(|(.., t)| t).collect(), sets }
 }
 
 /// Whose rows of `group` the caller `by` may have.

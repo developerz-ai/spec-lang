@@ -278,7 +278,7 @@ impl<'p> Maker<'p> {
                 let xs = self.all(xs);
                 Made::Value(Box::new(move |it| {
                     let xs: Vec<Value> = xs.iter().map(|x| x(it)).collect::<Ran<_>>()?;
-                    Ok(if is_array { Value::Array(Rc::new(xs)) } else { Value::list(xs) })
+                    Ok(if is_array { Value::Array(xs.into()) } else { Value::list(xs) })
                 }))
             }
             ExprKind::SetOf(xs) => {

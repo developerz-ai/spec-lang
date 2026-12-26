@@ -1,7 +1,7 @@
 //! `list.*`.
 
 use super::{no_fit, overflow, takes};
-use crate::eval::machine::{Halt, Halted, Machine, mismatch, runtime};
+use crate::eval::machine::{Halt, Halted, Machine, mismatch, too_large};
 use crate::eval::value::Value;
 use crate::prim::Prim;
 use spec_lang_syntax::Span;
@@ -43,7 +43,7 @@ impl<'l> Machine<'l> {
                 for x in xs.iter() {
                     match self.apply(f, vec![x.clone()], span)? {
                         V::List(ys) => {
-                            room::cost(out.len() + ys.len(), false).map_err(|why| runtime(span, why))?;
+                            room::cost(out.len() + ys.len(), false).map_err(|why| too_large(span, why))?;
                             out.extend(ys.iter().cloned());
                         }
                         _ => return Err(mismatch(span, "`flat_map` needs a function giving a List")),
@@ -157,7 +157,7 @@ impl<'l> Machine<'l> {
                     let k = self.apply(f, vec![x.clone()], span)?;
                     groups.entry(k).or_default().push(x.clone());
                 }
-                V::Map(Rc::new(groups.into_iter().map(|(k, v)| (k, V::list(v))).collect()))
+                V::Map(groups.into_iter().map(|(k, v)| (k, V::list(v))).collect())
             }
             (Prim::ListJoin, [V::List(xs), V::Text(sep)]) => {
                 let mut parts = Vec::with_capacity(xs.len());
@@ -166,7 +166,7 @@ impl<'l> Machine<'l> {
                     parts.push(&**t);
                 }
                 let size = room::joined(parts.len(), parts.iter().map(|t| t.len()).sum(), sep);
-                room::cost(size, true).map_err(|why| runtime(span, why))?;
+                room::cost(size, true).map_err(|why| too_large(span, why))?;
                 V::text(&parts.join(&**sep))
             }
             (Prim::ListConcat, [V::List(x), V::List(y)]) => {

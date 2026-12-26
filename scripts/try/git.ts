@@ -6,6 +6,8 @@ import { privateIn } from "../docs/private.ts";
 
 /** So long one command may take: with no way to the remote a push waits for ever. */
 const ANSWER_MS = 5 * 60_000;
+/** No run of GitHub lasts longer, with its time in line. */
+const A_DAY = 24 * 60 * 60;
 
 export class Git {
   constructor(private readonly dir: string) {}
@@ -24,6 +26,11 @@ export class Git {
   }
   run(...args: string[]): string {
     return this.bytes(args).toString().trim();
+  }
+
+  /** The folder that all worktrees of the repository share, and what the processes of this machine tell each other there. */
+  common(...path: string[]): string {
+    return join(this.run("rev-parse", "--path-format=absolute", "--git-common-dir"), ...path);
   }
 
   /** The files as they stand, without what is ignored, as a tree; the index stays as it is. */
@@ -68,9 +75,20 @@ export class Git {
   away(ref: string, sha: string): boolean {
     return this.ok("push", "--quiet", `--force-with-lease=${ref}:${sha}`, "origin", `:${ref}`);
   }
+
+  /** Takes away what tries of this repository have left behind that were ended by force, and names it: files stay public there. */
+  leftBehind(): string[] {
+    const isOld = (sha: string): boolean => Number(this.run("show", "-s", "--format=%ct", sha)) < Date.now() / 1000 - A_DAY;
+    return this.run("ls-remote", "origin", "refs/heads/try/*")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t") as [string, string])
+      .filter(([sha, ref]) => this.ok("cat-file", "-e", `${sha}^{commit}`) && isOld(sha) && this.away(ref, sha))
+      .map(([, ref]) => ref.replace("refs/heads/", ""));
+  }
 }
 
-/** The only place that names a branch to push to or to delete: nothing outside try/ can come out of it. */
+/** The only place that names a branch to push to, or one to delete that nobody has listed under try/: nothing else can come out of it. */
 export function tryRef(name: string): string {
   if (!/^[A-Za-z0-9][\w.-]*$/.test(name) || name.includes("..") || /\.(lock)?$/.test(name))
     throw new Error(`--name ${name}: letters, digits, \`-\`, \`_\` and \`.\``);

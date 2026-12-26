@@ -51,21 +51,26 @@ struct Entry {
     friend bool operator==(const Site0&, const Site0&) = default;
   };
   struct Site1 {
-    rt::Outcome<rt::Unit> gave;
+    rt::Outcome<slg_program::http::Reply> gave;
     friend std::strong_ordering operator<=>(const Site1&, const Site1&) = default;
     friend bool operator==(const Site1&, const Site1&) = default;
   };
   struct Site2 {
-    rt::Outcome<slg_program::http::Reply> gave;
+    rt::Outcome<rt::Unit> gave;
     friend std::strong_ordering operator<=>(const Site2&, const Site2&) = default;
     friend bool operator==(const Site2&, const Site2&) = default;
+  };
+  struct Site3 {
+    rt::Outcome<rt::Unit> gave;
+    friend std::strong_ordering operator<=>(const Site3&, const Site3&) = default;
+    friend bool operator==(const Site3&, const Site3&) = default;
   };
   struct Since {
     rt::Time at;
     friend std::strong_ordering operator<=>(const Since&, const Since&) = default;
     friend bool operator==(const Since&, const Since&) = default;
   };
-  std::variant<Site0, Site1, Site2, Since> alt;
+  std::variant<Site0, Site1, Site2, Site3, Since> alt;
   friend std::strong_ordering operator<=>(const Entry&, const Entry&) = default;
   friend bool operator==(const Entry&, const Entry&) = default;
   friend rt::Text show(const Entry& value);
@@ -81,6 +86,25 @@ struct Dead {
   friend std::strong_ordering operator<=>(const Dead&, const Dead&) = default;
   friend bool operator==(const Dead&, const Dead&) = default;
   friend rt::Text show(const Dead& value);
+};
+
+// type kernel.Turn
+struct Turn {
+  struct Asked {
+    rt::Int number;
+    friend std::strong_ordering operator<=>(const Asked&, const Asked&) = default;
+    friend bool operator==(const Asked&, const Asked&) = default;
+  };
+  struct RunHttpCall {
+    rt::Int number;
+    rt::Int key;
+    friend std::strong_ordering operator<=>(const RunHttpCall&, const RunHttpCall&) = default;
+    friend bool operator==(const RunHttpCall&, const RunHttpCall&) = default;
+  };
+  std::variant<Asked, RunHttpCall> alt;
+  friend std::strong_ordering operator<=>(const Turn&, const Turn&) = default;
+  friend bool operator==(const Turn&, const Turn&) = default;
+  friend rt::Text show(const Turn& value);
 };
 
 // type kernel.HttpCallEnd
@@ -104,13 +128,26 @@ struct HttpCallEnd {
   friend rt::Text show(const HttpCallEnd& value);
 };
 
+// type kernel.HttpCallArgs
+struct HttpCallArgs {
+  rt::Url url;
+  slg_program::http::Method method;
+  rt::Text body;
+  rt::Map<rt::Text, rt::Text> headers;
+  rt::Option<rt::Token> bearer;
+  rt::Map<rt::Text, rt::Token> keys;
+  rt::Option<rt::Text> sign;
+  bool inside;
+  friend std::strong_ordering operator<=>(const HttpCallArgs&, const HttpCallArgs&) = default;
+  friend bool operator==(const HttpCallArgs&, const HttpCallArgs&) = default;
+  friend rt::Text show(const HttpCallArgs& value);
+};
+
 // type kernel.HttpCallRun
 struct HttpCallRun {
   rt::Int number;
   rt::Int key;
-  std::tuple<rt::Url, slg_program::http::Method, rt::Text, rt::Map<rt::Text, rt::Text>, rt::Option<rt::Token>,
-             rt::Map<rt::Text, rt::Token>, rt::Option<rt::Text>, bool>
-      args;
+  slg_program::kernel::HttpCallArgs args;
   rt::Int attempt;
   rt::Int tries;
   rt::Option<rt::Time> began;
@@ -143,25 +180,6 @@ struct HttpCallStarted {
   friend std::strong_ordering operator<=>(const HttpCallStarted&, const HttpCallStarted&) = default;
   friend bool operator==(const HttpCallStarted&, const HttpCallStarted&) = default;
   friend rt::Text show(const HttpCallStarted& value);
-};
-
-// type kernel.Turn
-struct Turn {
-  struct Asked {
-    rt::Int at;
-    friend std::strong_ordering operator<=>(const Asked&, const Asked&) = default;
-    friend bool operator==(const Asked&, const Asked&) = default;
-  };
-  struct RunHttpCall {
-    rt::Int number;
-    rt::Int key;
-    friend std::strong_ordering operator<=>(const RunHttpCall&, const RunHttpCall&) = default;
-    friend bool operator==(const RunHttpCall&, const RunHttpCall&) = default;
-  };
-  std::variant<Asked, RunHttpCall> alt;
-  friend std::strong_ordering operator<=>(const Turn&, const Turn&) = default;
-  friend bool operator==(const Turn&, const Turn&) = default;
-  friend rt::Text show(const Turn& value);
 };
 
 // type kernel.What
@@ -208,6 +226,9 @@ rt::Int unfinished(program::Machine& ctx);
 // fn kernel.due
 rt::List<slg_program::kernel::Due> due(program::Machine& ctx);
 
+// rule kernel.http_call_indexed
+void http_call_indexed(program::Machine& ctx, rt::Int key);
+
 // rule kernel.http_call_start
 slg_program::kernel::HttpCallStarted http_call_start(
     program::Machine& ctx, const rt::Url& url, slg_program::http::Method method = slg_program::http::Method::Post,
@@ -231,6 +252,9 @@ void http_call_well(program::Machine& ctx, rt::Int key, const slg_program::http:
 // rule kernel.http_call_failed
 bool http_call_failed(program::Machine& ctx, rt::Int key, const rt::Text& error, const rt::Text& shown, bool direct);
 
+// rule kernel.index
+void index(program::Machine& ctx);
+
 // rule kernel.shop_order_life_moved
 void shop_order_life_moved(program::Machine& ctx, rt::Id at, rt::Int from, rt::Int to, rt::Int via);
 
@@ -245,7 +269,7 @@ void fired0(program::Machine& ctx);
 void set(program::Machine& ctx, rt::Time to);
 
 // rule kernel.take
-slg_program::kernel::Queued take(program::Machine& ctx, rt::Int at);
+slg_program::kernel::Queued take(program::Machine& ctx, rt::Int number);
 
 // rule kernel.forget
 void forget(program::Machine& ctx);

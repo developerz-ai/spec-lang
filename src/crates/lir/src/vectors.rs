@@ -181,7 +181,15 @@ impl<'j> Reader<'j> {
 
     fn add_type(&mut self, module: u32, name: &str, def: TypeDef) -> TypeId {
         let info = self.info(module, name);
-        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, layout: None, view_of: None, def });
+        self.lir.types.push(TypeDecl {
+            info,
+            builtin: false,
+            recursive: false,
+            layout: None,
+            view_of: None,
+            sentence: None,
+            def,
+        });
         TypeId(id32(self.lir.types.len() - 1))
     }
 
@@ -309,6 +317,7 @@ impl<'j> Reader<'j> {
             handler: WIRE,
             config: Vec::new(),
             state: vec![state],
+            records: vec![true],
             arms: vec![
                 arm(one(), keep()),
                 arm(one(), prim(Prim::IntAdd, vec![given(), int(1000)], LTy::Int)),
@@ -348,7 +357,7 @@ impl<'j> Reader<'j> {
                 let (next, arg) =
                     if what == "every" { (self.next_every(), time(n)) } else { (self.next_tick(), int(n)) };
                 // Only a law that looks ahead asks, and none of these does.
-                self.ticks.push(Tick { rule, next, args: vec![arg], timeless: false });
+                self.ticks.push(Tick { rule, next, args: vec![arg], word: what.to_string(), timeless: false });
             }
             _ => return None,
         }
@@ -915,6 +924,7 @@ impl<'j> Reader<'j> {
                 mentions: Mentions { ints, ..Mentions::default() },
                 ahead: false,
                 horizon: None,
+                prompt: false,
                 body,
             });
             self.check(name, CheckKind::Law, CheckWhat::Law(LawId(id32(i))));

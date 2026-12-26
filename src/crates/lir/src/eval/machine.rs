@@ -3,14 +3,15 @@
 use super::asked::Notes;
 use super::conform::{Found, Parts};
 use super::heard::{Callee, Heard};
-use super::kernel::Around;
+use super::kernel::{Around, Faults};
 use super::value::{Failure, Value, World};
 use crate::node::Expr;
 use crate::program::*;
 use crate::ty::{ClaimId, LTy};
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_ir::{ConstId, FnId, HandlerId, PretendId, RuleId, StateId};
 use spec_lang_syntax::Span;
+use spec_lang_world::table::Table;
 use spec_lang_world::{Memo, Record, Walk, room, stack};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,6 +22,8 @@ pub(crate) const TRUSTED: &str = "trusted";
 
 /// Evaluation steps a machine may take before `E-RUNTIME`.
 pub const BUDGET: u64 = 20_000_000;
+/// So many steps of what stands in a declaration of the kernel are one.
+const KERNEL: u64 = 10;
 
 /// Why evaluation did not give a value.
 #[derive(Clone, Debug)]
@@ -95,7 +98,13 @@ const TAKEN: &str = " taken";
 
 /// No step is left.
 pub(crate) fn too_long<'l>(span: Span) -> Halt<'l> {
-    runtime(span, "the evaluation budget ran out (a loop that does not end?)")
+    let what = "the evaluation budget ran out (a loop that does not end?)";
+    Diag::error("E-RUNTIME", span, what).with_limit(Limit::Steps).into()
+}
+
+/// The value is larger than any may be: `why`.
+pub(crate) fn too_large<'l>(span: Span, why: &str) -> Halt<'l> {
+    Diag::error("E-RUNTIME", span, why).with_limit(Limit::Size).into()
 }
 
 /// Locals, innermost last.
@@ -153,6 +162,38 @@ pub enum Flow<'l> {
     Return(Value<'l>),
 }
 
+/// Who answers for a handler.
+#[derive(Clone, Debug, PartialEq)]
+struct Installed<'l> {
+    pretend: PretendId,
+    /// What it was told, its defaults filled in.
+    told: Vec<Value<'l>>,
+    /// What it held when it began.
+    begins: Vec<Value<'l>>,
+}
+
+/// What the handlers were told and hold, and what is to go wrong and has not yet: no part of a world, and with it the
+/// end of a test, from which another one starts. A record (`Pretend::records`) is as it began.
+#[derive(Clone, Debug)]
+pub(crate) struct Answering<'l> {
+    /// For each the pretend that answers, with what that is told, and what it holds.
+    handlers: Vec<(Option<Installed<'l>>, Vec<Value<'l>>)>,
+    faults: Faults,
+}
+
+/// What stands becomes what another run ended with, where that is not what it `began` with. False: both changed it, and
+/// not to the same.
+fn takes<T: PartialEq + Clone>(stands: &mut T, end: &T, began: &T) -> bool {
+    if end == began || end == stands {
+        return true;
+    }
+    let is_free = stands == began;
+    if is_free {
+        stands.clone_from(end);
+    }
+    is_free
+}
+
 /// The evaluator: a program, a world, the handlers' pretend state.
 /// By file, first and last byte.
 type Place = (u32, u32, u32);
@@ -208,11 +249,14 @@ pub struct Machine<'l> {
     /// Each handler's pretend state, by `HandlerId`.
     pub handlers: Vec<Vec<Value<'l>>>,
     /// The pretend that answers for each handler, and what it was told.
-    installed: Vec<Option<(&'l Pretend, Vec<Value<'l>>)>>,
+    installed: Vec<Option<Installed<'l>>>,
     consts: Vec<Option<Value<'l>>>,
     steps_left: u64,
-    /// The numbers of a range made a list count as steps too.
-    counts_items: bool,
+    /// The steps of what the body that is evaluated now has called, at their own price.
+    called: u64,
+    /// It is one of many short runs. There the numbers of a range made a list count as steps too, and those of the kernel as
+    /// any other: what they are to bound is time.
+    is_short: bool,
     /// Evaluations that may still nest in this one, on this thread's stack.
     depth_left: u32,
     /// What the steps of a test gave, kept while somebody asks for it: a run starts it and takes it
@@ -238,6 +282,9 @@ pub struct Machine<'l> {
     /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
     #[cfg(test)]
     pub(crate) last: Option<Rc<crate::facts::LastReads<'l>>>,
+    /// The `var`s that own their collection: how the test of [`crate::facts::Grown`] sees one that somebody shares.
+    #[cfg(test)]
+    pub(crate) grown: Option<Rc<crate::facts::Grown>>,
 }
 
 impl<'l> Machine<'l> {
@@ -250,7 +297,8 @@ impl<'l> Machine<'l> {
             installed: vec![None; lir.handlers.len()],
             consts: vec![None; lir.consts.len()],
             steps_left: BUDGET,
-            counts_items: false,
+            called: 0,
+            is_short: false,
             depth_left: stack::depth_limit(),
             record: None,
             around: Around::default(),
@@ -264,6 +312,8 @@ impl<'l> Machine<'l> {
             memos: BTreeMap::new(),
             #[cfg(test)]
             last: None,
+            #[cfg(test)]
+            grown: None,
         }
     }
 
@@ -297,8 +347,8 @@ impl<'l> Machine<'l> {
             }
         }
         m.world = states;
-        for own in lir.handlers.iter().filter_map(|h| lir.pretend_of(h)) {
-            m.install(own, vec![None; own.config.len()])?;
+        for own in lir.handlers.iter().filter_map(|h| h.pretend) {
+            m.install(own, vec![None; lir.pretends[own.index()].config.len()])?;
         }
         Ok(m)
     }
@@ -319,10 +369,11 @@ impl<'l> Machine<'l> {
             installed: self.installed.clone(),
             consts: self.consts.clone(),
             steps_left: BUDGET,
-            counts_items: false,
+            called: 0,
+            is_short: false,
             depth_left: stack::depth_limit(),
             record: None,
-            around: Around::default(),
+            around: Around { faults: self.around.faults, ..Around::default() },
             notes: self.notes.clone(),
             walks: self.walks.clone(),
             heard: None,
@@ -333,6 +384,8 @@ impl<'l> Machine<'l> {
             memos: BTreeMap::new(),
             #[cfg(test)]
             last: self.last.clone(),
+            #[cfg(test)]
+            grown: self.grown.clone(),
         }
     }
 
@@ -346,18 +399,18 @@ impl<'l> Machine<'l> {
     }
 
     pub(super) fn within(self, steps: u64) -> Self {
-        Machine { steps_left: steps, counts_items: true, ..self }
+        Machine { steps_left: steps, is_short: true, ..self }
     }
 
     /// Whether a range of so many numbers is too long for what is left of a short run.
     pub(crate) fn has_room(&self, items: i128) -> bool {
-        !self.counts_items || items < i128::from(self.steps_left)
+        !self.is_short || items < i128::from(self.steps_left)
     }
 
     /// The value a state "starts empty" with.
     pub fn empty_of(&self, ty: &LTy) -> Option<Value<'l>> {
         match ty {
-            LTy::Map(..) => Some(Value::Map(Rc::new(BTreeMap::new()))),
+            LTy::Map(..) => Some(Value::Map(Table::default())),
             LTy::Set(_) => Some(Value::Set(Rc::new(BTreeSet::new()))),
             LTy::List(_) => Some(Value::list(Vec::new())),
             LTy::Option(_) => Some(self.none()),
@@ -420,7 +473,7 @@ impl<'l> Machine<'l> {
     /// The steps of making a value that is whole texts and collections put together: by their size.
     pub(crate) fn pay(&mut self, made: &Value<'l>, span: Span) -> Halted<'l, ()> {
         let is_text = matches!(made, Value::Text(_) | Value::Bytes(_));
-        let steps = room::cost(made.size_of_copy(), is_text).map_err(|why| runtime(span, why))?;
+        let steps = room::cost(made.size_of_copy(), is_text).map_err(|why| too_large(span, why))?;
         self.steps_left = self.steps_left.saturating_sub(steps);
         if steps > 0 { self.tick(span) } else { Ok(()) }
     }
@@ -429,7 +482,7 @@ impl<'l> Machine<'l> {
     /// is `E-RUNTIME`.
     pub(crate) fn nest<T>(&mut self, span: Option<Span>, f: impl FnOnce(&mut Self) -> Halted<'l, T>) -> Halted<'l, T> {
         if self.depth_left == 0 {
-            let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
+            let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep()).with_limit(Limit::Depth);
             return Err(span.map_or(d.clone(), |s| d.with_span(s)).into());
         }
         self.depth_left -= 1;
@@ -494,22 +547,50 @@ impl<'l> Machine<'l> {
     }
 
     /// `@given(Late(by: 3))`: this pretend answers for its handler from here on, at its starting state.
-    pub(crate) fn install(&mut self, pretend: &'l Pretend, args: Vec<Option<Value<'l>>>) -> Halted<'l, ()> {
-        let Pretend { name, span, handler, config, state, arms: _ } = pretend;
+    pub(crate) fn install(&mut self, id: PretendId, args: Vec<Option<Value<'l>>>) -> Halted<'l, ()> {
+        let Pretend { name, span, handler, config, state, records: _, arms: _ } = &self.lir.pretends[id.index()];
         let values = |env: &Env<'l>, of: &[Param]| of.iter().filter_map(|p| env.get(&p.name).cloned()).collect();
         let env = self.bind(Env::default(), *span, name, config, args)?;
         let told = values(&env, config);
         let env = self.bind(env, *span, name, state, vec![None; state.len()])?;
-        self.handlers[handler.index()] = values(&env, state);
-        self.installed[handler.index()] = Some((pretend, told));
+        let begins = values(&env, state);
+        self.handlers[handler.index()].clone_from(&begins);
+        self.installed[handler.index()] = Some(Installed { pretend: id, told, begins });
         Ok(())
     }
 
-    /// The pretend that answers for `h`, and what it was told.
-    pub(crate) fn answering(&self, h: HandlerId) -> Option<(PretendId, &Vec<Value<'l>>)> {
-        let (pretend, told) = self.installed[h.index()].as_ref()?;
-        let id = self.lir.pretends.iter().position(|p| std::ptr::eq(p, *pretend))?;
-        Some((PretendId(u32::try_from(id).ok()?), told))
+    pub(crate) fn answering(&self) -> Answering<'l> {
+        let goes_on = |(installed, holds): (&Option<Installed<'l>>, &Vec<Value<'l>>)| {
+            let mut holds = holds.clone();
+            if let Some(Installed { pretend, begins, .. }) = installed {
+                let records = &self.lir.pretends[pretend.index()].records;
+                let of_records = holds.iter_mut().zip(begins).zip(records).filter(|(_, is_record)| **is_record);
+                of_records.for_each(|((v, begins), _)| v.clone_from(begins));
+            }
+            (installed.clone(), holds)
+        };
+        Answering {
+            handlers: self.installed.iter().zip(&self.handlers).map(goes_on).collect(),
+            faults: self.around.faults,
+        }
+    }
+
+    /// The handlers are as they were at the `end` of another run, and what was still to go wrong is; not those that a
+    /// `@given` names a pretend for, `own`. False where something was told here too and says otherwise. `began`: the
+    /// beginning of every run.
+    #[must_use]
+    pub(crate) fn take_over(&mut self, end: &Answering<'l>, began: &Answering<'l>, own: &[HandlerId]) -> bool {
+        let mut stands = self.answering();
+        let handlers = stands.handlers.iter_mut().zip(end.handlers.iter().zip(&began.handlers));
+        let agree = (0..)
+            .map(HandlerId)
+            .zip(handlers)
+            .filter(|(h, _)| !own.contains(h))
+            .all(|(_, (stands, (end, began)))| takes(stands, end, began))
+            && takes(&mut stands.faults, &end.faults, &began.faults);
+        (self.installed, self.handlers) = stands.handlers.into_iter().unzip();
+        self.around.faults = stands.faults;
+        agree
     }
 
     /// `trusted`: a printer leaves this check out.
@@ -562,7 +643,7 @@ impl<'l> Machine<'l> {
         }
         self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
-        let v = self.eval_body(&mut env, body, false)?;
+        let v = self.evaluated(&d.info, &mut env, body, false)?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
         if let (Some(size), Some(args)) = (d.memo, args) {
@@ -571,13 +652,30 @@ impl<'l> Machine<'l> {
         Ok(v)
     }
 
+    /// The body of a declaration. What stands in one of the kernel costs a part of what stands in the program, so that
+    /// whoever keeps it busy hears that ([`super::follows`]) before the budget is out; what grows with the runs costs more
+    /// all the same. What it calls has its own price: a rule of the kernel this one, once, and a `fn` of the program all.
+    fn evaluated(&mut self, of: &Info, env: &mut Env<'l>, body: &'l Expr, is_part: bool) -> Halted<'l, Value<'l>> {
+        let (before, around) = (self.steps_left, std::mem::take(&mut self.called));
+        let v = self.eval_body(env, body, is_part);
+        let mut own = before - self.steps_left - self.called;
+        if !self.is_short && self.kernel().is_some_and(|k| self.lir.rule(k.take).info.module == of.module) {
+            own = own.div_ceil(KERNEL);
+        }
+        let all = self.called + own;
+        (self.steps_left, self.called) = (before - all, around + all);
+        v
+    }
+
     /// A rule call that joins whatever commit it is in. On any halt the world and the
     /// handlers' state are restored to what they were before the call, also
     /// for a rule called inside a rule whose failure the caller handles
-    /// (`inner(x) else v`: card, How it runs 1).
+    /// (`inner(x) else v`: card, How it runs 1). What it calls joins the same commit.
     pub(super) fn joined(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let saved = self.saved();
+        let frame = std::mem::replace(&mut self.around.frame, super::kernel::Frame::Rule);
         let result = self.rule_body(r, args);
+        self.around.frame = frame;
         if result.is_err() {
             self.back(saved);
         }
@@ -616,7 +714,7 @@ impl<'l> Machine<'l> {
         self.guards(&mut env, then)?;
         self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
-        let v = self.eval_body(&mut env, body, d.first_of.is_some())?;
+        let v = self.evaluated(&d.info, &mut env, body, d.first_of.is_some())?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
         Ok(v)
@@ -672,10 +770,13 @@ impl<'l> Machine<'l> {
         span: Span,
     ) -> Halted<'l, Value<'l>> {
         let handler = self.lir.handler(h);
-        let (Some((pretend, told)), Some(o)) = (self.installed[h.index()].clone(), handler.ops.get(op as usize)) else {
+        let (Some(Installed { pretend, told, .. }), Some(o)) =
+            (self.installed[h.index()].clone(), handler.ops.get(op as usize))
+        else {
             let what = format!("`{name}`: no pretend of handler `{}` answers", handler.name);
             return Err(Diag::error(self.lir.unanswered(h), span, what).into());
         };
+        let pretend = &self.lir.pretends[pretend.index()];
         let Some(Some(arm)) = pretend.arms.get(op as usize) else {
             return Err(Diag::error("E-UNSUPPORTED", span, format!("`{name}`: its pretend has no arm")).into());
         };

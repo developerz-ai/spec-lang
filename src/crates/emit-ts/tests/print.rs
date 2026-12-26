@@ -81,7 +81,8 @@ fn an_app_carries_its_libraries_runtimes() {
     for path in ["src/lib/cli/index.ts", "src/lib/game/main.ts", "src/lib/raylib/shim.c", "src/app.ts"] {
         text(&files, path);
     }
-    assert!(files.iter().any(|f| f.path == "src/lib/raylib/build.sh" && f.executable));
+    // Windows has no such files.
+    assert!(files.iter().any(|f| f.path == "src/lib/raylib/build.sh" && f.executable == cfg!(unix)));
     assert!(text(&files, "src/main.ts").contains("rt.start(app, program, [game, cli, raylib]);"));
     assert!(text(&files, "bin/build").contains("--outfile dist/skyhop"));
 }

@@ -229,6 +229,11 @@ pub fn indented_line(d: Doc) -> Doc {
     indent(seq([line(Line::Space), d]))
 }
 
+/// A column that nothing may stand in at the end of a line. It is measured and not printed.
+pub fn free_column() -> Doc {
+    Doc::new(Kind::Text { text: String::new(), width: 1 })
+}
+
 /// The items with `separator` between them.
 pub fn join(items: impl IntoIterator<Item = Doc>, separator: Doc) -> Doc {
     let mut out = Vec::new();

@@ -1,0 +1,41 @@
+// A caught error in a text says all its data, and which error it is nobody knows before it is asked: `Err(e)` may be any
+// that the program raises. By its name it is one, and says what its fields say.
+use cli;
+use errors;
+
+error Private(@pii mail: Text) = "somebody else has it";
+error Full(seats: Int) = "{seats} seats are taken";
+error Wrapped(why: Text) = "not now, {why}";
+
+state seen: List[Text];
+
+@guard(mail != "" else Full(3))
+rule take(@pii mail: Text) = {
+  fail Private(mail);
+}
+
+@uses(out.write, seen.write)
+rule go(@pii mail: Text) = {
+  match try_call(take(mail)) {
+    Ok(_) => { }
+    Err(Full(seats)) => { out.line("{seats} are taken"); }
+    Err(e) => {
+      out.line("caught {e}"); //~ E-LABEL-FLOW
+      seen.push("{e}"); //~ E-LABEL-FLOW
+      fail Wrapped("{e}"); //~ E-LABEL-FLOW
+    }
+  }
+}
+
+// The whole of what a call came to has the error in it, by itself and in what it is put into.
+@uses(out.write)
+rule all(@pii mail: Text) = {
+  let came = try_call(take(mail));
+  out.line("{came}"); //~ E-LABEL-FLOW
+  out.line("{[Some(came)]}"); //~ E-LABEL-FLOW
+  out.line("{try_call(take(mail))}"); //~ E-LABEL-FLOW
+  match came {
+    Ok(_) => { }
+    other => { fail Wrapped("{other}"); } //~ E-LABEL-FLOW
+  }
+}

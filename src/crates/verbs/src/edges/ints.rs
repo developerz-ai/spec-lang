@@ -2,6 +2,7 @@
 
 use crate::numbers::{of_steps, steps};
 use spec_lang_engine::{Value, World};
+use spec_lang_world::kept::size;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
@@ -84,6 +85,8 @@ impl Case {
 /// A question with a number that is the same for equal ones.
 pub(super) trait Numbered: Clone {
     fn number(&self) -> u64;
+    /// The bytes that it holds.
+    fn size(&self) -> u64;
     fn is(&self, other: &Self) -> bool;
 }
 
@@ -97,6 +100,10 @@ impl Numbered for World {
         let mut all = DefaultHasher::new();
         self.states.iter().for_each(|v| add(v, &mut all));
         all.finish()
+    }
+
+    fn size(&self) -> u64 {
+        size_of::<World>() as u64 + self.states.iter().map(size).sum::<u64>()
     }
 }
 
@@ -115,6 +122,10 @@ impl Numbered for Case {
         self.world.as_ref().map(World::number).hash(&mut all);
         all.finish()
     }
+
+    fn size(&self) -> u64 {
+        size_of::<Case>() as u64 + self.args.iter().map(size).sum::<u64>() + self.world.as_ref().map_or(0, World::size)
+    }
 }
 
 /// What a parameter or a state holds. Of anything else nothing is told: two that differ in it have one number.
@@ -122,15 +133,15 @@ fn add(v: &Value, all: &mut DefaultHasher) {
     if let Some(n) = steps(v) {
         return n.hash(all);
     }
-    let mut each = |xs: &[Value]| {
+    let mut each = |xs: &mut dyn ExactSizeIterator<Item = &Value>| {
         xs.len().hash(all);
-        xs.iter().for_each(|x| add(x, all));
+        xs.for_each(|x| add(x, all));
     };
     match v {
-        Value::List(xs) | Value::Array(xs) => each(xs),
-        Value::Tuple(xs) | Value::Record(_, xs) => each(xs),
+        Value::List(xs) | Value::Array(xs) => each(&mut xs.iter()),
+        Value::Tuple(xs) | Value::Record(_, xs) => each(&mut xs.iter()),
         Value::Variant(_, tag, xs) => {
-            each(xs);
+            each(&mut xs.iter());
             tag.hash(all);
         }
         Value::Set(xs) => xs.iter().for_each(|x| add(x, all)),
@@ -164,7 +175,7 @@ fn each(v: &Value, to: &mut dyn FnMut(&Value, i128) -> Option<i128>) -> Value {
     }
     let mut all = |xs: &[Value]| xs.iter().map(|x| each(x, to)).collect::<Vec<_>>();
     match v {
-        Value::List(xs) => Value::List(Rc::new(all(xs))),
+        Value::List(xs) => Value::List(xs.iter().map(|x| each(x, to)).collect()),
         Value::Tuple(xs) => Value::Tuple(all(xs).into()),
         Value::Record(t, xs) => Value::Record(*t, all(xs).into()),
         Value::Variant(t, tag, xs) => Value::Variant(*t, *tag, all(xs).into()),
@@ -186,7 +197,7 @@ mod tests {
         let text = |t: &str| -> [Value; 3] { [Value::Text(t.into()), Value::Url(t.into()), Value::Token(t.into())] };
         let more = |t: &str, x: f64| {
             let whole = Value::Int(x as i128);
-            [Value::Bytes(t.as_bytes().into()), Value::Float(F64::new(x)), Value::Array(Rc::new(vec![whole]))]
+            [Value::Bytes(t.as_bytes().into()), Value::Float(F64::new(x)), Value::Array(vec![whole].into())]
         };
         let (a, b) = ([text("a"), more("a", 1.0)].concat(), [text("b"), more("b", 2.0)].concat());
         for (a, b) in a.into_iter().zip(b) {

@@ -5,6 +5,8 @@
     clippy::style,
     clippy::approx_constant,
     clippy::manual_unwrap_or_default,
+    clippy::map_entry,
+    clippy::vec_init_then_push,
     reason = "a program says a thing in its own way"
 )]
 #![allow(
@@ -13,6 +15,7 @@
 )]
 #![allow(
     clippy::absurd_extreme_comparisons,
+    clippy::almost_swapped,
     clippy::bad_bit_mask,
     clippy::eq_op,
     clippy::erasing_op,
@@ -23,8 +26,10 @@
     clippy::never_loop,
     clippy::overly_complex_bool_expr,
     clippy::redundant_comparisons,
+    clippy::reversed_empty_ranges,
     clippy::self_assignment,
     clippy::unit_cmp,
+    clippy::while_immutable_condition,
     unconditional_recursion,
     unreachable_code,
     unused_comparisons,
@@ -35,7 +40,15 @@
     unused_variables,
     reason = "a program may work out what it does not read"
 )]
-#![allow(nonstandard_style, reason = "the names are the program's")]
+#![allow(
+    clippy::doc_suspicious_footnotes,
+    confusable_idents,
+    mixed_script_confusables,
+    nonstandard_style,
+    uncommon_codepoints,
+    reason = "the names and the comments are the program's"
+)]
+#![allow(clippy::large_enum_variant, reason = "how much a value holds is the program's")]
 pub mod checks;
 pub mod conform;
 pub mod draw;

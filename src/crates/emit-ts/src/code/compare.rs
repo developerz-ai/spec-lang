@@ -92,7 +92,7 @@ impl Code<'_, '_, '_> {
             return Text::atom((!b).to_string());
         }
         let comparison = match &e.kind {
-            ExprKind::Prim { op, args, .. } => args.as_slice().split_first().map(|(a, rest)| (*op, a, rest.first())),
+            ExprKind::Prim { op, args, .. } => args.split_first().map(|(a, rest)| (*op, a, rest.first())),
             ExprKind::Compare { first, links } => match links.as_slice() {
                 [(op, x)] => Some((*op, &**first, Some(x))),
                 _ => None,

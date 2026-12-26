@@ -28,7 +28,7 @@ fn a_pasted_counterexample_draws_what_the_trace_drew() {
         let law = &report.checks[0];
         assert_eq!(law.status, Status::Fail, "some two throws are a pair");
         let shown = law.diag.clone().unwrap().counterexample.unwrap();
-        let test = shown.test;
+        let test = shown.test.unwrap();
         assert_eq!(test.matches("throw();").count(), 2, "{test}");
         // Under another base seed too: what it draws is written in it.
         let again = run_all(&program(&format!("{DICE}{test}")), Config { seed: seed + 100, ..reached() });

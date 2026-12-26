@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { renamed, write } from "./new.ts";
-import { type Mistake, planted, type Reply, red } from "./planted.ts";
+import { forgotten, type Mistake, parts, planted, type Reply, red } from "./planted.ts";
 import { parseTranscript } from "./transcript.ts";
 import { judge, readCases } from "./vectors.ts";
 
@@ -109,7 +109,10 @@ describe("the proofs of concept", () => {
 
 describe("a planted mistake", () => {
   const m: Mistake = { name: "off by one", file: "m.slg", from: "< 3", to: "<= 3", checks: ["m.law"] };
-  const reply = (checks: { check: string; status: string; diagnostic?: number }[] | undefined, message = "x is false"): Reply => ({
+  const reply = (
+    checks: { check: string; kind?: string; status: string; diagnostic?: number }[] | undefined,
+    message = "x is false",
+  ): Reply => ({
     result: checks ? { checks } : {},
     diagnostics: [{ message }],
   });
@@ -118,6 +121,26 @@ describe("a planted mistake", () => {
     expect(planted(m, "a < 3;")).toBe("a <= 3;");
     expect(() => planted(m, "a < 4;")).toThrow("stands 0 times in m.slg");
     expect(() => planted(m, "a < 3 and b < 3;")).toThrow("stands 2 times in m.slg");
+  });
+
+  it("goes into a copy of a POC, of a library or of a program without either", () => {
+    const at = (path: string) => parts(join(ROOT, path));
+    expect(at("pocs/sheet")).toEqual({
+      copied: ["src", "libs"].map((name) => [join(ROOT, "pocs/sheet", name), name]),
+      files: "src",
+      tested: "src",
+    });
+    expect(at("libs/science")).toEqual({
+      copied: [[join(ROOT, "libs/science"), "libs/science"]],
+      files: "libs/science",
+      tested: "libs/science/tests",
+    });
+    const program = "p04-task-lifecycle";
+    expect(at(`src/corpus/${program}`)).toEqual({
+      copied: [[join(ROOT, "src/corpus", program), program]],
+      files: program,
+      tested: program,
+    });
   });
 
   it("is seen by a check that is red, or by one row of its table", () => {
@@ -137,6 +160,23 @@ describe("a planted mistake", () => {
     expect(() => red("m.law", reply([{ check: "m.law", status: "blocked" }], "a hole"))).toThrow("m.law is blocked: a hole");
   });
 
+  it("is there for every law and every test with parameters, or a reason says why there is none", () => {
+    const all = reply([
+      { check: "m.law", kind: "law", status: "pass" },
+      { check: "m.late", kind: "law", status: "pass" },
+      { check: "m.any", kind: "property", status: "fail" },
+      { check: "m.one", kind: "test", status: "pass" },
+      { check: "m.table case[1]", kind: "case", status: "pass" },
+    ]);
+    const rows = [m, { ...m, checks: ["m.one"], law: "late" }];
+    expect(forgotten(all, rows, {})).toEqual([expect.stringMatching(/^no mistake shows that m\.any can turn red: name it in a row of /)]);
+    expect(forgotten(all, rows, { "m.any": "it is of a library" })).toEqual([]);
+    expect(forgotten(all, [...rows, { ...m, checks: ["m.any"] }], { "m.any": "?", "m.gone": "?" })).toEqual([
+      "mistakes/unplanted.json speaks of m.any, and a row names it",
+      "mistakes/unplanted.json speaks of m.gone, which is no law and no property",
+    ]);
+  });
+
   it("is named and red when nothing is known of it, and counted", () => {
     const poc = join(dir, "planted");
     mkdirSync(join(poc, "src"), { recursive: true });
@@ -152,7 +192,7 @@ describe("a planted mistake", () => {
       const run = Bun.spawnSync(["bun", join(ROOT, "scripts/poc/planted.ts")], { cwd: poc, env });
       return { exit: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() };
     };
-    const seen = reply([{ check: "m.law", status: "fail", diagnostic: 0 }]);
+    const seen = reply([{ check: "m.law", kind: "law", status: "fail", diagnostic: 0 }]);
 
     table({}, { name: "gone", from: "< 4" });
     const half = says(seen);
@@ -166,6 +206,13 @@ describe("a planted mistake", () => {
     expect(refused).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
     expect(refused.out).toContain("SHOWS NOTHING: m.law did not run: it is no program");
     expect(says(reply([{ check: "m.law", status: "pass" }]))).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    table({ checks: ["m.one"] });
+    const one = { check: "m.one", status: "fail", diagnostic: 0 };
+    const law = { check: "m.law", kind: "law", status: "pass" };
+    expect(says(reply([one, law]))).toMatchObject({
+      exit: 1,
+      err: expect.stringMatching(/^no mistake shows that m\.law can turn red: .*\n$/),
+    });
     table();
     expect(says(seen).exit).toBe(1);
   });

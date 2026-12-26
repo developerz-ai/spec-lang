@@ -6,6 +6,7 @@
 #   install  every way to install, on each system, from these files
 #   clean    the first ten minutes on systems that have nothing else, by the line of scripts/release/README.md
 #   clone    the first ten minutes from a clone, as CONTRIBUTING.md has them; every week with the whole gate (clone.yml)
+#   windows  the toolchain's own tests there; every week too (windows.yml)
 #   draft    only on a tag: attests where the files come from, and drafts the release. A person publishes it, and then
 #            publish.yml takes it to npm and Homebrew where that is switched on.
 #
@@ -114,7 +115,7 @@ jobs:
           pattern: part-*
           path: release
           merge-multiple: true
-      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-cyclonedx@0.5.10
       - run: scripts/release/bundle.sh release packages
@@ -226,9 +227,39 @@ jobs:
           IMAGE: ${{ matrix.image }}
           WITH: ${{ matrix.with }}
 
+  # Where an app that was printed on Windows runs: there spec-lang is that of Linux.
+  wsl:
+    needs: bundle
+    name: install in WSL
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv tool install --quiet clang-format==22.1.8
+      - run: |
+          wsl --install --distribution Ubuntu-24.04 --no-launch
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          wsl --distribution Ubuntu-24.04 --user root --exec bash scripts/release/wsl.sh
+          exit $LASTEXITCODE
+
   clone:
     if: github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run'
     uses: ./.github/workflows/clone.yml
+    permissions:
+      contents: read
+
+  windows:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run'
+    uses: ./.github/workflows/windows.yml
     permissions:
       contents: read
 
@@ -260,7 +291,7 @@ jobs:
 
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [install, clean, clone, source]
+    needs: [install, clean, wsl, clone, windows, source]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

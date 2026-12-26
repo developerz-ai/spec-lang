@@ -9,6 +9,7 @@ type Asked(
   method: http.Method,
   body: Text,
   inside: Bool,
+  head: Map[Text, Text] = Map(),
   @secret bearer: Option[Token] = none,
   @secret keys: Map[Text, Token] = Map(),
   @secret sign: Option[http.Secret] = none,
@@ -21,11 +22,13 @@ state asked: Map[Int, Asked];
 @uses(http.call, asked[number].write)
 task ask(number: Int) = {
   let a = asked[number];
+  var head = a.head;
+  head["X-Number"] = "{number}";
   let said = match try_call(http.call(
     a.url,
     method: a.method,
     body: a.body,
-    headers: Map("X-Number" -> "{number}"),
+    headers: head,
     bearer: a.bearer,
     keys: a.keys,
     sign: a.sign,
@@ -51,7 +54,58 @@ pub rule get(url: Url, inside: Bool = false) = {
   ask.start(number);
 }
 
-@why("sends a text there, signed and with a key when these are given")
+// ---- whoever waits no longer than ten seconds ----
+
+@why("asks, and says that it was too late where nobody has answered in time")
+@assume("asked again only when the app was killed while the call was out")
+@uses(http.call, asked[number].write)
+task in_time(number: Int) = {
+  let a = asked[number];
+  let reply =
+    race(http.call(a.url, inside: a.inside), timeout(10s)) else http.Reply(504, body: "too late");
+  heard(number, said: Answered(reply.status, body: reply.body));
+}
+
+@why("the same as a run with a key, which is another number than that of the run")
+@idempotent(number)
+@uses(http.call, asked[number].write)
+task in_time_once(number: Int) = {
+  in_time(number);
+}
+
+@why("the same with a key of two parts")
+@idempotent((number, part))
+@uses(http.call, asked[number].write)
+task in_time_by_part(number: Int, part: Text) = {
+  in_time(number);
+}
+
+type Keyed = Nothing | Number | Pair;
+
+@why("asks this address, and waits for ten seconds at most")
+@on(cli("within"))
+@uses(asked.write)
+pub rule within(url: Url, keyed: Keyed, inside: Bool = false) = {
+  let number = asked.size + 1;
+  asked[number] = Asked(url, http.Get, body: "", inside: inside);
+  match keyed {
+    Nothing => in_time.start(number);
+    Number => in_time_once.start(number);
+    Pair => in_time_by_part.start(number, part: "a");
+  }
+}
+
+// `x-a=1`: a name has no `=` in it.
+fn heads(lines: Set[Text]) -> Map[Text, Text] = {
+  var out: Map[Text, Text] = Map();
+  for line in lines {
+    let name = line.split("=")[0];
+    out[name] = line.drop(name.size + 1);
+  }
+  return out;
+}
+
+@why("sends a text there, signed, with a key and with headers of its own when these are given")
 @on(cli("post"))
 @uses(asked.write)
 pub rule post(
@@ -61,18 +115,29 @@ pub rule post(
   @secret key: Option[Token] = none,
   @secret sign: Option[http.Secret] = none,
   inside: Bool = false,
+  method: http.Method = http.Post,
+  head: Set[Text] = Set(),
+  key_name: Text = "X-Api-Key",
 ) = {
   let number = asked.size + 1;
   asked[number] = Asked(
     url,
-    http.Post,
+    method,
     body: body,
     inside: inside,
+    head: heads(head),
     bearer: bearer,
-    keys: if key.is(Some(k)) then Map("X-Api-Key" -> k) else Map(),
+    keys: if key.is(Some(k)) then Map(key_name -> k) else Map(),
     sign: sign,
   );
   ask.start(number);
+}
+
+@why("takes back what was asked")
+@on(cli("drop"))
+@uses(asked[number].write)
+pub rule drop(number: Int) = {
+  asked.remove(number);
 }
 
 @why("what each said")
@@ -86,6 +151,11 @@ pub rule list() = {
       none => out.line("{number}: not yet");
     }
   }
+}
+
+test a_run_with_a_key_asks_as_one_without = {
+  for keyed in [Nothing, Number, Pair] { within(url"https://a.example/", keyed: keyed); }
+  assert asked.size == 3 and asked.values.all(it.said == Some(Answered(200, body: "")));
 }
 
 test it_keeps_what_was_said = {

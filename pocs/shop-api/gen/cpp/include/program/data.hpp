@@ -86,6 +86,8 @@ rt::Data to_data(const Dead& value);
 void from_data(const rt::Data& data, Dead& value);
 rt::Data to_data(const HttpCallEnd& value);
 void from_data(const rt::Data& data, HttpCallEnd& value);
+rt::Data to_data(const HttpCallArgs& value);
+void from_data(const rt::Data& data, HttpCallArgs& value);
 rt::Data to_data(const HttpCallRun& value);
 void from_data(const rt::Data& data, HttpCallRun& value);
 }  // namespace slg_program::kernel

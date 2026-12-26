@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
-# Prints gen/<backend> again from src/ with the real compiler: bin/regen [--check] [rust|bun|ruby|cpp]...
+# Prints gen/<backend> again from src/ with the real compiler, and openapi.json, what the printed app says of itself:
+# bin/regen [--check] [rust|bun|ruby|cpp]...
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/regen.sh
 source ../../scripts/lib/regen.sh
 regen "$@"
+
+# Printed TypeScript runs from its source, with nothing installed or built.
+document=$(bun gen/bun/src/main.ts openapi)
+if [ "${1:-}" != --check ]; then
+  printf '%s\n' "$document" >openapi.json
+elif [ "$document" != "$(<openapi.json)" ]; then
+  echo "openapi.json is stale: \`bin/check --fix --list\` in the repository prints all that is, or here bin/regen" >&2
+  exit 1
+fi

@@ -1,0 +1,32 @@
+parse   ok       1 file
+check   error    5 errors
+  error[E-VACUOUS]: this always holds, so it refuses nobody
+    --> <dir>/main.slg:8:8-8:20  in main.call
+    |
+  8 | @guard(1 <= to <= 9 else NoSuchFloor) //~ E-VACUOUS
+    |        ^^^^^^^^^^^^
+     = `to` is `1..=9` by its type
+  error[E-VACUOUS]: this never holds, so it refuses everybody
+    --> <dir>/main.slg:13:8-13:14  in main.fly
+     |
+  13 | @guard(to > 9 else TooLow) //~ E-VACUOUS
+     |        ^^^^^^
+     = `to` is `1..=9` by its type
+  error[E-VACUOUS]: this always holds, so it refuses nobody
+    --> <dir>/main.slg:18:8-18:34  in main.open
+     |
+  18 | @guard(lift.doors < 3 and to >= 0 else Stuck) //~ E-VACUOUS
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = one side or the other holds of every value
+  error[E-VACUOUS]: this always holds, so it refuses nobody
+    --> <dir>/main.slg:23:9-23:17  in main.stop
+     |
+  23 | @access(by == by) //~ E-VACUOUS
+     |         ^^^^^^^^
+     = both sides are one
+  error[E-VACUOUS]: this always holds, so it refuses nobody
+    --> <dir>/main.slg:28:6-28:12  in main.next
+     |
+  28 | @pre(n >= 1) //~ E-VACUOUS
+     |      ^^^^^^
+     = `n` is `1..=9` by its type

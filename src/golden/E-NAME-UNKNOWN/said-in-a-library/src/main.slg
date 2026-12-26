@@ -1,0 +1,2 @@
+// The library `names` has the word in an alias and in a field, and keeps it to itself: `use names;` would bring nothing.
+fn first(what: Hidden) -> Int = 1; //~ E-NAME-UNKNOWN

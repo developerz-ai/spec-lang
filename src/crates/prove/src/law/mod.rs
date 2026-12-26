@@ -17,7 +17,10 @@
 //! | `trial.rs` | runs: the terms held against the evaluator, and a step that breaks a law |
 //! | `bounded.rs` | every trace of a small world, up to a length |
 //! | `values.rs` | every value of a type that has few |
+//! | `aside.rs` | which laws none of this looks into, and what a person is told of them |
+//! | `ends.rs` | whether each call of a law's rules ends in a step |
 
+mod aside;
 mod bounded;
 mod ends;
 mod judge;
@@ -27,11 +30,12 @@ mod values;
 
 pub use bounded::{Bound, Searched, search};
 
-use crate::audit::Branches;
+use crate::audit::{Branches, Past, spans};
 use crate::draw::Decl;
 use crate::encode::law::{Each, parts};
 use crate::run::{Options, Report};
 use crate::stops;
+use aside::Aside;
 use bounded::named;
 use ends::Ends;
 use spec_lang_diag::Diag;
@@ -75,10 +79,18 @@ pub enum Standing {
     Proven { by: By, steps: usize, leans: Vec<String> },
     /// A run breaks it.
     Refuted(Break),
-    /// Every trace of a small world up to a length was run, and it held. `why` and `open`: what a proof was missing.
-    Bounded { bound: Bound, why: String, open: Vec<Open> },
+    /// Every trace of a small world up to a length was run, and it held. `lack` and `open`: what a proof was missing.
+    Bounded { bound: Bound, lack: Lack, open: Vec<Open> },
     /// Neither: what was missing, and where.
-    Unknown { why: String, open: Vec<Open> },
+    Unknown { lack: Lack, open: Vec<Open> },
+}
+
+/// Why a law has no proof, for a person.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Lack {
+    pub why: String,
+    /// What somebody can do about it, or that nobody can today. Empty where `why` says it.
+    pub helps: String,
 }
 
 impl Standing {
@@ -151,6 +163,8 @@ pub struct LawReport {
     pub rules: Vec<String>,
     /// What else writes a state that the law speaks of, a rule or a deadline: nothing is said of what it does.
     pub beside: Vec<Beside>,
+    /// Whether it was looked into here. If not, no run of it was made either: `test` searches it.
+    pub looked: bool,
     /// Runs in which it was asked where it may have broken, and held.
     pub held: u32,
     /// Of what it says, wherever it was asked.
@@ -163,11 +177,18 @@ pub struct LawReport {
     pub unsound: bool,
     /// Claims of functions and rules that are called proven, each with a call made for this law that breaks it.
     pub broke: BTreeSet<(String, String)>,
+    /// Of a proof the facts that it leans on and that no run was held against, by the place of the code that says them.
+    untested: BTreeSet<Past>,
     /// By the clock: for a person, never for a file.
     pub took: Duration,
 }
 
 impl LawReport {
+    /// The places of the code that says what its proof leans on and no run tested.
+    pub fn untested(&self) -> impl Iterator<Item = Span> {
+        spans(self.untested.iter().filter(|_| matches!(self.standing, Standing::Proven { .. })))
+    }
+
     /// The defects of this toolchain that showed, and the law when a run breaks it.
     pub fn errors(&self) -> Vec<Diag> {
         let error = |code, says: String| Diag::error(code, self.span, says).with_decl(self.name.clone());
@@ -258,7 +279,7 @@ fn steps(law: &Law) -> BTreeSet<RuleId> {
 /// The laws that say where the traces of `l` start. One that is not looked into itself is none of them: nobody knows what
 /// else breaks it.
 fn leaned_on(lir: &Lir, l: LawId) -> BTreeSet<LawId> {
-    lir.law(l).starts_under.iter().copied().filter(|k| asks(lir, *k).is_ok()).collect()
+    lir.law(l).starts_under.iter().copied().filter(|k| asks(lir, *k).is_some()).collect()
 }
 
 /// The rules that make the worlds of `l`: its steps and what somebody may have called before them, and whatever may break
@@ -269,32 +290,15 @@ fn made_by(prog: &Program, lir: &Lir, l: LawId, leaned: &BTreeSet<LawId>) -> BTr
     law.start_rules.iter().copied().chain(steps(law)).chain(others).collect()
 }
 
-/// What a law over one trace asks of each state and of each step, or why it is not looked into.
-fn asks(lir: &Lir, l: LawId) -> Result<Vec<Each>, String> {
+/// What a law over one trace asks of each state and of each step; `None` where it is not looked into.
+fn asks(lir: &Lir, l: LawId) -> Option<Vec<Each>> {
     let law = lir.law(l);
-    let Some(parts) = parts(law) else {
-        let what = if law.beside.is_some() { "a law over two traces" } else { "a law of a trace as a whole" };
-        return Err(format!("{what}: only what is asked of each state or each step is shown"));
-    };
-    if !law.given.is_empty() {
-        return Err("a law whose traces start from its `@given`".into());
-    }
-    let steps = steps(law);
-    if law.crash || !law.deadlines.is_empty() || law.caused.iter().any(|r| !steps.contains(r)) {
-        return Err("a trace in which something happens that nobody calls".into());
-    }
-    // What a call leaves behind runs before a trace starts, too.
-    if lir.kernel.as_ref().is_some_and(|k| !k.waits.is_empty() || !k.runs.is_empty()) {
-        return Err("a program in which something waits".into());
-    }
-    if !lir.devices.is_empty() {
-        return Err("a program with a device, which changes what can be read between two calls".into());
-    }
-    Ok(parts.into_iter().map(|(each, _)| each).collect())
+    let of_one = Aside::of(lir, law).is_none().then(|| parts(law))??;
+    Some(of_one.into_iter().map(|(each, _)| each).collect())
 }
 
 /// What a law needs, or why it is not looked into.
-fn needs(prog: &Program, lir: &Lir, l: LawId) -> Result<Needs, String> {
+fn needs(prog: &Program, lir: &Lir, l: LawId) -> Result<Needs, Lack> {
     let law = lir.law(l);
     let nothing = |by| Needs {
         law: l,
@@ -307,7 +311,10 @@ fn needs(prog: &Program, lir: &Lir, l: LawId) -> Result<Needs, String> {
     if law.trace.is_none() {
         return Ok(nothing(By::Values));
     }
-    let asks = asks(lir, l)?;
+    if let Some(aside) = Aside::of(lir, law) {
+        return Err(aside.lack(prog, lir, law));
+    }
+    let asks = asks(lir, l).unwrap_or_default();
     let together = leaned_on(lir, l);
     let inductive = together.contains(&l);
     Ok(Needs {
@@ -430,7 +437,7 @@ pub fn laws(prog: &Program, lir: &Lir) -> Vec<LawId> {
 /// Rules on these laws. `claims` is what is known of declarations already; what a law needs beside it is looked at here.
 pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], options: Options) -> Vec<LawReport> {
     let from = Instant::now();
-    let mut ways: Vec<(LawId, Result<Way, String>)> = Vec::new();
+    let mut ways: Vec<(LawId, Result<Way, Lack>)> = Vec::new();
     for &l in laws {
         let way = needs(prog, lir, l).map(|needs| Way { under: needs.together.clone(), needs });
         ways.push((l, way));
@@ -486,7 +493,8 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 Stage::Step(r) if r.index() < prog.rules.len() => vec![mentions(prog, DeclRef::Rule(*r))],
                 _ => Vec::new(),
             };
-            let looks = stage::Look { lir, facts: &facts, stage: *stage, mentions: mentions.first(), options };
+            let mentions = mentions.first();
+            let looks = stage::Look { prog, lir, facts: &facts, stage: *stage, mentions, options };
             RunResult::<(), Known> { tally: looks.at(asked), failure: None, record: None }
         };
         known.add(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally);
@@ -507,31 +515,33 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 law: l,
                 name: name(l),
                 span: info.span,
-                standing: Standing::Unknown { why: String::new(), open: Vec::new() },
+                standing: Standing::Unknown { lack: Lack::default(), open: Vec::new() },
                 rules: Vec::new(),
                 beside: Vec::new(),
+                looked: way.is_ok(),
                 held: 0,
                 branches: Branches::default(),
                 wrong: Vec::new(),
                 refused: Vec::new(),
                 unsound: false,
                 broke: BTreeSet::new(),
+                untested: BTreeSet::new(),
                 took: from.elapsed(),
             };
             match way {
                 Ok(way) => {
-                    conclude(lir, &way, &known, &mut report);
+                    conclude(lir, &way, &known, options, &mut report);
                     let rules = way.needs.rules.union(&way.needs.traced).copied().collect();
                     if let Standing::Proven { .. } = report.standing
-                        && let Some(why) = ends.not_shown(&rules)
+                        && let Some(Lack { why, helps }) = ends.not_shown(&rules)
                     {
-                        let why = format!("shown of every call that ends, and one may not: {why}");
-                        report.standing = Standing::Unknown { why, open: Vec::new() };
+                        let why = format!("it holds of every call that ends, and {why}");
+                        report.standing = Standing::Unknown { lack: Lack { why, helps }, open: Vec::new() };
                     }
                 }
-                Err(why) => report.standing = Standing::Unknown { why, open: Vec::new() },
+                Err(lack) => report.standing = Standing::Unknown { lack, open: Vec::new() },
             }
-            if let Standing::Unknown { why, open } = &report.standing {
+            if let Standing::Unknown { lack, open } = &report.standing {
                 match search(prog, lir, &facts, l, options) {
                     Some(Searched::Held(bound)) => {
                         // The calls it traces were run. Those that only build a start were not.
@@ -539,13 +549,11 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                         let mut others = made_by(prog, lir, l, &leaned_on(lir, l));
                         others.retain(|r| !law.traced.contains(r));
                         report.standing = match ends.not_shown(&others) {
-                            None => Standing::Bounded { bound, why: why.clone(), open: open.clone() },
-                            Some(why) => Standing::Unknown {
-                                why: format!(
-                                    "{bound} is what was run, and a call that builds a start may not end: {why}"
-                                ),
-                                open: open.clone(),
-                            },
+                            None => Standing::Bounded { bound, lack: lack.clone(), open: open.clone() },
+                            Some(Lack { why, helps }) => {
+                                let why = format!("{bound} is what was run, and of the calls that build a start {why}");
+                                Standing::Unknown { lack: Lack { why, helps }, open: open.clone() }
+                            }
                         };
                     }
                     Some(Searched::Broken(b)) => report.standing = Standing::Refuted(b),
@@ -565,7 +573,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
 /// have called before a trace, too; what is asked of steps is asked of those of the trace.
 fn beside(prog: &Program, lir: &Lir, facts: &Facts, l: LawId) -> Vec<Beside> {
     let law = lir.law(l);
-    let of_states = asks(lir, l).is_ok_and(|asks| !asks.contains(&Each::Steps));
+    let of_states = asks(lir, l).is_some_and(|asks| !asks.contains(&Each::Steps));
     let shown = if of_states { made_by(prog, lir, l, &leaned_on(lir, l)) } else { steps(law) };
     let shown: Vec<RuleId> = shown.into_iter().collect();
     let states = named(law);
@@ -583,13 +591,15 @@ fn beside(prog: &Program, lir: &Lir, facts: &Facts, l: LawId) -> Vec<Beside> {
 }
 
 /// What the answers and the runs say of one law together.
-fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
+fn conclude(lir: &Lir, way: &Way, known: &Known, options: Options, report: &mut LawReport) {
     let l = way.needs.law;
     let law: &Law = lir.law(l);
     let name = |l: &LawId| lir.law(*l).info.qualified.clone();
     let steps_of: BTreeSet<RuleId> = way.needs.rules.iter().chain(&way.needs.traced).copied().collect();
     report.rules = steps_of.iter().map(|r| lir.rule(*r).info.qualified.clone()).collect();
     let (mut steps, mut leans, mut open) = (0, BTreeSet::new(), Vec::new());
+    // Of the places that are open: what helps where nobody looks into a piece, and whether something does not follow.
+    let (mut unseen, mut stuck) = (None, false);
     let mut broken: Option<&Break> = None;
     // Its own proofs, those of the laws they lean on, and so on.
     let (mut counted, mut work) = (BTreeSet::from([l]), vec![l]);
@@ -618,19 +628,24 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
                 Ok(proof) => {
                     steps += proof.steps;
                     leans.extend(proof.leans.iter().copied());
+                    report.untested.extend(&proof.untested);
                     work.extend(proof.leans.iter().filter(|k| counted.insert(**k)));
                 }
-                Err(why) if l == way.needs.law => open.push(Open {
-                    at: match stage {
-                        Stage::Start => Where::Start,
-                        Stage::World | Stage::Answers => Where::World,
-                        Stage::Step(r) => Where::Step(lir.rule(r).info.qualified.clone()),
-                        Stage::Values => Where::Values,
-                    },
-                    ways: answer.open_ways.clone(),
-                    why: if stage == Stage::Answers { format!("it may fail there: {why}") } else { why.clone() },
-                    without: known.wanted(stage, l, &way.under(known, stage, l)).iter().map(name).collect(),
-                }),
+                Err(why) if l == way.needs.law => {
+                    unseen = unseen.or(answer.unseen);
+                    stuck |= !answer.ran_out;
+                    open.push(Open {
+                        at: match stage {
+                            Stage::Start => Where::Start,
+                            Stage::World | Stage::Answers => Where::World,
+                            Stage::Step(r) => Where::Step(lir.rule(r).info.qualified.clone()),
+                            Stage::Values => Where::Values,
+                        },
+                        ways: answer.open_ways.clone(),
+                        why: if stage == Stage::Answers { format!("it may fail there: {why}") } else { why.clone() },
+                        without: known.wanted(stage, l, &way.under(known, stage, l)).iter().map(name).collect(),
+                    });
+                }
                 Err(_) => {}
             }
             report.refused.extend(answer.refused.iter().map(|f| format!("{}: {f}", report.name)));
@@ -643,11 +658,23 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
         report.unsound = open.is_empty();
         Standing::Refuted(b.clone())
     } else if !open.is_empty() {
-        Standing::Unknown { why: "it does not follow that every step keeps it".into(), open }
+        let helps = match unseen {
+            Some(helps) => helps,
+            None if !stuck => "",
+            None if law.trace.is_none() => "the `@post` of a function that it calls may say what is missing",
+            None => "another law over states, or the `@post` of what a step calls, may say what is missing",
+        };
+        Standing::Unknown {
+            lack: Lack { why: "it does not follow that every step keeps it".into(), helps: helps.into() },
+            open,
+        }
     } else if !(report.wrong.is_empty() && report.broke.is_empty()) {
-        Standing::Unknown { why: "its terms are not what the program does".into(), open }
+        let helps = "that is a mistake of spec-lang, and says nothing of the program".into();
+        Standing::Unknown { lack: Lack { why: "its terms are not what the program does".into(), helps }, open }
     } else if report.held == 0 {
-        Standing::Unknown { why: "proved, but no run was found to try it on".into(), open }
+        let more = options.runs.saturating_mul(10);
+        let helps = format!("`--runs {more}` draws more; where each call is stopped, `spec-lang test` says by what");
+        Standing::Unknown { lack: Lack { why: "proved, but no drawn run came to try it on".into(), helps }, open }
     } else {
         if way.needs.by == By::Steps && leans.is_empty() {
             // From any world of the declared types: whatever makes one is no part of the proof.
@@ -656,9 +683,9 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
         Standing::Proven { by: way.needs.by, steps, leans: leans.iter().map(name).collect() }
     };
     if law.trace.is_none()
-        && let Standing::Unknown { why, open } = &mut report.standing
+        && let Standing::Unknown { lack, open } = &mut report.standing
         && let Some(o) = open.pop()
     {
-        *why = o.why;
+        lack.why = o.why;
     }
 }

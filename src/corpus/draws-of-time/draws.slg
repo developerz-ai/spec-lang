@@ -17,12 +17,15 @@ rule plan(at: Time, wait: Wait, n: Int) = {
   tries = n;
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn same[T](a: T, b: T) -> Bool = a == b;
+
 test lengths(a: Time, b: Time, c: Wait, d: -5min..<5min, e: 10ms..=11ms) = {
-  assert a == a;
+  assert same(a, b: a);
 }
 
 test jobs(a: Job, b: Job, xs: List[Job]) = {
-  assert a == a;
+  assert same(a, b: a);
 }
 
 test near_a_deadline(t: Time, n: Int, w: Wait) = {
@@ -32,5 +35,7 @@ test near_a_deadline(t: Time, n: Int, w: Wait) = {
 }
 
 law of_what_is_planned(t: Trace[plan], other: Time, wait: Wait, n: Int) =
-  t.states.all(w => w.next == w.next and w.waits == w.waits and w.tries == w.tries)
+  t.states.all(w => same(w.next, b: w.next)
+    and same(w.waits, b: w.waits)
+    and same(w.tries, b: w.tries))
   or other == 250ms;

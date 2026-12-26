@@ -30,6 +30,14 @@ std::unique_ptr<Out> Out::clone() const {
   return std::make_unique<Out>(*this);
 }
 
+std::unique_ptr<Out> Out::goes_on() const {
+  return clone();
+}
+
+bool Out::same(const Out& other) const {
+  return typeid(*this) == typeid(other);
+}
+
 void PretendOut::line(const rt::Text& text) {
   rt::push(sent, text);
 }
@@ -40,6 +48,17 @@ rt::Text PretendOut::text() {
 
 std::unique_ptr<Out> PretendOut::clone() const {
   return std::make_unique<PretendOut>(*this);
+}
+
+std::unique_ptr<Out> PretendOut::goes_on() const {
+  auto next = std::make_unique<PretendOut>(*this);
+  next->sent = sent_at_first;
+  return next;
+}
+
+bool PretendOut::same(const Out& other) const {
+  const auto* that = dynamic_cast<const PretendOut*>(&other);
+  return that != nullptr && sent == that->sent;
 }
 
 Machine::Machine() {
@@ -54,6 +73,10 @@ Machine::Machine() {
   rt::claim((std::ranges::all_of(world.crawlers, [](const auto& entry) { return valid(entry.second); })),
             "the initial value of hop.world.crawlers");
   rt::claim((world.lives >= 0_i && world.lives <= 3_i), "the initial value of hop.world.lives");
+}
+
+bool Machine::take_over(const Machine& end, const Machine& began, const std::vector<int>& own) {
+  return (rt::among(own, 0) || rt::takes(out, end.out, began.out));
 }
 
 }  // namespace program

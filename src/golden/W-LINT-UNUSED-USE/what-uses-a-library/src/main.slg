@@ -1,3 +1,3 @@
 use box;
 rule go() = { }
-@target(rust) @box(3) app Boxed(rules: [go]);
+@box(3) app Boxed(rules: [go]); //~ E-NOTE-ARG

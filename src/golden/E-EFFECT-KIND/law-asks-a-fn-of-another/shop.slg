@@ -1,0 +1,13 @@
+pub type Order(owner: Text, sum: Int);
+state orders: Map[Int, Order];
+
+pub fn seen(who: Text) -> List[Order] = orders.values.filter(it.owner == who);
+
+@uses(orders.write)
+pub rule put(no: Int, by: Text) = {
+  orders[no] = Order(by, sum: 1);
+}
+
+test nobody_has_one = {
+  assert seen("ana") == [];
+}

@@ -53,6 +53,6 @@ test each_of_something(xs: List[0..=9]) = {
 }
 
 test a_name_the_premise_binds(x: Option[0..=9]) = {
-  assert x.is(Some(n)) and n > 4 implies n >= 5;
+  assert x.is(Some(n)) and n > 4 implies n * 2 >= 10;
   if x.is(Some(m)) { assert m <= 9; }
 }

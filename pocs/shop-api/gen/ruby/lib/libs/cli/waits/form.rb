@@ -36,7 +36,8 @@ module Libs
           @plan = program.schedule if waits
           @tasks = tasks
           Store::Codec.journal = Store::Journal.new(@plan.entry.call, sites, errors) if @plan && tasks.any?
-          @kernel = Store::Layout.new(program.states.select(&:hidden?).to_h { |state| [state.name.split(".").last, state] })
+          kept = program.states.select { |state| state.hidden? && !state.follows? }
+          @kernel = Store::Layout.new(kept.to_h { |state| [state.name.split(".").last, state] })
           @resting = @kernel.without(MOVING)
         end
 
@@ -60,7 +61,10 @@ module Libs
             next Kept.new(world: @schema.decode(text), calls: [], lines: [], begins: false) unless waits?
 
             json = Store::Schema.members(text)
-            kernel = json.fetch("kernel") { raise Store::OtherStates, "no state \"kernel\"" }
+            # The version that wrote it had nothing that waits: that begins now, as in a new store.
+            next initial.with(world: @schema.decode(text)) unless json.key?("kernel")
+
+            kernel = json["kernel"]
             Store::Codec.malformed("kernel") unless kernel.is_a?(Hash)
             # Before any state: the other version may have others.
             runs = begun(kernel.fetch("code", {}))
@@ -74,11 +78,18 @@ module Libs
             Store::Codec.malformed("code") unless runs == living(world)
             Store::Codec.malformed("a call of no run") unless calls.all? { |call| lives?(world, call) }
             lines = Store::Codec.decode(LINES, said)
-            Kept.new(world: @schema.lawful(world), calls:, lines:, begins: false)
+            Kept.new(world: again(@schema.lawful(world)), calls:, lines:, begins: false)
           end
         end
 
         private
+
+        # `world` as it comes from a store, with what follows from its runs.
+        def again(world)
+          machine = Spec::AppWorld.new(@program)
+          Spec.on(machine) { machine.take_up(world) }
+          machine.world
+        end
 
         # What a turn can change beside the time; nil for what the store cannot hold.
         def beside(kept)

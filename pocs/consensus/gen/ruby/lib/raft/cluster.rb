@@ -61,13 +61,9 @@ module Raft
     # fn founded (raft/cluster.slg:40)
     def self.founded(by)
       Raft::Model::Members.check(by, "argument `by`")
-      servers = Spec::Type.map(Raft::Model::ServerNo, Raft::Model::Server).check(Spec::Maps::EMPTY, "`servers`")
+      servers = (Spec::Type.map(Raft::Model::ServerNo, Raft::Model::Server).check(Spec::Maps::EMPTY, "`servers`")).dup
       Spec::Ranges.list((1..5)).each do |n|
-        servers = Spec::Maps.put(
-          servers,
-          Raft::Model::ServerNo.check(n, "a key of `servers`"),
-          Raft::Server.fresh(by)
-        )
+        servers[Raft::Model::ServerNo.check(n, "a key of `servers`")] = Raft::Server.fresh(by)
       end
       World.new(servers:)
     end
@@ -140,12 +136,9 @@ module Raft
           )
         )
       end
-      applied = w.applied
+      applied = w.applied.dup
       Spec::Ranges.list((Spec.int(Spec::Maps.at(w.servers, no).commit + 1)..now.commit)).each do |i|
-        applied = Spec::Sets.add(
-          applied,
-          Applied.new(index: i, entry: Spec::Lists.at(now.kept.log, i), in_term: term)
-        )
+        applied.insert(Applied.new(index: i, entry: Spec::Lists.at(now.kept.log, i), in_term: term))
       end
       World.new(servers:, net: net + turn.says, elected:, applied:)
     end
@@ -191,7 +184,7 @@ module Raft
         now = after(world, what)
         arrivals.each do |n|
           if now.net.size > 0
-            heard = heard + [Spec::Lists.at(now.net, Spec::Ints.mod(n, now.net.size))]
+            heard.push(Spec::Lists.at(now.net, Spec::Ints.mod(n, now.net.size)))
             now = after(now, Move::Deliver.new(n:, keep: false))
           end
         end

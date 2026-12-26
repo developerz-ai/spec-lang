@@ -38,7 +38,7 @@ pub(super) fn lines(
 /// What a trace that starts at a drawn world finds as every program begins goes without saying.
 fn told(program: &Checked, law: LawId, run: &Retold, others: &[(String, Value)]) -> Told {
     let p = &program.prog;
-    let e = English::of(p);
+    let e = English::of(program);
     let info = &p.law(law).info;
     let mut lines = Vec::new();
     let mut say = |word, text: String| lines.push(Line { depth: 0, word, text, step: None });

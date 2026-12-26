@@ -96,11 +96,11 @@ impl Shelf {
     /// The page of a library or of a word of one or several of them.
     pub(super) fn page(&self, topic: &str, libs: &LibPath) -> Option<Page> {
         if let Some(library) = self.libraries.iter().find(|l| l.name == topic) {
-            return Some(library.page());
+            return Some(library.page(libs));
         }
         let found = self.find(topic);
         if found.is_empty() {
-            return self.members_of(topic);
+            return self.members_of(topic).or_else(|| self.kept_inside(topic));
         }
         let is_of_a_note = found.iter().any(|w| w.role == Role::Note);
         // What several types have by one name is one thing to whoever asks for the name.
@@ -165,8 +165,13 @@ impl Shelf {
         let sources = self.libraries.iter().flat_map(|l| &l.sources);
         let mut rows =
             sources.flat_map(|s: &Source| s.tree.decls.iter().filter(|d| is_members(d)).map(move |d| (s, d)));
-        let (source, decl) =
-            rows.clone().find(|(_, d)| d.name.name == ty).or_else(|| rows.find(|(s, d)| s.is_of(d, ty)))?;
+        // `Id` has a handler too.
+        let mut named = rows.clone().filter(|(_, d)| d.name.name == ty);
+        let (source, decl) = named
+            .clone()
+            .find(|(_, d)| d.kind.dotted() == "type")
+            .or_else(|| named.next())
+            .or_else(|| rows.find(|(s, d)| s.is_of(d, ty)))?;
         let says = if decl.name.name != ty {
             "one of the types that have these members: every program has it, without a `use`"
         } else if is_unknown(decl) {
@@ -179,7 +184,19 @@ impl Shelf {
         Some(member.into_iter().fold(page, |page, w| page.and(format!("one of them: `spec-lang explain {}`", w.name))))
     }
 
-    /// The words that `topic` means: by the whole name, else by its last part, `slice` for `text.slice`.
+    /// `http.Permitted`: a type of a library that no program can name, and that one sees where a trace is printed.
+    fn kept_inside(&self, topic: &str) -> Option<Page> {
+        let (library, name) = topic.split_once('.')?;
+        let sources = &self.libraries.iter().find(|l| l.name == library && l.name != CORE)?.sources;
+        let is_it = |d: &&Decl| d.name.name == name && d.kind.dotted() == "type" && !d.is_pub;
+        let (source, decl) = sources.iter().find_map(|s| Some((s, s.tree.decls.iter().find(is_it)?)))?;
+        let says = source.why(decl).or_else(|| source.above(decl)).unwrap_or_default();
+        let says = format!("a type inside {library}, which no program can name\n\n{says}");
+        Some(Page::new(topic, says.trim_end()).shows("its form", &source.form(decl.span), None))
+    }
+
+    /// The words that `topic` means: by the whole name, else by its last part, `slice` for `text.slice`; `http.verifies`
+    /// by the last part of a word of http.
     pub(super) fn find(&self, topic: &str) -> Vec<&Word> {
         let asks_a_note = topic.starts_with('@');
         let topic = topic.trim_start_matches('@').trim_end_matches("()");
@@ -204,7 +221,10 @@ impl Shelf {
         if !named.is_empty() {
             return named;
         }
-        all().filter(|w| w.name.rsplit_once('.').is_some_and(|(_, last)| last == topic)).collect()
+        let of = topic.split_once('.').filter(|(library, _)| self.libraries().any(|name| name == *library));
+        let is_in = |w: &&Word| of.is_none_or(|(library, _)| w.library == library);
+        let topic = of.map_or(topic, |(_, rest)| rest);
+        all().filter(is_in).filter(|w| w.name.rsplit_once('.').is_some_and(|(_, last)| last == topic)).collect()
     }
 
     /// The `use` that brings a word, and what else does.
@@ -242,7 +262,7 @@ impl Library {
         (!words.is_empty()).then_some(Library { name, says, sources, words, offers })
     }
 
-    fn page(&self) -> Page {
+    fn page(&self, libs: &LibPath) -> Page {
         let line = |w: &Word| format!("  {:<10} {:<24} {}", w.role.name(), w.shown(), w.why.as_deref().unwrap_or(""));
         let (members, words): (Vec<&Word>, Vec<&Word>) = self.words.iter().partition(|w| w.role == Role::Member);
         let mut words: Vec<String> = words.into_iter().map(|w| line(w).trim_end().to_string()).collect();
@@ -258,8 +278,14 @@ impl Library {
             true => page.and("every program has it: it needs no `use`"),
             false => page.and(format!("`use {};` brings it", self.name)),
         };
-        match self.words.first() {
-            Some(first) => page.and(format!("one word of it: `spec-lang explain {}`", first.full())),
+        // The word that has a program of its name is what the library is there for.
+        let shown = self.words.iter().find_map(|w| Some((w, w.program(libs)?)));
+        let page = match &shown {
+            Some((_, (from, text))) => page.shows(format!("for example, {from}"), text, None),
+            None => page,
+        };
+        match shown.map(|(w, _)| w).or(self.words.first()) {
+            Some(word) => page.and(format!("one word of it: `spec-lang explain {}`", word.full())),
             None => page,
         }
     }
@@ -302,8 +328,8 @@ impl Source {
             "handler" => Role::Handler,
             "app" => Role::App,
             // The rows of the core's members are of types that every program has, and none is `pub`.
-            "type" if decl.is_pub || matches!(decl.tail, Tail::Children(_)) => Role::Type,
-            "fn" | "rule" | "const" if decl.is_pub => Role::Call,
+            "type" if decl.is_pub || before.is_empty() && is_members(decl) => Role::Type,
+            "fn" | "rule" | "task" | "const" if decl.is_pub => Role::Call,
             _ => return,
         };
         let name = match before {
@@ -311,8 +337,7 @@ impl Source {
             _ => format!("{before}.{}", decl.name.name),
         };
         let mut word = |name: String, role: Role, decl: &Decl| {
-            let why = decl.notes.iter().find(|n| n.path.dotted() == "why").and_then(|n| self.text_in(n));
-            out.push(Word { library: library.to_string(), name, role, why, source, span: decl.span });
+            out.push(Word { library: library.to_string(), name, role, why: self.why(decl), source, span: decl.span });
         };
         // `type List { .. }` of `members.slg` says what a value of it has, and declares no type.
         if role != Role::Type || decl.is_pub {
@@ -334,6 +359,18 @@ impl Source {
         let is_type =
             |w: &str| w.starts_with(char::is_uppercase) || w.len() == 1 || w.ends_with(|c: char| c.is_ascii_digit());
         names.clone().all(is_type) && names.clone().any(|w| w == ty)
+    }
+
+    fn why(&self, decl: &Decl) -> Option<String> {
+        decl.notes.iter().find(|n| n.path.dotted() == "why").and_then(|n| self.text_in(n))
+    }
+
+    /// The comment right above a declaration.
+    fn above(&self, decl: &Decl) -> Option<String> {
+        let before = self.text.get(..decl.span.lo as usize)?.lines().rev();
+        let mut lines: Vec<&str> = before.map_while(|l| l.strip_prefix("//")).map(str::trim).collect();
+        lines.reverse();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
     /// The text that a `@why` holds.
@@ -426,6 +463,10 @@ impl Word {
         self.library == CORE
     }
 
+    pub(super) fn is_a_note(&self) -> bool {
+        matches!(self.role, Role::Note | Role::Trigger)
+    }
+
     /// With its library: `cli.out.line`, `text.slice`.
     pub(super) fn full(&self) -> String {
         match self.name.strip_prefix(&self.library) {
@@ -452,7 +493,7 @@ impl Word {
         })
     }
 
-    /// The word as a note stands in a program, by its first parameters.
+    /// How a word that a program writes in another way than it is declared stands there: a note by its first parameters.
     fn written(&self, form: &str) -> Option<String> {
         let (tree, _) = parse_all(FileId(0), form);
         let decl = tree.decls.first()?;
@@ -462,13 +503,27 @@ impl Word {
         match self.role {
             Role::Trigger => Some(format!("a rule says `@on({}{args})`", self.name)),
             Role::Note if !on.is_empty() => Some(format!("`@{}{args}` stands on: {}", self.name, on.join(", "))),
+            Role::App => {
+                Some(format!("the name of an app is yours: `app Mine(..)`, and `{}` is written nowhere", self.name))
+            }
             _ => None,
         }
     }
 
-    /// The smallest program that uses it, and a title that says where it is from: of the library's suite, else of the
-    /// toolchain's. Of a long one the smallest declaration that uses it.
+    /// The program that its library has for it: that of the suite which goes by its name, `call.slg` for `http.call`.
+    fn program(&self, libs: &LibPath) -> Option<(String, String)> {
+        let path = format!("libs/{}/tests/{}.slg", self.library, self.name.rsplit('.').next()?);
+        let own = libs.suite_of(&self.library).into_iter().find(|(from, _)| *from == path);
+        own.or_else(|| PROGRAMS.iter().find(|(from, _)| *from == path).map(|(_, text)| (path, text.to_string())))
+            .filter(|(_, text)| text.lines().count() <= LONG && self.is_used_in(text))
+    }
+
+    /// The program that its library has for it, else the smallest that uses it, and a title that says where it is from: of
+    /// the library's suite, else of the toolchain's. Of a long one the smallest declaration that uses it.
     fn example(&self, libs: &LibPath) -> Option<(String, String)> {
+        if let Some((from, text)) = self.program(libs) {
+            return Some((format!("for example, {from}"), text.trim_end().to_string()));
+        }
         let own = libs.suite_of(&self.library);
         let own = own.iter().map(|(path, text)| (path.clone(), text.as_str())).collect::<Vec<_>>();
         let with = PROGRAMS.iter().map(|(path, text)| (path.to_string(), *text));
@@ -478,7 +533,8 @@ impl Word {
         all.sort_by_key(|(_, text)| text.len());
         // Two lessons are red on purpose, and say where.
         let is_green = |text: &str| !text.contains("//~");
-        let last = self.name.rsplit('.').next().unwrap_or(&self.name);
+        // The name of an app is its author's: `app Server(..)` in a module that uses http is an `Http`.
+        let last = if self.role == Role::App { "app" } else { self.name.rsplit('.').next().unwrap_or(&self.name) };
         let fits =
             |text: &str| text.contains(last) && is_green(text) && self.is_used_in(text) && stands_alone(text, libs);
         let (from, text) = all.into_iter().find(|(_, text)| fits(text))?;
@@ -513,7 +569,9 @@ impl Word {
             Role::App => tree.decls.iter().any(|d| d.kind.dotted() == "app"),
             Role::Handler => code.split(name).skip(1).any(|rest| rest.starts_with('.')) && stands_in(&code, name),
             // The value it is asked of has a name of its own.
-            Role::Member => stands_in(&code, name.trim_start_matches(char::is_alphanumeric)),
+            Role::Member => stands_in(&code, &name[self.owner().len()..]),
+            // A name that the program declares is its own.
+            Role::Type | Role::Call if tree.decls.iter().any(|d| d.name.name == name) => false,
             Role::Operation | Role::Type | Role::Call => stands_in(&code, name),
         }
     }

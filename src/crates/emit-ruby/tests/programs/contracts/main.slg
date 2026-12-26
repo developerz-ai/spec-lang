@@ -39,4 +39,4 @@ test there_was_one = {
 
 // The first call that a trace makes is drawn; the one after it is the body's own.
 law a_body_owes_its_own_pre(t: Trace[count_down]) =
-  t.states.all(s => s.left <= 9);
+  t.steps.all(s => s.after.left <= s.before.left or s.before.left == 0);

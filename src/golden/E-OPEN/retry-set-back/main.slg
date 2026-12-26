@@ -1,0 +1,25 @@
+// The next try does the first step again and the second one not: the order stays `Charged` for ever.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+type Stage = Charged | Sent;
+
+state stages: Map[Int, Stage];
+
+rule goes(order: Int, to: Stage) = {
+  stages[order] = to;
+}
+
+@idempotent(order)
+rule sent(order: Int) = {
+  stages[order] = Sent;
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task ship(order: Int) = {
+  goes(order, to: Charged);
+  sent(order); //~ E-OPEN
+  http.call(BANK, body: "mail {order}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+}

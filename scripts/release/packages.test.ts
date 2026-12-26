@@ -9,7 +9,7 @@ import { CHANGELOG, notes, sections } from "./changelog.ts";
 import { middle, tooSlow } from "./compare.ts";
 import { formula, sums } from "./homebrew.ts";
 import { library, linked, page } from "./licenses.ts";
-import { nameOf, packages } from "./npm.ts";
+import { NAME, nameOf, packages } from "./npm.ts";
 import { archive, binary, PLATFORMS } from "./platforms.ts";
 import { registry } from "./registry.ts";
 import { version } from "./version.ts";
@@ -46,8 +46,8 @@ describe("the packages for npm", () => {
     writeFileSync(join(app, "package.json"), "{}");
     const env = { ...process.env, BUN_CONFIG_REGISTRY: server.url.origin, BUN_INSTALL_CACHE_DIR: join(work, "bun") };
     try {
-      await Bun.$`bun add spec-lang@${version()}`.cwd(app).env(env).quiet();
-      const installed = [...new Bun.Glob("node_modules/@spec-lang/*").scanSync({ cwd: app, onlyFiles: false })];
+      await Bun.$`bun add ${NAME}@${version()}`.cwd(app).env(env).quiet();
+      const installed = [...new Bun.Glob(`node_modules/${NAME}-*`).scanSync({ cwd: app, onlyFiles: false })];
       expect(installed).toEqual([`node_modules/${nameOf(here as (typeof PLATFORMS)[number])}`]);
       expect(readFileSync(join(app, installed[0] ?? "", "LICENSES.txt"), "utf8")).toContain("notify");
       // It is a program for Node; where there is none, Bun stands for it.
@@ -61,13 +61,22 @@ describe("the packages for npm", () => {
       waits.kill("SIGTERM");
       expect(await waits.exited).toBe(128 + 15);
 
-      rmSync(join(app, "node_modules/@spec-lang"), { recursive: true });
+      rmSync(join(app, installed[0] ?? ""), { recursive: true });
       const without = Bun.spawnSync(program, { env });
       expect([without.exitCode, without.stderr.toString()]).toEqual([1, expect.stringContaining("--include=optional")]);
     } finally {
       await server.stop(true);
     }
   }, 60_000);
+
+  it("are called in the docs as they are called here", () => {
+    const told = ["scripts/release/README.md", "scripts/release/npm/README.md", "docs/idea/20-roadmap.md"].map((file) =>
+      readFileSync(join(ROOT, file), "utf8"),
+    );
+    told.push(sections(readFileSync(CHANGELOG, "utf8"))[0]?.text ?? "");
+    const names = [...told.join("\n").matchAll(/(?:npx|bunx|--save-dev) ([@<][^`\s]*)/g)].map(([, name]) => name);
+    expect(new Set(names)).toEqual(new Set([NAME, "<name>"]));
+  });
 
   it("run nothing at installation", async () => {
     for (const file of new Bun.Glob("*.tgz").scanSync({ cwd: join(work, "npm"), absolute: true })) {

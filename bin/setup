@@ -87,6 +87,7 @@ ok "toolchains"
 # Every folder of tooling with a lock file; the printed and hand-written backends install in their own gates.
 mapfile -t folders < <(compgen -G 'scripts/bun.lock'; compgen -G 'editors/bun.lock'; compgen -G 'play/bun.lock'; compgen -G 'site/bun.lock'; compgen -G 'pocs/*/*/bun.lock')
 for lock in "${folders[@]}"; do
+  echo "   what $(dirname "$lock") needs"
   (cd "$(dirname "$lock")" && bun install --frozen-lockfile --silent) || { echo "✗  bun install in $(dirname "$lock")"; exit 1; }
 done
 ok "what the scripts need: $(dirname "${folders[@]}" | paste -sd' ')"

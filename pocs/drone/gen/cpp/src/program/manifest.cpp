@@ -67,6 +67,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {};
 const rt::meta::App& app() {
   static const rt::meta::App app{
       .name = "DroneCpp",
+      .executable = "drone",
+      .variables = "DRONE",
       .qualified = "apps.cpp.DroneCpp",
       .module = "apps.cpp",
       .target = "cpp",
@@ -99,6 +101,7 @@ const rt::meta::App& app() {
           },
       .fns = {},
       .states = {},
+      .wanted = {{"drone.log.fly", {{"points", "Text"}, {"wind", "Seed: 1 to 2147483646"}}}},
       .world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {}); },
       .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {},
       .lawful =

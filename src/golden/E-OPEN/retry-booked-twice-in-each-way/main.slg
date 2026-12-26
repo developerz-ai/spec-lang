@@ -1,0 +1,988 @@
+// A step is given what hangs on a place that this step or a later one writes. Then something fails behind it, and the next
+// try reads another there.
+use cli;
+use http;
+use jobs;
+
+const BANK: Url = url"https://bank.example/charges";
+
+type Stage = Packed | Shipped | Delivered;
+
+type Plan(id: Id[Plan], cents: Int, until: Time = 0ms, months: Int = 0, status: Stage = Packed);
+
+state until: Map[Int, Time];
+state months: Map[Int, Int];
+state due: Map[Int, Money[USD]];
+state stages: Map[Int, Stage];
+state day: Time = 0ms;
+state plans: Map[Id[Plan], Plan];
+state open: Map[Int, List[Int]];
+state invoices: Map[Int, Int];
+state points: Map[Int, Int];
+state told: Map[Int, Int];
+state customers: Set[Int];
+state owed: Set[Int];
+state prices: Map[Int, Money[USD]];
+state got: Map[Int, Money[USD]];
+state fees: Map[Int, List[Int]];
+state last: Int = 0;
+state notes: Map[Id[Plan], Text];
+
+fn after(stage: Stage) -> Stage = match stage {
+  Packed => Shipped;
+  Shipped => Delivered;
+  Delivered => Delivered;
+}
+
+fn a_month_on(from: Time) -> Time = from + 30d;
+
+rule renewed(who: Int, to: Time) = {
+  until[who] = to;
+}
+
+rule takes(who: Int, to: Time) -> Int = {
+  until[who] = to;
+  return who;
+}
+
+@idempotent((who, nr))
+rule counted(who: Int, nr: Int) = {
+  months[who] = nr;
+}
+
+rule left(who: Int, rest: Money[USD]) = {
+  due[who] = rest;
+}
+
+rule goes(who: Int, to: Stage) = {
+  stages[who] = to;
+}
+
+rule sent(to: Time) = {
+  day = to;
+}
+
+rule plan_is(id: Id[Plan], to: Time) = {
+  plans[id].until = to;
+}
+
+rule saved(is: Plan) = {
+  plans[is.id] = is;
+}
+
+rule invoiced(nr: Int, who: Int) = {
+  invoices[nr] = who;
+}
+
+rule settled(who: Int) = {
+  open[who] = [];
+}
+
+@idempotent(order)
+rule adds_a_point(who: Int, order: Int) = {
+  points[who] = points[who] + 1;
+}
+
+rule tells(who: Int, has: Int) = {
+  told[who] = has;
+}
+
+rule a_month_more(who: Int, from: Time) = {
+  until[who] = from + 30d;
+}
+
+rule a_plan_goes_on(plan: Plan) = {
+  plans[plan.id].until = plan.until + 30d;
+}
+
+rule received(who: Int, amount: Money[USD]) = {
+  got[who] = amount;
+  due[who] = 0USD;
+}
+
+rule priced(who: Int, at: Money[USD]) = {
+  customers.insert(who);
+  prices[who] = at;
+}
+
+rule put(who: Int, now: List[Int]) = {
+  fees[who] = now;
+}
+
+@idempotent(order)
+rule number_is_taken(order: Int) = {
+  last = last + 1;
+}
+
+rule plan_goes(id: Id[Plan], to: Stage) = {
+  plans[id].status = to;
+}
+
+rule noted(id: Id[Plan], what: Text) = {
+  notes[id] = what;
+}
+
+@idempotent(order)
+rule bought(order: Int, plan: Plan) = {
+  prices[order] = plan.cents * 0.01USD;
+}
+
+// ---- as it was read ----
+
+@retry(5, on: Unreachable)
+task the_rule_adds_the_month(who: Int) = {
+  let from = until[who];
+  http.call(BANK, body: "charge {who} from {from}");
+  a_month_more(who, from: from); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task the_rule_adds_it_to_a_record(id: Id[Plan]) = {
+  http.call(BANK, body: "charge {id}");
+  a_plan_goes_on(plans[id]); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task received_nothing(who: Int) = {
+  let amount = due[who];
+  http.call(BANK, body: "charge {who}: {amount}");
+  received(who, amount: amount); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+// A wrong log costs no money, and is wrong all the same.
+@retry(5, on: Unreachable)
+task what_it_was_before(id: Id[Plan]) = {
+  noted(id, what: "it was {plans[id].status}"); //~ E-OPEN
+  plan_goes(id, to: Shipped);
+  http.call(BANK, body: "mail");
+}
+
+// Under a key all that is given has to be the same.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_record_under_a_key(order: Int, id: Id[Plan]) = {
+  bought(order, plan: plans[id]); //~ E-OPEN
+  plan_goes(id, to: Shipped);
+  http.call(BANK, body: "mail");
+}
+
+rule month_is(id: Id[Plan], to: Int) = {
+  plans[id].months = to;
+}
+
+const NEW: Plan = Plan(Id(1), cents: 0);
+
+@retry(5, on: Unreachable)
+task out_of_a_plan_or_a_new_one(id: Id[Plan]) = {
+  month_is(id, to: (plans.get(id) else NEW).months + 1); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task by_a_match(id: Id[Plan]) = {
+  let plan = match plans.get(id) {
+    Some(it_is) => it_is;
+    none => NEW;
+  }
+  month_is(id, to: plan.months + 1); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task of_one_or_another(id: Id[Plan], other: Id[Plan], is_other: Bool) = {
+  let plan = if is_other then plans[other] else plans[id];
+  month_is(id, to: plan.months + 1); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_way_by_a_field_of_it(id: Id[Plan]) = {
+  if (plans.get(id) else NEW).status == Shipped { return; }
+  plan_goes(id, to: Shipped); //~ E-OPEN
+  http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+}
+
+// ---- another step moves it on ----
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task two_invoices(order: Int, who: Int) = {
+  let nr = last + 1;
+  http.call(BANK, body: "charge {who}");
+  invoiced(nr, who: who); //~ E-OPEN
+  number_is_taken(order);
+  http.call(BANK, body: "mail");
+}
+
+// It is saved with all that stood there before the step between, and the next try reads what that has written.
+@retry(5, on: Unreachable)
+task saved_over_another_step(id: Id[Plan]) = {
+  let plan = plans[id];
+  month_is(id, to: 1);
+  http.call(BANK, body: "charge {id}");
+  saved(plan.with(status: Shipped)); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task made_of_what_stood_there_before(id: Id[Plan]) = {
+  let plan = plans[id];
+  month_is(id, to: 1);
+  http.call(BANK, body: "charge {id}");
+  noted(id, what: "{plan.months}"); //~ E-OPEN
+}
+
+// ---- by reckoning ----
+
+@retry(5, on: Unreachable)
+task a_month(who: Int) = {
+  let from = until[who];
+  http.call(BANK, body: "charge {who} from {from}");
+  renewed(who, to: from + 30d); //~ E-OPEN
+  http.call(BANK, body: "mail {who}");
+}
+
+// A key of its own names the call, and not what is booked for it.
+@retry(5, on: Unreachable)
+task a_month_under_a_key(who: Int) = {
+  let from = until[who];
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-renew-{run.key}"));
+  let to = from + 30d;
+  renewed(who, to: to); //~ E-OPEN
+  http.call(BANK, body: "mail {who}");
+}
+
+@retry(5, on: Unreachable)
+task a_counted_month(who: Int) = {
+  let had = months.get(who) else 0;
+  http.call(BANK, body: "charge {who}");
+  counted(who, nr: had + 1); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_part_of_a_debt(who: Int) = {
+  let all = due[who];
+  let part = if all > 50USD then 50USD else all;
+  http.call(BANK, body: "charge {who} {part}");
+  left(who, rest: all - part); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_day() = {
+  let of = day;
+  http.call(BANK, body: "the report of {of}");
+  sent(of + 1d); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_month_of_a_plan(id: Id[Plan]) = {
+  let plan = plans.get(id) else fail Missing;
+  http.call(BANK, body: "charge {plan.cents}");
+  plan_is(id, to: plan.until + 30d); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_plan_that_is_saved(id: Id[Plan]) = {
+  let plan = plans[id];
+  http.call(BANK, body: "charge {id}");
+  saved(plan.with(months: plan.months + 1)); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(round)
+task all_plans(round: Int) = {
+  for plan in plans.values {
+    http.call(
+      BANK,
+      body: "charge {plan.cents}",
+      headers: Map("Idempotency-Key" -> "shop-{round}-{plan.id.text}"),
+    );
+    plan_is(plan.id, to: plan.until + 30d); //~ E-OPEN
+  }
+}
+
+@retry(5, on: Unreachable)
+task a_list_with_one_more(who: Int) = {
+  let before = fees.get(who) else [];
+  http.call(BANK, body: "tell {who} of the fee");
+  put(who, now: before + [500]); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_plan_that_is_saved_with_a_month_more(id: Id[Plan]) = {
+  let plan = plans[id];
+  http.call(BANK, body: "charge {id}");
+  saved(plan.with(until: plan.until + 30d)); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_plan_that_is_saved_with_one_more(id: Id[Plan]) = {
+  let plan = plans[id];
+  http.call(BANK, body: "charge {id}");
+  saved(plan.with(months: plan.months + 1)); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+// ---- by a function and by a choice ----
+
+@retry(5, on: Unreachable)
+task the_price_of_the_first_time(who: Int) = {
+  let price = if who in customers then 100USD else 90USD;
+  http.call(BANK, body: "charge {who}: {price}");
+  priced(who, at: price); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task the_next_stage(who: Int) = {
+  let to = after(stages.get(who) else Packed);
+  http.call(BANK, body: "{who} is {to}");
+  goes(who, to: to); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_month_by_a_function(who: Int) = {
+  http.call(BANK, body: "charge {who}");
+  renewed(who, to: a_month_on(until[who])); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task the_next_stage_by_a_match(who: Int) = {
+  let to = match stages[who] {
+    Packed => Shipped;
+    _ => Delivered;
+  }
+  http.call(BANK, body: "tell {who}");
+  goes(who, to: to); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task the_next_stage_in_a_var(who: Int) = {
+  var to = Shipped;
+  if stages[who] == Shipped { to = Delivered; }
+  http.call(BANK, body: "tell {who}");
+  goes(who, to: to); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+// ---- by how many there are, and what they come to ----
+
+@retry(5, on: Unreachable)
+task the_next_invoice(who: Int) = {
+  let nr = invoices.size + 1;
+  http.call(BANK, body: "charge {who}");
+  invoiced(nr, who: who); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task the_one_after_the_last(who: Int) = {
+  http.call(BANK, body: "charge {who}");
+  invoiced((invoices.keys.max() else 0) + 1, who: who); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+// The call is asked for a sum that the step clears: somebody may add to it before the next try, and that is cleared too.
+@retry(5, on: Unreachable)
+task a_bill_that_grows(who: Int) = {
+  let total = open[who].sum();
+  http.call(BANK, body: "charge {who}: {total}"); //~ E-OPEN
+  settled(who);
+}
+
+// ---- the next try goes another way ----
+
+@retry(5, on: Unreachable)
+task the_other_price(who: Int) = {
+  if who in customers {
+    priced(who, at: 100USD);
+  } else {
+    priced(who, at: 90USD); //~ E-OPEN
+  }
+  http.call(BANK, body: "mail");
+}
+
+@retry(5, on: Unreachable)
+task a_customer_who_is_never_asked(who: Int) = {
+  if not (who in customers) {
+    priced(who, at: 90USD); //~ E-OPEN
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+  }
+}
+
+@retry(5, on: Unreachable)
+task goes_home_at_the_if(who: Int) = {
+  if who in customers { return; }
+  priced(who, at: 90USD); //~ E-OPEN
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+}
+
+@retry(5, on: Unreachable)
+task goes_home_where_two_things_are_so(who: Int, is_forced: Bool) = {
+  if who in customers {
+    if not is_forced { return; }
+  }
+  priced(who, at: 90USD); //~ E-OPEN
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+}
+
+@retry(5, on: Unreachable)
+task the_other_way_goes_home(who: Int) = {
+  if who in owed {
+    gone(who); //~ E-OPEN
+  } else {
+    return;
+  }
+  http.call(BANK, body: "tell {who}", headers: Map("Idempotency-Key" -> "tell-{who}"));
+}
+
+@retry(5, on: Unreachable)
+task the_other_arm_fails(id: Id[Plan]) = {
+  match plans.get(id) {
+    Some(_) => { no_plan(id); } //~ E-OPEN
+    none => { fail Gone; }
+  }
+  http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+}
+
+rule no_plan(id: Id[Plan]) = {
+  plans.remove(id);
+}
+
+@retry(5, on: Unreachable)
+task fails_by_what_it_took_away(id: Id[Plan]) = {
+  let _ = plans[id] else fail Gone;
+  no_plan(id); //~ E-OPEN
+  http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+}
+
+@retry(5, on: Unreachable)
+task or_there_is_none(id: Id[Plan]) = {
+  let cents = (plans.get(id) else fail Gone).cents;
+  no_plan(id); //~ E-OPEN
+  http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+}
+
+@retry(5, on: Unreachable)
+task goes_home_out_of_a_loop(who: Int, all: List[Int]) = {
+  for one in all {
+    if one == who and one in customers { return; }
+  }
+  priced(who, at: 90USD); //~ E-OPEN
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+}
+
+fn is_one(who: Int) -> Bool = who in customers;
+
+@retry(5, on: Unreachable)
+task by_a_function_that_was_asked_before(who: Int) = {
+  if is_one(who) {
+    http.call(BANK, body: "hello", headers: Map("Idempotency-Key" -> "hello-{who}"));
+  }
+  if not is_one(who) {
+    priced(who, at: 90USD); //~ E-OPEN
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+  }
+}
+
+task asks_one(who: Int) = {
+  if not (who in customers) {
+    priced(who, at: 90USD); //~ E-OPEN
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+  }
+}
+
+@retry(5, on: Unreachable)
+task in_a_task_that_is_called(who: Int) = {
+  asks_one(who);
+}
+
+rule gone(who: Int) = {
+  owed.remove(who);
+}
+
+@retry(5, on: Unreachable)
+task an_item_is_gone_before_it_is_paid() = {
+  for who in owed {
+    gone(who); //~ E-OPEN
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+  }
+}
+
+@retry(5, on: Unreachable)
+task a_stage_is_left_before_it_is_told(id: Id[Plan]) = {
+  match plans[id].status {
+    Packed => {
+      plan_goes(id, to: Shipped); //~ E-OPEN
+      http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+    }
+    Shipped => {}
+    Delivered => {}
+  }
+}
+
+@idempotent((id, nr))
+rule a_month_more_for(id: Id[Plan], nr: Int) = {
+  let was = plans.get(id) else NEW;
+  plans[id] = was.with(months: was.months + 1);
+}
+
+// It puts the plan there, so the next try counts one more, and the number is another.
+@retry(5, on: Unreachable)
+task by_how_many_there_are(id: Id[Plan]) = {
+  a_month_more_for(id, nr: plans.size); //~ E-OPEN
+  http.call(BANK, body: "mail");
+}
+
+// It is emptied before it is sent.
+@retry(5, on: Unreachable)
+task read_and_moved_on_and_then_asked(who: Int) = {
+  let had = who in owed;
+  gone(who); //~ E-OPEN
+  if had { http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}")); }
+}
+
+// ---- the next try does it again, and what came behind it not ----
+
+rule stage_is(who: Int, to: Stage) = {
+  stages[who] = to;
+}
+
+@idempotent(order)
+rule paid_once(order: Int, who: Int) = {
+  stages[who] = Shipped;
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task for_ever_packed(order: Int, who: Int) = {
+  stage_is(who, to: Packed);
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{order}"));
+  paid_once(order, who: who); //~ E-OPEN
+  http.call(BANK, body: "mail {who}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+}
+
+@idempotent(id)
+task moves_it_and_asks(id: Id[Plan], n: Int) = {
+  month_is(id, to: n + 1);
+  http.call(BANK, body: "mail", headers: Map("Idempotency-Key" -> "shop-mail-{id.text}"));
+}
+
+// The last step is a task: it fails behind what it has written, and is given something else then.
+@retry(5, on: Unreachable)
+task a_task_is_the_last_step(id: Id[Plan]) = {
+  moves_it_and_asks(id, n: plans[id].months); //~ E-OPEN
+}
+
+rule none_is_owed(who: Int) = {
+  due.remove(who);
+}
+
+@idempotent(order)
+rule owed_is(order: Int, who: Int, to: Money[USD]) = {
+  due[who] = to;
+}
+
+// The key names the order alone, and what is given is the same in each try: nothing stands there.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task given_what_is_never_there(order: Int, who: Int) = {
+  none_is_owed(who);
+  owed_is(order, who: who, to: due.get(who) else 5USD); //~ E-OPEN
+  http.call(BANK, body: "mail {who}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+}
+
+// ---- the last step: of what ----
+
+task books_at_its_end(who: Int) = {
+  renewed(who, to: until[who] + 30d); //~ E-OPEN
+}
+
+// It has no run of its own, so what fails behind it here begins with its steps again.
+@retry(5, on: Unreachable)
+task goes_on_behind_it(who: Int) = {
+  books_at_its_end(who);
+  http.call(BANK, body: "mail {who}");
+}
+
+@retry(5)
+task books_in_a_run_of_its_own(who: Int) = {
+  renewed(who, to: until[who] + 60d); //~ E-OPEN
+}
+
+// Each try begins another run of it.
+@retry(5, on: Unreachable)
+task goes_on_behind_a_run(who: Int) = {
+  books_in_a_run_of_its_own(who);
+  http.call(BANK, body: "mail {who}");
+}
+
+@retry(5)
+@idempotent(order)
+task books_once_for_an_order(order: Int, who: Int) = {
+  renewed(who, to: until[who] + 30d);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task goes_on_behind_one_with_a_key(order: Int, who: Int) = {
+  books_once_for_an_order(order, who: who);
+  http.call(BANK, body: "mail {who}");
+}
+
+@retry(5, on: Unreachable)
+task beside_another(who: Int) = {
+  all(
+    a: renewed(who, to: until[who] + 30d), //~ E-OPEN
+    b: http.call(BANK, body: "mail {who}"),
+  );
+}
+
+@retry(5)
+task against_the_time(who: Int) = {
+  race(renewed(who, to: until[who] + 30d), timeout(1s)); //~ E-OPEN
+}
+
+@retry(5)
+task for_each_in_a_function(to: List[Int]) = {
+  to.map(who => takes(who, to: until[who] + 30d)); //~ E-OPEN
+}
+
+@retry(5)
+task for_each_in_a_loop(to: List[Int]) = {
+  for who in to { renewed(who, to: until[who] + 30d); } //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task in_an_arm_that_goes_on(who: Int, is_plain: Bool) = {
+  if is_plain { renewed(who, to: until[who] + 30d); } //~ E-OPEN
+  http.call(BANK, body: "mail {who}");
+}
+
+@retry(5, on: Unreachable)
+task in_an_arm_that_ends_it(who: Int, is_plain: Bool) = {
+  if is_plain {
+    renewed(who, to: until[who] + 30d);
+    return;
+  }
+  http.call(BANK, body: "mail {who}");
+}
+
+@retry(5)
+task its_reply_may_fail(who: Int) -> Int = {
+  let whose = takes(who, to: until[who] + 30d); //~ E-OPEN
+  return 10 mod whose;
+}
+
+@retry(5)
+task its_reply_is_given_on(who: Int) -> Int = {
+  let whose = takes(who, to: until[who] + 30d);
+  return whose;
+}
+
+@retry(5)
+@within(1min, over: stop)
+task until_its_time_is_over(who: Int) = {
+  renewed(who, to: until[who] + 30d); //~ E-OPEN
+}
+
+@retry(5)
+task caught(who: Int) = {
+  renewed(who, to: until[who] + 30d) else (); //~ E-OPEN
+}
+
+// Nobody tries it again by itself. Whoever starts it after a failure does.
+@idempotent(order)
+task started_again_by_hand(order: Int, who: Int) = {
+  let from = until[who];
+  http.call(BANK, body: "charge {who}");
+  renewed(who, to: from + 30d); //~ E-OPEN
+  http.call(BANK, body: "mail {who}");
+}
+
+// It says what the customer has behind the step, and in the next try that is the same. The message names the way out: the
+// rule that adds says how many there are.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task tells_what_a_step_has_made(order: Int, who: Int) = {
+  adds_a_point(who, order: order);
+  http.call(BANK, body: "you have {points[who]}"); //~ E-OPEN
+}
+
+// ---- right ----
+
+@idempotent(order)
+rule adds_and_says(who: Int, order: Int) -> Int = {
+  points[who] = points[who] + 1;
+  return points[who];
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task tells_what_the_rule_says(order: Int, who: Int) = {
+  let has = adds_and_says(who, order: order);
+  http.call(BANK, body: "you have {has}");
+  tells(who, has: has + 1);
+}
+
+// Behind the last step nothing fails, so no try comes after it.
+@retry(5, on: Unreachable)
+task booked_at_the_end(who: Int, is_plain: Bool) = {
+  let from = until[who];
+  http.call(BANK, body: "charge {who} from {from}");
+  if is_plain {
+    renewed(who, to: from + 30d);
+    return;
+  }
+  let to = from + 60d;
+  renewed(who, to: to);
+  // This does not fail.
+  out.line("{who} until {to}");
+}
+
+// It is read behind the step that moves it on, and that is done once: the next try reads the same.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task tells_by_a_step(order: Int, who: Int) = {
+  adds_a_point(who, order: order);
+  tells(who, has: points[who] + 1);
+  http.call(BANK, body: "mail {who}");
+}
+
+// A record that is read, changed and saved: the second time the same is changed.
+@retry(5, on: Unreachable)
+@idempotent(id)
+task read_changed_and_saved(id: Id[Plan]) = {
+  let plan = plans[id];
+  http.call(BANK, body: "charge {plan.cents}", headers: Map("Idempotency-Key" -> "shop-{id.text}"));
+  noted(id, what: "for {plan.cents * 2}");
+  saved(plan.with(status: Shipped));
+  http.call(BANK, body: "mail", headers: Map("Idempotency-Key" -> "shop-mail-{id.text}"));
+}
+
+// Another step has written the field that this one gives anew.
+@retry(5, on: Unreachable)
+@idempotent(id)
+task a_stage_between_and_then_saved(id: Id[Plan]) = {
+  let plan = plans[id];
+  plan_goes(id, to: Packed);
+  http.call(BANK, body: "charge {plan.cents}", headers: Map("Idempotency-Key" -> "shop-{id.text}"));
+  saved(plan.with(status: Shipped));
+  http.call(BANK, body: "mail", headers: Map("Idempotency-Key" -> "shop-mail-{id.text}"));
+}
+
+// Another field of it than the one that the step writes.
+@retry(5, on: Unreachable)
+@idempotent(id)
+task what_nobody_writes(id: Id[Plan]) = {
+  let plan = plans.get(id) else NEW;
+  http.call(BANK, body: "charge {plan.cents}", headers: Map("Idempotency-Key" -> "shop-{id.text}"));
+  month_is(id, to: plan.cents * 2);
+  http.call(BANK, body: "mail", headers: Map("Idempotency-Key" -> "shop-mail-{id.text}"));
+}
+
+// It is told of before it is taken away, and what a step sets is there in the next try.
+@retry(5, on: Unreachable)
+@idempotent(id)
+task taken_away_at_the_end(id: Id[Plan]) = {
+  let plan = plans[id] else fail Gone;
+  plan_goes(id, to: Shipped);
+  saved(plan.with(status: Shipped));
+  http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+  no_plan(id);
+}
+
+// The other way goes home, and this one is done with the step.
+@retry(5, on: Unreachable)
+task the_step_is_the_last_thing_there(who: Int) = {
+  if who in owed {
+    http.call(BANK, body: "tell {who}", headers: Map("Idempotency-Key" -> "tell-{who}"));
+    gone(who);
+  } else {
+    return;
+  }
+}
+
+// Whether there is one is not changed by what a step writes into it.
+@retry(5, on: Unreachable)
+@idempotent(id)
+task where_there_is_one(id: Id[Plan]) = {
+  match plans.get(id) {
+    Some(plan) => {
+      http.call(
+        BANK,
+        body: "charge {plan.cents}",
+        headers: Map("Idempotency-Key" -> "shop-{id.text}"),
+      );
+      plan_goes(id, to: Shipped);
+      http.call(BANK, body: "mail", headers: Map("Idempotency-Key" -> "shop-mail-{id.text}"));
+    }
+    none => {}
+  }
+}
+
+@idempotent(run)
+rule goes_on(who: Int, run: Text) -> Time = {
+  let from = until[who];
+  until[who] = from + 30d;
+  return from;
+}
+
+@retry(5, on: Unreachable)
+task all_in_one_rule(who: Int) = {
+  let from = goes_on(who, run: run.key);
+  http.call(BANK, body: "charge {who} from {from}");
+  tells(who, has: 1);
+  http.call(BANK, body: "mail {who}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent((who, from))
+task given_where_it_is_started(who: Int, from: Time) = {
+  http.call(BANK, body: "charge {who} from {from}");
+  renewed(who, to: from + 30d);
+  http.call(BANK, body: "mail {who}");
+}
+
+@idempotent(order)
+rule paid_until(order: Int, who: Int) -> Time = until[who];
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task by_a_reply_that_is_kept(order: Int, who: Int) = {
+  let from = paid_until(order, who: who);
+  http.call(BANK, body: "charge {who} from {from}");
+  renewed(who, to: from + 30d);
+  http.call(BANK, body: "mail {who}");
+}
+
+// What it reckons with is another field, and nobody writes that.
+@retry(5, on: Unreachable)
+@idempotent(id)
+task by_a_field_of_its_own(id: Id[Plan]) = {
+  let plan = plans[id];
+  http.call(
+    BANK,
+    body: "charge {plan.cents * 2}",
+    headers: Map("Idempotency-Key" -> "shop-{id.text}"),
+  );
+  plan_is(id, to: 1d * plan.cents);
+}
+
+// A loop over what is left goes on from where it was, and that is what it is for.
+@retry(5, on: Unreachable)
+@idempotent(who)
+task each_month_that_is_left(who: Int) = {
+  let had = months.get(who) else 0;
+  for month in had + 1..=12 {
+    http.call(
+      BANK,
+      body: "charge {who} for {month}",
+      headers: Map("Idempotency-Key" -> "shop-{who}-{month}"),
+    );
+    counted(who, nr: month);
+  }
+}
+
+// ---- quiet: the way is done when the next try goes another one ----
+
+@retry(5, on: Unreachable)
+task once_a_customer(who: Int) = {
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+  if not (who in customers) { priced(who, at: 90USD); }
+  http.call(BANK, body: "mail {who}", headers: Map("Idempotency-Key" -> "shop-mail-{who}"));
+}
+
+@retry(5, on: Unreachable)
+task asked_and_then_a_customer(who: Int) = {
+  if not (who in customers) {
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+    priced(who, at: 90USD);
+  }
+  http.call(BANK, body: "mail {who}", headers: Map("Idempotency-Key" -> "shop-mail-{who}"));
+}
+
+@retry(5, on: Unreachable)
+task paid_and_then_gone() = {
+  for who in owed {
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+    gone(who);
+  }
+}
+
+@idempotent((who, attempt))
+rule heard_nothing(who: Int, attempt: Int) = {
+  if attempt == 3 { customers.insert(who); }
+}
+
+// It is given up after three tries, by a step that says itself that each try is another.
+@retry(5, on: Unreachable)
+task given_up_in_the_third_try(who: Int) = {
+  if who in customers { return; }
+  let reply = http.call(BANK, body: "tell {who}", headers: Map("Idempotency-Key" -> "tell-{who}"));
+  heard_nothing(who, attempt: run.attempt);
+  if not reply.ok() { fail Unreachable; }
+}
+
+@idempotent(run)
+rule is_new(who: Int, run: Text) -> Bool = not (who in customers);
+
+@retry(5, on: Unreachable)
+task by_a_choice_that_is_kept(who: Int) = {
+  if is_new(who, run: run.key) {
+    priced(who, at: 90USD);
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task each_in_each_try(order: Int, who: Int) = {
+  stage_is(who, to: Packed);
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{order}"));
+  stage_is(who, to: Shipped);
+  http.call(BANK, body: "mail {who}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+}
+
+rule owes(who: Int) = {
+  owed.insert(who);
+}
+
+@idempotent(order)
+rule owes_once(order: Int, who: Int) = {
+  owed.insert(who);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task one_more_of_a_set_undoes_none(order: Int, who: Int, for_whom: Int) = {
+  owes(who);
+  owes_once(order, who: for_whom);
+  http.call(BANK, body: "mail {who}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+}
+
+// ---- quiet, and not claimed (docs/decisions/023) ----
+
+// The next try finds a customer, and sends them a present too. `if not (who in owed) { .. } owes(who);` is of the same
+// shape, and right.
+@retry(5, on: Unreachable)
+task a_way_that_the_next_try_takes_alone(who: Int) = {
+  if who in owed {
+    http.call(BANK, body: "a present", headers: Map("Idempotency-Key" -> "gift-{who}"));
+  }
+  owes(who);
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+}

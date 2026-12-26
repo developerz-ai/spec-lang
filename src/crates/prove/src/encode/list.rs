@@ -5,7 +5,7 @@
 //! wanted (it is stored, compared, passed on) it gets a term, [`Coll::View`], of which the same is known.
 
 use super::expr::known;
-use super::{Encoder, Entry, FITS, Flow, R, Since, Sv, lost};
+use super::{Encoder, Entry, FITS, Flow, R, Since, Sv, To, lost};
 use crate::claim::{End, Kind};
 use crate::term::{Coll, Terms};
 use spec_lang_lir::{LTy, Prim};
@@ -164,10 +164,11 @@ impl<'l> Encoder<'l> {
         Ok(fits)
     }
 
+    /// How many it has: at most one for each member of what it is a view of.
     fn count(&mut self, view: &View) -> R {
         let one = self.terms.int(1)?;
         let size = self.total(view, one)?;
-        self.counts(size)?;
+        self.counts(size, view.base)?;
         Ok(size)
     }
 
@@ -391,6 +392,14 @@ impl<'l> Encoder<'l> {
                 let view = self.view(list, span)?;
                 let at = self.at_each(fl, &view, &rest[0], false, span)?;
                 let keeps = self.true_at(&at)?;
+                // A member that is left out goes no further.
+                let not = self.terms.not(keeps)?;
+                let left = self.terms.and(&[fl.live, at.view.keep, at.fine, not])?;
+                if left != Terms::FALSE {
+                    self.path.push(left);
+                    self.way(To::Branch);
+                    self.path.pop();
+                }
                 let keep = self.terms.and(&[at.view.keep, keeps])?;
                 Ok(Sv::View(Rc::new(View { keep, ..at.view })))
             }

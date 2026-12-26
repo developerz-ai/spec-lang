@@ -1,5 +1,6 @@
+fn half(n: Int) -> Int = n.div(2, floor);
 rule spin() = {
   while true { } //~ E-RUNTIME
 }
-test spins = { spin(); assert true; }
-test another_check_still_runs = { assert true; }
+test spins = { spin(); assert half(2) == 1; }
+test another_check_still_runs = { assert half(4) == 2; }

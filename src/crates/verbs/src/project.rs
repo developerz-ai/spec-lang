@@ -1,19 +1,23 @@
 //! A program on disk: its texts, its libraries and its lock file. Loading it
 //! has one path, and so has changing it.
 
+use crate::reading::Reading;
 use crate::{git, members};
 use spec_lang_cache::{Store, values};
-use spec_lang_check::{CheckFailure, check_forms, check_values};
+use spec_lang_check::{CheckFailure, check_forms, check_rest, check_values};
 use spec_lang_diag::Diag;
 use spec_lang_ident::{Index, Moves};
-use spec_lang_ir::{LibFrom, LibPath, LoadFailure, Program, Texts, is_source, load_texts, not_read, read_project};
+use spec_lang_ir::{
+    LibFrom, LibPath, Library, LoadFailure, Program, Texts, is_source, load_texts, not_read, read_project,
+};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::SourceMap;
 use spec_lang_types::{Checked, Typed};
+use spec_lang_wire::shown;
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Seek, Write};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -89,8 +93,13 @@ pub enum Stopped {
 }
 
 impl Stopped {
-    /// Syntax errors hide what else is wrong, so they are reported alone.
-    fn loading(LoadFailure { sources, errors }: LoadFailure) -> Self {
+    /// Syntax errors hide what else is wrong, so they are reported alone. Beside a body that is wrong stands what the others
+    /// are asked.
+    fn loading(LoadFailure { sources, mut errors, rest }: LoadFailure) -> Self {
+        if let Some(mut rest) = rest {
+            let types = members::name_states(&mut rest.prog);
+            errors.extend(check_rest(*rest, types));
+        }
         let of_the_text = |d: &Diag| d.code.starts_with("E-PARSE") || d.code == "E-LOAD";
         let (parse, check): (Vec<Diag>, Vec<Diag>) = errors.into_iter().partition(of_the_text);
         let (stage, errors) = if parse.is_empty() { (Stage::Check, check) } else { (Stage::Parse, parse) };
@@ -99,7 +108,7 @@ impl Stopped {
 
     /// An error about a file.
     fn at(path: &Path, why: impl std::fmt::Display) -> Self {
-        let errors = vec![Diag::load(format!("{}: {why}", path.display()))];
+        let errors = vec![Diag::load(format!("{}: {why}", shown(path)))];
         Stopped::Loading { stage: Stage::Parse, errors, sources: SourceMap::new() }
     }
 
@@ -162,6 +171,12 @@ impl Project {
         Ok(Project { dir, file, not_read, libs: LibPath::for_project(root), texts, lock })
     }
 
+    /// The project with its libraries as they were in this reading, whatever is on the disk by now.
+    pub fn as_read(mut self, reading: &Reading) -> Project {
+        self.libs.files.extend(reading.libraries.clone());
+        self
+    }
+
     /// A program that is on no disk.
     pub(crate) fn of_texts(texts: Texts, libs: LibPath) -> Project {
         Project { dir: PathBuf::new(), file: None, not_read: Vec::new(), libs, texts, lock: Lock::default() }
@@ -173,7 +188,7 @@ impl Project {
     }
 
     /// There is no source file.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.texts.is_empty()
     }
 
@@ -190,7 +205,8 @@ impl Project {
         fs::canonicalize(&path).unwrap_or(path)
     }
 
-    /// The project as the commit `rev` has it, and that commit. A library is as it is now.
+    /// The project as the commit `rev` has it, and that commit: its libraries too, but for one of another repository and
+    /// those of the toolchain, which are as they are now.
     pub(crate) fn at(&self, rev: &str) -> Result<(Project, String), String> {
         let commit = git::commit(&self.dir, rev)?;
         let wanted = |path: &Path| match &self.file {
@@ -200,17 +216,56 @@ impl Project {
         let mut texts = git::files(&self.dir, &commit, wanted)?;
         let lock = texts.remove(Path::new(Lock::FILE));
         let lock = lock.map_or(Ok(Lock::default()), |text| Lock::read(&text))?;
-        let (dir, file, libs) = (self.dir.clone(), self.file.clone(), self.libs.clone());
+        let (dir, file, libs) = (self.dir.clone(), self.file.clone(), self.libs_at(&commit)?);
         Ok((Project { dir, file, not_read: Vec::new(), libs, texts, lock }, commit))
     }
 
-    /// Whether a library the program uses is not as `commit` has it. One of another repository is as it is.
-    pub(crate) fn libraries_differ(&self, p: &Program, commit: &str) -> bool {
+    fn libs_at(&self, commit: &str) -> Result<LibPath, String> {
+        let mut libs = self.libs.clone();
+        for dir in self.libs.dirs.iter().filter(|dir| git::same_repository(&self.dir, dir)) {
+            let is_part = |path: &Path| {
+                path.components().count() == 2
+                    && LibPath::FILES.iter().any(|name| path.file_name() == Some(name.as_ref()))
+            };
+            // A file that came since was not there to be read.
+            let now = fs::read_dir(dir).into_iter().flatten().flatten();
+            let now =
+                now.flat_map(|entry| LibPath::FILES.map(|name| entry.path().join(name))).filter(|path| path.is_file());
+            libs.files.extend(now.map(|path| (path, String::new())));
+            let then = git::files(dir, commit, is_part)?;
+            libs.files.extend(then.into_iter().map(|(path, text)| (dir.join(path), text)));
+        }
+        Ok(libs)
+    }
+
+    /// The libraries the program uses that are not as `commit` has them. One of another repository is as it is.
+    pub(crate) fn libraries_that_differ<'p>(&self, p: &'p Program, commit: &str) -> Vec<&'p str> {
         // One of the toolchain is part of what every key is made of.
-        p.libraries.iter().any(|l| match &l.from {
-            LibFrom::Dir(dir) => git::same_repository(&self.dir, dir) && git::differs(dir, commit),
+        let differs = |from: &LibFrom| match from {
+            LibFrom::Dir(dir) => {
+                git::same_repository(&self.dir, dir) && git::changed(dir, commit).map_or(true, |all| !all.is_empty())
+            }
             LibFrom::Bundled => false,
-        })
+        };
+        p.libraries.iter().filter(|l| differs(&l.from)).map(|l| l.name.as_str()).collect()
+    }
+
+    /// The files of the libraries the program uses that are no spec-lang and not as `commit` has them, each with its
+    /// library and by its path in that: what runs for a `foreign` body.
+    pub(crate) fn foreign_files_that_differ(&self, p: &Program, commit: &str) -> Vec<(String, PathBuf)> {
+        let of = |l: &Library| {
+            let LibFrom::Dir(dir) = &l.from else { return Vec::new() };
+            let changed = git::same_repository(&self.dir, dir).then(|| git::changed(dir, commit).ok()).flatten();
+            let foreign = changed.into_iter().flatten().filter(|path| !is_source(path));
+            foreign.map(|path| (l.name.clone(), path)).collect::<Vec<_>>()
+        };
+        p.libraries.iter().flat_map(of).collect()
+    }
+
+    /// The files of the program that are not as the last commit has them.
+    pub(crate) fn uncommitted(&self) -> Vec<PathBuf> {
+        let is_part = |path: &PathBuf| is_source(path) || path.ends_with(Lock::FILE);
+        git::changed(&self.dir, "HEAD").unwrap_or_default().into_iter().filter(is_part).collect()
     }
 
     /// The program with `edits`.
@@ -281,8 +336,8 @@ impl Project {
     }
 
     /// The path in the project of a file by the name a [`SourceMap`] shows it under.
-    pub fn path_of(&self, shown: &str) -> Option<PathBuf> {
-        Path::new(shown).strip_prefix(&self.dir).ok().map(Path::to_path_buf)
+    pub fn path_of(&self, name: &str) -> Option<PathBuf> {
+        Path::new(name).strip_prefix(shown(&self.dir)).ok().map(Path::to_path_buf)
     }
 
     /// [`Project::load`], and the program passes the check stage.
@@ -312,7 +367,7 @@ impl Project {
     /// Write `edits`, all or none; other processes that commit wait meanwhile. A path that leaves the project and a
     /// file that is no longer what was read here are errors, and then nothing is written.
     pub fn commit(&mut self, edits: &Overlay) -> Result<(), Diag> {
-        let at = |path: &Path, e: &dyn std::fmt::Display| Diag::load(format!("{}: {e}", self.dir.join(path).display()));
+        let at = |path: &Path, e: &dyn std::fmt::Display| Diag::load(format!("{}: {e}", shown(self.dir.join(path))));
         if let Some(path) = edits.keys().find(|p| !p.components().all(|c| matches!(c, Component::Normal(_)))) {
             return Err(at(path, &"not a path inside the project"));
         }
@@ -320,7 +375,9 @@ impl Project {
         let held = self.hold().map_err(|e| at(Path::new(Lock::FILE), &e))?;
         let mut before = Vec::new();
         for path in edits.keys() {
-            let now = on_disk(&self.dir.join(path)).map_err(|e| at(path, &e))?;
+            // On Windows nobody else reads what is held, not even this process by another handle.
+            let now = if is_lock(path) { held_text(&held).map(Some) } else { on_disk(&self.dir.join(path)) };
+            let now = now.map_err(|e| at(path, &e))?;
             let is_as_read = if is_lock(path) {
                 now.as_deref().map(Lock::read) == Some(Ok(self.lock.clone()))
             } else {
@@ -339,7 +396,7 @@ impl Project {
             if let Err(e) = write(path, text.as_deref()) {
                 let written = edits.keys().zip(&before).take(i);
                 let lost = written.filter_map(|(path, text)| {
-                    write(path, text.as_deref()).err().map(|e| format!("{} is not put back: {e}", path.display()))
+                    write(path, text.as_deref()).err().map(|e| format!("{} is not put back: {e}", shown(path)))
                 });
                 return Err(lost.fold(at(path, &e), Diag::with_note));
             }
@@ -388,6 +445,13 @@ fn on_disk(path: &Path) -> io::Result<Option<String>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
+}
+
+fn held_text(mut held: &File) -> io::Result<String> {
+    let mut text = String::new();
+    held.seek(io::SeekFrom::Start(0))?;
+    held.read_to_string(&mut text)?;
+    Ok(text)
 }
 
 /// Give the held lock file another text, in its place. Whoever reads it holds it first.

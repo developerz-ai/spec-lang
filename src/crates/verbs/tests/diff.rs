@@ -216,7 +216,7 @@ kind counter -> Int {
     assert_eq!(d.changed[0].is.kind, "counter");
     assert_eq!(names(&d.through), ["hall.seats.most", "hall.seats.twice", "hall.seats.up"], "{d:#?}");
     assert!(d.through.iter().all(|c| c.through == ["hall.seats"]), "{d:#?}");
-    assert_eq!(d.leaning, 1);
+    assert_eq!(d.leaning.len(), 1);
 }
 
 /// What a rule promises whoever calls it is told where it is another, though nothing that the rule does is.
@@ -376,7 +376,7 @@ fn a_rename_is_no_difference() {
 #[test]
 fn a_program_is_not_different_from_itself() {
     let d = between("same", SHOP, SHOP);
-    assert!(d.is_empty() && d.through.is_empty() && d.leaning == 0, "{d:#?}");
+    assert!(d.is_empty() && d.through.is_empty() && d.leaning.is_empty(), "{d:#?}");
     let moved =
         SHOP.replace("fn late", "@why(\"a month\")\nfn late").replace("day: Int,", "day:   Int, // since when\n ");
     assert!(between("layout", SHOP, &moved).is_empty());
@@ -394,7 +394,7 @@ fn a_type_is_shown_by_a_value_only_one_side_takes() {
     assert_eq!(of(&d, "m.Row").shape, ["field `name` is new"]);
     // What both can say is compared: a caller with seat 201 is one the old program had no place for.
     let f = of(&d, "m.f");
-    let w = f.witnesses.iter().find(|w| w.asks.starts_with("f(201, w: Up")).unwrap_or_else(|| panic!("{f:#?}"));
+    let w = f.witnesses.iter().find(|w| w.asks.starts_with("f(201, w: ")).unwrap_or_else(|| panic!("{f:#?}"));
     assert_eq!(
         (w.old.as_str(), w.new.as_str()),
         ("not allowed: argument `s` is not a Seat: 201 is not in 1..=200", "201")

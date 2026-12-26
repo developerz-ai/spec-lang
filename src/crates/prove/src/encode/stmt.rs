@@ -22,22 +22,22 @@ impl<'l> Encoder<'l> {
                 return Ok(());
             }
             let (path, under, locals) = (self.path.len(), self.under.len(), fl.locals.len());
-            let around = self.now.replace(s.span);
+            let around = (self.now.replace(s.span), std::mem::replace(&mut self.live, fl.live));
             match self.stmt(fl, s) {
                 Err(Gone::Lost { span, what }) if self.asked.is_none() && !walk::returns(std::slice::from_ref(s)) => {
                     self.path.truncate(path);
                     self.under.truncate(under);
                     fl.locals.truncate(locals);
+                    self.hide(span.or(Some(s.span)), || what.clone());
                     self.not_seen(span.or(Some(s.span)), what);
-                    self.hidden += 1;
                     let written = self.written(&[std::slice::from_ref(s).into()]);
                     self.forget(fl, &written)?;
-                    self.now = Some(s.span);
+                    (self.now, self.live) = (Some(s.span), fl.live);
                     self.may_fail(fl, self.facts.stmts(std::slice::from_ref(s)).can_fail())?;
                 }
                 r => r?,
             }
-            self.now = around;
+            (self.now, self.live) = around;
         }
         Ok(())
     }

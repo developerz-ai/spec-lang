@@ -13,7 +13,7 @@
 //! | `<flow>` | a deadline: the move that nobody calls |
 
 use super::kernel::Clock;
-use super::make::{At, Making, Named, Shape, all_of, id32, named, place};
+use super::make::{At, Cases, Making, Named, Shape, all_of, id32, named, place};
 use crate::names::snake;
 use crate::node::*;
 use crate::program::*;
@@ -50,6 +50,8 @@ pub(super) struct Places {
     types: Vec<LTy>,
     /// When an edge has `after`: `Map[keys, Stay]`, and what it is for a value of the state.
     pub(super) since: Option<(StateId, Shape, FnId)>,
+    /// The variants of a place without what they hold, and `fn (tag: Int)` that gives them, where there is `since`.
+    variants: Option<(Cases, FnId)>,
     tag: FnId,
     tags: BTreeMap<usize, FnId>,
     legal: FnId,
@@ -90,6 +92,14 @@ impl Places {
     /// The type of the keys of a place.
     pub(super) fn key(&self) -> LTy {
         all_of(self.keys(self.hops.len()))
+    }
+
+    /// The variant with this number, as `since` has it.
+    fn variant(&self, at: At, tag: Expr) -> Expr {
+        match &self.variants {
+            Some((all, of)) => at.call_fn(*of, vec![tag], all.ty()),
+            None => tag,
+        }
     }
 
     pub(super) fn stays(&self) -> Option<Since> {
@@ -320,6 +330,7 @@ fn places(
         hops,
         types,
         since: None,
+        variants: None,
         tag,
         tags: BTreeMap::new(),
         legal: legal(m, at, &name, &edges),
@@ -330,11 +341,16 @@ fn places(
     };
     let deadlines = edges.iter().any(|e| e.after.is_some());
     if let Some(clock) = clock.filter(|_| deadlines) {
+        // A store has the variant by its name: by its number it is another one where the next program has one more.
+        let Some(variants) = variants(m, at, &name, &status) else {
+            return Err(Diag::unsupported(info.span, "a deadline of what has no variants"));
+        };
         let stay = m.record(
             at,
             &format!("{}Stay", super::kernel::upper(&name)),
-            vec![named("tag", LTy::Int), named("from", LTy::Time)],
+            vec![named("tag", variants.0.ty()), named("from", LTy::Time)],
         );
+        p.variants = Some(variants);
         let ty = p.by_key(stay.ty());
         let stays = stays_fn(m, at, &mut p, &stay);
         let zero = at.e(ExprKind::Int(0), LTy::Time);
@@ -414,6 +430,22 @@ fn tag(m: &mut Making<'_>, at: At, name: &str, status: &LTy) -> FnId {
     let arm = |tag| Arm { pat: Pat { steps: vec![PatStep::Tag { path: Vec::new(), ty, tag }] }, value: at.int(tag) };
     let body = at.choose(at.local(&x), (0..id32(variants)).map(arm).collect());
     m.func(at, &format!("{name}_tag"), &[x], body)
+}
+
+/// The variants of `status` by their names alone, and `fn (tag: Int)`: the one with this number.
+fn variants(m: &mut Making<'_>, at: At, name: &str, status: &LTy) -> Option<(Cases, FnId)> {
+    let LTy::Named(ty) = *status else { return None };
+    let TypeDef::Sum { variants } = &m.lir.ty(ty).def else { return None };
+    let names: Vec<String> = variants.iter().map(|v| v.name.clone()).collect();
+    let last = names.len().checked_sub(1)?;
+    let all =
+        m.sum(at, &format!("{}At", super::kernel::upper(name)), names.into_iter().map(|n| (n, Vec::new())).collect());
+    let tag = named("tag", LTy::Int);
+    let one = |i: usize| at.variant(&all, i, Vec::new());
+    let which =
+        (0..last).rev().fold(one(last), |others, i| at.if_else(at.eq(at.local(&tag), at.int(id32(i))), one(i), others));
+    let of = m.func(at, &format!("{name}_at"), &[tag], which);
+    Some((all, of))
 }
 
 /// `fn (from, to, via) -> Bool`: an edge says so.
@@ -532,7 +564,7 @@ fn stays_fn(m: &mut Making<'_>, at: At, p: &mut Places, stay: &Shape) -> FnId {
     let keys = at.prim(Prim::MapKeys, vec![at.local(&found)], LTy::list(key.1.clone()));
     let tag = at.prim(Prim::MapIndex, vec![at.local(&found), at.local(&key)], LTy::Int);
     let to = place(PlaceRoot::Local(out.0.clone()), vec![PlaceStep::MapKey(at.local(&key))], stay.ty());
-    let put = at.assign(to, at.record(stay, vec![tag, at.local(&params[1])]));
+    let put = at.assign(to, at.record(stay, vec![p.variant(at, tag), at.local(&params[1])]));
     let body = at.value(vec![read, start, at.for_(&key, keys, vec![put]), at.ret(at.local(&out))], ty);
     m.func(at, &format!("{}_stays", p.name), &params, body)
 }
@@ -541,7 +573,7 @@ fn stays_fn(m: &mut Making<'_>, at: At, p: &mut Places, stay: &Shape) -> FnId {
 fn stays(at: At, p: &Places, clock: Option<&Clock>, key: Expr, tag: Expr) -> Option<Stmt> {
     let ((since, stay, _), clock) = (p.since.as_ref()?, clock?);
     let to = place(PlaceRoot::State(*since), vec![PlaceStep::MapKey(key)], stay.ty());
-    Some(at.assign(to, at.record(stay, vec![tag, clock.now(at)])))
+    Some(at.assign(to, at.record(stay, vec![p.variant(at, tag), clock.now(at)])))
 }
 
 fn unless_legal(at: At, legal: FnId, [from, to, via]: [Expr; 3]) -> Stmt {
@@ -1029,7 +1061,8 @@ pub(super) fn deadlines<'p>(lir: &Lir, places: &'p [Places]) -> Vec<Deadline<'p>
         let edges = lir.flow(p.flow).edges.clone();
         edges.into_iter().filter_map(move |edge| {
             let (since, stay, _) = p.since.as_ref()?;
-            Some(Deadline { places: p, after: edge.after?, edge, since: *since, stay, rule: p.expire? })
+            let (variants, _) = p.variants.as_ref()?;
+            Some(Deadline { places: p, after: edge.after?, edge, since: *since, stay, variants, rule: p.expire? })
         })
     };
     places.iter().flat_map(of).collect()
@@ -1041,6 +1074,7 @@ pub(super) struct Deadline<'p> {
     pub(super) after: i128,
     pub(super) since: StateId,
     pub(super) stay: &'p Shape,
+    pub(super) variants: &'p Cases,
     pub(super) rule: RuleId,
 }
 

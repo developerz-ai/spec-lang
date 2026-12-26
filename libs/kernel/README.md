@@ -19,6 +19,8 @@ Words and values for code that runs without an operating system below it. `use k
 
 The suite is `spec-lang test libs/kernel/tests`.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - The engine runs all of it. `Bitmap` and `Ring` are printed in every language, a device in every test project as what its registers hold and what was written. No app has a device and no chip has seen this library yet.

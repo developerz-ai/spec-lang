@@ -28,6 +28,8 @@ export interface Route<W> {
   readonly params: readonly Param[];
   /** The parameter `by`, the first. */
   readonly by: rt.ParamInfo | undefined;
+  /** It has a label, so no line of the log says who asks. */
+  readonly hidesCaller: boolean;
 }
 
 /** The rule that does it, or the `fn` that answers. */
@@ -58,7 +60,7 @@ export interface Routes<W> {
 
 export function routesOf<W>(app: rt.App<W>): Routes<W> {
   const named = (param: string) => app.params.find((p) => p.name === param)?.decls ?? [];
-  const all = [...named("rules"), ...named("queries")].flatMap((d) => routes(d));
+  const all = [...named("rules"), ...named("queries")].flatMap((d) => routes(app, d));
   const callers = named("callers").flatMap((d) => (d.kind === "fn" ? keysOf(d.fn) : []));
   return { all, callers };
 }
@@ -70,8 +72,9 @@ function textOf(note: rt.Note): string {
   return value?.kind === "text" ? value.value : "";
 }
 
-function routes<W>(asks: Asks<W>): readonly Route<W>[] {
-  const { params, triggers } = calledOf(asks);
+function routes<W>(app: rt.App<W>, asks: Asks<W>): readonly Route<W>[] {
+  const { id, params, triggers } = calledOf(asks);
+  const hidesCaller = app.hidden?.calls[id]?.includes("by") === true;
   return ownTriggers(triggers ?? []).flatMap((note) => {
     const method = METHODS.find((m) => note.name === `http.${m.toLowerCase()}`);
     if (method === undefined) return [];
@@ -80,7 +83,7 @@ function routes<W>(asks: Asks<W>): readonly Route<W>[] {
     const other = method === "GET" || method === "DELETE" ? "query" : "body";
     const of = params.map((info, at): Param => ({ info, at, from: parts.includes(`{${info.name}}`) ? "path" : other }));
     const by = of.find((p) => p.info.name === "by")?.info;
-    return [{ method, path, parts, asks, params: of.filter((p) => p.info !== by), by }];
+    return [{ method, path, parts, asks, params: of.filter((p) => p.info !== by), by, hidesCaller }];
   });
 }
 

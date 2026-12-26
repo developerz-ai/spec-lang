@@ -40,13 +40,15 @@ export const Queued: rt.RecordType<Queued> = rt.record<Queued>("kernel.Queued", 
 /** type Entry */
 export type Entry =
   | { readonly kind: "Site0"; readonly gave: rt.Attempt<null> }
-  | { readonly kind: "Site1"; readonly gave: rt.Attempt<null> }
-  | { readonly kind: "Site2"; readonly gave: rt.Attempt<http.Reply> }
+  | { readonly kind: "Site1"; readonly gave: rt.Attempt<http.Reply> }
+  | { readonly kind: "Site2"; readonly gave: rt.Attempt<null> }
+  | { readonly kind: "Site3"; readonly gave: rt.Attempt<null> }
   | { readonly kind: "Since"; readonly at: bigint };
 export const Entry: rt.SumType<Entry> = rt.oneOf<Entry>("kernel.Entry", () => [
   rt.variant("Site0", [rt.field("gave", "gave", rt.attempt(rt.unit))]),
-  rt.variant("Site1", [rt.field("gave", "gave", rt.attempt(rt.unit))]),
-  rt.variant("Site2", [rt.field("gave", "gave", rt.attempt(http.Reply))]),
+  rt.variant("Site1", [rt.field("gave", "gave", rt.attempt(http.Reply))]),
+  rt.variant("Site2", [rt.field("gave", "gave", rt.attempt(rt.unit))]),
+  rt.variant("Site3", [rt.field("gave", "gave", rt.attempt(rt.unit))]),
   rt.variant("Since", [rt.field("at", "at", rt.time)]),
 ]);
 
@@ -67,7 +69,16 @@ export const Dead: rt.RecordType<Dead> = rt.record<Dead>("kernel.Dead", () => [
   rt.field("at", "at", rt.time),
 ]);
 
-/** type HttpCallEnd (http/contract.slg:41) */
+/** type Turn */
+export type Turn =
+  | { readonly kind: "Asked"; readonly number_: bigint }
+  | { readonly kind: "RunHttpCall"; readonly number_: bigint; readonly key: bigint };
+export const Turn: rt.SumType<Turn> = rt.oneOf<Turn>("kernel.Turn", () => [
+  rt.variant("Asked", [rt.field("number", "number_", rt.int)]),
+  rt.variant("RunHttpCall", [rt.field("number", "number_", rt.int), rt.field("key", "key", rt.int)]),
+]);
+
+/** type HttpCallEnd (http/contract.slg:46) */
 export type HttpCallEnd =
   | { readonly kind: "Live" }
   | { readonly kind: "Well"; readonly reply: http.Reply }
@@ -78,20 +89,34 @@ export const HttpCallEnd: rt.SumType<HttpCallEnd> = rt.oneOf<HttpCallEnd>("kerne
   rt.variant("Failed"),
 ]);
 
-/** type HttpCallRun (http/contract.slg:41) */
+/** type HttpCallArgs (http/contract.slg:46) */
+export interface HttpCallArgs {
+  readonly url: string;
+  readonly method: http.Method;
+  readonly body: string;
+  readonly headers: rt.OrdMap<string, string>;
+  readonly bearer: rt.Option<string>;
+  readonly keys: rt.OrdMap<string, string>;
+  readonly sign: rt.Option<string>;
+  readonly inside: boolean;
+}
+
+export const HttpCallArgs: rt.RecordType<HttpCallArgs> = rt.record<HttpCallArgs>("kernel.HttpCallArgs", () => [
+  rt.field("url", "url", rt.url),
+  rt.field("method", "method", http.Method),
+  rt.field("body", "body", rt.text),
+  rt.field("headers", "headers", rt.map(rt.text, rt.text)),
+  rt.field("bearer", "bearer", rt.option(rt.token)),
+  rt.field("keys", "keys", rt.map(rt.text, rt.token)),
+  rt.field("sign", "sign", rt.option(rt.text)),
+  rt.field("inside", "inside", rt.bool),
+]);
+
+/** type HttpCallRun (http/contract.slg:46) */
 export interface HttpCallRun {
   readonly number_: bigint;
   readonly key: bigint;
-  readonly args: readonly [
-    string,
-    http.Method,
-    string,
-    rt.OrdMap<string, string>,
-    rt.Option<string>,
-    rt.OrdMap<string, string>,
-    rt.Option<string>,
-    boolean,
-  ];
+  readonly args: HttpCallArgs;
   readonly attempt: bigint;
   readonly tries: bigint;
   readonly began: rt.Option<bigint>;
@@ -103,20 +128,7 @@ export interface HttpCallRun {
 export const HttpCallRun: rt.RecordType<HttpCallRun> = rt.record<HttpCallRun>("kernel.HttpCallRun", () => [
   rt.field("number", "number_", rt.int),
   rt.field("key", "key", rt.int),
-  rt.field(
-    "args",
-    "args",
-    rt.tuple(
-      rt.url,
-      http.Method,
-      rt.text,
-      rt.map(rt.text, rt.text),
-      rt.option(rt.token),
-      rt.map(rt.text, rt.token),
-      rt.option(rt.text),
-      rt.bool,
-    ),
-  ),
+  rt.field("args", "args", HttpCallArgs),
   rt.field("attempt", "attempt", rt.int),
   rt.field("tries", "tries", rt.int),
   rt.field("began", "began", rt.option(rt.time)),
@@ -125,7 +137,7 @@ export const HttpCallRun: rt.RecordType<HttpCallRun> = rt.record<HttpCallRun>("k
   rt.field("end", "end", HttpCallEnd),
 ]);
 
-/** type HttpCallStarted (http/contract.slg:41) */
+/** type HttpCallStarted (http/contract.slg:46) */
 export type HttpCallStarted =
   | { readonly kind: "Began"; readonly key: bigint }
   | { readonly kind: "Joined"; readonly key: bigint }
@@ -134,15 +146,6 @@ export const HttpCallStarted: rt.SumType<HttpCallStarted> = rt.oneOf<HttpCallSta
   rt.variant("Began", [rt.field("key", "key", rt.int)]),
   rt.variant("Joined", [rt.field("key", "key", rt.int)]),
   rt.variant("Known", [rt.field("reply", "reply", http.Reply)]),
-]);
-
-/** type Turn */
-export type Turn =
-  | { readonly kind: "Asked"; readonly at: bigint }
-  | { readonly kind: "RunHttpCall"; readonly number_: bigint; readonly key: bigint };
-export const Turn: rt.SumType<Turn> = rt.oneOf<Turn>("kernel.Turn", () => [
-  rt.variant("Asked", [rt.field("at", "at", rt.int)]),
-  rt.variant("RunHttpCall", [rt.field("number", "number_", rt.int), rt.field("key", "key", rt.int)]),
 ]);
 
 /** type What */
@@ -165,12 +168,12 @@ export function nextEvery(after: bigint, d: bigint): bigint {
   return rt.mul(rt.add(rt.divRound(after, d, "floor"), 1n), d);
 }
 
-/** fn http_call_said (http/contract.slg:41) */
+/** fn http_call_said (http/contract.slg:46) */
 export function httpCallSaid(key: bigint): string {
   return `#${key}`;
 }
 
-/** fn http_call_noted (http/contract.slg:41) */
+/** fn http_call_noted (http/contract.slg:46) */
 export function httpCallNoted(w: World, key: bigint, path: readonly bigint[]): rt.Option<Entry> {
   return w.httpCallRuns.at(key).journal.get(path);
 }
@@ -207,17 +210,7 @@ export function shopOrderLifeTags1(value: shop.Order, key0: bigint): rt.OrdMap<b
 
 /** fn ready */
 export function ready(w: World): readonly Turn[] {
-  const first: readonly Turn[] = [];
-  let live: readonly Turn[] = [];
-  for (const run of w.httpCallRuns.values()) {
-    if (
-      (run.end.kind === "Live" ? true : run.end.kind === "Well" ? false : false) &&
-      (run.sleeps.kind === "Some" ? false : true)
-    ) {
-      live = [...live, Turn.make("RunHttpCall", [run.number_, run.key])];
-    }
-  }
-  return [...first, ...rt.sortBy(live, (turn: Turn) => (turn.kind === "Asked" ? turn.at : turn.number_), rt.int)];
+  return w.awake.values();
 }
 
 /** fn who */
@@ -230,17 +223,34 @@ export function who(turn: Turn): string {
 
 /** fn unfinished */
 export function unfinished(w: World): bigint {
-  let count: bigint = BigInt(w.queue.length);
-  count = count + w.httpCallRuns.size;
-  return count;
+  return rt.sum([BigInt(w.queue.length), w.httpCallRuns.size]);
 }
 
 /** fn due */
 export function due(w: World): readonly Due[] {
-  return rt.sort([Due.make([rt.at(w.dueNext, 0n), What.make("Timer0")])], Due);
+  return rt.sort([Due.make([w.dueNext.at("shop.expire every(1min)"), What.make("Timer0")])], Due);
 }
 
-/** rule http_call_start (http/contract.slg:41) */
+/** rule http_call_indexed (http/contract.slg:46) */
+export function httpCallIndexed(w: World, key: bigint): null {
+  const subject = w.httpCallRuns.get(key);
+  if (subject.kind === "Some") {
+    const run = subject.value;
+    if (
+      (run.end.kind === "Live" ? true : run.end.kind === "Well" ? false : false) &&
+      (run.sleeps.kind === "Some" ? false : true)
+    ) {
+      w.awake = w.awake.set(run.number_, Turn.make("RunHttpCall", [run.number_, key]));
+    } else {
+      w.awake = w.awake.remove(run.number_);
+    }
+    return null;
+  }
+  w.awake = w.awake.remove(key);
+  return null;
+}
+
+/** rule http_call_start (http/contract.slg:46) */
 export function httpCallStart(
   w: World,
   url: string,
@@ -260,7 +270,7 @@ export function httpCallStart(
       HttpCallRun.make([
         w.counters.starts,
         runKey,
-        [url, method, body, headers, bearer, keys, sign, inside] as const,
+        HttpCallArgs.make([url, method, body, headers, bearer, keys, sign, inside]),
         1n,
         1n,
         rt.none,
@@ -269,24 +279,28 @@ export function httpCallStart(
         HttpCallEnd.make("Live"),
       ]),
     );
+    httpCallIndexed(w, runKey);
     w.counters = { ...w.counters, starts: rt.add(w.counters.starts, 1n) };
     return HttpCallStarted.make("Began", [runKey]);
   });
 }
 
-/** rule http_call_began (http/contract.slg:41) */
+/** rule http_call_began (http/contract.slg:46) */
 export function httpCallBegan(w: World, key: bigint): null {
   w.httpCallRuns = w.httpCallRuns.update(key, (httpCallRun) => ({ ...httpCallRun, began: rt.some(w.now) }));
   return null;
 }
 
-/** rule http_call_wake (http/contract.slg:41) */
+/** rule http_call_wake (http/contract.slg:46) */
 export function httpCallWake(w: World, key: bigint): null {
-  w.httpCallRuns = w.httpCallRuns.update(key, (httpCallRun) => ({ ...httpCallRun, sleeps: rt.none }));
-  return null;
+  return rt.atomic(w, () => {
+    w.httpCallRuns = w.httpCallRuns.update(key, (httpCallRun) => ({ ...httpCallRun, sleeps: rt.none }));
+    httpCallIndexed(w, key);
+    return null;
+  });
 }
 
-/** rule http_call_note (http/contract.slg:41) */
+/** rule http_call_note (http/contract.slg:46) */
 export function httpCallNote(w: World, key: bigint, path: readonly bigint[], entry: Entry): null {
   w.httpCallRuns = w.httpCallRuns.update(key, (httpCallRun) => ({
     ...httpCallRun,
@@ -295,25 +309,55 @@ export function httpCallNote(w: World, key: bigint, path: readonly bigint[], ent
   return null;
 }
 
-/** rule http_call_well (http/contract.slg:41) */
+/** rule http_call_well (http/contract.slg:46) */
 export function httpCallWell(w: World, key: bigint, _reply: http.Reply): null {
-  w.httpCallRuns = w.httpCallRuns.remove(key);
-  return null;
+  return rt.atomic(w, () => {
+    w.httpCallRuns = w.httpCallRuns.remove(key);
+    httpCallIndexed(w, key);
+    return null;
+  });
 }
 
-/** rule http_call_failed (http/contract.slg:41) */
+/** rule http_call_failed (http/contract.slg:46) */
 export function httpCallFailed(w: World, key: bigint, _error: string, shown: string, direct: boolean): boolean {
-  const run = w.httpCallRuns.at(key);
-  if (!direct) {
-    const _clause = -1n;
-    const text = `#${key}`;
-    w.dead = [
-      ...w.dead.filter((dead: Dead) => !(dead.task === "http.call" && dead.key === text)),
-      Dead.make(["http.call", text, run.attempt, shown, w.now]),
-    ];
-  }
-  w.httpCallRuns = w.httpCallRuns.remove(key);
-  return true;
+  return rt.atomic(w, () => {
+    const run = w.httpCallRuns.at(key);
+    if (!direct) {
+      const _clause = -1n;
+      const text = `#${key}`;
+      w.dead = [
+        ...w.dead.filter((dead: Dead) => !(dead.task === "http.call" && dead.key === text)),
+        Dead.make(["http.call", text, run.attempt, shown, w.now]),
+      ];
+    }
+    w.httpCallRuns = w.httpCallRuns.remove(key);
+    httpCallIndexed(w, key);
+    return true;
+  });
+}
+
+/** rule index */
+export function index(w: World): null {
+  return rt.atomic(w, () => {
+    w.awake = rt.OrdMap.empty<bigint, Turn>(rt.int);
+    for (const run of w.httpCallRuns.values()) {
+      httpCallIndexed(w, run.key);
+    }
+    w.dueNext = rt.OrdMap.of<string, bigint>(rt.text, [
+      [
+        "shop.expire every(1min)",
+        ((): bigint => {
+          const subject = w.dueNext.get("shop.expire every(1min)");
+          if (subject.kind === "Some") {
+            const kept = subject.value;
+            return kept;
+          }
+          return nextEvery(w.now, 60_000_000_000n);
+        })(),
+      ],
+    ]);
+    return null;
+  });
 }
 
 /** rule shop_order_life_moved (shop.slg:47) */
@@ -354,8 +398,10 @@ export function shopOrderLifeChanged(
 
 /** rule fired0 */
 export function fired0(w: World): null {
-  const value: bigint = nextEvery(rt.at(w.dueNext, 0n), 60_000_000_000n);
-  w.dueNext = rt.setAt(w.dueNext, 0n, value);
+  w.dueNext = w.dueNext.set(
+    "shop.expire every(1min)",
+    nextEvery(w.dueNext.at("shop.expire every(1min)"), 60_000_000_000n),
+  );
   return null;
 }
 
@@ -363,25 +409,23 @@ export function fired0(w: World): null {
 export function set(w: World, to: bigint): null {
   return rt.atomic(w, () => {
     w.now = to;
-    w.dueNext = [nextEvery(to, 60_000_000_000n)];
+    w.dueNext = rt.OrdMap.of<string, bigint>(rt.text, [["shop.expire every(1min)", nextEvery(to, 60_000_000_000n)]]);
     return null;
   });
 }
 
 /** rule take */
-export function take(w: World, at: bigint): Queued {
-  const taken = rt.at(w.queue, at);
-  w.queue = rt.removeAt(w.queue, at);
+export function take(w: World, number_: bigint): Queued {
+  const from = number_;
+  const taken = rt.at(w.queue, from);
+  w.queue = rt.removeAt(w.queue, from);
   return taken;
 }
 
 /** rule forget */
 export function forget(w: World): null {
   w.queue = [];
-  for (const run of w.httpCallRuns.values()) {
-    if (run.end.kind === "Live" ? true : run.end.kind === "Well" ? false : false) {
-      w.httpCallRuns = w.httpCallRuns.remove(run.key);
-    }
-  }
+  w.awake = rt.OrdMap.empty<bigint, Turn>(rt.int);
+  w.httpCallRuns = rt.OrdMap.empty<bigint, HttpCallRun>(rt.int);
   return null;
 }

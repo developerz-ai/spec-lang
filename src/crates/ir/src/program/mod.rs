@@ -1,7 +1,7 @@
 //! The declaration tables of a resolved program.
 
 mod app;
-mod causes;
+pub(crate) mod causes;
 mod check;
 mod code;
 mod data;
@@ -33,9 +33,10 @@ use crate::core::Core;
 use crate::expr::Lambda;
 use crate::ids::*;
 use crate::library::Library;
+use crate::lower::FREE_NAMES;
 use crate::names::NameUse;
 use crate::patterns::Regex;
-use crate::ty::Claim;
+use crate::ty::{Claim, Ty};
 use spec_lang_syntax::{FileId, Location, SourceMap, Span, ast};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -82,6 +83,8 @@ pub struct Program {
     /// The built-in `Result[T] = Ok(value: T) | Err(error)`: tag 0 is `Ok`, tag 1 `Err`.
     /// A trace step's `reply` is one; `Err` holds the failure.
     pub result_type: TypeId,
+    /// Stands where a written type means nothing, which is told: nothing more is said of it. No program that loads has it.
+    pub unknown_type: Option<TypeId>,
     /// What every program has without a `use`.
     pub core: Core,
     /// Every library a `use` loaded, in load order ([`crate::library`]).
@@ -236,6 +239,16 @@ impl Program {
         self.modules.iter().skip(1).flat_map(|m| m.decls.iter().copied())
     }
 
+    /// The types of which a rule takes or gives an owned value.
+    pub fn owned_types(&self) -> BTreeSet<TypeId> {
+        let of = |r: &RuleDecl| {
+            let given = r.params.iter().filter(|x| x.mode == Mode::Own).map(|x| &x.ty);
+            let types = given.chain(r.result.as_ref().filter(|_| r.result_own));
+            types.filter_map(|t| if let Ty::Named(t, _) = t { Some(*t) } else { None }).collect::<Vec<_>>()
+        };
+        self.rules.iter().flat_map(of).collect()
+    }
+
     /// What the program takes as true without showing it, `@assume("reason")`, each with the declaration that does.
     pub fn assumed(&self) -> impl Iterator<Item = (String, &str)> {
         let infos = self.own().map(|d| self.info(d));
@@ -269,6 +282,14 @@ impl Program {
     /// Whether core declares it.
     pub fn is_core(&self, info: &DeclInfo) -> bool {
         info.module == ModuleId(0)
+    }
+
+    /// Whether core has something that is called by this name alone: `now()`, `race(..)`.
+    pub fn has_free(&self, name: &str) -> bool {
+        let is_called = |d: &DeclRef| matches!(d, DeclRef::Fn(_) | DeclRef::Rule(_));
+        let mut core =
+            self.modules.iter().take(1).flat_map(|m| &m.decls).filter(|d| is_called(d)).map(|d| self.info(*d));
+        FREE_NAMES.contains(&name) || core.any(|info| info.is_pub && info.name == name)
     }
 
     /// A declaration by qualified name (`todo.board.done`) or by a dotted
@@ -350,6 +371,12 @@ impl Program {
     /// `path:line:col` of a span.
     pub fn location(&self, span: Span) -> Location {
         self.sources.location(span)
+    }
+
+    /// Whether this is a file of a library: whoever writes the program cannot change it.
+    pub fn is_of_a_library(&self, file: FileId) -> bool {
+        let path = self.sources.get(file).map(|f| f.path.as_str());
+        self.modules.iter().any(|m| m.library.is_some() && Some(m.path.as_str()) == path)
     }
 
     /// The source text a span covers.
@@ -465,6 +492,18 @@ impl Program {
             UseItem::Module { module, alias, .. } if *module == info.module => Some(format!("{alias}.{}", info.name)),
             _ => None,
         })
+    }
+
+    /// Whether module `m` declares something of this name.
+    pub fn declares(&self, m: ModuleId, name: &str) -> bool {
+        self.module(m).decls.iter().any(|d| self.info(*d).name == name)
+    }
+
+    /// Those of `name`, `name_2`, `name_3` that nothing in module `m` is called yet: what is written for somebody to paste
+    /// there is taken a second time too.
+    pub fn free_names<'p>(&'p self, m: ModuleId, name: &'p str) -> impl Iterator<Item = String> + 'p {
+        let names = std::iter::once(name.to_string()).chain((2..).map(move |n| format!("{name}_{n}")));
+        names.filter(move |name| !self.declares(m, name))
     }
 }
 

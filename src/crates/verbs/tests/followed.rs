@@ -124,7 +124,7 @@ const ROWS: &[(&str, &str, &str)] = &[
     ("rule f() -> Int = { return 1; } test t = { assert_eq!(f(), 1); }", "rule f() -> Int = { return 1; } test t = { assert f() == 1; }", ""),
     ("test t = { assert sold.size == 0, \"empty\"; }", "test t = { assert sold.size == 0; }", ""),
     ("rule f() = { fail No; } test t = { assert f() == fail No; }", "rule f() = { fail No; } test t = { f() -> fail No; }", ""),
-    ("rule f() = { sold.push(1); } law l(t: Trace) = t.states.all(s => s.sold.length >= 0);", "rule f() = { sold.push(1); } law l(t: Trace[f]) = t.states.all(s => s.sold.size >= 0);", ""),
+    ("rule f() = { sold.push(1); } law l(t: Trace) = t.states.all(s => s.sold.length < 1000);", "rule f() = { sold.push(1); } law l(t: Trace[f]) = t.states.all(s => s.sold.size < 1000);", ""),
 ];
 
 fn errors(project: &Project, text: &str) -> Vec<Diag> {

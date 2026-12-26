@@ -59,6 +59,12 @@ describe("a command", () => {
     expect(ran.cost.cpu).toBeGreaterThanOrEqual(1);
   }, 120_000);
 
+  it("that takes more and more memory is ended by what it and all it started hold", async () => {
+    const holds = "echo started >&2; { head -c 300000000 /dev/zero; sleep 90; } | tail";
+    const ran = await capture(["bash", "-c", holds], { ...far, memory: 0.2 });
+    expect([ran.code, ran.ended, ran.err]).toEqual([124, "memory", "started\n\nno answer in 0.2 GB of memory"]);
+  }, 120_000);
+
   it("that waits for ever is ended, with everything it started, because it uses no processor", async () => {
     const ran = await capture(["bash", "-c", "echo started; sleep 90 & sleep 90"], { ...far, idle: 2 });
     expect([ran.code, ran.ended, ran.out]).toEqual([124, "idle", "started\n"]);
@@ -73,8 +79,8 @@ describe("a command", () => {
   }, 120_000);
 
   it("is known by its group, whatever its name is", () => {
-    const line = "4242 (a) b (c) S 1 4240 4240 0 -1 4194560 1 2 3 4 150 50 1000 300 20 0 1 0 99 0 0";
-    expect(parseStat(line)).toEqual({ group: 4240, seconds: 15 });
+    const line = "4242 (a) b (c) S 1 4240 4240 0 -1 4194560 1 2 3 4 150 50 1000 300 20 0 1 0 99 0 3";
+    expect(parseStat(line)).toEqual({ group: 4240, seconds: 15, bytes: 12_288 });
   });
 
   it("gives its code, its output and what it cost", async () => {
@@ -134,7 +140,7 @@ describe("a side that answered", () => {
   const passes = (digest: string) => new Map([["m.t", { status: "pass" as const, digest }]]);
 
   it("is judged by the engine", () => {
-    expect(against(passes("a"), passes("a"), "ruby", "ran")).toEqual({ name: "ruby", problems: [], outcome: "ran" });
+    expect(against(passes("a"), passes("a"), "ruby", "ran")).toEqual({ name: "ruby", problems: [], outcome: "ran", compared: 1 });
     expect(against(passes("a"), passes("b"), "ruby", "known").problems).toHaveLength(1);
   });
 

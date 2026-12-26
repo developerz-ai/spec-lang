@@ -82,12 +82,12 @@ export function solveBody(
 ): readonly body.Body[] {
   rt.check(Step, step, "argument `step`");
   let now: body.Body = from;
-  let run: readonly body.Body[] = [from];
+  const run: body.Body[] = [from];
   let gone: bigint = rt.abs(step);
   while (gone <= span) {
     rt.turn();
     now = method(now, step);
-    run = [...run, now];
+    run.push(now);
     gone = rt.add(gone, rt.abs(step));
   }
   return rt.check(rt.list(body.Body), run);
@@ -100,6 +100,7 @@ export function rk4BodySlope(
   along: (a0: body.Body, a1: body.Slope, a2: number) => body.Body,
   dt: bigint,
 ): body.Body {
+  rt.turn();
   rt.check(body.Body, s, "argument `s`");
   const whole = seconds(dt);
   const first = slope(s);

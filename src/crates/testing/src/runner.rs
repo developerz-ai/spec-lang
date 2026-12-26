@@ -216,6 +216,15 @@ impl<'p> Runner<'p> {
         Some(self.ctx.watched.take())
     }
 
+    /// What the traces of `l` came to, without the tests that they start from: these may have gone where no trace goes. It
+    /// is for a runner that watches ([`Runner::watching`]).
+    pub fn came_of_traces(&mut self, l: LawId) -> Came {
+        // A start that cannot be built is said by the check.
+        let _ = self.ctx.given_of_law(l);
+        self.ctx.keeps_only_ends();
+        self.check(Check::Law(l)).came
+    }
+
     /// All that the traces of `l` take from the laws that narrow their starts, without running them: the worlds that
     /// those laws let in are drawn and asked, no rule is called, and it counts for no check. `more` are the numbers of the
     /// traces that `l` went on with when it ran ([`Begun::more`]). Where this and what `l` itself reads are the same in

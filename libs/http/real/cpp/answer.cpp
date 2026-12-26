@@ -63,17 +63,22 @@ std::pair<int, std::string> status_of(const std::string& name, const rt::meta::A
   return {409, name};
 }
 
-Answer refused(const rt::Failure& failure, const rt::meta::Answers& answers) {
+Answer refused(const rt::Failure& failure, const rt::meta::App& app) {
+  const auto& answers = app.answers.value();
   const auto [status, said] = status_of(failure.name, answers);
+  Members members;
   const auto error = std::ranges::find(answers.errors, said, &rt::meta::ErrorInfo::name);
-  if (error == answers.errors.end() || error->fields.empty()) return wrong(status, said);
-  const auto values = error->data(failure);
-  std::string data;
-  for (std::size_t i = 0; i < values.size(); ++i) {
-    const auto& field = error->fields.at(i);
-    data += (i == 0 ? "{" : ",") + as_json(field.name) + ":" + json((*field.type)(), values[i]);
+  if (error != answers.errors.end() && !error->fields.empty()) {
+    const auto values = error->data(failure);
+    std::string data;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      const auto& field = error->fields.at(i);
+      data += (i == 0 ? "{" : ",") + as_json(field.name) + ":" + json((*field.type)(), values[i]);
+    }
+    members.emplace_back("data", data + "}");
   }
-  return wrong(status, said, {{"data", data + "}"}});
+  if (const auto sentence = app.sentence_of(failure)) members.emplace_back("why", as_json(*sentence));
+  return wrong(status, said, members);
 }
 
 }  // namespace lib::http

@@ -11,8 +11,9 @@ import { matching, reads, shardOf, Tree } from "./inputs.ts";
 import { asked, COMMANDS, isLong, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
 import { changedSince, sinceMain } from "./main.ts";
 import { mends } from "./mends.ts";
+import { howLong } from "./run.ts";
 import { cachedKeys, compilerKey, counts, type Job, pack, scope } from "./scope.ts";
-import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
+import { COMMON_INPUTS, COMPILER_INPUTS, compilerWithout, PRINTERS } from "./sources.ts";
 import { keep, reuse, withoutTests } from "./target.ts";
 import { type Cache, left, superseded } from "./tidy.ts";
 import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
@@ -40,6 +41,14 @@ function embedded(file: string, tests: boolean): string[] {
 }
 
 describe("a leg's inputs", () => {
+  it("have the settings of every runtime, which `test` reads, and nothing else of a printer left out", () => {
+    const read = matching(compilerWithout(Object.values(PRINTERS)), treeFiles());
+    const of = (glob: string) => matching([glob], read);
+    expect(of(`src/crates/{${Object.values(PRINTERS).join(",")}}/**`)).toEqual([]);
+    expect(of("libs/*/real/{rust,ts,ruby,cpp}/**").every((f) => f.endsWith("/runtime.conf"))).toBe(true);
+    expect(of("libs/*/real/*/runtime.conf")).toEqual(matching(["libs/*/real/*/runtime.conf"], treeFiles()));
+  });
+
   it("a glob names files, and `!` takes some out again", () => {
     const files = ["src/a.rs", "src/tests/a.rs", "docs/a.md", ".github/x.yml"];
     expect(matching(["src/**", "!src/tests/**"], files)).toEqual(["src/a.rs"]);
@@ -187,6 +196,16 @@ describe("proofs of concept", () => {
         "scripts/poc/planted.ts",
       ]);
     }
+  });
+
+  it("a table of mistakes outside pocs/ is planted too", () => {
+    const tables = matching(["**/mistakes/table.json", "!pocs/**", "!scripts/**"], treeFiles()).map((f) =>
+      f.replace("/mistakes/table.json", ""),
+    );
+    const [leg] = select(["planted"]);
+    expect(tables.length).toBeGreaterThan(1);
+    expect(leg?.run.map((command) => command.replace(/^cd (\S+) .*/, "$1")).sort()).toEqual(tables.sort());
+    expect(leg?.run[0]).toBe("cd libs/control && bun ../../scripts/poc/planted.ts");
   });
 
   it("one with library runtimes of its own has its Rust and C++ type-checked and its Ruby called before every landing that prints them anew", () => {
@@ -494,11 +513,18 @@ describe("what earlier runs built", () => {
 
 describe("a leg before a landing", () => {
   it("is asked always, never, or when the landing changes the files it names", () => {
-    const [always, never, some] = [leg({ landing: true }), leg({}), leg({ landing: ["src/crates/{a,b}/**"] })];
+    // `strangers` has its numbers, as every leg of the table has once it has landed.
+    const name = "strangers";
+    const [always, never, some] = [leg({ name, landing: true }), leg({ name }), leg({ name, landing: ["src/crates/{a,b}/**"] })];
     const of = (changed?: string[]) => [always, never, some].map((l) => asked(l, changed));
     expect(of(["docs/x.md"])).toEqual([true, false, false]);
     expect(of(["docs/x.md", "src/crates/b/src/lib.rs"])).toEqual([true, false, true]);
     expect(of()).toEqual([true, false, true]);
+  });
+
+  it("is asked by the next landing, whatever that changes, when nobody has written down how much it asks", () => {
+    const fresh = leg({ name: "not-asked-yet" });
+    expect([fresh, ...parts({ ...fresh, shards: 2 })].map((l) => asked(l, ["docs/x.md"]))).toEqual([true, true, true]);
   });
 
   it("names files that are there", () => {
@@ -534,6 +560,11 @@ describe("select", () => {
 
 it("only a leg that nobody would wait for is left to CI for its length", () => {
   expect(LEGS.filter(isLong).map((l) => l.name)).toEqual(["same"]);
+});
+
+it("the time it will take is said with the machine it was measured on, and as a span where nothing has run yet", () => {
+  expect(howLong(12, true)).toBe("about 12 minutes by what they last took here");
+  expect(howLong(27, false)).toBe("27 to 41 minutes on a machine of GitHub with four cores");
 });
 
 describe("a machine without a tool", () => {

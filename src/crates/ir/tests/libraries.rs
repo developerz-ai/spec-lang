@@ -5,7 +5,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::*;
-use spec_lang_wire::Scratch;
+use spec_lang_wire::{Scratch, shown};
 use std::path::Path;
 
 /// A library root holding the given `<lib>/<file>` texts, for as long as its owner keeps it.
@@ -141,4 +141,21 @@ fn a_library_held_in_memory_needs_no_disk() {
     let p = spec_lang_ir::load_sources_with(sources, &path).unwrap_or_else(|f| panic!("{}", f.render()));
     assert!(p.library("small").is_some());
     assert!(p.find_decl("small.one").is_ok());
+}
+
+#[test]
+fn a_library_that_goes_before_one_of_the_toolchain_is_known() {
+    let own = LibPath::bundled().text_of("cli", "vocab.slg").unwrap();
+    let from = |text: String| {
+        let libs = root(&[("cli/vocab.slg", &text), ("bell/vocab.slg", BELL_VOCAB)]);
+        let path = LibPath { dirs: vec![libs.to_path_buf()], ..LibPath::bundled() };
+        // A module that lies as a library does is none.
+        let sources = [("m", "m.slg", "use cli;\nuse bell;\n"), ("libs.game.vocab", "libs/game/vocab.slg", "")];
+        let sources = sources.map(|(name, file, text)| (name.into(), file.into(), text.into()));
+        let p = load_sources_with(sources.into(), &path).unwrap_or_else(|f| panic!("{}", f.render()));
+        (stand_ins(&p.sources), shown(libs.join("cli")))
+    };
+    assert_eq!(from(own.clone()).0, [], "the same text is no other library");
+    let (found, cli) = from(own + "// older\n");
+    assert_eq!(found, [StandIn { name: "cli".into(), from: cli }]);
 }

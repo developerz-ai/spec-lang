@@ -43,13 +43,21 @@ pub rule join(from: Person, to: Person) = {
 }
 
 @why("a stamp is a promise")
-law no_stamp_is_lost(t: Trace[join]) =
-  t.steps.all(s => s.after.cards.values.sum() == s.before.cards.values.sum());
+law no_stamp_is_lost(t: Trace[buy | join]) =
+  t.steps.all(s => s.after.cards.values.sum() >= s.before.cards.values.sum());
+
+test a_cup_is_a_stamp = {
+  buy(Ana);
+  buy(Ana);
+  assert out.text == "Ana has 1\nAna has 2\n";
+}
 
 @given(cards -> Map(Ana -> 4, Bob -> 7))
 test two_cards_become_one = {
   join(Ana, to: Bob);
+  cards -> Map(Bob -> 11);
   assert out.text == "Bob has 11\n";
+  join(Bob, to: Ana) -> fail NoCard;
   join(Bob, to: Bob) -> fail SameCard;
 }
 

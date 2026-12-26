@@ -5,7 +5,7 @@ use super::machine::{Env, Halted, Machine};
 use super::run::{Ctx, run_from};
 use super::value::Value;
 use crate::node::Expr;
-use crate::program::{CaseTarget, CheckWhat, Lir};
+use crate::program::{CaseTarget, CheckWhat, Kernel, Lir};
 use spec_lang_ir::{FnId, RuleId};
 use spec_lang_world::{Config, Rng};
 use std::collections::BTreeMap;
@@ -98,9 +98,16 @@ fn values<'l>(m: &mut Machine<'l>, args: &'l [Option<Expr>]) -> Halted<'l, Vec<O
 }
 
 impl<'l> Machine<'l> {
-    /// `who` is called with what `env` holds.
+    /// `who` is called with what `env` holds. Of the kernel's own nobody asks for a call, and each has a world.
     pub(super) fn is_called(&mut self, who: Callee, env: &Env<'l>) {
-        if let Some(heard) = &mut self.heard {
+        let lir = self.lir;
+        let own = |k: &Kernel| match who {
+            Callee::Fn(f) => lir.func(f).info.module == lir.rule(k.take).info.module,
+            Callee::Rule(r) => lir.rule(r).info.module == lir.rule(k.take).info.module,
+        };
+        if let Some(heard) = &mut self.heard
+            && !lir.kernel.as_ref().is_some_and(own)
+        {
             let args = || env.vars.iter().map(|(_, v)| v.clone()).collect();
             heard.hear(who, || Call { args: args(), world: self.world.clone() });
         }

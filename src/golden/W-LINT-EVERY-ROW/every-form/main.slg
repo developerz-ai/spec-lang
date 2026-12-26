@@ -1,0 +1,561 @@
+use cli;
+use http;
+
+type User(admin: Bool = false, name: Text = "", last: Int = 0);
+type Order(owner: Id[User], what: Text, price: Int = 0, open: Bool = true, readers: Set[Id[User]] = Set());
+type Role = Staff | Shopper;
+
+state users: Map[Id[User], User];
+state roles: Map[Id[User], Role];
+state admins: Set[Id[User]];
+state passed: Int = 0;
+state latest: Int = 0;
+
+@access(owner -> all, staff -> read)
+state orders: Map[Int, Order];
+
+fn known(by: Id[User]) -> Bool = by in users;
+
+fn staff(by: Id[User]) -> Bool = by in users and users[by].admin;
+
+// Told: what goes out can hold rows of somebody else, and nothing settles who calls.
+
+@why("a loop at a shell, and nobody says who")
+@on(cli("everything"))
+rule everything() = {
+  for o in orders.values { out.line("{o.what}"); } //~ W-LINT-EVERY-ROW
+}
+
+@why("everybody who is there, by a subject")
+@access(known(by))
+@uses(orders.read)
+pub rule those_open(by: Id[User]) -> List[Order] = orders.values.filter(it.open); //~ W-LINT-EVERY-ROW
+
+@why("by the keys")
+@access(by in users)
+@on(cli("by-key"))
+rule by_key(by: Id[User]) = {
+  for no in orders.keys { out.line(orders[no].what); } //~ W-LINT-EVERY-ROW
+}
+
+@why("by the numbers up to the last")
+@access(by in users)
+@on(cli("by-number"))
+rule by_number(by: Id[User]) = {
+  for no in (1..=orders.size).list { out.line(orders[no].what); } //~ W-LINT-EVERY-ROW
+}
+
+@why("through a fn")
+@access(by in users)
+@uses(orders.read)
+pub rule as_text(by: Id[User]) -> Text = text_of(orders.values); //~ W-LINT-EVERY-ROW
+
+fn text_of(all: List[Order]) -> Text = all.map(line(it)).join(", ");
+
+fn line(o: Order) -> Text = "{o.owner}: {o.what}";
+
+@why("a var that gathers them")
+@access(by in users)
+@uses(orders.read)
+pub rule gathered(by: Id[User]) -> List[Text] = {
+  var found: List[Text] = [];
+  for e in orders.entries { //~ W-LINT-EVERY-ROW
+    if e.value.open { found.push(e.value.what); }
+  }
+  return found.sort();
+}
+
+@why("only one of the branches asks")
+@access(true)
+@uses(orders.read)
+pub rule all_or_mine(by: Id[User], all: Bool) -> List[Order] =
+  if all then orders.values else orders.values.filter(it.owner == by); //~ W-LINT-EVERY-ROW
+
+@why("what a private rule prints, somebody called for")
+@on(cli("shown"))
+rule shown() = {
+  show();
+}
+
+rule show() = {
+  for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+}
+
+@why("in groups, a text of one, all in one text")
+@access(by in users)
+@uses(orders.read)
+pub rule in_groups(by: Id[User]) -> Map[Id[User], List[Order]] = orders.values.group_by(it.owner); //~ W-LINT-EVERY-ROW
+
+@why("one of them, whosever it is")
+@access(by in users)
+@uses(orders.read)
+pub rule any_one(by: Id[User]) -> Text = orders.values.first.what else ""; //~ W-LINT-EVERY-ROW
+
+@why("all in one text")
+@access(by in users)
+@uses(orders.read)
+pub rule folded(by: Id[User]) -> Text = orders.values.fold("", (all, o) => "{all} {o.what}"); //~ W-LINT-EVERY-ROW
+
+@why("a role, or anybody")
+@access(staff(by) or by in users)
+@uses(orders.read)
+pub rule role_or_anybody(by: Id[User]) -> List[Order] = orders.values; //~ W-LINT-EVERY-ROW
+
+@why("that somebody asks is not who")
+@access(by != none)
+@uses(orders.read)
+pub rule not_nobody(by: Option[Id[User]]) -> List[Order] = orders.values; //~ W-LINT-EVERY-ROW
+
+@why("a guard that asks no more than that")
+@access(true)
+@guard(by in users else NotKnown)
+@uses(orders.read, users.read)
+pub rule guarded(by: Id[User]) -> List[Order] = orders.values; //~ W-LINT-EVERY-ROW
+
+@why("a search goes through those of everybody")
+@access(by in users)
+@uses(orders.read)
+pub rule search(by: Id[User], word: Text) -> List[Order] = orders.values.filter(it.what.contains(word)); //~ W-LINT-EVERY-ROW
+
+@why("a match that asks whether there is somebody")
+@access(true)
+@uses(orders.read)
+pub rule for_somebody(by: Option[Id[User]]) -> List[Order] = match by {
+  Some(_) => orders.values; //~ W-LINT-EVERY-ROW
+  none => [];
+}
+
+@why("who owns one has the others for it")
+@access(orders[no].owner == by)
+@uses(orders.read)
+pub rule beside(by: Id[User], no: Int) -> List[Order] = orders.values.filter(it.what == orders[no].what); //~ W-LINT-EVERY-ROW
+
+@why("the role is sent away, the others are told")
+@access(true)
+@uses(orders.read, users.read)
+pub rule the_others(by: Id[User]) -> List[Order] = {
+  if staff(by) { return []; }
+  return orders.values; //~ W-LINT-EVERY-ROW
+}
+
+@why("the data of an error is told too")
+@access(by in users)
+@fails(Taken)
+@uses(orders.read)
+pub rule take(by: Id[User], no: Int) = {
+  if no in orders { fail Taken(orders.values.map(it.what).join(", ")); } //~ W-LINT-EVERY-ROW
+}
+
+type Taken(others: Text);
+
+// Told: one row, by a key that somebody gave.
+
+@why("as it is")
+@access(by in users)
+@uses(orders.read)
+pub rule by_its_number(by: Id[User], no: Int) -> Order = orders[no]; //~ W-LINT-EVERY-ROW
+
+@why("known is not whose")
+@access(by in users)
+@on(cli("what-of"))
+rule what_of(by: Id[User], no: Int) = { out.line(orders[no].what); } //~ W-LINT-EVERY-ROW
+
+@why("nobody says who")
+@on(cli("what-of-anybody"))
+rule what_of_anybody(no: Int) = { out.line("{orders[no].what}"); } //~ W-LINT-EVERY-ROW
+
+@on(http.get("/orders/{no}"))
+pub fn asked_without_by(no: Int) -> Order = orders[no]; //~ W-LINT-EVERY-ROW
+
+@why("a guard on when is not on whose")
+@access(by in users)
+@guard(orders[no].open else Closed)
+@uses(orders.read)
+pub rule while_open(by: Id[User], no: Int) -> Text = orders[no].what; //~ W-LINT-EVERY-ROW
+
+@why("get")
+@access(by in users)
+@uses(orders.read)
+pub rule maybe_one(by: Id[User], no: Int) -> Option[Order] = orders.get(no); //~ W-LINT-EVERY-ROW
+
+@why("a key made of what was given")
+@access(by in users)
+@uses(orders.read)
+pub rule on_a_page(by: Id[User], page: Int) -> Text = {
+  let no = page * 10 + 1;
+  let o = orders[no]; //~ W-LINT-EVERY-ROW
+  return "{o.owner}: {o.what}";
+}
+
+@why("many keys")
+@access(by in users)
+@on(cli("two-of-them"))
+rule two_of_them(by: Id[User], a: Int, b: Int) = { for no in [a, b] { out.line(orders[no].what); } } //~ W-LINT-EVERY-ROW
+
+@why("through a fn")
+@access(by in users)
+@uses(orders.read)
+pub rule one_as_text(by: Id[User], no: Int) -> Text = with_a_mark(no);
+
+fn with_a_mark(no: Int) -> Text = "{orders[no].what}!"; //~ W-LINT-EVERY-ROW
+
+@why("only the other branch asks")
+@access(true)
+@uses(orders.read)
+pub rule theirs_and_others(by: Id[User], no: Int) -> Text = {
+  if orders[no].owner == by { return orders[no].what; }
+  return "not yours: {orders[no].what}"; //~ W-LINT-EVERY-ROW
+}
+
+@why("or anybody who is there")
+@access(orders[no].owner == by or by in users)
+@uses(orders.read)
+pub rule theirs_or_there(by: Id[User], no: Int) -> Order = orders[no]; //~ W-LINT-EVERY-ROW
+
+@why("through a rule of another module that cannot ask")
+@access(by in users)
+@on(cli("by-another"))
+rule by_another(by: Id[User], no: Int) = { out.line(for_another(no).what); }
+
+@why("one for another module")
+@uses(orders.read)
+pub rule for_another(no: Int) -> Order = orders[no]; //~ W-LINT-EVERY-ROW
+
+@why("a number")
+@access(by in users)
+@uses(orders.read)
+pub rule price_of(by: Id[User], no: Int) -> Int = orders[no].price; //~ W-LINT-EVERY-ROW
+
+// Not told.
+
+@why("each order has a row")
+@access(by in users)
+@uses(orders.write)
+pub rule place(by: Id[User], what: Text) -> Int = {
+  let no = (orders.keys.max() else 0) + 1;
+  orders[no] = Order(by, what: what);
+  return no;
+}
+
+@access(true)
+pub fn mine(by: Id[User]) -> List[Order] = orders.values;
+
+@why("such a `fn` is asked")
+@access(true)
+@uses(orders.read)
+pub rule asked(by: Id[User]) -> List[Order] = mine(by);
+
+@why("theirs, or a role")
+@access(by in users)
+@uses(orders.read, users.read)
+pub rule theirs_or_role(by: Id[User]) -> List[Order] = orders.values.filter(it.owner == by or staff(by));
+
+@why("the role that the state names")
+@access(staff(by))
+@uses(orders.read)
+pub rule to_staff(by: Id[User]) -> List[Order] = orders.values;
+
+fn boss(by: Id[User]) -> Bool = staff(by) and users[by].name == "b";
+
+@why("a role made of it")
+@access(boss(by))
+@uses(orders.read)
+pub rule to_the_boss(by: Id[User]) -> List[Order] = orders.values;
+
+@why("the same by the hand of another rule")
+@access(true)
+@on(cli("to-staff"))
+rule shown_to_staff(by: Id[User]) = {
+  for o in to_staff(by) { out.line(o.what); }
+}
+
+@why("what the role asks, in words of its own")
+@access(roles[by].is(Staff))
+@uses(orders.read)
+pub rule role_in_words(by: Id[User]) -> List[Order] = orders.values;
+
+@why("a set of those who may")
+@access(by in admins)
+@uses(orders.read)
+pub rule to_admins(by: Id[User]) -> List[Order] = orders.values;
+
+const first: Id[User] = Id(1);
+
+@why("one person")
+@access(by == first)
+@uses(orders.read)
+pub rule to_the_first(by: Id[User]) -> List[Order] = orders.values;
+
+fn clerk(by: Id[User]) -> Bool = match roles[by] {
+  Staff => true;
+  Shopper => false;
+}
+
+@why("a subject with a match")
+@access(clerk(by))
+@uses(orders.read)
+pub rule to_clerks(by: Id[User]) -> List[Order] = orders.values;
+
+fn chief(by: Id[User]) -> Bool = {
+  let u = users[by];
+  return u.admin;
+}
+
+@why("a subject with a block")
+@access(chief(by))
+@uses(orders.read)
+pub rule to_the_chief(by: Id[User]) -> List[Order] = orders.values;
+
+@why("a loop that asks each")
+@access(true)
+@on(cli("mine"))
+rule in_a_loop(by: Id[User]) = {
+  for o in orders.values {
+    if o.owner == by { out.line(o.what); }
+  }
+}
+
+@why("whoever is no role is sent away")
+@access(true)
+@uses(orders.read, users.read)
+pub rule sent_away(by: Id[User]) -> List[Order] = {
+  if not staff(by) { fail NotFound; }
+  return orders.values;
+}
+
+@why("whoever has less is told theirs")
+@access(true)
+@uses(orders.read, roles.read)
+pub rule sent_on(by: Id[User]) -> List[Order] = {
+  if roles[by] == Shopper { return orders.values.filter(it.owner == by); }
+  return orders.values;
+}
+
+@why("a match on who they are")
+@access(by in users)
+@uses(orders.read, roles.read)
+pub rule by_role(by: Id[User]) -> List[Order] = match roles[by] {
+  Staff => orders.values;
+  Shopper => orders.values.filter(it.owner == by);
+}
+
+@why("maybe nobody asks")
+@access(true)
+@uses(orders.read)
+pub rule maybe_nobody(by: Option[Id[User]]) -> List[Order] = match by {
+  Some(u) => orders.values.filter(it.owner == u);
+  none => [];
+}
+
+@why("a guard by the role")
+@access(true)
+@guard(staff(by) else NotStaff)
+@uses(orders.read, users.read)
+pub rule behind_a_guard(by: Id[User]) -> List[Order] = orders.values;
+
+@why("a var that gathers theirs")
+@access(true)
+@uses(orders.read, passed.write, users.read)
+pub rule theirs_gathered(by: Id[User]) -> List[Text] = {
+  var found: List[Text] = [];
+  for o in orders.values {
+    if o.owner != by and not staff(by) { passed = passed + 1; } else { found.push(o.what); }
+  }
+  return found;
+}
+
+@why("in groups, then theirs")
+@access(true)
+@uses(orders.read)
+pub rule their_group(by: Id[User]) -> List[Order] = orders.values.group_by(it.owner)[by] else [];
+
+@why("those of a team")
+@access(true)
+@uses(orders.read, users.read)
+pub rule of_the_team(by: Id[User]) -> List[Order] = {
+  let team = users.keys.filter(users[it].name == users[by].name);
+  return orders.values.filter(it.owner in team);
+}
+
+@why("of whoever another module names")
+@uses(orders.read)
+pub rule of_somebody(user: Id[User]) -> List[Order] = orders.values.filter(it.owner == user);
+
+type Shop(owner: Id[User]);
+
+@access(owner -> all)
+state shops: Map[Int, Shop];
+
+@why("whoever has the shop sees what is ordered there")
+@access(shops[no].owner == by)
+@uses(orders.read)
+pub rule of_the_shop(by: Id[User], no: Int) -> List[Order] = orders.values.filter(it.price == no);
+
+@why("one by its key")
+@access(orders[no].owner == by)
+@uses(orders.read)
+pub rule one(by: Id[User], no: Int) -> Order = orders[no];
+
+@why("how many, whether there is one, how much, three ways")
+@access(by in users)
+@uses(orders.read)
+pub rule numbers(by: Id[User]) -> (Int, Bool, Int, Int) = {
+  var much = 0;
+  for o in orders.values { much = much + o.price; }
+  return (orders.size, orders.values.any(it.open), much, orders.values.fold(0, (n, o) => n + o.price));
+}
+
+// One row, and somebody asks whose it is, or nobody gave the key.
+
+@why("or the role")
+@access(orders[no].owner == by or staff(by))
+@uses(orders.read)
+pub rule theirs_or_the_role(by: Id[User], no: Int) -> Order = orders[no];
+
+@why("a guard")
+@access(true)
+@guard(orders[no].owner == by else NotYours)
+@uses(orders.read)
+pub rule one_behind_a_guard(by: Id[User], no: Int) -> Order = orders[no];
+
+@why("on the way")
+@access(true)
+@uses(orders.read)
+pub rule one_on_the_way(by: Id[User], no: Int) -> Order = {
+  let o = orders[no];
+  if o.owner != by { fail NotFound; }
+  return o;
+}
+
+@why("those it is shown to")
+@access(by in orders[no].readers)
+@uses(orders.read)
+pub rule shown_to(by: Id[User], no: Int) -> Order = orders[no];
+
+@why("a subject of the two")
+@access(may_see(by, orders[no]))
+@uses(orders.read)
+pub rule seen_by_two(by: Id[User], no: Int) -> Order = orders[no];
+
+fn may_see(by: Id[User], o: Order) -> Bool = o.open or o.owner == by;
+
+@why("a subject of the key")
+@access(owns(by, no))
+@uses(orders.read)
+pub rule one_owned(by: Id[User], no: Int) -> Order = orders[no];
+
+fn owns(by: Id[User], no: Int) -> Bool = orders[no].owner == by;
+
+@why("theirs or one that everybody may see")
+@access(orders[no].open or orders[no].owner == by)
+@uses(orders.read)
+pub rule open_or_theirs(by: Id[User], no: Int) -> Order = orders[no];
+
+@why("one that everybody may see")
+@access(orders[no].open)
+@uses(orders.read)
+pub rule open_to_all(no: Int) -> Order = orders[no];
+
+@why("written: whoever may not finds none")
+@access(true)
+@on(cli("closed"))
+rule closed(by: Id[User], no: Int) = {
+  out.line("closed: {orders[no].what}");
+  orders[no].open = false;
+}
+
+@why("taken out")
+@access(true)
+@uses(orders[no].write)
+pub rule taken_out(by: Id[User], no: Int) -> Order = {
+  let o = orders[no];
+  orders.remove(no);
+  return o;
+}
+
+@why("by the rule that asks")
+@access(true)
+@on(cli("closed-by-another"))
+rule closed_by_another(by: Id[User], no: Int) = {
+  closed(by, no: no);
+  out.line(orders[no].what);
+}
+
+@why("made just now")
+@access(by in users)
+@on(cli("placed"))
+rule placed(by: Id[User], what: Text) = {
+  let no = place(by, what: what);
+  out.line(orders[no].what);
+}
+
+@why("made with a number that was given")
+@access(true)
+@uses(orders[no].write)
+pub rule put(by: Id[User], no: Int, what: Text) -> Order = {
+  orders[no] = Order(by, what: what);
+  return orders[no];
+}
+
+@why("a key of theirs")
+@access(true)
+@uses(orders.read, users.read)
+pub rule their_last(by: Id[User]) -> Order = orders[users[by].last];
+
+@why("a key that is stored")
+@access(by in users)
+@uses(latest.read, orders.read)
+pub rule the_latest(by: Id[User]) -> Order = orders[latest];
+
+@why("only whether there is one, and when")
+@access(by in users)
+@guard(orders[no].open else Closed)
+@uses(orders.read)
+pub rule there_and_dear(by: Id[User], no: Int) -> Bool = no in orders and orders[no].price > 3;
+
+@why("the role")
+@access(staff(by))
+@uses(orders.read)
+pub rule one_to_staff(by: Id[User], no: Int) -> Order = orders[no];
+
+@why("a write that gives nothing back")
+@access(true)
+@uses(orders[no].write)
+pub rule shut(by: Id[User], no: Int) = { orders[no].open = false; }
+
+type Pass(order: Id[User], what: Text);
+
+@access(order -> all)
+state passes: Map[Token, Pass];
+
+@why("whoever has the token was given it")
+@access(true)
+@uses(passes.read)
+pub rule by_token(t: Token) -> Text = passes[t].what;
+
+@on(every(1h))
+rule hourly_latest() = { out.line(orders[latest].what); }
+
+@why("theirs or refused, in one")
+@access(true)
+@uses(orders.read)
+pub rule theirs_or_none(by: Id[User], no: Int) -> Text = if orders[no].owner == by then orders[no].what else "none of yours";
+
+@why("a timer calls for nobody, and so does an event")
+@on(every(1h))
+rule hourly() = {
+  done.emit(orders.size);
+  for o in orders.values { out.line(o.what); }
+}
+
+event done(no: Int);
+
+@on(done)
+rule heard(no: Int) = {
+  for o in orders.values.filter(it.price == no) { out.line(o.what); }
+}
+
+@given(users -> Map(Id(1) -> User()))
+test an_order_has_the_next_number = {
+  place(Id(1), what: "tea") -> 1;
+}

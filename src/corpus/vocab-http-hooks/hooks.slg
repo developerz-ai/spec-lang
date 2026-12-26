@@ -24,8 +24,8 @@ state said: Map[Id[Order], List[Said]];
 task tell(order: Id[Order]) = {
   let answer = match try_call(http.call(
     SHOP,
-    body: "{order}",
-    headers: Map("key" -> "{order}"),
+    body: order.text,
+    headers: Map("key" -> order.text),
     sign: Some(KEY),
   )) {
     Ok(reply) => if reply.ok() then Took(reply.body) else Refused(reply.status);
@@ -69,7 +69,7 @@ test an_answer_that_is_lost_was_asked_for = {
   place(Id(7));
   tasks.drain();
   assert said[Id(7)] == [Nobody, Took("")] and open == Set();
-  assert http.calls.map(it.headers["key"]) == ["Id(7)", "Id(7)"];
+  assert http.calls.map(it.headers["key"]) == ["7", "7"];
 }
 
 test a_request_that_is_lost_came_nowhere = {

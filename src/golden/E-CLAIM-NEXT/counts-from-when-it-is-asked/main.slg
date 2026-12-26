@@ -1,0 +1,20 @@
+// The one timer is due at one time, whenever it is asked before; the other a while after whoever asks.
+@allows(on) note second(d: Time) = next_second;
+@allows(on) note later(d: Time) = next_later;
+
+fn next_second(after: Time, d: Time) -> Time = (after.div(d * 2, floor) + 1) * (d * 2);
+
+fn next_later(after: Time, d: Time) -> Time = after + d * 2; //~ E-CLAIM-NEXT
+
+state rings: Int = 0;
+
+@on(second(5s))
+rule ring() = { rings = rings + 1; }
+
+@on(later(5s))
+rule ring_later() = { rings = rings + 10; }
+
+test it_rings = {
+  clock.advance(5s);
+  assert rings == 0;
+}

@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use spec_lang_testing::{Config, Status};
-use spec_lang_verbs::story::{Story, stories};
+use spec_lang_verbs::story::{Story, Word, stories};
 use spec_lang_verbs::{Overlay, Project};
 use std::path::{Path, PathBuf};
 
@@ -169,7 +169,7 @@ fn what_has_no_words_is_quoted() {
         let text = format!("{SHOP}law odd(t: Trace[place | refund]) = {body};\n");
         of("odd", &text, "m.odd").claims.pop().unwrap()
     };
-    assert_eq!(claim("t.steps.size >= 0"), "`t.steps.size >= 0`");
+    assert_eq!(claim("t.steps.size < 1000"), "`t.steps.size < 1000`");
     let of_a_step = claim("t.steps.all(s => s.before.orders == s.after.orders or s.reply.is(Ok(_)))");
     assert_eq!(of_a_step, "after every step, orders before is orders after, or `s.reply` is ok");
     let nested =
@@ -266,4 +266,50 @@ law nobody(t: Trace[add]) = t.steps.all(s => s.after.users.size == 0);
     assert!(told.contains(shown), "{told}");
     assert!(told.contains("caller->>m_m: add(?pii, key: ?secret)"), "{told}");
     assert!(of("hidden", text, "m.one").text().contains("Where    key is a secret\n"));
+}
+
+/// Who is refused in a story hears what the app says to them, in the text of a test and in a run that breaks a law; an
+/// error without a sentence goes by its name.
+#[test]
+fn a_refusal_in_the_words_of_the_app() {
+    let text = "\
+use errors;
+error NotPaid(no: Int) = \"ticket {no} is not paid\";
+state paid: Set[Int];
+state left: Int = 0;
+@guard(no in paid else NotPaid(no))
+@uses(left.write, paid.read)
+rule leave(no: 1..=3) = { left = left + 1; }
+@guard(no > 1 else TooLow)
+@uses(paid.write)
+rule pay(no: 1..=3) = { paid.insert(no); }
+test unpaid = { leave(2) -> fail NotPaid(2); leave(3) -> fail NotPaid; pay(1) -> fail TooLow; }
+law nobody_waits(t: Trace[leave | pay]) = t.steps.all(s => s.reply.is(Ok(_)));
+";
+    let story = of("sentence", text, "m.unpaid");
+    let then: Vec<&str> = story.lines.iter().filter(|l| l.word == Word::Then).map(|l| l.text.as_str()).collect();
+    let by_name = ["it is refused: not paid", "it is refused: too low"];
+    assert_eq!(then, ["it is refused: ticket 2 is not paid", by_name[0], by_name[1]]);
+    let broken = of("sentence", text, "m.nobody_waits").text();
+    let refused = broken.lines().rfind(|l| l.contains("it is refused: ")).unwrap().to_string();
+    assert!(refused.contains("is not paid") || refused.contains("too low"), "{broken}");
+}
+
+/// `is` between two claims read as one of a thing: "paid is 1 is lost is less than 5".
+#[test]
+fn a_claim_that_goes_with_another_is_told_so() {
+    let says = |claim: &str| {
+        let text = format!("test when(lost: 0..=9, late: Bool) = {{ assert {claim}; }}\n");
+        let story = of("claims", &text, "m.when").text();
+        story.lines().find_map(|l| l.trim().strip_prefix("Then     ")).unwrap_or_else(|| panic!("{story}")).to_string()
+    };
+    assert_eq!(says("(lost + 1 == 1) == (lost < 1)"), "(lost + 1) is 1 exactly when lost is less than 1");
+    assert_eq!(
+        says("(lost < 5) == (not (lost >= 5))"),
+        "lost is less than 5 exactly when it is not so that lost is at least 5"
+    );
+    assert_eq!(says("late == (late and lost >= 0)"), "late exactly when (late, and lost is at least 0)");
+    assert_eq!(says("(lost < 5) != (lost > 4)"), "lost is less than 5 or else, and never both, lost is more than 4");
+    assert_eq!(says("(lost < 10) == true"), "lost is less than 10");
+    assert_eq!(says("(lost > 9) == false"), "it is not so that lost is more than 9");
 }

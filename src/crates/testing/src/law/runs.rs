@@ -2,6 +2,7 @@
 
 use super::Law;
 use crate::counterexample::{BrokenPair, BrokenTrace, Counterexample};
+use crate::lasted::lasted;
 use crate::scenario::Ctx;
 use crate::trace::{Choice, Pair, Start, TraceRun, Turn, as_far_as_it_goes, replay};
 use spec_lang_diag::Diag;
@@ -95,6 +96,11 @@ impl Runs {
     /// The steps of the longest.
     pub(super) fn steps(&self) -> usize {
         self.all().map(|run| run.steps.len()).max().unwrap_or(0)
+    }
+
+    /// The time that passed in the one where it is the most.
+    pub(super) fn lasted(&self) -> i128 {
+        self.all().map(lasted).max().unwrap_or(0)
     }
 
     /// Why one of them went no further.

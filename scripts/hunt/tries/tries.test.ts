@@ -1,0 +1,155 @@
+import { describe, expect, it } from "bun:test";
+import { Rng } from "../rng.ts";
+import { draw, less, type Shop, type Stmt, textOf, triesOf } from "./shop.ts";
+import { type Ask, alone, plansOf, tried, unclaimed } from "./world.ts";
+
+const WORLD = ["begin(7, n: 2)", 'pay(7, at: url"https://shop.example/")'];
+const ONE = [WORLD];
+
+/** What the engine says of the rows of one test: each `found` as it prints a text. */
+const saying = (...rows: string[]): string =>
+  JSON.stringify({
+    diagnostics: rows.map((found) => ({ code: "F-CASE", severity: "failure", message: "", found: JSON.stringify(found) })),
+    result: { checks: rows.map((_, i) => ({ check: `shop.probe_0 case[${i}]`, diagnostic: i })) },
+  });
+type Flags = { isAnother?: boolean; isByHand?: boolean; isOver?: boolean; failsOtherwise?: boolean; calls?: number };
+const row = (states: string, calls: string[], f: Flags = {}): string =>
+  `${!!f.isAnother} ${!!f.isByHand} ${!!f.isOver} ${!!f.failsOtherwise} ${f.calls ?? 2}\n${states}\n${JSON.stringify(calls)}`;
+const answering =
+  (...rows: string[]): Ask =>
+  async () =>
+    saying(...rows);
+
+const call = (site: string): Stmt => ({ head: `http.call(at, body: "${site} {order}", inside: true);` });
+const shop = (...body: Stmt[]): Shop => ({
+  decls: new Map([
+    ["count", "state count: Map[No, Int];"],
+    ["paid", "state paid: Set[No];"],
+  ]),
+  places: ["count"],
+  given: "",
+  tasks: [{ name: "settle", notes: ["@retry(3, backoff: 10ms, on: Unreachable)"], params: "", body }],
+});
+
+describe("a shop whose task is tried again", () => {
+  it("is the same for the same seed and number", () => {
+    expect(textOf(draw(new Rng(3, 7)))).toBe(textOf(draw(new Rng(3, 7))));
+    expect(textOf(draw(new Rng(3, 7)))).not.toBe(textOf(draw(new Rng(3, 8))));
+  });
+
+  it("asks somebody in `settle`, is tried again or started again, and has only what it names", () => {
+    for (let i = 0; i < 60; i++) {
+      const text = textOf(draw(new Rng(1, i)));
+      const settle = text.slice(text.indexOf("task settle"));
+      expect(settle).toContain("http.call(at, ");
+      expect(text).toMatch(/@(retry|idempotent)\([^\n]*\)\n(@[^\n]*\n)*task settle/);
+      for (const [, name] of text.matchAll(/^(?:state|rule|fn|event) (\w+)/gm)) {
+        if (name === "paid" || name?.startsWith("on_")) continue;
+        expect(text.match(new RegExp(`\\b${name}\\b`, "g"))?.length, `${name} in\n${text}`).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it("is cut down by a statement, by the block around some, and by a note", () => {
+    const whole = shop({ head: "if order in paid", body: [call("a"), call("b")] }, call("c"));
+    const bodies = [...less(whole)].map((s) =>
+      s.tasks[0]?.body.map((x) => (x.body === undefined ? x.head : [x.head, ...x.body.map((y) => y.head)])),
+    );
+    const [a, b, c] = ["a", "b", "c"].map((x) => call(x).head);
+    const asks = "if order in paid";
+    // The one note of `settle` stays: without it nobody tries it again.
+    expect(bodies).toEqual([[c], [a, b, c], [[asks, b], c], [[asks, a], c], [[asks, a, b]]] as typeof bodies);
+  });
+
+  it("says how often it is tried", () => {
+    expect(triesOf(shop())).toBe(3);
+    expect(triesOf({ ...shop(), tasks: [] })).toBe(1);
+  });
+});
+
+describe("a run that lost answers", () => {
+  it("loses each alone, each two, as many in a row as there are tries, and twice as many", () => {
+    const plans = plansOf(2);
+    expect(plans).toContain("x");
+    expect(plans).toContain(". . x");
+    expect(plans).toContain("x . x");
+    expect(plans).toContain(". . . x x");
+    expect(plans).toContain("x x x x");
+    expect(new Set(plans).size).toBe(plans.length);
+  });
+
+  it("is held against the one that lost none", async () => {
+    const whole = row("count = Map(7 -> 3)", ["a 7 Map()"], { calls: 1 });
+    const of = async (failed: string) => {
+      const said = await tried(answering(whole, failed), shop(), ["x"], ONE);
+      if ("broken" in said) throw new Error(said.broken);
+      return [said.asked, said.red?.kind, said.red?.isByHand];
+    };
+    expect(await of(row("count = Map(7 -> 3)", ["a 7 Map()"]))).toEqual([1, undefined, undefined]);
+    expect(await of(row("count = Map(7 -> 4)", ["a 7 Map()"]))).toEqual([1, "state", false]);
+    expect(await of(row("count = Map(7 -> 3)", []))).toEqual([1, "call", false]);
+    expect(await of(row("count = Map(7 -> 3)", ["a 7 Map()", "b 7 Map()"], { isByHand: true }))).toEqual([1, "call", true]);
+    // Over for good: a finding only when it is not for the answers that it lost.
+    expect(await of(row("count = Map()", [], { isOver: true }))).toEqual([0, undefined, undefined]);
+    expect(await of(row("count = Map()", [], { isOver: true, failsOtherwise: true }))).toEqual([0, "never ends", false]);
+    // Begun anew it is another run, and a plan that names a call which was never made lost nothing.
+    expect(await of(row("count = Map(7 -> 4)", [], { isAnother: true }))).toEqual([0, undefined, undefined]);
+    expect(await of(row("count = Map(7 -> 4)", [], { calls: 0 }))).toEqual([0, undefined, undefined]);
+  });
+
+  it("may say another thing behind ` ~ `, which is a text and no other call", async () => {
+    const [whole, failed] = ["2", "3"].map((n) => row("count = Map()", [`a 7 ~ ${n} Map()`]));
+    const said = await tried(answering(whole as string, failed as string), shop(), ["x"], ONE);
+    expect("red" in said && said.red?.kind).toBe("text");
+  });
+
+  it("is broken when the program is none", async () => {
+    const ask: Ask = async () => JSON.stringify({ diagnostics: [{ code: "E-PARSE", severity: "error", message: "no" }], result: {} });
+    expect(await tried(ask, shop(), ["x"], ONE)).toEqual({ broken: "E-PARSE no" });
+  });
+});
+
+describe("a find that the check does not claim to see", () => {
+  const red = { world: 0, plan: "x", kind: "call" as const, isByHand: false, whole: `count = Map()\n["b 7 Map()"]`, failed: "" };
+  const same = row("count = Map()", ["b 7 Map()"]);
+
+  it("goes a way that the first try did not take: without it nothing is red", async () => {
+    const asks: string[] = [];
+    const ask: Ask = async (text) => {
+      asks.push(text);
+      return saying(same, same);
+    };
+    expect(await unclaimed(ask, shop({ head: "if order in paid", body: [call("a")] }, call("b")), red)).toBe("way");
+    expect(asks[0]).not.toContain('"a {order}"');
+  });
+
+  it("is one that it claims where the first try went that way, or nothing branches", async () => {
+    const other = row("count = Map()", []);
+    expect(await unclaimed(answering(other, other), shop({ head: "if order in paid", body: [call("a")] }, call("b")), red)).toBeUndefined();
+    expect(await unclaimed(answering(same, same), shop(call("a"), call("b")), red)).toBeUndefined();
+  });
+
+  it("fails in what it calls for what a step took away, also with a guard of its own that lets it through", async () => {
+    const never = { ...red, kind: "never ends" as const };
+    const dead = row("count = Map()", [], { isOver: true, failsOtherwise: true });
+    const guard = { head: "let x = count[order] else fail Gone;" };
+    const calls = { head: "let y = need_count(order);" };
+    const engine: Ask = async (text) => saying(same, /need_count|count\[order\] else fail/.test(text) ? dead : same);
+    expect(await unclaimed(engine, shop(calls, call("b")), never)).toBe("called");
+    expect(await unclaimed(engine, shop(guard, calls, call("b")), never)).toBe("called");
+    expect(await unclaimed(engine, shop(guard, call("b")), never)).toBeUndefined();
+  });
+
+  it("saves a number made of the whole state with the record: with another number nothing is red", async () => {
+    const saves = (of: string) => ({ ...shop({ head: `set_count(order, to: x.with(got: ${of}));` }, call("b")) });
+    const ask: Ask = async (text) => (text.includes("count.size") ? saying(same, row("count = Map()", [])) : saying(same, same));
+    expect(await unclaimed(ask, saves("count.size"), red)).toBe("whole");
+    expect(await unclaimed(ask, saves("x.got"), red)).toBeUndefined();
+  });
+
+  it("has a run beside it", async () => {
+    const beside = shop({ head: "part1.start(order, given: 1, at: at);" }, call("b"));
+    expect(await unclaimed(answering(same, same), beside, red)).toBe("beside");
+    expect(alone(beside).tasks[0]?.body[0]?.head).toBe("part1(order, given: 1, at: at);");
+  });
+});

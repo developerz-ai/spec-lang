@@ -2,5 +2,5 @@
 kind counter -> Int {
   pub state this: Int = body;
   pub fn double() -> Int = this * 2;
-  fn half() -> Int = this / 2;
+  fn half() -> Int = this.div(2, floor);
 }

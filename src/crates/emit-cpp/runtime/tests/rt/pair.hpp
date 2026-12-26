@@ -78,6 +78,7 @@ class PairSuite : public Base {
       std::optional<Close> close = Close::draw(rng, def.traced, def.things, i);
       const auto watched = this->watching(one.machine, one.walk, law);
       for (std::uint64_t step = 0; step < this->config_.steps && !one.walk.stopped; ++step) {
+        if (one.walk.steps.size() >= kLong) break;
         std::optional<Choice> choice = drawn(one, rng, law, close ? &*close : nullptr);
         if (!choice) break;
         choice->order = rng.state();

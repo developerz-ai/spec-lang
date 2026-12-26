@@ -1,0 +1,30 @@
+// A start fails where the key was used for something else. Where every argument is in the key it never does.
+state sent: Int = 0;
+
+rule send(n: Int) = { sent = sent + n; }
+
+@idempotent(order)
+task pay(order: Int, n: Int) = { send(n); }
+
+@idempotent((order, n))
+task note(order: Int, n: Int) = { send(n); }
+
+rule paid(id: Int, n: Int) -> Int = {
+  pay.start(id, n: n);
+  return n;
+}
+
+rule noted(id: Int, n: Int) -> Int = {
+  note.start(id, n: n);
+  return n;
+}
+
+rule either(id: Int, n: Int) -> Int = { return paid(id, n: n) else -1; }
+rule always(id: Int, n: Int) -> Int = { return noted(id, n: n) else -1; } //~ W-LINT-DEAD-ELSE
+
+test another_order_with_the_same_key = {
+  assert either(1, n: 5) == 5;
+  assert either(1, n: 6) == -1;
+  assert always(1, n: 5) == 5;
+  assert always(1, n: 6) == 6;
+}

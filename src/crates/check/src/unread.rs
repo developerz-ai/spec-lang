@@ -22,7 +22,8 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
         })
         .collect();
     // What a part of a use of a kind asks for, its kind says.
-    for Body { d, lets, .. } in bodies.iter().filter(|b| !b.open && !p.is_part(b.d)) {
+    for body in bodies.iter().filter(|b| !b.open && !p.is_part(b.d)) {
+        let d = &body.d;
         let info = p.info(*d);
         let params = match d {
             DeclRef::Fn(f) if p.func(*f).body.foreign().is_none() => &p.func(*f).params[..],
@@ -44,7 +45,20 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
                 out.push(Diag::warning("W-LINT-UNUSED-PARAM", at, what).with_decl(p.qualified(info)).with_note(note));
             }
         }
-        for (name, span) in lets {
+        for arm in &body.binds {
+            // `A(n) | B(n) => n` is an arm for each side, and the `n` it reads is said to be that of one of them.
+            let is_read = |name: &str| arm.iter().any(|(n, at)| *n == name && read.contains(&word(*at)));
+            for (name, at) in arm.iter().filter(|(name, _)| !is_read(name)) {
+                // The names of a template are none of the program's.
+                if binder(p, *at, name).is_none() {
+                    continue;
+                }
+                let what = format!("nothing reads `{name}`");
+                let d = Diag::warning("W-LINT-UNUSED-LOCAL", *at, what).with_decl(p.qualified(info));
+                out.push(d.with_edit(*at, "_"));
+            }
+        }
+        for (name, span) in &body.lets {
             let Some(at) = binder(p, *span, name) else { continue };
             if !read.contains(&word(at)) {
                 let what = format!("nothing reads `{name}`");
@@ -81,11 +95,39 @@ fn gives_owned(p: &Program, e: &Expr) -> bool {
     }
 }
 
+type Bound<'p> = Vec<(&'p str, Span)>;
+
+/// What the arms bind, those together that are one in the source.
+fn arms<'p>(arms: impl Iterator<Item = (usize, &'p Pattern)>, out: &mut Vec<Bound<'p>>) {
+    let mut last = None;
+    for (of, pattern) in arms {
+        if last.replace(of) != Some(of) {
+            out.push(Vec::new());
+        }
+        out.last_mut().into_iter().for_each(|names| bound(pattern, names));
+    }
+}
+
+/// The names that a pattern binds.
+fn bound<'p>(pattern: &'p Pattern, out: &mut Bound<'p>) {
+    match pattern {
+        Pattern::Bind(name, at) => out.push((name, *at)),
+        Pattern::Variant { args, .. }
+        | Pattern::Record { args, .. }
+        | Pattern::Failure { args, .. }
+        | Pattern::Call { args, .. } => args.iter().for_each(|a| bound(&a.pattern, out)),
+        Pattern::Tuple(parts, _) => parts.iter().for_each(|x| bound(x, out)),
+        Pattern::Wild | Pattern::Value(_) | Pattern::Range { .. } => {}
+    }
+}
+
 /// What the bodies of a declaration bind and write.
 struct Body<'p> {
     d: DeclRef,
     /// Each `let` and `var`, and its statement.
     lets: Vec<(&'p str, Span)>,
+    /// The names that the pattern of an arm of the source binds, and where, those of every side of a `|`.
+    binds: Vec<Bound<'p>>,
     /// The first word of each place that a statement writes without reading it.
     writes: Vec<Word>,
     /// It has a hole.
@@ -94,11 +136,12 @@ struct Body<'p> {
 
 impl<'p> Body<'p> {
     fn of(p: &'p Program, d: DeclRef) -> Self {
-        let mut body = Body { d, lets: Vec::new(), writes: Vec::new(), open: false };
+        let mut body = Body { d, lets: Vec::new(), binds: Vec::new(), writes: Vec::new(), open: false };
         let mut met = |s: &'p Stmt| match &s.kind {
             // An owned value is held, whoever reads it.
             StmtKind::Let { value, .. } if gives_owned(p, value) => {}
             StmtKind::Let { name, .. } => body.lets.push((name, s.span)),
+            StmtKind::Match { arms: all, .. } => arms(all.iter().map(|a| (a.of, &a.pattern)), &mut body.binds),
             StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } | StmtKind::MemberCall { place, .. } => {
                 body.writes.push(word(place.span))
             }
@@ -108,11 +151,17 @@ impl<'p> Body<'p> {
         exprs.iter().for_each(|e| walk_stmts_in_expr(p, e, &mut met));
         let steps = if let DeclRef::Test(t) = d { Some(&p.test(t).body) } else { None };
         steps.into_iter().for_each(|b| walk_stmts_in_block(p, b, &mut met));
-        let mut open = false;
-        let mut hole = |e: &'p Expr| open |= matches!(e.kind, ExprKind::Hole { .. });
+        let (mut open, mut binds) = (false, Vec::new());
+        let mut hole = |e: &'p Expr| match &e.kind {
+            ExprKind::Hole { .. } => open = true,
+            ExprKind::Is { pattern, .. } => arms([(0, &**pattern)].into_iter(), &mut binds),
+            ExprKind::Match { arms: all, .. } => arms(all.iter().map(|a| (a.of, &a.pattern)), &mut binds),
+            _ => {}
+        };
         exprs.iter().for_each(|e| walk_expr(p, e, &mut hole));
         steps.into_iter().for_each(|b| walk_block(p, b, &mut hole));
         body.open = open;
+        body.binds.extend(binds);
         body
     }
 }

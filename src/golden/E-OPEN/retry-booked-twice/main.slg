@@ -1,0 +1,18 @@
+// The next try reads what this one has written: a second month for one payment.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+state until: Map[Int, Time];
+
+rule renewed(who: Int, to: Time) = {
+  until[who] = to;
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task renew(order: Int, who: Int) = {
+  http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{order}"));
+  renewed(who, to: until[who] + 30d); //~ E-OPEN
+  http.call(BANK, body: "mail {who}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+}

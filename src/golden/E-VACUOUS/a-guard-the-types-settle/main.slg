@@ -1,0 +1,45 @@
+// The written types settle these guards, so they refuse nobody, or everybody. What a named constant holds is left out:
+// whoever edits it changes the answer.
+type Floor = 1..=9;
+type Lift(at: Floor, doors: 1..<3);
+state lift: Lift = Lift(1, doors: 1);
+const TOP: Int = 9;
+
+@guard(1 <= to <= 9 else NoSuchFloor) //~ E-VACUOUS
+rule call(to: Floor) = {
+  lift.at = to;
+}
+
+@guard(to > 9 else TooLow) //~ E-VACUOUS
+rule fly(to: Floor) = {
+  lift.at = to;
+}
+
+@guard(lift.doors < 3 and to >= 0 else Stuck) //~ E-VACUOUS
+rule open(to: Floor) = {
+  lift.at = to;
+}
+
+@access(by == by) //~ E-VACUOUS
+rule stop(by: Id[Floor]) = {
+  lift.at = 1;
+}
+
+@pre(n >= 1) //~ E-VACUOUS
+fn next(n: Floor) -> Int = n + 1;
+
+@access(true)
+@guard(
+  to != lift.at else Here,
+  to < TOP else Closed,
+  to <= TOP else Closed,
+  lift.doors <= 1 else Wide,
+)
+rule go(to: Floor) = {
+  lift.at = to;
+}
+
+test moves = {
+  go(4);
+  assert lift.at == 4 and next(3) == 4;
+}

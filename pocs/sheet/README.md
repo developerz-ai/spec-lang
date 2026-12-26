@@ -85,6 +85,7 @@ The mistakes stand in [`mistakes/table.json`](mistakes/table.json), each a chang
 | signs of the same strength are grouped from the right: `10-3-2` is read as `10-(3-2)` | `tests.functions.two_signs_are_read_back` |
 | an edit that is taken back is not kept, so it can never be done again | `command.every_edit_has_its_words` |
 | the last line of a file is dropped when no line break ends it | `command.a_file_comes_out_as_it_was_typed` |
+| the letters of a cell are counted from 0: `B1` is read as the first column | `cell.a_name_is_read_as_its_cell`, `tests.formulas.written_and_read_again`, `tests.contents.a_formula_shown_and_typed_again`, `tests.contents.shown_and_typed_again_in_pieces` |
 
 What comes back is a history, shortened. For the undo that is an edit like any other:
 

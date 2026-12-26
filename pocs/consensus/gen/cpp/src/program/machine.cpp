@@ -26,6 +26,14 @@ std::unique_ptr<Out> Out::clone() const {
   return std::make_unique<Out>(*this);
 }
 
+std::unique_ptr<Out> Out::goes_on() const {
+  return clone();
+}
+
+bool Out::same(const Out& other) const {
+  return typeid(*this) == typeid(other);
+}
+
 void PretendOut::line(const rt::Text& text) {
   rt::push(sent, text);
 }
@@ -38,6 +46,17 @@ std::unique_ptr<Out> PretendOut::clone() const {
   return std::make_unique<PretendOut>(*this);
 }
 
+std::unique_ptr<Out> PretendOut::goes_on() const {
+  auto next = std::make_unique<PretendOut>(*this);
+  next->sent = sent_at_first;
+  return next;
+}
+
+bool PretendOut::same(const Out& other) const {
+  const auto* that = dynamic_cast<const PretendOut*>(&other);
+  return that != nullptr && sent == that->sent;
+}
+
 Machine::Machine() {
   out = std::make_unique<PretendOut>();
   world.world = slg_program::raft::cluster::START();
@@ -47,6 +66,10 @@ Machine::Machine() {
   rt::claim(valid(world.world), "the initial value of raft.cluster.world");
   rt::claim(slg_program::raft::model::valid_server_no(world.me), "the initial value of raft.node.me");
   rt::claim(valid(world.here), "the initial value of raft.node.here");
+}
+
+bool Machine::take_over(const Machine& end, const Machine& began, const std::vector<int>& own) {
+  return (rt::among(own, 0) || rt::takes(out, end.out, began.out));
 }
 
 }  // namespace program

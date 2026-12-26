@@ -1,4 +1,4 @@
-fn count(n: Int) -> Int = if n == 0 then 0 else count(n - 1) + 1; //~ E-RUNTIME E-RUNTIME
+fn count(n: Int) -> Int = if n == 0 then 0 else count(n - 1) + 1; //~ E-RUNTIME
 
 @cases((5) -> 5, (-1) -> 0)
 pub fn endless(n: Int) -> Int = count(n);

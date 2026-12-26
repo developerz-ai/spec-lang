@@ -27,6 +27,8 @@ export type Answer = {
   blamed?: Map<string, string>;
   /** The errors of a program that never ran, which says nothing against anybody. */
   refused?: Placed[];
+  /** What the checker warned of, a line each. */
+  warned?: string[];
   finding?: Finding;
   /** A check came to the end of its steps or its memory, which printed code has none of. */
   bounded?: boolean;
@@ -40,6 +42,8 @@ export const LIMITS: Limits = { cpu: 20, idle: 60, clock: 600 };
 /** How much is sampled: by the engine and the evaluator, and by the targets, whose judge asks for the defaults. */
 export const FEW = ["--runs", "10", "--traces", "10", "--steps", "12"];
 const LEAST = ["--runs", "1", "--traces", "1", "--steps", "1"];
+/** Two traces of hundreds of calls: what a world and a list of steps become on the way. */
+const LONG = ["--runs", "1", "--traces", "2", "--steps", "400"];
 
 /** A message without what is of one program: names in quotes, numbers and texts. */
 const general = (text: string): string =>
@@ -76,6 +80,8 @@ export class Sides {
   private readonly versions = new Map<string, string>();
   private readonly own: string;
   private asked = 0;
+  /** Why the targets gave no answer, once for each program that one gave none of. */
+  readonly whySilent: string[] = [];
 
   constructor(
     readonly spec: string,
@@ -120,6 +126,8 @@ export class Sides {
     const ran = await this.spoken(path, few, jobs, more);
     const reply = replyOf(ran.out);
     if (reply === undefined) {
+      // As long as that, a program may well take all of its time; the memory is bounded in the engine.
+      if (ran.ended !== undefined && few === LONG) return { refused: [] };
       // A timer of seconds and a step of days is work for minutes, and worlds for gigabytes: then a run of one step ends.
       if (isSpent(ran) && few === FEW && (await this.engine(path, LEAST, jobs, more)).finding === undefined) return { refused: [] };
       return { finding: problem("engine", died(ran), ran.err) };
@@ -137,7 +145,9 @@ export class Sides {
       const decl = diagnostic === undefined ? undefined : reply.diagnostics[diagnostic]?.decl;
       if (decl !== undefined) blamed.set(check, decl);
     }
-    return { checks, blamed, bounded: reply.diagnostics.some((d) => /budget ran out|more than (64 MiB|ten million)/.test(d.message)) };
+    const warned = reply.diagnostics.filter((d) => /^W-/.test(d.code)).map((d) => `${d.code} ${d.message}`);
+    const bounded = reply.diagnostics.some((d) => d.limit === "steps" || d.limit === "size" || d.limit === "kept");
+    return { checks, blamed, warned, bounded };
   }
 
   /** A program in which each `fn` that another module uses says how it fails, as the checker offers to write it. */
@@ -163,6 +173,13 @@ export class Sides {
     return this.engineToo("tree", "with `--coverage` it says something else", alone, this.engine(path, FEW, "1", ["--coverage"]));
   }
 
+  /** Whether the engine and the evaluator say the same of long traces. */
+  async long(path: string): Promise<Said> {
+    const answer = await this.engine(path, LONG);
+    if (answer.checks === undefined || answer.finding !== undefined) return answer.finding ?? SILENT;
+    return this.lir(path, answer.checks, LONG);
+  }
+
   private async engineToo(side: string, kind: string, alone: Checks, asked: Promise<Answer>): Promise<Said> {
     const answer = await asked;
     // Four at once share the time, and a run that is out of it has said nothing.
@@ -171,13 +188,13 @@ export class Sides {
   }
 
   /** What the evaluator of the LIR says of a program that the engine has taken. */
-  async lir(path: string, engine: Checks): Promise<Said> {
+  async lir(path: string, engine: Checks, counts = FEW): Promise<Said> {
     const ask = (few: string[]) => this.run(["lir", path, "--eval", "--json", "--digests", "--jobs", "1", ...few]);
-    const ran = await ask(FEW);
+    const ran = await ask(counts);
     const answered = sideChecks(ran.out);
     if (engine.size === 0 && ran.code === 0) return undefined;
     // The two count their steps each in its own way, so a run near the end of them may end in one alone.
-    if (/evaluation budget ran out/.test(ran.out)) return SILENT;
+    if (/"limit":"steps"/.test(ran.out)) return SILENT;
     // As with the engine: what is only long ends when it is asked for little.
     if (isSpent(ran) && !isSpent(await ask(LEAST))) return SILENT;
     if (answered.size === 0) {
@@ -228,7 +245,12 @@ export class Sides {
       const half = Math.ceil(texts.length / 2);
       return [...(await this.target(target, texts.slice(0, half))), ...(await this.target(target, texts.slice(half)))];
     }
-    return programs.map((p) => ofSide(target, sides.get(p.name)));
+    return programs.map((p) => {
+      const side = sides.get(p.name);
+      const said = ofSide(target, side);
+      if (said === SILENT) this.whySilent.push(whyOf(side));
+      return said;
+    });
   }
 }
 
@@ -257,6 +279,13 @@ function otherCodes(engine: Checks, side: Checks): Finding | undefined {
 
 /** Whether the printer has no form for something in the program. */
 const isRefused = (side: Side): boolean => side.problems[0] === "does not print" && side.problems.join("\n").includes("E-UNSUPPORTED");
+
+/** Why there is no answer: what the printer has no form for, or how the clock ended it. */
+export function whyOf(side: Side | undefined): string {
+  const said = (side?.problems ?? ["the judge names no such program"]).join("\n");
+  const [, form] = /E-UNSUPPORTED\W*(?:unsupported: )?([^\n]*)/.exec(said) ?? [];
+  return form === undefined ? said.split("\n").slice(0, 2).join(": ") : `E-UNSUPPORTED: ${form}`;
+}
 
 /** What a target's side of the judge says. */
 function ofSide(target: string, side: Side | undefined): Said {

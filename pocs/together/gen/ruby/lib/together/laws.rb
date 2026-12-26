@@ -163,20 +163,16 @@ module Together
 
     # fn erasers (together/laws.slg:94)
     def self.erasers(log)
-      by = Spec::Maps::EMPTY
+      by = Spec::Maps::EMPTY.dup
       log.each do |c|
         erased_in(c).each do |key|
-          by = Spec::Maps.put(
-            by,
-            key,
-            Spec::Sets.union(
-              begin
-                Spec::Maps.at(by, key)
-              rescue Spec::Failure
-                Spec::Sets::EMPTY
-              end,
-              Spec::Sets.of([c.name])
-            )
+          by[key] = Spec::Sets.union(
+            begin
+              Spec::Maps.at(by, key)
+            rescue Spec::Failure
+              Spec::Sets::EMPTY
+            end,
+            Spec::Sets.of([c.name])
           )
         end
       end
@@ -200,7 +196,7 @@ module Together
     # fn undone (together/laws.slg:108)
     # @why the edits whose last word is that they are undone
     def self.undone(log)
-      gone = Spec::Sets::EMPTY
+      gone = Spec::Sets::EMPTY.dup
       log.each do |c|
         subject = c.act
         case subject
@@ -208,10 +204,10 @@ module Together
 
         when Together::Model::Act::Undo
           no = subject.no
-          gone = Spec::Sets.add(gone, Together::Model::Name.new(by: c.name.by, no:))
+          gone.insert(Together::Model::Name.new(by: c.name.by, no:))
         when Together::Model::Act::Redo
           no2 = subject.no
-          gone = gone - [Together::Model::Name.new(by: c.name.by, no: no2)]
+          gone.delete(Together::Model::Name.new(by: c.name.by, no: no2))
         end
       end
       gone

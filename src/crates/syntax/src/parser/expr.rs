@@ -288,13 +288,17 @@ impl Parser<'_> {
         }
     }
 
-    /// `?atom: NAME | NUM | TEXT | "?" NAME | "(" args? ")" | "[" args? "]"`.
+    /// `?atom: NAME | NUM | TEXT | "true" | "false" | "?" NAME | "(" args? ")" | "[" args? "]"`.
     fn atom(&mut self) -> PResult<Expr> {
         let t = self.tok();
         match t.kind {
             TokenKind::Word if !is_reserved(self.text_of(t)) => {
                 self.bump();
                 Ok(Expr::new(ExprKind::Name(self.text_of(t).to_string()), t.span))
+            }
+            TokenKind::Word if matches!(self.text_of(t), "true" | "false") => {
+                self.bump();
+                Ok(Expr::new(ExprKind::Bool(self.text_of(t) == "true"), t.span))
             }
             TokenKind::Num => {
                 self.bump();

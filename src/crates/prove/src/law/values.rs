@@ -74,7 +74,7 @@ impl<'l> Lister<'_, 'l> {
                     }
                     maps.extend(more);
                 }
-                maps.into_iter().map(|m| Value::Map(Rc::new(m))).collect()
+                maps.into_iter().map(|m| Value::Map(m.into())).collect()
             }
             DTy::Len { of, lo, hi } => {
                 let DTy::List(item) = &**of else { return None };

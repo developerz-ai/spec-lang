@@ -1,0 +1,26 @@
+// A name in a pattern that nothing reads: `_` says that it is not looked at. A name that stands on both sides of a `|` is
+// one name.
+type Shape = Circle(r: Int) | Square(side: Int) | Box(w: Int, h: Int);
+
+fn wide(s: Shape) -> Int = match s {
+  Circle(r) | Square(r) => r;
+  Box(w, h) => w; //~ W-LINT-UNUSED-LOCAL
+}
+
+fn is_round(s: Shape) -> Bool = s.is(Circle(r)); //~ W-LINT-UNUSED-LOCAL
+
+fn told(s: Shape) -> Text = {
+  match s {
+    Circle(r) => { return "{r}"; }
+    other => { return "none"; } //~ W-LINT-UNUSED-LOCAL
+  }
+}
+
+fn high(s: Shape) -> Int = if s.is(Box(_, h)) and h > 3 then h else 0;
+
+test t = {
+  assert wide(Box(1, h: 2)) == 1
+    and is_round(Circle(1))
+    and told(Circle(2)) == "2"
+    and high(Box(1, h: 4)) == 4;
+}

@@ -1,16 +1,19 @@
-//! The test a counterexample brings is one: pasted under the law it is read, it runs, and it is red at its `assert`
-//! until the law holds of that run.
+//! The test a counterexample brings is one: pasted under the law it is taken without a word, no error and no warning, and
+//! it is red at its `assert` until the law holds of that run. Where calls and an `assert` cannot say it, there is none.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_check::{check, lint};
+use spec_lang_diag::contract::Counterexample;
 use spec_lang_ir::load_sources;
 use spec_lang_testing::{CheckResult, Config, Kind, Status, run_all};
-use spec_lang_types::Checked;
 
 const STOCK: &str = "pub type Fruit = Apple | Pear;
+pub type Basket(fruit: Fruit);
 
 state held: Int = 0;
 
+@uses(held.write)
 pub rule hold(n: Int) = { held = held + n; }
 rule lose() = { held = 0; }
 ";
@@ -32,20 +35,39 @@ note counted(most: Int) {
 }
 ";
 
-/// Every check of a module `m` that may use the modules `shop.stock` and `words`, in source order.
-fn checks(text: &str) -> Vec<CheckResult> {
-    let files = [("shop.stock", STOCK), ("words", WORDS), ("m", text)]
-        .map(|(m, text)| (m.into(), format!("{m}.slg"), text.into()));
-    let p = load_sources(files.to_vec()).unwrap_or_else(|f| panic!("{}\n{text}", f.render()));
-    run_all(&Checked::typed(p).unwrap(), Config { jobs: 1, ..Config::default() }).checks
+/// Every check of a module `m` that may use the modules `shop.stock` and `words`, in source order, and what the check of
+/// the program warns of.
+fn checks(text: &str) -> (Vec<CheckResult>, Vec<String>) {
+    all_checks(text, None)
 }
 
-/// The test that the red law of `text` brings, and how that one ends when it is pasted.
+/// The same with a module `desk` that uses `m`.
+fn all_checks(text: &str, desk: Option<&str>) -> (Vec<CheckResult>, Vec<String>) {
+    let files =
+        [("shop.stock", STOCK), ("words", WORDS), ("m", text)].into_iter().chain(desk.map(|text| ("desk", text)));
+    let files = files.map(|(m, text)| (m.into(), format!("{m}.slg"), text.into()));
+    let p = load_sources(files.collect()).unwrap_or_else(|f| panic!("{}\n{text}", f.render()));
+    let p = check(p).unwrap_or_else(|f| panic!("{:?}\n{text}", f.errors));
+    let warned = lint(&p.prog, &p.typed).iter().map(|d| format!("{} {}", d.code, d.message)).collect();
+    (run_all(&p, Config { jobs: 1, ..Config::default() }).checks, warned)
+}
+
+/// What the red law of `text` brings.
+fn shown(text: &str) -> Counterexample {
+    shown_of(&checks(text).0)
+}
+
+fn shown_of(all: &[CheckResult]) -> Counterexample {
+    let red = all.iter().find(|c| c.kind == Kind::Law && c.status == Status::Fail);
+    red.expect("a red law").diag.clone().unwrap().counterexample.unwrap()
+}
+
+/// The test that it brings, and how that one ends when it is pasted. The program says no more with it than without.
 fn pasted(text: &str) -> (String, CheckResult) {
-    let red = checks(text).into_iter().find(|c| c.kind == Kind::Law && c.status == Status::Fail);
-    let test = red.expect("a red law").diag.unwrap().counterexample.unwrap().test;
-    let all = checks(&format!("{text}\n{test}\n"));
-    (test, all.into_iter().find(|c| c.kind != Kind::Law && c.name.ends_with("_counterexample")).unwrap())
+    let test = shown(text).test.expect("a test");
+    let (all, warned) = checks(&format!("{text}\n{test}\n"));
+    assert_eq!(warned, checks(text).1, "{test}");
+    (test, all.into_iter().find(|c| c.kind != Kind::Law && c.name.contains("_counterexample")).unwrap())
 }
 
 /// It is red where it asserts what the law says.
@@ -57,11 +79,16 @@ fn red(text: &str, holds: &str) {
     assert!(said.message.starts_with(&format!("assert {holds}")), "{test}\n{}", said.message);
 }
 
-/// It runs, and what it cannot say is a comment.
-fn green(text: &str, says: &str) {
-    let (test, ended) = pasted(text);
-    assert_eq!(ended.status, Status::Pass, "{test}\n{:?}", ended.diag);
-    assert!(test.contains(says), "{test}");
+/// Nothing is offered as a test: it would be green, and hold nothing.
+fn no_test(text: &str) {
+    let c = shown(text);
+    assert_eq!((c.test, c.yet), (None, false), "{text}");
+}
+
+/// Nothing is offered either, and it is said that a test could ask it.
+fn no_test_yet(text: &str) {
+    let c = shown(text);
+    assert_eq!((c.test, c.yet), (None, true), "{text}");
 }
 
 const COUNT: &str = "state n: Int = 0;
@@ -84,6 +111,37 @@ fn what_is_asked_of_each_step() {
     red(&format!("{COUNT}{ups}"), "n == before_n + 1");
 }
 
+/// The test has a name for what was before the step, and nothing shadows: neither a name of the module nor one of the law.
+#[test]
+fn what_was_before_the_step_has_a_name_that_is_free() {
+    let up = "s.after.n <= s.before.n";
+    for (law, asks) in [
+        (
+            format!("law steady(t: Trace[up], before_n: 0..=3) = t.steps.all(s => {up} + before_n - 3);"),
+            "+ before_n - 3",
+        ),
+        (format!("law steady(t: Trace[up]) = t.steps.all(s => {up} and [1].all(before_n => before_n > 0));"), ""),
+        (
+            format!("const before_n: Int = 0;\nlaw steady(t: Trace[up]) = t.steps.all(s => {up} + before_n);"),
+            "+ before_n",
+        ),
+        (
+            format!(
+                "const before_n_: Int = 0;\nlaw steady(t: Trace[up], before_n: 0..=3) = t.steps.all(s => {up} + before_n);"
+            ),
+            "+ before_n",
+        ),
+    ] {
+        let (test, ended) = pasted(&format!("{COUNT}{law}"));
+        let name = if law.contains("before_n_") { "before_n__" } else { "before_n_" };
+        assert!(
+            test.contains(&format!("  let {name} = n;\n")) && test.contains(&format!("n <= {name} {asks}")),
+            "{test}"
+        );
+        assert_eq!((ended.status, ended.diag.unwrap().code), (Status::Fail, "F-TEST"), "{test}");
+    }
+}
+
 #[test]
 fn a_drawn_world_and_a_value_for_every() {
     let world = "state left: Int = 0;
@@ -100,11 +158,11 @@ rule lower() = { left = left - 9; }
 
 #[test]
 fn a_parameter_of_the_law_keeps_its_type() {
-    let far = "law far(t: Trace[up], x: Float, by: Id[User]) = t.states.all(w => w.n < 0 and x == x and by == by);";
+    let far = "law far(t: Trace[up], x: Float, by: Id[User]) = t.states.all(w => w.n < 0 and (x < 1.0 or x > -9.0) and [by].size < 2);";
     let text = format!("{COUNT}type User(name: Text);\n{far}");
     let (test, _) = pasted(&text);
     assert!(test.contains("  let x: Float = ") && test.contains("  let by: Id[User] = Id("), "{test}");
-    red(&text, "n < 0 and x == x and by == by");
+    red(&text, "n < 0 and (x < 1.0 or x > -9.0) and [by].size < 2");
 }
 
 #[test]
@@ -121,25 +179,169 @@ law few(t: Trace[take]) = t.states.all(w => w.got.size < 1);
     red(steps, "stock.held == before_held");
 }
 
+/// `up(5) and up(5)`: what stands twice in a law over a trace is a warning there, and an `assert` that has it is refused.
 #[test]
-fn what_a_test_cannot_say_is_a_comment() {
-    let no_form =
-        "  // here the law is broken, which one line of a test cannot say: add an `assert` of what should be so\n}";
-    let reply = "law low(t: Trace[up]) = t.steps.all(s => s.reply.is(Ok(_)) implies s.reply.is(Err(_)));";
-    green(&format!("{COUNT}{reply}"), no_form);
+fn what_asks_nothing_is_left_out() {
+    let law = |claim: &str| format!("{COUNT}law small(t: Trace[up | down], k: 1..=9) = t.states.all(w => {claim});");
+    for (claim, asks) in [
+        ("w.n < 5 and w.n < 5", "n < 5"),
+        ("(w.n < 5 or w.n > 90) and (w.n < 5 or w.n > 90)", "n < 5 or n > 90"),
+        ("k > 0 implies w.n < 5", "n < 5"),
+        ("1 < 2 implies (w.n < 5 and w.n < 5)", "n < 5"),
+        ("k > 0 implies (true implies w.n < k)", "n < k"),
+        ("w.n > -90 and (w.n < 5 or w.n < 5)", "n > -90 and (n < 5)"),
+        // One side of one is said twice again.
+        ("w.n < 5 or (w.n < 5 or w.n < 5)", "n < 5"),
+        ("(w.n < 5 and w.n < 5 or w.n > 90) and (w.n < 5 or w.n > 90)", "(n < 5) or n > 90"),
+        ("w.n < 9 and (if k > 3 then w.n < 5 else (w.n < 5 or w.n < 5))", "n < 9 and (n < 5)"),
+        ("(w.n > 90 implies w.n < 5) and (w.n > 90 implies w.n < 5) and w.n < 5", "n > 90 implies n < 5) and n < 5"),
+        ("w.n < 5 and [1, 2].all(x => x > w.n and x > w.n)", "n < 5 and [1, 2].all(x => x > n)"),
+    ] {
+        let (test, ended) = pasted(&law(claim));
+        assert!(test.contains(&format!("{asks};\n}}")), "{claim}: {test}");
+        assert_eq!((ended.status, ended.diag.unwrap().code), (Status::Fail, "F-TEST"), "{test}");
+    }
+    // One that does not say `k` binds none.
+    let (test, _) = pasted(&law("w.n < 5"));
+    assert!(!test.contains("let k"), "{test}");
+}
+
+/// `s.event.is(put(by, to: b)) implies ..`: what follows speaks of what the call was given.
+#[test]
+fn a_name_that_a_premise_binds_is_what_it_was_there() {
+    let text = "type User(name: Text);
+type Rate = Decimal;
+state owes: Map[Id[User], Int];
+state rate: Decimal = 1.0;
+rule put(by: 1..=9, to: Id[User]) -> Int = { owes[to] = (owes[to] else 0) + by; return owes[to]; }
+rule set_rate(to: Decimal) = { rate = to; }
+";
+    let put = |claim: &str| format!("{text}law less(t: Trace[put]) = t.steps.all(s => {claim});");
+    let event = "s.event.is(put(by, to: b)) implies s.after.owes[b] < by + 3";
+    let (test, _) = pasted(&put(event));
+    assert!(test.contains("  let b: Id[User] = Id(") && test.contains("\n  let by = "), "{test}");
+    red(&put(event), "owes[b] < by + 3");
+    red(&put("s.reply.is(Ok(left)) implies left == 0 and s.after.owes.size > 0"), "left == 0 and owes.size > 0");
+    red(&put("s.event.is(put(_, to: b)) implies s.reply.is(Ok(_)) implies s.after.owes[b] < 3"), "owes[b] < 3");
+    let rate = "law one(t: Trace[set_rate]) = t.steps.all(s => s.event.is(set_rate(to)) implies s.after.rate != to);";
+    let (test, _) = pasted(&format!("{text}{rate}"));
+    assert!(test.contains("\n  let to: Decimal = "), "{test}");
+    // A name that the claim binds itself is none of these.
+    red(
+        &put("s.event.is(put(by, _)) implies s.after.owes.values.all(x => x < by + 2)"),
+        "owes.values.all(x => x < by + 2)",
+    );
+}
+
+#[test]
+fn a_run_that_no_test_can_say_brings_none() {
     // This module can call `hold` and has no name for the state it writes.
-    let unnamed = "use shop.stock.hold;
+    no_test(
+        "use shop.stock.hold;
 rule take() = { hold(1); }
-law none(t: Trace[take]) = t.states.all(w => w.held == 0);";
-    green(unnamed, no_form);
+law none(t: Trace[take]) = t.states.all(w => w.held == 0);",
+    );
+    // Here it has one for the basket, and none for what is in it.
+    no_test(
+        "use shop.stock.Basket;
+state got: Int = 0;
+rule take(b: Basket) = { got = got + (if b == b.with(fruit: b.fruit) then 1 else 2); }
+law none(t: Trace[take]) = t.states.all(w => w.got == 0);",
+    );
     // Neither has it the names of a template.
-    let (test, _) = pasted("use words;\nmeter Hall;\n");
-    assert!(test.contains("test Hall_low_counterexample = {"), "{test}");
-    green("use words;\nmeter Hall;\n", no_form);
-    green("use words;\n@counted(0) state n: Int = 0;\n", no_form);
-    // It asks something of the whole trace, or of what comes later.
-    green(&format!("{COUNT}law short(t: Trace[up]) = t.steps.size < 2;"), no_form);
-    green(&format!("{COUNT}law soon(t: Trace[up]) = t.states.all(w => t.within(6s, z => z.n > 9));"), no_form);
+    no_test("use words;\nmeter Hall;\n");
+    no_test("use words;\n@counted(0) state n: Int = 0;\n");
+    // It asks something of what comes later, or of two runs.
+    no_test(&format!("{COUNT}law soon(t: Trace[up]) = t.states.all(w => t.within(6s, z => z.n > 9));"));
+    no_test(&format!("{COUNT}law alike(a: Trace[up], b: Trace[up]) = a.states.last.n == b.states.last.n;"));
+    // The reply of a step that there is none of.
+    no_test(&format!("{COUNT}law first(t: Trace[up]) = t.steps.first.reply.is(Ok(_));"));
+    // Nobody is shown the value.
+    no_test(
+        "state told: List[Text] = [];
+rule tell(@pii text: Text[1..=3]) = { told.push(\"told\"); }
+law nobody(t: Trace[tell]) = t.states.all(w => w.told.size < 1);",
+    );
+}
+
+#[test]
+fn what_a_test_could_ask_and_none_is_written_for() {
+    for law in [
+        "low(t: Trace[up]) = t.steps.all(s => s.reply.is(Ok(_)) implies s.reply.is(Err(_)));",
+        "few(t: Trace[up]) = t.steps.all(s => s.after.n < s.before.n + s.event.k);",
+        "short(t: Trace[up]) = t.steps.size < 2;",
+        "rises(t: Trace[up | down]) = t.states.last.n >= t.states.first.n;",
+        "still(t: Trace[up]) = t.steps.all(s => s.before == s.after);",
+    ] {
+        no_test_yet(&format!("{COUNT}law {law}"));
+    }
+}
+
+const PAID: &str = "state paid: Int = 0;
+state sent: Int = 0;
+event settled(n: Int);
+rule pay(n: 1..=9) = { paid = paid + n; settled.emit(n); }
+@on(settled) rule send(n: Int) = { sent = sent + n; }
+";
+
+/// The entries of an app write what the rules they call write, so a law over that state traces them too. A test in the module
+/// of the law has no name for them.
+#[test]
+fn an_entry_of_an_app_is_what_it_calls() {
+    let desk = "use m;\nuse cli;\n@on(cli(\"up\"))\nrule up(k: 1..=9) = { let n = m.up(k); out.line(\"{n}\"); }\n\
+                @on(cli(\"again\"))\nrule again(k: 1..=9) = { m.up(k); m.up(k); }\n\
+                app Desk(rules: [up, again]);\n";
+    let count = COUNT.replace("rule up", "@uses(n.write)\npub rule up");
+    let with = |law: &str| {
+        let text = format!("{count}{law}");
+        let c = shown_of(&all_checks(&text, Some(desk)).0);
+        let test = c.test.clone().unwrap_or_else(|| panic!("no test: {c:?}"));
+        let (all, warned) = all_checks(&format!("{text}\n{test}\n"), Some(desk));
+        assert_eq!(warned, all_checks(&text, Some(desk)).1, "{test}");
+        let ended = all.into_iter().find(|c| c.name.ends_with("_counterexample")).unwrap();
+        assert_eq!((ended.status, ended.diag.unwrap().code), (Status::Fail, "F-TEST"), "{test}");
+        (c.trace, test)
+    };
+    // Where the entry only passes on, the trace is of the rule itself.
+    for law in [
+        "law small(t: Trace[n]) = t.states.all(w => w.n < 5);",
+        "law low(t: Trace[n]) = t.steps.all(s => s.after.n < s.before.n + 4);",
+    ] {
+        let (trace, test) = with(law);
+        assert!(trace.iter().all(|call| call.starts_with("m.")), "{trace:?}");
+        assert!(!test.contains("no name"), "{test}");
+    }
+    // Only an entry calls it twice in one step.
+    let (trace, test) = with("law step(t: Trace[n]) = t.steps.all(s => s.after.n < s.before.n + 10);");
+    assert!(trace.iter().any(|call| call.starts_with("desk.again(")), "{trace:?}");
+    assert!(test.contains("  let before_n = n;\n  up(") && test.matches("  up(").count() == 2, "{test}");
+}
+
+/// Behind each call a test lets happen all it causes. A trace may stop before that, or do it in another order.
+#[test]
+fn what_a_call_causes_happens_in_a_test_too() {
+    red(&format!("{PAID}law few(t: Trace[pay]) = t.states.all(w => w.sent < 5);"), "sent < 5");
+    no_test(&format!("{PAID}law at_once(t: Trace[pay]) = t.states.all(w => w.paid == w.sent);"));
+    // That it is another world does not matter where the law is false of it too.
+    red(&format!("{PAID}law none(t: Trace[pay]) = t.states.all(w => w.paid < 1);"), "paid < 1");
+    // The step that breaks it is no call of the test: before the call the state was as it is before that step.
+    red(
+        &format!("{PAID}law still(t: Trace[pay]) = t.steps.all(s => s.after.sent == s.before.sent);"),
+        "sent == before_sent",
+    );
+    // Here it was not, and a test cannot look between the two.
+    no_test(&format!(
+        "{PAID}law ahead(t: Trace[pay]) = t.steps.all(s => s.before.paid - s.before.sent <= s.after.paid - s.after.sent);"
+    ));
+}
+
+/// Whoever keeps one test and breaks the law again gets another name.
+#[test]
+fn the_name_is_free() {
+    let text = format!("{COUNT}law small(t: Trace[up | down]) = t.states.all(w => w.n < 5);");
+    let (first, _) = pasted(&text);
+    let (second, _) = pasted(&format!("{text}\n{first}"));
+    assert!(second.contains("test small_counterexample_2 = {"), "{second}");
 }
 
 #[test]
@@ -165,12 +367,28 @@ state looks: Int = 0;
 rule turn(at: mut (Int, Bool), sure: ref Bool) -> Int = machine { at = (7, sure); on = true; return 7; }
 rule look() = { looks = looks + 1; }
 ";
-    for more in ["", "const at1: Int = 0;\n"] {
-        let text = format!("{text}{more}law off(t: Trace[look]) = t.steps.all(s => not s.after.on);");
+    for (more, other, asks) in
+        [("", "", "not on"), ("const at1: Int = 0;\n", "", "not on"), ("", ", at1: 1..=3", "not on or at1 > 3")]
+    {
+        let law = format!("law off(t: Trace[look]{other}) = t.steps.all(s => {});", asks.replace("on", "s.after.on"));
+        let text = format!("{text}{more}{law}");
         let (test, _) = pasted(&text);
-        let at = if more.is_empty() { "at1" } else { "at1_" };
+        let at = if text.contains("at1") { "at1_" } else { "at1" };
         assert!(test.contains(&format!("  var {at}: (Int, Bool) = (")), "{test}");
         assert!(test.contains(&format!("  turn(mut {at}, sure: ref sure1) -> 7;")), "{test}");
-        red(&text, "not on");
+        red(&text, asks);
     }
+}
+
+/// Rules of two modules that are called alike have their module with them in the head of a law, the others their name.
+#[test]
+fn a_law_says_whose_rule_it_runs_where_two_are_called_alike() {
+    let text = "use shop.stock;
+
+rule hold(n: Int) = { stock.hold(n); }
+rule rest() = { stock.hold(0); }
+law any(t: Trace[stock.hold | hold | rest]) = t.steps.all(s => s.after.held >= s.before.held);";
+    let (all, _) = checks(text);
+    let law = all.iter().find(|c| c.decl == "m.any").unwrap();
+    assert_eq!(law.label, "(t: Trace[shop.stock.hold | m.hold | rest])");
 }

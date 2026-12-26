@@ -5,6 +5,8 @@ import copy
 from model import Draw, Fail, Rng, Stop, World, choice, duration, fnv, seed_for
 
 PREFIX, STEPS, SETTLED = 10, 40, 100
+# A trace that has so many steps gets no further choice.
+LONG = 2_000
 SCENES, SPOILT, FOLLOWED = 4, 8, 200
 # How many identities one choice of a law over two traces can take.
 IDS = 2**20
@@ -162,7 +164,7 @@ def trace_zero(prog, law, seed=0):
     if law.get("beside"):
         return pair(prog, of, rng, w)
     for _ in range(STEPS):
-        what = of.next(rng, w)
+        what = of.next(rng, w) if len(w.steps) < LONG else None
         if what is None:
             break
         of.happens(w, what, rng)
@@ -244,7 +246,7 @@ def pair(prog, of, rng, first):
 
     choices, made = [], {}
     for _ in range(STEPS):
-        what = of.next(rng, first)
+        what = of.next(rng, first) if len(first.steps) < LONG else None
         if what is None:
             break
         order = rng.state

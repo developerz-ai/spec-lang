@@ -70,9 +70,15 @@ impl TyText<'_> {
                 _ => format!("({}) -> {}", self.tys(params), self.ty(result)),
             },
             Ty::Trace(set) => {
-                let rules = set.rules.iter().map(|r| (self.name)(DeclRef::Rule(*r)));
-                let writers = set.writers.iter().map(|s| (self.name)(DeclRef::State(*s)));
-                format!("Trace[{}]", rules.chain(writers).collect::<Vec<_>>().join(" | "))
+                let rules = set.rules.iter().map(|r| DeclRef::Rule(*r));
+                let all: Vec<_> = rules.chain(set.writers.iter().map(|s| DeclRef::State(*s))).collect();
+                let names: Vec<_> = all.iter().map(|d| (self.name)(*d)).collect();
+                // Two modules may call a rule alike, as an app does with those that it calls.
+                let one = |(d, name): (&DeclRef, &String)| match names.iter().filter(|n| *n == name).count() {
+                    1 => name.clone(),
+                    _ => self.p.qualified(self.p.info(*d)),
+                };
+                format!("Trace[{}]", all.iter().zip(&names).map(one).collect::<Vec<_>>().join(" | "))
             }
             Ty::Replicated(x, level) => {
                 let level = match level {

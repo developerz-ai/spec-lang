@@ -74,5 +74,6 @@ pub(super) fn lower_pretend(low: &mut Lowerer<'_>, id: ir::PretendId, handlers: 
         t.reset(mark);
         arms.push(Some(PretendArm { params, body: body? }));
     }
-    Ok(Pretend { name: p.info.name.clone(), span: p.info.span, handler: p.handler, config, state, arms })
+    let (name, records) = (p.info.name.clone(), p.records.clone());
+    Ok(Pretend { name, span: p.info.span, handler: p.handler, config, state, records, arms })
 }

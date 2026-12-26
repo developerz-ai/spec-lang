@@ -69,11 +69,14 @@ fn value(p: &Program, ty: &Ty, word: &str, from: ModuleId) -> Result<String, Str
     }
 }
 
-/// `ana` is `Ana`, and `cards.Ana` in a module that has the type by `use cards;`.
+/// `ana` is `Ana` where no other variant is the same but for its capitals, and `cards.Ana` in a module that has the type by `use cards;`.
 fn variant(p: &Program, t: TypeId, all: &[Variant], word: &str, from: ModuleId) -> Result<String, String> {
     let info = &p.ty(t).info;
-    let Some(meant) = all.iter().find(|v| v.fields.is_empty() && v.name.eq_ignore_ascii_case(word)) else {
-        let names: Vec<&str> = all.iter().filter(|v| v.fields.is_empty()).map(|v| v.name.as_str()).collect();
+    let plain = || all.iter().filter(|v| v.fields.is_empty());
+    let mut alike = plain().filter(|v| v.name.eq_ignore_ascii_case(word));
+    let only = alike.next().filter(|_| alike.next().is_none());
+    let Some(meant) = plain().find(|v| v.name == word).or(only) else {
+        let names: Vec<&str> = plain().map(|v| v.name.as_str()).collect();
         return if names.len() == all.len() && word.chars().all(char::is_alphanumeric) {
             Err(format!("`{word}` is no {}: one of {}", info.name, names.join(", ")))
         } else {

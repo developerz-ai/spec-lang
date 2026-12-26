@@ -10,7 +10,7 @@ use crate::{Loaded, doctor};
 use spec_lang_cache::Store;
 use spec_lang_testing::Config;
 use spec_lang_types::Checked;
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::{Json, Object, shown};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -74,12 +74,15 @@ pub fn run(
     store: &Store,
     said: &mut dyn FnMut(&str),
 ) -> Result<Bench, String> {
+    if !doctor::APPS_RUN {
+        return Err(doctor::RUN_ELSEWHERE.into());
+    }
     let c = asked.config;
     let samples = [("--seed", c.seed), ("--runs", c.runs.into()), ("--traces", c.traces.into())];
     let mut sampling: Vec<String> = samples.iter().flat_map(|(flag, n)| [flag.to_string(), n.to_string()]).collect();
     sampling.extend(["--steps".into(), c.steps.to_string()]);
 
-    let [spec_lang, project] = [asked.interpreter, asked.project].map(|p| p.display().to_string());
+    let [spec_lang, project] = [asked.interpreter, asked.project].map(shown);
     let mut interpret = vec![spec_lang, "test".into(), project];
     interpret.extend(["--no-cache", "--json", "--digests", "--jobs", "1"].map(String::from));
     interpret.extend(sampling.iter().cloned());
@@ -134,7 +137,7 @@ fn prepared(loaded: &Loaded<Checked>, target: Target, out: &Path, sampling: &[St
     match timed(&dir, &command) {
         Ok(ran) if ran.code == 0 => Ended::Ran { built: ran.seconds, runs: Vec::new() },
         Ok(ran) => {
-            Ended::Wrong(format!("`{}` ends with {}: {}", dir.join("bin/test").display(), ran.code, ran.last_line()))
+            Ended::Wrong(format!("`{}` ends with {}: {}", shown(dir.join("bin/test")), ran.code, ran.last_line()))
         }
         Err(why) => Ended::Wrong(why),
     }
@@ -271,6 +274,7 @@ mod tests {
     use crate::{Overlay, Project};
     use spec_lang_wire::Scratch;
 
+    #[cfg(unix)]
     #[test]
     fn what_bash_says_is_read() {
         assert_eq!(seconds("0m1.250s 0m0.250s"), Some(1.5));

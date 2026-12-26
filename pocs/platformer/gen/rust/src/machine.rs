@@ -45,7 +45,7 @@ impl Show for World {
 }
 
 /// The state of `PretendOut`, what tests run for `out`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PretendOut {
     pub sent: Vec<String>,
 }
@@ -61,6 +61,8 @@ pub struct Handlers {
 pub struct Machine {
     pub world: World,
     pub handlers: Handlers,
+    /// What they began with, for a run that goes on from this one.
+    pub begins: Handlers,
     log: rt::undo::Log<Undo>,
 }
 
@@ -168,6 +170,11 @@ impl Program for Machine {
             crate::conform::range_0_3(&lives)?,
             "the initial value of hop.world.lives",
         )?;
+        let begins = Handlers {
+            out: PretendOut {
+                sent: Vec::<String>::new(),
+            },
+        };
         Ok(Machine {
             world: World {
                 stage,
@@ -178,11 +185,8 @@ impl Program for Machine {
                 lives,
                 mode,
             },
-            handlers: Handlers {
-                out: PretendOut {
-                    sent: Vec::<String>::new(),
-                },
-            },
+            handlers: begins.clone(),
+            begins,
             log: rt::undo::Log::default(),
         })
     }
@@ -423,6 +427,23 @@ impl Program for Machine {
                 }
             },
         )
+    }
+    fn take_over(&mut self, end: &Machine, began: &Machine, own: &[usize]) -> bool {
+        let mut agree = true;
+        if !own.contains(&0) {
+            let mut left = end.handlers.out.clone();
+            left.sent.clone_from(&end.begins.out.sent);
+            agree
+                &= rt::program::takes(
+                    &mut self.handlers.out,
+                    &left,
+                    &began.handlers.out,
+                );
+            if self.handlers.out == left {
+                self.begins.out.clone_from(&end.begins.out);
+            }
+        }
+        agree
     }
 }
 

@@ -1,5 +1,5 @@
 parse   ok       
-check   error    4 errors
+check   error    6 errors
   error[E-TYPE-MISMATCH]: `e.value.by` is no pattern
     --> <dir>/main.slg:11:21-11:31  in main.who_takes_it_has_it
      |
@@ -8,26 +8,42 @@ check   error    4 errors
      = expected a literal, a range, a name, a variant, a record, a tuple or the call of a rule, found an expression
      = edit: replace `s.event.is(take(e.value.by, _))` with `(s.event.is(take(by, _)) and by == e.value.by)`
      = in a pattern a new name takes what is there, and what is computed is compared behind it
-  error[E-TYPE-MISMATCH]: `a + 1` is no pattern
-    --> <dir>/main.slg:13:56-13:61  in main.is_next
+  error[E-TYPE-MISMATCH]: `e.by` and `e.room` are no patterns
+    --> <dir>/main.slg:16:21-16:25  in main.who_takes_it_has_all_of_it
      |
-  13 | fn is_next(a: Int, b: Option[Int]) -> Bool = b.is(Some(a + 1)); //~ E-TYPE-MISMATCH
+  16 |     s.event.is(take(e.by, e.room)) implies s.after.taken[e.room] == e)); //~ E-TYPE-MISMATCH
+     |                     ^^^^
+     = expected a literal, a range, a name, a variant, a record, a tuple or the call of a rule, found an expression
+     = edit: replace `s.event.is(take(e.by, e.room))` with `(s.event.is(take(by, room)) and by == e.by and room == e.room)`
+     = in a pattern a new name takes what is there, and what is computed is compared behind it
+  error[E-TYPE-MISMATCH]: `a + 1` is no pattern
+    --> <dir>/main.slg:18:56-18:61  in main.is_next
+     |
+  18 | fn is_next(a: Int, b: Option[Int]) -> Bool = b.is(Some(a + 1)); //~ E-TYPE-MISMATCH
      |                                                        ^^^^^
      = expected a literal, a range, a name, a variant, a record, a tuple or the call of a rule, found an expression
      = edit: replace `b.is(Some(a + 1))` with `(b.is(Some(x)) and x == a + 1)`
      = in a pattern a new name takes what is there, and what is computed is compared behind it
   error[E-TYPE-MISMATCH]: `a.by` is no pattern
-    --> <dir>/main.slg:15:44-15:48  in main.is_same
+    --> <dir>/main.slg:20:44-20:48  in main.is_same
      |
-  15 | fn is_same(a: Slot, b: Int) -> Bool = b.is(a.by); //~ E-TYPE-MISMATCH
+  20 | fn is_same(a: Slot, b: Int) -> Bool = b.is(a.by); //~ E-TYPE-MISMATCH
      |                                            ^^^^
      = expected a literal, a range, a name, a variant, a record, a tuple or the call of a rule, found an expression
      = edit: replace `b.is(a.by)` with `(b == a.by)`
      = two values are compared by `==`
   error[E-TYPE-MISMATCH]: `a.by` is no pattern
-    --> <dir>/main.slg:18:3-18:7  in main.sort
+    --> <dir>/main.slg:23:3-23:7  in main.sort
      |
-  18 |   a.by => 1; //~ E-TYPE-MISMATCH
+  23 |   a.by => 1; //~ E-TYPE-MISMATCH
      |   ^^^^
      = expected a literal, a range, a name, a variant, a record, a tuple or the call of a rule, found an expression
      = what is computed is asked in the arm: `x => if .. then .. else ..;`
+  error[E-TYPE-MISMATCH]: `main.by` is no pattern
+    --> <dir>/main.slg:30:35-30:42  in main.is_hers
+     |
+  30 | fn is_hers(b: Int) -> Bool = b.is(main.by); //~ E-TYPE-MISMATCH
+     |                                   ^^^^^^^
+     = expected a literal, a range, a name, a variant, a record, a tuple or the call of a rule, found an expression
+     = edit: replace `b.is(main.by)` with `(b == main.by)`
+     = two values are compared by `==`

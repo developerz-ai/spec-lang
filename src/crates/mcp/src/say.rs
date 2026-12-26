@@ -5,12 +5,12 @@ use crate::kept::Kept;
 use crate::lay::{block, lay};
 use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::{Overlay, Project, Reply, fix};
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::{Json, Object, shown};
 
 /// The members of a result that the first line says.
 const IN_THE_HEAD: &[&str] = &[
-    "stage", "verdict", "settings", "counts", "cost", "checks", "red", "written", "session", "why", "digest", "cache",
-    "decls", "changed",
+    "stage", "verdict", "says", "settings", "counts", "cost", "checks", "red", "written", "session", "why", "digest",
+    "cache", "decls", "changed",
 ];
 
 /// What the texts of a reply are about.
@@ -214,7 +214,7 @@ impl About<'_> {
         let decl = [text(d, "decl"), text(d, "at")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
         let at = d.get("span").and_then(|span| {
             let file = self.project.path_of(text(span, "file"));
-            let file = file.map_or_else(|| text(span, "file").to_string(), |path| path.display().to_string());
+            let file = file.map_or_else(|| text(span, "file").to_string(), shown);
             Some(format!("{file}:{}", span.get("start")?.get("line")?))
         });
         [Some(decl).filter(|d| !d.is_empty()), at].into_iter().flatten().collect::<Vec<_>>().join(", ")
@@ -270,7 +270,9 @@ fn head(verb: &str, result: &Object, errors: usize, warnings: usize) -> String {
         parts.push(if is_written { "written".to_string() } else { "not written".to_string() });
     }
     if let Some(verdict) = result.get("verdict").and_then(Json::as_str) {
-        parts.extend([verdict.to_string(), counts("counts")]);
+        // Of a change the sentence, for it says what is left to look at.
+        let says = result.get("says").and_then(Json::as_str).unwrap_or(verdict);
+        parts.extend([says.to_string(), counts("counts")]);
     }
     match result.get("stage").and_then(Json::as_str) {
         Some(stage @ ("parse" | "check")) => {
@@ -334,6 +336,7 @@ fn counterexample(broken: &Json, out: &mut String) {
     for (key, word) in [("with", "with"), ("trace", "then"), ("changed", "changes"), ("test", "as a test")] {
         broken.get(key).into_iter().for_each(|value| lay(out, word, value, 1));
     }
+    broken.get("noTest").and_then(Json::as_str).into_iter().for_each(|why| block(out, why, 1));
 }
 
 /// What a fix does, and what the checks say with it.

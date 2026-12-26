@@ -127,8 +127,11 @@ impl Editor {
         e
     }
 
+    /// As an editor writes it: of `D:\\w`, `file:///D%3A/w`.
     pub fn uri(&self, path: &str) -> String {
-        format!("file://{}", self.dir.join(path).display()).trim_end_matches('/').to_string()
+        let path = self.dir.join(path).display().to_string();
+        let path = if cfg!(windows) { format!("/{}", path.replace('\\', "/").replace(':', "%3A")) } else { path };
+        format!("file://{path}").trim_end_matches('/').to_string()
     }
 
     pub fn send(&self, message: &str) {

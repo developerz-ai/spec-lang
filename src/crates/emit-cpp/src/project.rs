@@ -22,6 +22,7 @@ pub const STYLE: &str = "BasedOnStyle: Google\nColumnLimit: 120\nReflowComments:
 pub const RUNTIME: &[(&str, &str)] = &[
     ("include/rt/prelude.hpp", include_str!("../runtime/include/rt/prelude.hpp")),
     ("include/rt/halt.hpp", include_str!("../runtime/include/rt/halt.hpp")),
+    ("include/rt/handlers.hpp", include_str!("../runtime/include/rt/handlers.hpp")),
     ("include/rt/int.hpp", include_str!("../runtime/include/rt/int.hpp")),
     ("include/rt/value.hpp", include_str!("../runtime/include/rt/value.hpp")),
     ("include/rt/text.hpp", include_str!("../runtime/include/rt/text.hpp")),

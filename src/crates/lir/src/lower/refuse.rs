@@ -190,7 +190,7 @@ pub(super) fn handler(h: &ir::Handler) -> R<()> {
 }
 
 pub(super) fn pretend(p: &ir::Pretend) -> R<()> {
-    let ir::Pretend { info, handler: _, config, state, arms: _ } = p;
+    let ir::Pretend { info, handler: _, config, state, records: _, arms: _ } = p;
     declaration(info)?;
     none(config.iter().chain(state).find(|s| !s.labels.is_empty()).map(|s| s.span), "a label")
 }

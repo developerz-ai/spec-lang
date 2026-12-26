@@ -19,7 +19,7 @@ namespace lib::cli::waits {
 // A command that no rule of the program is.
 struct Own {
   std::string name;
-  // With its arguments, for `--help`.
+  // Its line in `--help`: with its arguments, and what it does.
   std::string usage;
   std::function<Output(const App&, const std::vector<std::string_view>&)> run;
 };

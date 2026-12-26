@@ -1,0 +1,38 @@
+parse   ok       
+check   error    6 errors
+  error[E-NAME-UNKNOWN]: `main` is this module, and inside it a name stands alone
+    --> <dir>/main.slg:6:14-6:18  in main.sell
+    |
+  6 | rule sell(k: main.Kind) = { //~ E-NAME-UNKNOWN
+    |              ^^^^
+     = edit: delete `main.`
+  error[E-NAME-UNKNOWN]: `main` is this module, and inside it a name stands alone
+    --> <dir>/main.slg:18:19-18:23  in main.kept
+     |
+  18 | law kept(t: Trace[main.sell | clear]) = t.states.all(w => w.sold.size >= 0); //~ E-NAME-UNKNOWN
+     |                   ^^^^
+     = edit: delete `main.`
+  error[E-NAME-UNKNOWN]: `main` is this module, and inside it a name stands alone
+    --> <dir>/main.slg:11:3-11:7  in main.clear body.stmt[0]
+     |
+  11 |   main.sold = []; //~ E-NAME-UNKNOWN
+     |   ^^^^
+     = edit: delete `main.`
+  error[E-NAME-UNKNOWN]: `main` is this module, and inside it a name stands alone
+    --> <dir>/main.slg:14:37-14:41  in main.is_small
+     |
+  14 | fn is_small(k: Kind) -> Bool = k == main.Small; //~ E-NAME-UNKNOWN
+     |                                     ^^^^
+     = edit: delete `main.`
+  error[E-NAME-UNKNOWN]: `main` is this module, and inside it a name stands alone
+    --> <dir>/main.slg:16:60-16:64  in main.emptied
+     |
+  16 | law emptied(t: Trace[clear]) = t.steps.all(s => s.event.is(main.clear()) implies s.after.sold == []); //~ E-NAME-UNKNOWN
+     |                                                            ^^^^
+     = edit: delete `main.`
+  error[E-NAME-UNKNOWN]: `main` is this module, and inside it a name stands alone
+    --> <dir>/main.slg:21:3-21:7  in main.sells body.stmt[0]
+     |
+  21 |   main.sell(Small); //~ E-NAME-UNKNOWN
+     |   ^^^^
+     = edit: delete `main.`

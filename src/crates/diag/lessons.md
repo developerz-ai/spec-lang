@@ -48,7 +48,24 @@ test areas = {
 }
 ```
 
-## `E-NAME-SHADOW` `E-MATCH-DEAD`
+## `E-NAME-SHADOW`
+
+> No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`.
+
+```slg
+state count: Int = 0;
+
+rule set(to: Int) = {
+  count = to;
+}
+
+test sets = {
+  set(3);
+  assert count == 3;
+}
+```
+
+## `E-MATCH-DEAD`
 
 > in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both)
 
@@ -144,6 +161,9 @@ rule close(by: Int) = {
   open = false;
 }
 
+@target(rust)
+app Shop(rules: [close]);
+
 test only_the_owner_closes = {
   close(2) -> fail NotFound;
   close(1);
@@ -178,7 +198,25 @@ test it_closes_once = {
 }
 ```
 
-## `E-GUARD-FORM` `E-CLAIM`
+## `E-CLAIM`
+
+> runtime refusal with a typed error, checked before the body
+
+```slg
+state stamps: 0..=10 = 9;
+
+@guard(stamps < 10 else Full)
+rule stamp() = {
+  stamps = stamps + 1;
+}
+
+test ten_fill_a_card = {
+  stamp();
+  stamp() -> fail Full;
+}
+```
+
+## `E-GUARD-FORM`
 
 > runtime refusal with a typed error, checked before the body
 
@@ -255,6 +293,297 @@ test counts = {
 }
 ```
 
+## `E-FAIL-UNDECLARED`
+
+> A failing call fails its caller and shows in `@fails`
+
+```slg
+state seats: 0..=3 = 3;
+
+@guard(seats > 0 else Full)
+rule take() = {
+  seats = seats - 1;
+}
+
+@why("two sit together or not at all")
+@fails(Full)
+@uses(seats.write)
+pub rule take_two() = {
+  take();
+  take();
+}
+
+test the_last_seat_stays = {
+  take_two();
+  take_two() -> fail Full;
+  assert seats == 1;
+}
+```
+
+## `E-OPEN`
+
+> on `Int` use `a.div(b, floor)`, because `/` on `Int` is an open choice
+
+```slg
+@cases((7) -> 3, (8) -> 4)
+fn half(n: Int) -> Int = n.div(2, floor);
+```
+
+## `E-OPEN/retry-step` `E-OPEN/retry-step-with-an-id` `E-OPEN/retry-step-with-a-new-id` `E-OPEN/settled-again`
+
+> `@retry` starts a new attempt, which does every step again. What the text shows to be unsafe then is `E-OPEN`: a rule that would add, emit or start once more, and a call to the outside that may go out under another key, or ask for something else under the same one. Whether a key of one's own names the right thing is the author's word
+
+- `@idempotent(order)` on the rule: once for an order, however often the task is tried
+- the key names all that makes this run another one. For `take(item, order)` that is the order: under `@idempotent(item)` the second who buys the item gets nothing
+
+```slg
+state log: List[Text];
+state is_open: Bool = false;
+
+@idempotent(order)
+rule note(order: Int) = {
+  log.push("order {order} leaves");
+}
+
+rule hand_over() = {
+  if not is_open { fail Closed; }
+}
+
+rule unlock() = {
+  is_open = true;
+}
+
+@retry(3, backoff: 1min)
+task ship(order: Int) = {
+  note(order);
+  hand_over();
+}
+
+test noted_once_however_often_it_is_tried = {
+  ship.start(7);
+  clock.advance(1min);
+  unlock();
+  clock.advance(1min);
+  assert log == ["order 7 leaves"];
+}
+```
+
+## `E-OPEN/retry-under-another-key` `E-OPEN/retry-by-the-number-of-the-step` `E-OPEN/retry-too-large-to-tell`
+
+> `@retry` starts a new attempt, which does every step again. What the text shows to be unsafe then is `E-OPEN`: a rule that would add, emit or start once more, and a call to the outside that may go out under another key, or ask for something else under the same one. Whether a key of one's own names the right thing is the author's word
+
+- the key is made of what the task was given, so it is the same in each try, after a crash and after an update of the app
+- the test loses up to four answers and asks which keys came: a law cannot, for it does not see what went outside
+
+```slg
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+state paid: Set[Int];
+
+rule note(order: Int) = {
+  paid.insert(order);
+}
+
+@idempotent(order)
+@retry(5, backoff: exponential, on: Unreachable)
+task charge(order: Int) = {
+  let key = "charge-{order}";
+  let reply = http.call(BANK, body: "{order}", headers: Map("Idempotency-Key" -> key));
+  if not reply.ok() { fail Unreachable; }
+  note(order);
+}
+
+test one_key_for_an_order(order: 1..=9, lost: 0..=4) = {
+  net.drop(lost);
+  charge.start(order);
+  tasks.drain();
+  assert http.calls.size == lost + 1 and paid == Set(order);
+  assert http.calls.all(it.headers["Idempotency-Key"] == "charge-{order}");
+}
+```
+
+## `E-OPEN/retry-refused-though-right`
+
+> `@retry` starts a new attempt, which does every step again. What the text shows to be unsafe then is `E-OPEN`: a rule that would add, emit or start once more, and a call to the outside that may go out under another key, or ask for something else under the same one. Whether a key of one's own names the right thing is the author's word
+
+- what may change is read by a rule with `@idempotent(order)`, the key of the task. Its reply is kept: the same in each try, and also where the task is started again after its last one
+- given to the task where it is started, it would be another in a new start, and that is refused with `KeyReused`. So this is the way of a task that has no key
+- in a loop a key names each item by its `Id`, for a number of it may be written anew, and the month too where the same one is paid each month. Or a rule starts a task for each item
+- `run.key` in the key is wrong where another run may ask for the same: when the answers of all tries are lost, the next round is another run, and would charge the bill again
+- a rule with `@idempotent(order)` draws a key and returns it. Out of a state it may be another one
+
+```slg
+use http;
+use jobs;
+
+const BANK: Url = url"https://bank.example/charges";
+
+type Order(code: Text, is_vip: Bool = false);
+
+type Bill(id: Id[Bill], cents: Int);
+
+state orders: Map[Int, Order];
+state bills: List[Bill];
+
+rule put(order: Int, is: Order) = {
+  orders[order] = is;
+}
+
+rule owe(cents: Int) = {
+  bills.push(Bill(Id.fresh(), cents: cents));
+}
+
+@idempotent(id)
+rule paid(id: Id[Bill]) = {
+  bills = bills.filter(it.id != id);
+}
+
+@idempotent(order)
+rule as_ordered(order: Int) -> Order = orders[order];
+
+@idempotent(order)
+rule key_of_the_mail(order: Int) -> Text = "{random.token()}";
+
+@idempotent(order)
+@retry(5, backoff: exponential, on: Unreachable)
+task charge(order: Int) = {
+  let was = as_ordered(order);
+  if was.is_vip { http.call(BANK, body: "a present for {order}"); }
+  let key = "shop-charge-{was.code}";
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key));
+  http.call(BANK, body: "mail {order}", headers: Map("Idempotency-Key" -> key_of_the_mail(order)));
+}
+
+@retry(5, backoff: exponential, on: Unreachable)
+task charge_all() = {
+  for bill in bills {
+    let key = "shop-bill-{bill.id.text}";
+    http.call(BANK, body: "charge {bill.cents}", headers: Map("Idempotency-Key" -> key));
+    paid(bill.id);
+  }
+}
+
+test one_key_in_each_try_and_each_start(lost: 0..=6) = {
+  put(7, is: Order("k7", is_vip: true));
+  net.drop(lost);
+  charge.start(7);
+  tasks.drain();
+  put(7, is: Order("k8"));
+  charge.start(7);
+  tasks.drain();
+  let keys = http.calls.filter(it.body == "charge 7").map(it.headers["Idempotency-Key"]);
+  assert keys.distinct() == ["shop-charge-k7"];
+}
+
+test each_bill_once_and_in_the_next_round(lost: 0..=8) = {
+  owe(5);
+  owe(9);
+  net.drop(lost);
+  for round in 1..=2 {
+    charge_all.start();
+    tasks.drain();
+  }
+  assert bills == [] and http.calls.map(it.headers["Idempotency-Key"]).distinct().size == 2;
+}
+```
+
+## `E-OPEN/retry-booked-twice`
+
+> `@retry` starts a new attempt, which does every step again. What the text shows to be unsafe then is `E-OPEN`: a rule that would add, emit or start once more, and a call to the outside that may go out under another key, or ask for something else under the same one. Whether a key of one's own names the right thing is the author's word
+
+- the next try reads what this one has written. So a step that is given `until[member]`, or anything that hangs on it, is given another then: a month is booked that nobody has paid. A key of the call does not help, for the bank does nothing wrong. Nor does a check in the rule: the next try hands it what stands there now
+- no call before the step needs it: in the place of the step one rule with the key of the task reads it, writes what follows and returns that. It is done once, its reply is kept, and the task goes on with the reply. A task without a key gives it `run.key`
+- the call needs it: before the call a rule with that key reads it alone and returns it, `rule paid_until(order: Int, member: Text) -> Time = until[member];`, and the step stays behind the call. A rule that books before the call books what nobody may ever pay
+- the call needs a number that is counted on, `last + 1`: before the call a rule with that key counts it on and returns it. If it only read it, two orders at a time would have the same
+- behind the last step nothing fails, so that one may be given it. So may a step whose place was read behind the step that writes it, and a record that is saved with a field that does not hang on it: `save(o.with(status: Paid))`
+
+```slg
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+state until: Map[Text, Time];
+
+@idempotent(order)
+rule renewed(order: Int, member: Text) -> Time = {
+  let to = (until.get(member) else 0ms) + 30d;
+  until[member] = to;
+  return to;
+}
+
+@idempotent(order)
+@retry(5, backoff: exponential, on: Unreachable)
+task renew(order: Int, member: Text) = {
+  http.call(BANK, body: "charge {member}", headers: Map("Idempotency-Key" -> "shop-renew-{order}"));
+  let to = renewed(order, member: member);
+  let key = "shop-mail-{order}";
+  http.call(BANK, body: "mail {member}: paid until {to}", headers: Map("Idempotency-Key" -> key));
+}
+
+test one_month_for_one_payment(lost: 0..=4) = {
+  net.drop(lost);
+  renew.start(1, member: "ana");
+  tasks.drain();
+  assert until["ana"] == 30d;
+}
+
+test and_two_for_two(lost: 0..=4) = {
+  renew.start(1, member: "ana");
+  tasks.drain();
+  net.drop(lost);
+  renew.start(2, member: "ana");
+  tasks.drain();
+  assert until["ana"] == 60d;
+}
+```
+
+## `E-OPEN/retry-goes-another-way` `E-OPEN/retry-set-back`
+
+> `@retry` starts a new attempt, which does every step again. What the text shows to be unsafe then is `E-OPEN`: a rule that would add, emit or start once more, and a call to the outside that may go out under another key, or ask for something else under the same one. Whether a key of one's own names the right thing is the author's word
+
+- `if not (order in paid) { note(order); http.call(..); }` marks first: when the call fails, the next try finds the mark, goes home, and nobody is ever charged. What may fail comes first, then the mark
+- where the mark has to come first, or both ways do something, a rule with the key of the task reads what decides and returns it: each try goes the same way. When all tries fail, the mark stays until somebody starts the task again
+- a rule with a key is not done again, and one without is: `goes(order, to: Charged)` before `sent(order)` sets it back. Either none has a key or both
+- a rule that is called for two things in one run has a key of both, `@idempotent((order, to))`. Under `@idempotent(order)` the second call is refused with `KeyReused`
+
+```slg
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+type Stage = Charged | Sent;
+
+state stages: Map[Int, Stage];
+
+@idempotent((order, to))
+rule goes(order: Int, to: Stage) = {
+  stages[order] = to;
+}
+
+@idempotent(order)
+@retry(5, backoff: exponential, on: Unreachable)
+task ship(order: Int) = {
+  if stages.get(order) == none {
+    http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "shop-{order}"));
+    goes(order, to: Charged);
+  }
+  http.call(BANK, body: "mail {order}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+  goes(order, to: Sent);
+}
+
+test charged_and_sent_in_the_end(lost: 0..=9) = {
+  net.drop(lost);
+  for start in 1..=3 {
+    ship.start(7);
+    tasks.drain();
+  }
+  assert stages[7] == Sent;
+  assert http.calls.map(it.body).distinct() == ["charge 7", "mail 7"];
+}
+```
+
 ## `E-PLACE-ASSIGN`
 
 > the default; `var` a local, `state` a place; `mut` marks a parameter a rule may change, and is a borrow in `machine`
@@ -297,22 +626,21 @@ test keeps_the_last = {
 
 > labels on a type, state, field or parameter: a value keeps them, and goes only where they are written
 
-```slg
-type Door(@secret code: Text, open: Bool = false);
-state doors: Map[Int, Door];
+- a row is private, and one fact of it is for all, as that a door is in use: a `state` of its own holds that fact (`spec-lang explain @tenant`)
 
-@why("whoever is refused learns that this was not the code, and no more")
-@uses(doors.write)
-@guard(id in doors and doors[id].code == code else NotFound)
-pub rule enter(id: Int, @secret code: Text) = {
-  doors[id].open = true;
+```slg
+type User(@pii email: Text, plan: Text);
+state users: Map[Int, User];
+state log: List[Text] = [];
+
+rule greet(id: Int) = {
+  log = log + ["greeted {id}, who has {users[id].plan}"];
 }
 
-@given(doors -> Map(1 -> Door("1234")))
-test opens = {
-  enter(1, code: "0000") -> fail NotFound;
-  enter(1, code: "1234");
-  assert doors[1].open;
+@given(users -> Map(7 -> User("ana@example.org", plan: "free")))
+test greets = {
+  greet(7);
+  assert log == ["greeted 7, who has free"];
 }
 ```
 
@@ -321,16 +649,15 @@ test opens = {
 > writes nothing; may read state. Pure, for `@memo` and the build, means it reads none
 
 ```slg
-state n: Int = 0;
-fn next() -> Int = n + 1;
+use cli;
 
-rule up() = {
-  n = next();
+rule greet(name: Text) = {
+  out.line("hello {name}");
 }
 
-test counts = {
-  up();
-  assert next() == 2;
+test greets = {
+  greet("Ana");
+  assert out.text == "hello Ana\n";
 }
 ```
 
@@ -352,10 +679,11 @@ test every_seat_has_a_row(s: Seat) = {
 > `@cases(...)`; on a `test` a row's value is what the body returns
 
 ```slg
-@cases((1) -> 1, (0) -> fail Zero)
-fn positive(n: Int) -> Int = {
-  if n == 0 { fail Zero; }
-  return n;
+@cases(9 -> 0, 10 -> 5, 11 -> 5)
+fn discount(cups: Int) -> Int = if cups >= 10 then 5 else 0;
+
+test a_big_order_is_cheaper = {
+  assert discount(20) == 5;
 }
 ```
 
@@ -382,7 +710,7 @@ test takes_until_empty = {
 
 ## `F-BLOCKED`
 
-> starting world of a test or a law; a test name starts from its end state
+> starting world of a test or a law; a test name starts where that test ended.
 
 ```slg
 state n: Int = 0;
@@ -446,6 +774,42 @@ rule reset() = {
 
 law only_reset_lowers(t: Trace[up | reset]) =
   t.steps.all(s => s.after.n >= s.before.n or s.event.is(reset()));
+```
+
+## `W-LINT-EVERY-ROW`
+
+> one they may not read is in no answer of a `fn` with `@access`; a `rule` reads every row
+
+```slg
+use cli;
+
+type Customer(name: Text, staff: Bool = false);
+type Order(owner: Id[Customer], what: Text);
+
+state customers: Map[Id[Customer], Customer];
+
+@access(owner -> all, staff -> read)
+state orders: Map[Int, Order];
+
+fn staff(by: Id[Customer]) -> Bool = by in customers and customers[by].staff;
+
+@access(by in customers)
+rule order(by: Id[Customer], no: Int, what: Text) = {
+  orders[no] = Order(by, what: what);
+}
+
+@on(cli("orders"))
+@access(by in customers)
+rule list(by: Id[Customer]) = {
+  for o in orders.values.filter(it.owner == by or staff(by)) { out.line(o.what); }
+}
+
+@given(customers -> Map(Id(1) -> Customer("Ana")))
+test an_order_is_listed = {
+  order(Id(1), no: 1, what: "tea");
+  list(Id(1));
+  assert out.text == "tea\n";
+}
 ```
 
 ## `W-LINT-UNNAMED-ARG`

@@ -17,11 +17,12 @@ module Libs
     STORE = 3
 
     # Help and usage errors are answered from the rules' parameters alone; the store is opened only once a
-    # command is known to run. Returns the exit code.
-    def self.run(program, app, argv, out:, err:, env:, **)
+    # command is known to run. `sentences`: what the program has for whoever is refused, by the name of the error. Returns
+    # the exit code.
+    def self.run(program, app, argv, out:, err:, env:, sentences: {}, **)
       answer(Table.new(program, app), argv, out:, err:) do |invocation|
         require_relative "cli/dispatch"
-        Dispatch.call(program, app, invocation, env:, out:, err:)
+        Dispatch.call(program, app, invocation, sentences:, env:, out:, err:)
       end
     end
 
@@ -38,15 +39,9 @@ module Libs
       say(err, "error: #{e.message}\n", USAGE)
     end
 
-    # The executable's name: `@bin`, or the app's own.
-    def self.bin(app) = app.note("bin")&.[]("name") || app.name
-
-    # `BOOK_SHELF_STORE` for `STORE` and `@bin("book-shelf")`.
-    def self.variable(app, name) = "#{bin(app).upcase.tr("-", "_")}_#{name}"
-
-    # What the variable says, when it is set and not empty.
+    # What `<BIN>_<NAME>` says, when it is set and not empty: `BOOK_SHELF_STORE` for `STORE` and `@bin("book-shelf")`.
     def self.told(app, name, env)
-      said = env[variable(app, name)]
+      said = env["#{app.variables}_#{name}"]
       said unless said.nil? || said.empty?
     end
 
@@ -57,6 +52,32 @@ module Libs
       raise ArgumentError, "@store(#{at.name}(...)): this runtime keeps a store in a file" unless at.name == "file"
 
       told(app, "STORE", env) || at.args.fetch("path")
+    end
+
+    # The sentence of a refusal, or nil where the program has nothing to say. One that stops is none: the call was refused
+    # for a reason of its own, and that is told.
+    def self.sentence(sentences, failure)
+      said = sentences[failure.name]&.call(failure.data)
+      said unless said.nil? || said.empty?
+    rescue StandardError, SystemStackError, NoMemoryError
+      nil
+    end
+
+    # What breaks a line, or moves or turns what is on the screen: the control characters, and those of the direction.
+    MOVES = /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/
+
+    # `NotPaid: ticket 2 is not paid`. Such a sign of a value stands there as in a literal.
+    def self.refusal(sentences, failure)
+      said = sentence(sentences, failure) or return failure.name
+      line = said.gsub(MOVES) { |c| { "\n" => "\\n", "\t" => "\\t" }.fetch(c) { format("\\u{%X}", c.ord) } }
+      "#{failure.name}: #{line}"
+    end
+
+    # What is wrong with a runtime or a printer, by its class and its place, for a message can have a value in it: an address,
+    # a header, a body.
+    def self.bug_of(error)
+      at = error.backtrace_locations&.first
+      "E-RUNTIME: #{error.class}#{" at #{File.basename(at.path)}:#{at.lineno}" if at}"
     end
 
     def self.say(stream, text, code)

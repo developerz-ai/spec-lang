@@ -1,0 +1,5 @@
+fn price(each: Int, count: Int = 1) -> Int = each * count;
+
+test prices = {
+  assert price(3) == 3 and price(3, amount: 2) == 6; //~ E-TYPE-ARITY
+}

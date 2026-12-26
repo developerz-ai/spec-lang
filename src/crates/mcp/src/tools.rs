@@ -264,6 +264,7 @@ fn explained(topic: Option<&str>, dir: &Path) -> Result<String, Wrong> {
         lay(&mut out, &shown.title, &shown.source.as_str().into(), 0);
         lay(&mut out, "gets", &shown.answer.as_deref().into(), 0);
     }
+    lay(&mut out, "gets it too", &Json::from(&page.also), 0);
     lay(&mut out, "see", &Json::from(&page.more), 0);
     // What a command line is told to type is a topic here.
     Ok(out.replace("`spec-lang explain ", "`explain "))

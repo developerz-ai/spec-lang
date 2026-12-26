@@ -1,6 +1,7 @@
 // app-seats: a server in which nothing waits, so its store is that of any app. A request can carry a value of every kind
 // that JSON writes in its own way, for whoever sends it what nobody should (src/bin/strangers).
 use cli;
+use errors;
 use http;
 
 type Seat = 1..=40;
@@ -109,6 +110,25 @@ pub rule hear(t: Text) = {
   out.line("heard {t}");
 }
 
+error Said(words: Text) = "nobody says {words}";
+
+@why("whose sentence stops where nobody is there to share with")
+error Shared(cents: Int, among: Int) = "each has {cents.div(among, floor)}";
+
+error Silent = "";
+
+@why("refused, with the words that the program has for it")
+@on(cli("refuse"))
+@on(http.post("/refuse"))
+@fails(Said, Shared, Silent)
+pub rule refuse(words: Option[Text] = none, among: Option[Int] = none) = {
+  match (words, among) {
+    (Some(w), _) => { fail Said(w); }
+    (none, Some(n)) => { fail Shared(7, among: n); }
+    (none, none) => { fail Silent; }
+  }
+}
+
 @why("the texts")
 @on(cli("list"))
 @uses(texts.read, out.write)
@@ -135,6 +155,12 @@ test a_text_is_kept = {
   keep("a") -> 1;
   keep("b") -> 2;
   assert kept() == ["a", "b"] and out.text == "1: a\n2: b\n";
+}
+
+test it_is_said_why = {
+  refuse(words: Some("a")) -> fail Said("a");
+  refuse(among: Some(0)) -> fail Shared(7, among: 0);
+  refuse() -> fail Silent;
 }
 
 test it_says_what_it_was_sent = {

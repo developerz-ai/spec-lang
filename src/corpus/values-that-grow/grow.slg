@@ -1,0 +1,260 @@
+// values-that-grow pins: a list, a set or a map that a `var` holds is changed for that `var` alone. A target may change it
+// where it is only as long as nobody else has it: whoever got it before a change has what it was.
+type Row(no: Int, tags: List[Text]);
+
+const first_ones: List[Int] = [1, 2];
+
+state kept: List[Int];
+state counts: Map[Text, Int];
+
+fn doubled(xs: List[Int]) -> List[Int] = {
+  var out: List[Int] = [];
+  for x in xs { out.push(x * 2); }
+  return out;
+}
+
+// Each turn hands out what the list is by then.
+fn beginnings(xs: List[Int]) -> List[List[Int]] = {
+  var so_far: List[Int] = [];
+  var out: List[List[Int]] = [];
+  for x in xs {
+    so_far.push(x);
+    out.push(so_far);
+  }
+  return out;
+}
+
+// A new list for each row, which the rows then have for themselves.
+fn in_rows(xs: List[Int], wide: 1..=9) -> List[List[Int]] = {
+  var row: List[Int] = [];
+  var rows: List[List[Int]] = [];
+  for x in xs {
+    row.push(x);
+    if row.size == wide {
+      rows.push(row);
+      row = [];
+    }
+  }
+  if row.size > 0 { rows.push(row); }
+  return rows;
+}
+
+fn with_more(xs: List[Int], n: 0..=9) -> (List[Int], List[Int]) = {
+  var all = xs;
+  for i in 1..=n { all.push(i); }
+  return (xs, all);
+}
+
+fn behind_the_first() -> (List[Int], List[Int]) = {
+  var all = first_ones;
+  for i in 3..=5 { all = all + [i]; }
+  return (first_ones, all);
+}
+
+// The loop goes through what the list was when it began.
+fn twice_over(xs: List[Int]) -> List[Int] = {
+  var all: List[Int] = [];
+  for x in xs { all.push(x); }
+  for x in all { all.push(x); }
+  return all;
+}
+
+fn asked_later(n: 1..=5) -> (Int, Int) = {
+  var xs: List[Int] = [];
+  for i in 1..=n { xs.push(i); }
+  let xs_now = xs;
+  let sized: (Int -> Int) = k => xs_now.size + k;
+  xs.push(0);
+  return (sized(0), xs.size);
+}
+
+fn sieved(n: 2..=60) -> List[Int] = {
+  var is_prime = (0..=n).map(i => i > 1);
+  for i in 2..=n {
+    if is_prime[i] {
+      var k = i * i;
+      while k <= n {
+        is_prime[k] = false;
+        k = k + i;
+      }
+    }
+  }
+  return (0..=n).filter(is_prime[it]);
+}
+
+fn nearest_first(from: Int, steps: Map[Int, List[Int]]) -> List[Int] = {
+  var todo = [from];
+  var seen: Set[Int] = Set();
+  var out: List[Int] = [];
+  while todo.size > 0 {
+    let at = todo[0];
+    todo.remove(0);
+    if not (at in seen) {
+      seen.insert(at);
+      out.push(at);
+      for next in steps.get(at) else [] { todo.push(next); }
+    }
+  }
+  return out;
+}
+
+// What was done before the failure stays done.
+fn up_to_a_gap(xs: List[Int], at: List[Int]) -> List[Int] = {
+  var out = xs;
+  for i in at {
+    let had = (out[i] else -1);
+    if had < 0 { return out; }
+    out[i] = had + 100;
+  }
+  return out;
+}
+
+fn tagged(n: 1..=4) -> (List[Row], List[Row]) = {
+  var rows: List[Row] = [];
+  for i in 1..=n { rows.push(Row(i, tags: [])); }
+  let plain = rows;
+  for i in 0..<n {
+    rows[i].tags.push("t{i}");
+    rows[i].no = i * 10;
+  }
+  return (plain, rows);
+}
+
+fn numbered(words: List[Text]) -> List[Row] = {
+  var rows: List[Row] = [];
+  for w in words { rows.push(Row(0, tags: [w])); }
+  for i in 0..<rows.size {
+    rows[i].no = i + 1;
+    rows[i].tags.push("{i}");
+  }
+  return rows;
+}
+
+fn written_at(i: Int) -> List[0..=9] = {
+  var digits: List[0..=9] = [];
+  for d in 1..=3 { digits.push(d); }
+  digits[i] = 0;
+  return digits;
+}
+
+fn counted(words: List[Text]) -> Map[Text, Int] = {
+  var by_word: Map[Text, Int] = Map();
+  for w in words { by_word[w] = (by_word[w] else 0) + 1; }
+  return by_word;
+}
+
+fn at_each_turn(words: List[Text]) -> List[Int] = {
+  var by_word: Map[Text, Int] = Map();
+  var out: List[Int] = [];
+  for w in words {
+    let before = by_word;
+    by_word[w] = 1;
+    out.push(by_word.size - before.size);
+  }
+  return out;
+}
+
+fn grouped(xs: List[Int]) -> Map[Int, List[Int]] = {
+  var groups: Map[Int, List[Int]] = Map();
+  for x in xs {
+    let k = x mod 3;
+    if not (k in groups) { groups[k] = []; }
+    groups[k].push(x);
+  }
+  return groups;
+}
+
+// In order whatever order they came in, also after some have gone.
+fn left_of(xs: List[Int], gone: List[Int]) -> (List[Int], List[Int], List[Int]) = {
+  var here: Set[Int] = Set();
+  var squares: Map[Int, Int] = Map();
+  for x in xs {
+    here.insert(x);
+    squares[x] = x * x;
+  }
+  let all = here;
+  for x in gone {
+    here.remove(x);
+    squares.remove(x);
+  }
+  for x in gone.take(1) {
+    here.insert(x);
+    squares[x] = 0;
+  }
+  return (all.list, here.list, squares.entries.map(e => e.key + e.value));
+}
+
+rule keep_all(xs: List[Int]) -> Int = {
+  var all = kept;
+  for x in xs { all.push(x); }
+  kept = all;
+  all.push(0);
+  for x in xs { kept = kept + [x]; }
+  return all.size;
+}
+
+rule count(words: List[Text]) -> Int = {
+  var all = counts;
+  for w in words { all[w] = (all[w] else 0) + 1; }
+  if all.size > 3 { fail TooMany; }
+  counts = all;
+  return all.size;
+}
+
+test lists = {
+  assert doubled([1, 2, 3]) == [2, 4, 6];
+  assert beginnings([1, 2, 3]) == [[1], [1, 2], [1, 2, 3]];
+  assert in_rows([1, 2, 3, 4, 5], wide: 2) == [[1, 2], [3, 4], [5]];
+  assert with_more([7], n: 2) == ([7], [7, 1, 2]);
+  assert behind_the_first() == ([1, 2], [1, 2, 3, 4, 5]) and first_ones == [1, 2];
+  assert twice_over([1, 2]) == [1, 2, 1, 2];
+  assert asked_later(3) == (3, 4);
+  assert sieved(30) == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+  assert up_to_a_gap([1, 2, 3], at: [0, 2, 7, 1]) == [101, 2, 103];
+}
+
+test parts = {
+  assert tagged(2)
+    == ([Row(1, tags: []), Row(2, tags: [])], [Row(0, tags: ["t0"]), Row(10, tags: ["t1"])]);
+  assert nearest_first(1, steps: Map(1 -> [3, 2], 2 -> [4], 3 -> [4, 1])) == [1, 3, 2, 4];
+}
+
+test parts_of_its_own = {
+  assert numbered(["a", "b"]) == [Row(1, tags: ["a", "0"]), Row(2, tags: ["b", "1"])];
+  assert written_at(1) == [1, 0, 3]
+    and (written_at(3) else []) == []
+    and (written_at(-1) else [7]) == [7];
+}
+
+test maps_and_sets = {
+  assert counted(["b", "a", "b"]) == Map("a" -> 1, "b" -> 2);
+  assert at_each_turn(["b", "a", "b"]) == [1, 1, 0];
+  assert grouped([4, 3, 1, 6]) == Map(0 -> [3, 6], 1 -> [4, 1]);
+  assert left_of([3, 1, 2], gone: [2, 3]) == ([1, 2, 3], [1, 2], [2, 2]);
+}
+
+test states = {
+  keep_all([1, 2]) -> 3;
+  assert kept == [1, 2, 1, 2];
+  count(["b", "a"]) -> 2;
+  count(["c", "d"]) -> fail TooMany;
+  assert counts == Map("a" -> 1, "b" -> 1);
+}
+
+test drawn(xs: List[Int], ys: List[-9..=9], words: List[Text], wide: 1..=9) = {
+  assert doubled(xs) == xs.map(it * 2) and twice_over(xs) == xs + xs;
+  assert beginnings(xs) == (1..=xs.size).map(xs.take(it));
+  assert in_rows(xs, wide: wide).flat_map(it) == xs;
+  assert counted(words).keys == words.distinct().sort()
+    and counted(words).values.sum() == words.size;
+  assert grouped(xs).values.map(it.size).sum() == xs.size;
+  match left_of(ys, gone: ys.take(2)) {
+    (all, here, _) => {
+      assert all == ys.distinct().sort();
+      assert here == all.filter(y => not (y in ys.take(2)) or y == ys[0]);
+    }
+  }
+}
+
+law states_stay_apart(t: Trace[keep_all]) =
+  t.steps.all(s => s.event.is(keep_all(ys)) implies s.after.kept == s.before.kept + ys + ys);

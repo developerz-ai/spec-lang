@@ -181,6 +181,32 @@ pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
     rules(p).zip(all_writes(&Refs::of(p))).filter(|(_, w)| !w.is_disjoint(states)).map(|(r, _)| r).collect()
 }
 
+/// The states that `e` reads, itself or in what it calls.
+pub fn asked(p: &Program, e: &Expr) -> BTreeSet<StateId> {
+    let refs = Refs::of(p);
+    let (mut out, mut todo) = (BTreeSet::new(), Vec::new());
+    walk_expr(p, e, &mut |x| match &x.kind {
+        ExprKind::State(s) => {
+            out.insert(*s);
+        }
+        ExprKind::Call { callee: Callee::Fn(f), .. } => todo.push(DeclRef::Fn(*f)),
+        _ => {}
+    });
+    let mut seen: BTreeSet<DeclRef> = todo.iter().copied().collect();
+    while let Some(d) = todo.pop() {
+        for r in refs.by(d).iter() {
+            match r.to {
+                Target::Decl(DeclRef::State(s)) => {
+                    out.insert(s);
+                }
+                Target::Decl(to @ DeclRef::Fn(_)) if seen.insert(to) => todo.push(to),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 /// The rules that may be called from outside and write what a law over single states reads: who breaks it is one of them,
 /// or time.
 pub fn may_break(p: &Program, l: LawId) -> Vec<RuleId> {
@@ -320,6 +346,12 @@ pub fn looks_ahead(p: &Program, l: LawId) -> Vec<Option<&Expr>> {
         }
     });
     found
+}
+
+/// Whether a law says by when something comes, `t.within(d, ..)`: time passes in its traces only while nothing waits.
+/// Else what a task or a listener does would come too late for every `d`: no trace has to let it have its turn.
+pub fn is_prompt(p: &Program, l: LawId) -> bool {
+    looks_ahead(p, l).iter().any(Option::is_some)
 }
 
 /// What a law asks of each step and of each state, when it asks nothing else and that does not mention the trace. `None`

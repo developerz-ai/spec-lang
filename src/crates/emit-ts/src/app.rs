@@ -16,7 +16,7 @@ use spec_lang_emit::model::{
     Waits,
 };
 use spec_lang_emit::names::kebab;
-use spec_lang_emit::{Project, Runtimes};
+use spec_lang_emit::{Project, Runtimes, Wanted, gate};
 use spec_lang_lir::manifest::Named;
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::{LTy, OutFile};
@@ -28,7 +28,7 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
     };
     let runtimes = Runtimes::of(lir, &plan.facts, app, "ts")?;
     let model = runtimes.model(lir, &plan.facts, app)?;
-    printed.push(manifest_file(plan, &model)?);
+    printed.push(manifest_file(plan, &model, &runtimes)?);
     printed.push(main_file(plan, &model, &runtimes)?);
 
     let mut files = Project::new();
@@ -44,7 +44,7 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
 }
 
 /// `src/app.ts`: the manifest as data.
-fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> {
+fn manifest_file(plan: &Plan<'_>, app: &AppModel, runtimes: &Runtimes) -> Result<Printed, Vec<Diag>> {
     let mut out = Out::new(plan, "src/app.ts", &format!(" from app {}: its manifest.", app.qualified), None);
     let info = |n: Named| match n {
         Named::Rule(r) => plan.rule_info(r),
@@ -74,6 +74,8 @@ fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> 
     let written = |s: &Option<String>| s.as_ref().map_or_else(|| "undefined".to_string(), |s| string_literal(s));
     let mut properties = vec![
         format!("name: {}", string_literal(&app.name)),
+        format!("executable: {}", string_literal(&runtimes.executable)),
+        format!("variables: {}", string_literal(&runtimes.variables())),
         format!("qualified: {}", string_literal(&app.qualified)),
         format!("target: {}", written(&app.target)),
         format!("shape: {}", written(&app.shape)),
@@ -82,7 +84,11 @@ fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> 
         format!("rules: [{}]", rules.join(", ")),
         format!("stored: [{}]", app.states.iter().map(stored).collect::<Vec<_>>().join(", ")),
     ];
+    properties.extend(wanted(&app.wanted));
     properties.extend((!app.hidden.is_empty()).then(|| hidden(&app.hidden)));
+    if !app.sentences.is_empty() {
+        properties.push(out.sentences(app));
+    }
     if let Some(answers) = &app.answers {
         properties.push(out.answers(app, answers));
     }
@@ -92,6 +98,19 @@ fn manifest_file(plan: &Plan<'_>, app: &AppModel) -> Result<Printed, Vec<Diag>> 
 }
 
 impl Out<'_, '_> {
+    /// `sentences: { Declined: (d) => shop.declinedCause(d[0] as bigint) }`
+    fn sentences(&mut self, app: &AppModel) -> String {
+        let mut all = Vec::new();
+        for (name, s) in &app.sentences {
+            let told = self.decl(&self.plan.lir.func(s.told).info);
+            let data: Vec<String> =
+                s.data.iter().enumerate().map(|(i, ty)| format!("d[{i}] as {}", self.type_text(ty))).collect();
+            let given = if data.is_empty() { "()" } else { "(d)" };
+            all.push(format!("{name}: {given} => {told}({})", data.join(", ")));
+        }
+        format!("sentences: {{ {} }}", all.join(", "))
+    }
+
     /// `answers: { errors: { Taken: { status: 409, .. } }, calls: { "shop.pay": { fails: ["Declined"], .. } }, .. }`
     fn answers(&mut self, app: &AppModel, answers: &Answers) -> String {
         let list =
@@ -105,7 +124,8 @@ impl Out<'_, '_> {
             }
             let (data, schema) = (data.join(", "), string_literal(&e.schema));
             let status = e.status.map_or_else(String::new, |n| format!("status: {n}, "));
-            errors.push(format!("{}: {{ {status}data: [{data}], schema: {schema} }}", e.name));
+            let says = if e.says { ", says: true" } else { "" };
+            errors.push(format!("{}: {{ {status}data: [{data}], schema: {schema}{says} }}", e.name));
         }
         let call = |(name, c): (&String, &Asked)| {
             let (fails, params) = (list(&mut c.fails.iter()), list(&mut c.params.iter()));
@@ -205,6 +225,17 @@ impl Out<'_, '_> {
     }
 }
 
+/// `wanted: { "m.fill": { price: "Price, such as 2.50EUR" } }`, where somebody calls by words.
+fn wanted(of: &Wanted) -> Option<String> {
+    let words = |of: &[(String, String)]| {
+        let one = |(name, w): &(String, String)| format!("{name}: {}", string_literal(w));
+        of.iter().map(one).collect::<Vec<_>>().join(", ")
+    };
+    let calls: Vec<String> =
+        of.iter().map(|(rule, of)| format!("{}: {{ {} }}", string_literal(rule), words(of))).collect();
+    (!calls.is_empty()).then(|| format!("wanted: {{ {} }}", calls.join(", ")))
+}
+
 fn hidden(h: &Hidden) -> String {
     let names = |names: &[String]| names.iter().map(|n| string_literal(n)).collect::<Vec<_>>().join(", ");
     let calls: Vec<String> =
@@ -260,10 +291,23 @@ fn scripts(files: &mut Project, app: &AppModel, runtimes: &Runtimes) {
         "bun build --compile --minify --bytecode --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/main.ts --outfile dist/{bin}\n"
     ));
     files.script("bin/build", build);
+    // `bin/test` has asked what test/checks.test.ts asks.
+    let is_runtimes = |path: &&str| path.ends_with(".test.ts") && *path != "test/checks.test.ts";
+    let tests: Vec<&str> = files.files().map(|f| f.path.as_str()).filter(is_runtimes).collect();
+    let of_runtimes = if tests.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n# The runtimes' own tests, each by itself: `bun test` says nothing of a file that is not there. The limit judges no\n# speed.\nfor tests in {}; do bun test --timeout 60000 \"./$tests\"; done\n",
+            tests.join(" ")
+        )
+    };
     files.script(
         "bin/check",
         format!(
-            "#!/usr/bin/env bash\n{from}\n# The whole gate: lint and format, types, the program's checks, build.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\nbun install --frozen-lockfile\nbunx biome check --error-on-warnings .\nbunx tsc --noEmit -p .\nbin/build\n# The limit ends a hang; it does not judge speed.\nbun test --timeout 60000\n"
+            "#!/usr/bin/env bash\n{from}\n# The whole gate: lint and format, types, build, the program's checks, the runtimes' tests.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\nbun install --frozen-lockfile\nbunx biome check --error-on-warnings .\nbunx tsc --noEmit -p .\nbin/build\n{}\n{}{of_runtimes}",
+            gate::starts(runtimes, &format!("dist/{bin}")),
+            gate::CHECKS
         ),
     );
 }

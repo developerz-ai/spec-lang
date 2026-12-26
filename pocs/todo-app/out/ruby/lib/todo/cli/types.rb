@@ -11,7 +11,7 @@ module Todo
     # One argument's text to a value of the type, or nil when the text is not of the type.
     module Types
       module TaskNo
-        NAME = "TaskNo"
+        NAME = "TaskNo, such as 7"
         DIGITS = /\A[0-9]+\z/
 
         # ASCII digits only; leading zeros allowed; any length, Integer being exact.
@@ -36,13 +36,13 @@ module Todo
         def self.parse(text) = (text if Model.tag?(text))
       end
 
-      # A sum type with no data: its variant names in lower case.
+      # A sum type with no data: its variant names, as they are or in lower case.
       module Priority
-        NAME = "Priority"
         VARIANTS = Model::Priority::ALL.to_h { |variant| [variant.name.downcase, variant] }.freeze
+        NAME = "Priority: #{VARIANTS.keys.join(", ")}".freeze
         PLACEHOLDER = VARIANTS.keys.join("|").freeze
 
-        def self.parse(text) = VARIANTS[text]
+        def self.parse(text) = VARIANTS[text] || VARIANTS.each_value.find { |variant| variant.name == text }
       end
     end
   end

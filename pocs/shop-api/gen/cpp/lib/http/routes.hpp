@@ -38,6 +38,8 @@ struct Route {
   // All but the caller, `by`.
   std::vector<Param> params;
   std::optional<Param> by;
+  // It has a label, so no line of the log says who asks.
+  bool hides_caller = false;
 
   // A question changes nothing.
   bool reads() const {

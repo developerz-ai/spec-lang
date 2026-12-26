@@ -4,6 +4,7 @@ use crate::args::Args;
 use crate::render::emit;
 use spec_lang_verbs::build::Target;
 use spec_lang_verbs::init::{Asked, Made, init};
+use spec_lang_wire::shown;
 use std::path::Path;
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
@@ -39,10 +40,10 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
 fn said(dir: &str, made: &Made) -> String {
     let mut out = String::new();
     for file in made.files.iter().filter(|f| !f.kept) {
-        out += &format!("{:<28} {}\n", file.path.display(), file.is);
+        out += &format!("{:<28} {}\n", shown(&file.path), file.is);
     }
     for file in made.files.iter().filter(|f| f.kept) {
-        out += &format!("{:<28} yours, kept as it is\n", file.path.display());
+        out += &format!("{:<28} yours, kept as it is\n", shown(&file.path));
     }
     out += "\nNext\n";
     if dir != "." {

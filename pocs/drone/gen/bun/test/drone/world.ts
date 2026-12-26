@@ -15,9 +15,9 @@ export function oneReadingIsLost(_w: World): null {
     undefined,
     rt.some(2n),
   ]);
-  let there: readonly boolean[] = [];
+  const there: boolean[] = [];
   for (const _ of rt.range(0n, 4n, true).list()) {
-    there = [...there, world.seen(w2).kind !== "none"];
+    there.push(world.seen(w2).kind !== "none");
     w2 = world.asked(w2, body.hover());
   }
   check.assert(rt.equal(there, [true, true, false, true, true]));

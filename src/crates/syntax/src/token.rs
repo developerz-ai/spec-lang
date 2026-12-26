@@ -18,10 +18,10 @@ pub enum TokenKind {
 }
 
 /// The words of the grammar. None of them is a name.
-pub const RESERVED: [&str; 30] = [
-    "and", "assert", "band", "bor", "bxor", "else", "fail", "for", "foreign", "if", "implies", "in", "let", "machine",
-    "match", "mod", "mut", "not", "or", "own", "pub", "ref", "return", "shl", "shr", "then", "use", "var", "where",
-    "while",
+pub const RESERVED: [&str; 32] = [
+    "and", "assert", "band", "bor", "bxor", "else", "fail", "false", "for", "foreign", "if", "implies", "in", "let",
+    "machine", "match", "mod", "mut", "not", "or", "own", "pub", "ref", "return", "shl", "shr", "then", "true", "use",
+    "var", "where", "while",
 ];
 
 pub fn is_reserved(word: &str) -> bool {

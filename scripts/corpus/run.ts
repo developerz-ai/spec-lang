@@ -1,7 +1,7 @@
 // The judge of the compiler (docs/decisions/009-one-compiler-any-language.md): for every program of the corpus, every
 // check must have the same status and the same digest from the engine, the LIR evaluator and each printer's output.
 // Usage: src/bin/corpus --help. What a side reports and what a printed project does: README.md.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -12,7 +12,8 @@ import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
 import { keep } from "./files.ts";
-import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { entryOf, INDEX, indexed } from "./index.ts";
+import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, runs, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
 import { judgeMixed, MIXED, MIXED_TOOLS } from "./mixed.ts";
 import { overtaken, takeOut } from "./overtaken.ts";
 import { Pool } from "./pool.ts";
@@ -24,7 +25,7 @@ import { Times } from "./times.ts";
 
 const SIDES = [...Object.keys(TARGETS), MIXED];
 
-const HELP = `Usage: src/bin/corpus [program]... [--target ${SIDES.join("|")}]... [--shard I/N] [--table] [--times] [--fix] [--force] [--jobs N]
+const HELP = `Usage: src/bin/corpus [program]... [--target ${SIDES.join("|")}]... [--shard I/N] [--table] [--times] [--fix] [--index] [--force] [--jobs N]
 
 Runs every check of every program on the engine, the LIR evaluator and each target's printed code, and compares them.
 A program is a directory of src/corpus/, libs-text for the suite in libs/text/tests, or a POC by its folder in
@@ -36,6 +37,7 @@ pocs/; none named: all of them.
   --table      one row per program, also when everything agrees
   --times      CPU seconds per side: printing, building, running, and the longest runs
   --fix        when nothing is wrong but that sides run what \`refused\` says they refuse: take those lines out, judge again
+  --index      writes the rows of these programs in the index, src/corpus/README.md: a new one has the first sentence of its program
   --force      ask every side again, also where the answer is already known
   --jobs N     check runs at once (default: every core; a build is parallel itself)
 
@@ -132,6 +134,23 @@ function report(verdicts: Verdict[], sides: string[]): string {
   return out.join("\n");
 }
 
+/**
+ * Whether the index has each program of the corpus that was judged, with its count; with `write` it has them now. Not under
+ * --fix, which the queue asks of twelve parts at a time: each would send back a file of its own.
+ */
+function heldIndex(verdicts: Verdict[], write: boolean): boolean {
+  const judged = verdicts.flatMap(({ program, engine }) =>
+    engine !== undefined && program.path.startsWith("src/corpus/") ? [entryOf(program, engine)] : [],
+  );
+  const file = join(ROOT, INDEX);
+  const { text, wrong } = indexed(readFileSync(file, "utf8"), judged);
+  if (write && wrong.length > 0) writeFileSync(file, text);
+  for (const { name, says } of wrong)
+    console.log(write ? `${INDEX}: ${name}: ${says}: written` : `\n${name}: the index is not as the program says\n  ${INDEX}: ${says}`);
+  if (!write && wrong.length > 0) console.log(`\nsrc/bin/corpus --index ${wrong.map((w) => w.name).join(" ")}   # writes that`);
+  return write || wrong.length === 0;
+}
+
 async function main(): Promise<number> {
   const began = performance.now();
   const { values, positionals } = parseArgs({
@@ -142,6 +161,7 @@ async function main(): Promise<number> {
       table: { type: "boolean" },
       times: { type: "boolean" },
       fix: { type: "boolean" },
+      index: { type: "boolean" },
       force: { type: "boolean", default: false },
       shard: { type: "string", default: "1/1" },
       jobs: { type: "string", default: String(availableParallelism()) },
@@ -218,11 +238,25 @@ async function main(): Promise<number> {
             ),
           );
         if (stopped.length === 0 && checks.size === 0) stopped.push("no check ran", ...lastLines(err || out, 15));
+        if (checks.size > 0 && runs(checks) === 0) stopped.push("every check is blocked, so no side is compared with another");
         return { checks, red: stopped.length > 0 ? stopped : unexpected(checks, p.expected) };
       }),
     ]),
   );
   const engineOf = async (p: Program): Promise<Engine> => (await engines.get(p.name))?.checks;
+  /** How many checks of a program can run: with one draw, for one tenth of what all of them take. */
+  const countOf = async (p: Program): Promise<number> => {
+    const args = ["test", p.path, "--json", "--no-mends", "--runs", "1", "--traces", "1", "--steps", "1"];
+    const { out } = await remembered(
+      "count",
+      sourceKey(p),
+      force,
+      () => ask("count", p, args),
+      (r) => replyOf(r.out) !== undefined,
+    );
+    const reply = replyOf(out);
+    return reply ? runs(engineChecks(reply)) : 0;
+  };
 
   const lir = async (p: Program): Promise<[string, Side]> => {
     const command = ["lir", p.path, "--eval", "--json", "--digests"];
@@ -282,14 +316,19 @@ async function main(): Promise<number> {
   }
   if (values.table) console.log(table(verdicts));
   console.log(report(verdicts, names));
-  asked(
-    verdicts.reduce((n, v) => n + (v.engine?.size ?? 0), 0),
-    "checks on the engine",
-  );
-  for (const name of names)
-    asked(verdicts.filter((v) => v.sides.some((s) => s.name === name && s.outcome !== "unjudged")).length, `programs on ${name}`);
+  const isIndexed = heldIndex(verdicts, values.index ?? false);
+  asked(wanted.length, "programs", named.length);
+  // A part has compared its own checks. How many the others have to compare says a run with one draw:
+  // it misses the few that need more draws to meet their case, two of 5,114 on 2026-12-25.
+  const others = named.filter((p) => !wanted.includes(p));
+  const there = await Promise.all(others.map(async (p) => ({ p, checks: await countOf(p) })));
+  for (const name of names.filter((n) => n !== MIXED)) {
+    const here = verdicts.reduce((n, v) => n + (v.sides.find((s) => s.name === name)?.compared ?? 0), 0);
+    const elsewhere = there.filter(({ p }) => !p.refused.has(name)).reduce((n, { checks }) => n + checks, 0);
+    asked(here, `checks compared on ${name}`, here + elsewhere);
+  }
   if (values.times) console.log(`\n${times.report(["engine", ...names], (performance.now() - began) / 1000)}`);
-  return verdicts.some((v) => v.red.length > 0 || v.sides.some((s) => s.problems.length > 0)) ? 1 : 0;
+  return isIndexed && verdicts.every((v) => v.red.length === 0 && v.sides.every((s) => s.problems.length === 0)) ? 0 : 1;
 }
 
 if (import.meta.main) {

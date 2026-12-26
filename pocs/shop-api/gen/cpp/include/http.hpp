@@ -14,23 +14,22 @@ struct World;
 
 namespace slg_program::http {
 
-// type http.Method (http/contract.slg:3)
+// type http.Method (http/contract.slg:5)
 enum class Method { Get, Post, Put, Patch, Delete };
 rt::Text show(Method value);
 
 // signs what is sent, so that whoever gets it knows who sent it: the secret of Standard Webhooks, 24 to 64 bytes in base64
-// type http.Secret (http/contract.slg:5)
+// type http.Secret (http/contract.slg:7)
 using Secret = rt::Text;
 // Whether a value conforms to Secret: its claims and its fields'.
 bool valid_secret(const Secret& value);
 
-// why a request does not leave: it is none that may, or it is for a host that not everybody reaches
-// type http.Refused (http/contract.slg:16)
+// type http.Refused (http/contract.slg:19)
 enum class Refused { Malformed, Inside };
 rt::Text show(Refused value);
 
 // what a request says beside its address: a text, in headers and signed as they are written here
-// type http.Call (http/contract.slg:19)
+// type http.Call (http/contract.slg:21)
 struct Call {
   rt::Url url;
   slg_program::http::Method method = slg_program::http::Method::Post;
@@ -47,13 +46,23 @@ struct Call {
 // Whether a value conforms to Call: its claims and its fields'.
 bool valid(const Call& value);
 
+// type http.Permitted (http/contract.slg:37)
+struct Permitted {
+  slg_program::http::Call call;
+  friend std::strong_ordering operator<=>(const Permitted&, const Permitted&) = default;
+  friend bool operator==(const Permitted&, const Permitted&) = default;
+  friend rt::Text show(const Permitted& value);
+};
+// Whether a value conforms to Permitted: its claims and its fields'.
+bool valid(const Permitted& value);
+
 // 200 is well, 404 is not there, 503 is not now; whoever says it did answer
-// type http.Status (http/contract.slg:34)
+// type http.Status (http/contract.slg:39)
 using Status = rt::Int;
 // Whether a value conforms to Status: its claims and its fields'.
 bool valid_status(const Status& value);
 
-// type http.Reply (http/contract.slg:37)
+// type http.Reply (http/contract.slg:42)
 struct Reply {
   slg_program::http::Status status;
   rt::Text body = ""s;
@@ -65,7 +74,7 @@ struct Reply {
 bool valid(const Reply& value);
 
 // addresses that begin alike: of IPv6 only the first half counts, for a network ends there
-// type http.Net (http/contract.slg:170)
+// type http.Net (http/contract.slg:178)
 struct Net {
   rt::Int first;
   rt::Int last;
@@ -74,16 +83,16 @@ struct Net {
   friend rt::Text show(const Net& value);
 };
 
-// const http.SECRET (http/contract.slg:9)
+// const http.SECRET (http/contract.slg:11)
 inline const rt::Regex SECRET = rt::Regex{program::pattern_7};
 
-// const http.HEADER (http/contract.slg:95)
+// const http.HEADER (http/contract.slg:103)
 inline const rt::Regex HEADER = rt::Regex{program::pattern_5};
 
-// const http.VALUE (http/contract.slg:97)
+// const http.VALUE (http/contract.slg:105)
 inline const rt::Regex VALUE = rt::Regex{program::pattern_2};
 
-// const http.OWN (http/contract.slg:100)
+// const http.OWN (http/contract.slg:108)
 inline const rt::List<rt::Text> OWN = rt::List<rt::Text>{"host"s,
                                                          "connection"s,
                                                          "content-length"s,
@@ -98,77 +107,77 @@ inline const rt::List<rt::Text> OWN = rt::List<rt::Text>{"host"s,
                                                          "webhook-timestamp"s,
                                                          "webhook-signature"s};
 
-// const http.NAME (http/contract.slg:131)
+// const http.NAME (http/contract.slg:139)
 inline const rt::Regex NAME = rt::Regex{program::pattern_3};
 
-// const http.ADDRESS_4 (http/contract.slg:135)
+// const http.ADDRESS_4 (http/contract.slg:143)
 inline const rt::Regex ADDRESS_4 = rt::Regex{program::pattern_0};
 
-// const http.ADDRESS_6 (http/contract.slg:138)
+// const http.ADDRESS_6 (http/contract.slg:146)
 inline const rt::Regex ADDRESS_6 = rt::Regex{program::pattern_6};
 
-// const http.GROUP (http/contract.slg:139)
+// const http.GROUP (http/contract.slg:147)
 inline const rt::Regex GROUP = rt::Regex{program::pattern_4};
 
-// const http.KEPT_NAMES (http/contract.slg:144)
+// const http.KEPT_NAMES (http/contract.slg:152)
 inline const rt::List<rt::Text> KEPT_NAMES = rt::List<rt::Text>{
     "alt"s,  "arpa"s, "invalid"s,  "local"s, "localhost"s, "onion"s,       "test"s, "internal"s, "corp"s,
     "home"s, "mail"s, "intranet"s, "lan"s,   "private"s,   "localdomain"s, "svc"s,  "consul"s};
 
-// const http.KEPT_4 (http/contract.slg:151)
+// const http.KEPT_4 (http/contract.slg:159)
 const rt::List<slg_program::http::Net>& KEPT_4();
 
-// const http.GIVEN_6 (http/contract.slg:160)
+// const http.GIVEN_6 (http/contract.slg:168)
 const rt::List<slg_program::http::Net>& GIVEN_6();
 
-// const http.KEPT_6 (http/contract.slg:168)
+// const http.KEPT_6 (http/contract.slg:176)
 const rt::List<slg_program::http::Net>& KEPT_6();
 
-// const http.DIGITS (http/contract.slg:198)
+// const http.DIGITS (http/contract.slg:206)
 inline const rt::List<rt::Text> DIGITS =
     rt::List<rt::Text>{"0"s, "1"s, "2"s, "3"s, "4"s, "5"s, "6"s, "7"s, "8"s, "9"s, "a"s, "b"s, "c"s, "d"s, "e"s, "f"s};
 
 // whether it was signed with this secret, which is all that whoever gets it can find out
-// fn http.Call.verifies (http/contract.slg:30)
+// fn http.Call.verifies (http/contract.slg:32)
 bool Call_verifies(const slg_program::http::Call& c, const slg_program::http::Secret& with);
 
-// fn http.Reply.ok (http/contract.slg:38)
+// fn http.Reply.ok (http/contract.slg:43)
 bool Reply_ok(const slg_program::http::Reply& r);
 
-// whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be
-// fn http.permit (http/contract.slg:76)
-void permit(const slg_program::http::Call& c);
+// whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be. Every runtime (real/) asks the same once more before a byte leaves
+// fn http.permit (http/contract.slg:80)
+slg_program::http::Permitted permit(const slg_program::http::Call& c);
 
 // whether everybody reaches this host, as far as its spelling says. Who calls where somebody else says must not be led to their own machine, or to what stands beside it. Public is only what is written in one of three ways, for a resolver reads more: `0x7f.1` is 127.0.0.1 to it. A name that is public can lead inside all the same: whoever connects asks that of the address
-// fn http.is_public (http/contract.slg:116)
+// fn http.is_public (http/contract.slg:124)
 bool is_public(const rt::Text& host);
 
-// fn http.Net.holds (http/contract.slg:172)
+// fn http.Net.holds (http/contract.slg:180)
 bool Net_holds(const slg_program::http::Net& n, rt::Int address);
 
 // one as the registries write it, `10.0.0.0/8`; `size` is how many bits an address has here
-// fn http.net (http/contract.slg:175)
+// fn http.net (http/contract.slg:183)
 slg_program::http::Net net(const rt::Text& t, rt::Int size);
 
-// fn http.read_4 (http/contract.slg:182)
+// fn http.read_4 (http/contract.slg:190)
 rt::Int read_4(const rt::Text& t);
 
 // the first half of an IPv6 address; `none` is what is not one
-// fn http.read_6 (http/contract.slg:184)
+// fn http.read_6 (http/contract.slg:192)
 rt::Option<rt::Int> read_6(const rt::Text& t);
 
-// fn http.groups (http/contract.slg:196)
+// fn http.groups (http/contract.slg:204)
 rt::List<rt::Text> groups(const rt::Text& t);
 
-// fn http.number (http/contract.slg:202)
+// fn http.number (http/contract.slg:210)
 rt::Int number(const rt::Text& t, rt::Int base);
 
 // a new one, which nobody can guess
-// rule http.secret (http/contract.slg:12)
+// rule http.secret (http/contract.slg:14)
 slg_program::http::Secret secret(program::Machine& ctx);
 
 // asks another machine and waits for its answer: a 503 is one, and none is `Unreachable`
-// task http.call (http/contract.slg:41)
+// task http.call (http/contract.slg:46)
 slg_program::http::Reply call(program::Machine& ctx, const rt::Url& url,
                               slg_program::http::Method method = slg_program::http::Method::Post,
                               const rt::Text& body = ""s, const rt::Map<rt::Text, rt::Text>& headers = {},

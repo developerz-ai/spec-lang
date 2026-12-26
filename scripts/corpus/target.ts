@@ -7,10 +7,10 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { lock } from "../lib/lock.ts";
 import { filesHash, filesUnder, keep, sync } from "./files.ts";
-import { type Checks, differences, errorLines, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
+import { type Checks, compared, differences, errorLines, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
 import { engineOf, playKills } from "./kills.ts";
 import { type Pool, shards } from "./pool.ts";
-import { BUILD_LIMITS, capture, type Ran } from "./process.ts";
+import { APP_LIMITS, BUILD_LIMITS, capture, type Ran } from "./process.ts";
 import type { Program } from "./programs.ts";
 import { playAll, type Runs } from "./runs.ts";
 import { type Complaints, READERS, readerKey } from "./strict.ts";
@@ -64,8 +64,11 @@ const buildEnv = ({ sanitized }: Run): Record<string, string> => {
   return { ...CXX_CACHE, CXXFLAGS: [CXX_CACHE.CXXFLAGS ?? "", SANITIZED.build.CXXFLAGS].join(" ").trim() };
 };
 
-/** What one side says of one program: empty `problems` is agreement. `unjudged`: the machine was too busy to say. */
-export type Side = { name: string; problems: string[]; outcome: "ran" | "known" | "refused" | "unjudged" };
+/**
+ * What one side says of one program: empty `problems` is agreement. `unjudged`: the machine was too busy to say. `compared`: how
+ * many checks ran here and on the engine, where it came to that.
+ */
+export type Side = { name: string; problems: string[]; outcome: "ran" | "known" | "refused" | "unjudged"; compared?: number };
 
 /** A side of which nothing is known, because the clock ended a command it stands on. */
 export const unjudged = (name: string, said: string[]): Side => ({ name, problems: ["not judged", ...said], outcome: "unjudged" });
@@ -95,7 +98,7 @@ export type Run = {
 export const against = (engine: Engine, answered: Checks, name: string, outcome: "ran" | "known"): Side =>
   engine === undefined
     ? unjudged(name, ["the engine is not judged, and nothing else says what is right"])
-    : { name, problems: differences(engine, answered, name), outcome };
+    : { name, problems: differences(engine, answered, name), outcome, compared: compared(engine, answered) };
 
 /** A shard of a long program takes about this long (CPU seconds). */
 const SHARD_SECONDS = 3;
@@ -259,7 +262,7 @@ async function playApp(run: Run, target: string, p: Program, runs: Runs): Promis
   if (typeof executable !== "string") return executable;
   let late: Ran | undefined;
   const wrong = await playAll(runs, async (args, cwd, env, dies) => {
-    const ran = await capture([executable, ...args], undefined, env, cwd, dies);
+    const ran = await capture([executable, ...args], APP_LIMITS, env, cwd, dies);
     run.times.add(target, "run", ran.cost);
     if (ran.ended === "clock") late = ran;
     return ran;

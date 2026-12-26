@@ -1,10 +1,13 @@
 //! Kinds a library or a module declares, and what each use of a word became (`docs/idea/09-vocabularies.md`).
 
-use super::{DeclInfo, NoteUse, Program};
-use crate::ids::{DeclRef, KindId, ModuleId};
+use super::{DeclInfo, NoteUse, Program, TypeDef};
+use crate::ids::{DeclRef, FnId, KindId, ModuleId, TypeId};
 use crate::ty::Ty;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
+
+/// The part of a kind that says an error in words, `Taken.cause`.
+const SENTENCE: &str = "cause";
 
 /// `kind query[T](..) -> T { ... }`.
 #[derive(Debug)]
@@ -94,6 +97,25 @@ impl Program {
     /// The declaration that a use of a kind has in this role.
     pub fn role(&self, d: DeclRef, role: &str) -> Option<DeclRef> {
         self.expansion(d)?.parts.iter().find(|(r, _)| r == role).map(|(_, d)| *d)
+    }
+
+    /// The sentence of an error, `Taken.cause`, which whoever is refused is told: what the kind that declares it has under
+    /// that name, made of the data in the order of its fields. A plain type that a `fail` raises has none.
+    pub fn sentence(&self, error: TypeId) -> Option<FnId> {
+        let (TypeDef::Record(fields), Some(DeclRef::Fn(f))) =
+            (&self.ty(error).def, self.role(DeclRef::Type(error), SENTENCE))
+        else {
+            return None;
+        };
+        let d = self.func(f);
+        let of_data = d.params.iter().map(|x| &x.name).eq(fields.iter().map(|x| &x.name));
+        (of_data && matches!(d.result, Some(Ty::Text))).then_some(f)
+    }
+
+    /// The error whose sentence `f` is.
+    pub fn error_told_by(&self, f: FnId) -> Option<TypeId> {
+        let Some(DeclRef::Type(error)) = self.expansion(DeclRef::Fn(f))?.decl() else { return None };
+        (self.sentence(error) == Some(f)).then_some(error)
     }
 
     /// An error inside what a use of a kind stands for is about the use: whoever wrote that never saw the template. It

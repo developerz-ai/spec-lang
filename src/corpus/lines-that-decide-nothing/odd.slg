@@ -89,3 +89,46 @@ test a_name_nobody_needs = {
   assert knobs(Fitted(Knob(true))) == 1 and knobs(Bare) == 0;
   assert turned_on(Fitted(Knob(false))) and not turned_on(Bare);
 }
+
+const FEW: Int = 7;
+
+// No number is in it, which the constant alone says.
+fn is_between(n: Int) -> Bool = 12 <= n < FEW;
+
+test a_range_with_nothing_in_it = {
+  assert not is_between(9) and not is_between(13);
+}
+
+fn counts_until(on: Bool) -> Int = {
+  var n = 0;
+  while on {
+    n = n + 1;
+    if n > 3 { return n; }
+  }
+  return n;
+}
+
+// It reads like an exchange and is none.
+fn levelled(a: Int, b: Int) -> Int = {
+  var x = a;
+  var y = b;
+  x = y;
+  y = x;
+  return x - y;
+}
+
+fn collected(n: Int) -> List[Int] = {
+  var all: List[Int] = [];
+  all.push(n);
+  all.push(n + 1);
+  return all;
+}
+
+@why("two letters that look alike, one of another alphabet, and one that few know[^1]")
+fn ﬁrst(a: Int, а: Int, ℓ: Int) -> Int = a * 100 + а * 10 + ℓ;
+
+test it_does_what_it_says = {
+  assert counts_until(true) == 4 and counts_until(false) == 0;
+  assert levelled(1, b: 2) == 0 and collected(1) == [1, 2];
+  assert ﬁrst(1, а: 2, ℓ: 3) == 123;
+}

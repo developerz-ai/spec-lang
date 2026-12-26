@@ -72,6 +72,25 @@ pub rule count(at: Set[Url] = Set()) = {
   out.line("{at.size}");
 }
 
+/// Two of them are the same but for their capitals.
+type Guest = Ana | ANA | Bo | Cy | Dee | Eve | Fay;
+type Host = Guest where self != ANA and self != Bo;
+type Room = Small | Large;
+
+@why("no app names it, so nobody calls it from a shell")
+@on(cli("welcome"))
+@uses(out.write)
+pub rule welcome(who: Guest, host: Option[Host], rooms: Set[Room]) = {
+  out.line("{who} by {host} in {rooms}");
+}
+
+@why("a name as the program writes it, or in lower case where that is one name only")
+@on(cli("greet"))
+@uses(out.write)
+pub rule greet(who: Guest, host: Option[Host] = none, rooms: Set[Room] = Set()) = {
+  welcome(who, host: host, rooms: rooms);
+}
+
 @why("the different lengths among some, the shortest first")
 @on(cli("lengths"))
 @uses(out.write)

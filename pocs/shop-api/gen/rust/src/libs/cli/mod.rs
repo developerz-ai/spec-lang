@@ -17,7 +17,7 @@ use std::process::ExitCode;
 
 pub fn main<P: Program>(app: &'static App<P>) -> ExitCode {
     let commands = args::commands(app);
-    let help = args::help(shell::bin_of(app), &commands, &[]);
+    let help = args::help(app.executable, &commands, &[]);
     let (command, values) = match args::parse(std::env::args_os().skip(1).collect(), &commands) {
         Ok(args::Invocation::Run(c, v)) => (c, v),
         Ok(args::Invocation::Help) => {
@@ -60,7 +60,7 @@ fn run<P: Program>(
         m.set_world(world);
     }
     let given: Vec<Option<&Data>> = values.iter().map(Option::as_ref).collect();
-    let reply = settle((rule.call)(&mut m, &given))?.map_err(|refusal| refusal.name);
+    let reply = settle((rule.call)(&mut m, &given))?;
     let mut wrote = None;
     if let (Some(s), true, Ok(_)) = (store, rule.writes, &reply) {
         let after = store::dump(app, m.world())?;
@@ -70,7 +70,7 @@ fn run<P: Program>(
         }
     }
     if let Some(log) = log {
-        let reply = reply.as_ref().map_err(|name| *name);
+        let reply = reply.as_ref().map_err(|refusal| refusal.name);
         let call = Ended { rule, args: values, reply, read: before.as_deref(), wrote: wrote.as_deref() };
         if let Err(why) = log.add(app, &call) {
             // The call was made and the store has it: what is wrong is the log alone.
@@ -78,7 +78,7 @@ fn run<P: Program>(
         }
     }
     drop(lock);
-    reply.map_err(Failure::Refused)?;
+    reply.map_err(|refusal| Failure::refused(app, &refusal))?;
     let text = match app.read("out", "text") {
         Some(r) => match (r.read)(&mut m)? {
             Data::Text(t) => t,

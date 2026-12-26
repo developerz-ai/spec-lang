@@ -1,0 +1,24 @@
+// Five hundred machines, one beat a second, and a law that asks for an hour. No turn of the clock does much, and nothing goes
+// on for ever: what comes after a trace is thousands of turns, each with a world of its own. The law holds.
+
+state seen: Map[1..=500, Int];
+state wanted: Bool = false;
+state served: Bool = false;
+
+@on(every(1s))
+rule beat() = {
+  let n = now().div(1s, floor) mod 500 + 1;
+  seen[n] = (seen[n] else 0) + 1;
+}
+
+@on(every(50min))
+rule serve() = {
+  if wanted { served = true; }
+}
+
+rule want() = {
+  wanted = true;
+}
+
+law is_served(t: Trace[want | beat | serve]) =
+  t.steps.all(s => s.event.is(want()) implies t.within(1h, it.served));

@@ -245,10 +245,12 @@ async function full(language: string): Promise<void> {
   console.log(`${language}: a store that takes no write for a while costs nobody the server, and no line comes twice`);
 }
 
+const isRoot = process.getuid?.() === 0;
+if (isRoot) console.log("not asked, for root writes everywhere: a store that takes no write for a while");
 for (const language of chosen()) {
   await crowd(language);
   await kills(language);
   await late(language);
-  await full(language);
+  if (!isRoot) await full(language);
 }
 asked(requests, "requests of the crowd");

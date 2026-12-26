@@ -12,6 +12,9 @@ cd shop
 "$bin" test --deny warnings
 "$bin" run cards.buy ana
 "$bin" build
+"$bin" edit --rename cards.join --to merge # spec-lang.lock is written too
+"$bin" test --deny warnings
+"$bin" edit --rename cards.merge --to join
 [[ -x out/Shop/bin/build ]] || { echo "error: no app was printed" >&2; exit 1; }
 
 grep -v '^@guard(from != to' cards.slg > mistake

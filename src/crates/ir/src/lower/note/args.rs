@@ -310,9 +310,8 @@ impl Lowerer {
                 Some((v, None)) => Ok(NoteValue::Int(v)),
                 _ => misfit(self),
             },
-            NoteTy::Bool => match e.as_name() {
-                Some("true") => Ok(NoteValue::Bool(true)),
-                Some("false") => Ok(NoteValue::Bool(false)),
+            NoteTy::Bool => match e.kind {
+                AK::Bool(b) => Ok(NoteValue::Bool(b)),
                 _ => misfit(self),
             },
             NoteTy::Range { lo, hi, unit } => match num_of(e) {

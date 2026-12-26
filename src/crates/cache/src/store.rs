@@ -1,7 +1,7 @@
 //! The files: one an entry, on shelves, a bounded number of them.
 
 use spec_lang_ident::{HandleError, Hash, Prefix};
-use spec_lang_wire::{Json, sha256};
+use spec_lang_wire::{Json, sha256, shown};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -31,6 +31,8 @@ pub enum Shelf {
     Kept,
     /// The declarations of a project when it was last green, by its directory.
     Green,
+    /// Whether a project was red, and that it is green since was told, by its directory.
+    Turned,
 }
 
 impl Shelf {
@@ -41,6 +43,7 @@ impl Shelf {
             Shelf::Replays => "replays",
             Shelf::Kept => "kept",
             Shelf::Green => "green",
+            Shelf::Turned => "turned",
         }
     }
 }
@@ -65,8 +68,8 @@ pub struct Trouble {
 }
 
 impl Cache {
-    /// The user's: `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. The error says why
-    /// there is none.
+    /// The user's: `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`, or on Windows in
+    /// `%LOCALAPPDATA%`. The error says why there is none.
     pub fn of_user() -> Result<Cache, String> {
         Cache::among(|name| env::var_os(name).filter(|v| !v.is_empty()))
     }
@@ -75,9 +78,14 @@ impl Cache {
         // A relative `XDG_CACHE_HOME` is to be ignored, says its specification.
         let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
         let own = var("SPEC_LANG_CACHE").map(PathBuf::from);
-        let shared = || absolute("XDG_CACHE_HOME").or_else(|| Some(absolute("HOME")?.join(".cache")));
+        // Only some shells of Windows set `HOME`, and whoever uses two of them has one cache.
+        let local = || absolute("LOCALAPPDATA").filter(|_| cfg!(windows));
+        let home = || Some(absolute("HOME")?.join(".cache"));
+        let shared = || absolute("XDG_CACHE_HOME").or_else(local).or_else(home);
         let dir = own.or_else(|| Some(shared()?.join("spec-lang")));
-        dir.map(|d| Cache::at(&d)).ok_or_else(|| "no SPEC_LANG_CACHE, XDG_CACHE_HOME or HOME says where it is".into())
+        let last = if cfg!(windows) { "LOCALAPPDATA" } else { "HOME" };
+        dir.map(|d| Cache::at(&d))
+            .ok_or_else(|| format!("no SPEC_LANG_CACHE, XDG_CACHE_HOME or {last} says where it is"))
     }
 
     /// The one in `dir`, which need not exist yet.
@@ -128,7 +136,7 @@ impl Cache {
         let written = self.write(&self.path(shelf, hash), &sealed(shelf, hash, &entry.into()));
         if let Err(e) = written {
             let mut unwritten = self.unwritten.lock().unwrap_or_else(PoisonError::into_inner);
-            unwritten.get_or_insert_with(|| format!("{}: {e}", self.root.display()));
+            unwritten.get_or_insert_with(|| format!("{}: {e}", shown(&self.root)));
         }
     }
 
@@ -229,11 +237,15 @@ mod tests {
     fn it_is_where_the_user_keeps_such_files() {
         let at = |vars: &[(&str, &str)]| {
             let of = |name: &str| vars.iter().find(|(n, _)| *n == name).map(|(_, v)| OsString::from(v));
-            Cache::among(of).map(|c| c.root.display().to_string())
+            Cache::among(of).map(|c| shown(&c.root))
         };
-        assert_eq!(at(&[("SPEC_LANG_CACHE", "x"), ("HOME", "/h")]), Ok("x/v1".into()));
-        assert_eq!(at(&[("XDG_CACHE_HOME", "/x"), ("HOME", "/h")]), Ok("/x/spec-lang/v1".into()));
-        assert_eq!(at(&[("XDG_CACHE_HOME", "x"), ("HOME", "/h")]), Ok("/h/.cache/spec-lang/v1".into()));
-        assert!(at(&[("HOME", "h")]).unwrap_err().contains("HOME"));
+        // A path that begins with `/` leaves out the drive there.
+        let (x, h, local) = if cfg!(windows) { ("C:/x", "C:/h", "C:/l") } else { ("/x", "/h", "/l") };
+        assert_eq!(at(&[("SPEC_LANG_CACHE", "x"), ("HOME", h)]), Ok("x/v1".into()));
+        assert_eq!(at(&[("XDG_CACHE_HOME", x), ("HOME", h), ("LOCALAPPDATA", local)]), Ok(format!("{x}/spec-lang/v1")));
+        assert_eq!(at(&[("XDG_CACHE_HOME", "x"), ("HOME", h)]), Ok(format!("{h}/.cache/spec-lang/v1")));
+        let own = if cfg!(windows) { local.into() } else { format!("{h}/.cache") };
+        assert_eq!(at(&[("HOME", h), ("LOCALAPPDATA", local)]), Ok(format!("{own}/spec-lang/v1")));
+        assert!(at(&[("HOME", "h")]).unwrap_err().contains("says where it is"));
     }
 }

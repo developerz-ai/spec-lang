@@ -1,0 +1,23 @@
+// What went outside is no state, so a trace does not have it. A test with parameters asks for it.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+state paid: Set[Int];
+
+rule note(order: Int) = { paid.insert(order); }
+
+@retry(5, on: Unreachable)
+task charge(order: Int) = {
+  http.call(BANK, headers: Map("Idempotency-Key" -> "charge-{order}"));
+  note(order);
+}
+
+law one_key(t: Trace[charge]) = http.calls.all(it.headers["Idempotency-Key"] == "charge-1"); //~ E-EFFECT-KIND
+
+test each_by_one_key(order: 1..=9, lost: 0..=4) = {
+  net.drop(lost);
+  charge.start(order);
+  tasks.drain();
+  assert http.calls.all(it.headers["Idempotency-Key"] == "charge-{order}");
+}

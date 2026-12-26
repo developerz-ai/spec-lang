@@ -18,8 +18,8 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`09-vocabularies.md`](09-vocabularies.md) | What a domain module is: kinds, notes, laws, expansion. Terminating, hygienic, composable. |
 | [`10-compiler-and-ir.md`](10-compiler-and-ir.md) | Interpreter first, then one typed tree that every printer reads. No model and no guess in the build. |
 | [`11-backends-and-parity.md`](11-backends-and-parity.md) | A backend claims, proves parity by running the same tests, or refuses. |
-| [`12-frameworks.md`](12-frameworks.md) | Ultimate as the first framework, one feature measured, an ordinary Tuesday. |
-| [`13-games.md`](13-games.md) | Deterministic simulation logic over an in-house C++ sim today and anygame later. |
+| [`12-frameworks.md`](12-frameworks.md) | [Ultimate](https://github.com/developerz-ai/ultimate) as the first framework, one feature measured, an ordinary Tuesday. |
+| [`13-games.md`](13-games.md) | Deterministic simulation logic over an existing C++ simulation today and [anygame](https://github.com/developerz-ai/anygame-engine) later. |
 | [`14-systems.md`](14-systems.md) | A kernel, a database, and the compiler in itself: what is gained, what stays by hand. |
 | [`15-domain-tour.md`](15-domain-tour.md) | One short program per domain, web to robotics. |
 | [`16-corpus.md`](16-corpus.md) | Where small ideas became large code, counted, and eight cases where a language would not help. |
@@ -67,7 +67,7 @@ A fence in the colours of the language is a program in every page here: it check
 | a call of what an expression gives: `adder(2)(n)`, `(x => x + 1)(n)`, `steps[i](n)` | yes | types-called-results |
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-KIND-FORM/generic-bound, E-TYPE-MISMATCH/type-function-stored, E-DECL-CYCLE/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
-| `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; every check runs them one after the other, Rust and C++ print the orders, TypeScript and Ruby the value | yes | machine-ring |
+| `Atomic[T]` in a `machine` body: `load` `store` `replace_if` `fetch_add` with their orders; tests and laws read the value itself. Every check runs them one after the other, Rust and C++ print the orders, TypeScript and Ruby the value | yes | machine-ring |
 | `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; Rust and C++ refuse an array of more than 64 KiB, which would lie on the stack | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values, traces-in-vain, draws-of-close-traces |
@@ -107,9 +107,9 @@ A fence in the colours of the language is a program in every page here: it check
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
 | `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)` | yes | world-given, world-clock |
-| `@given` a pretend, told how to behave | yes | vocab-handler |
+| `@given` a pretend, told how to behave; what a test told a handler goes on in those that start from it | yes | vocab-handler, given-what-was-told, records-begin-anew |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
-| an app in which something waits: each command does what fell due, `serve` stays | yes | app-remind, app-offers, app-parcels |
+| an app in which something waits: each command does what fell due, `serve` stays | yes | app-remind, app-starts, app-offers, app-parcels |
 | an app whose tasks call the outside: ready calls at once, none while the store is locked, each reply kept; a library makes them that has a runtime for it; a server makes them as a command does | yes | app-calls, app-serves |
 | an app that takes or stores a `Date`, a `Url` or a `Time`, an `Id`, a `Token`, a `Decimal`, `Money`, a `u8`, a `Text[1..=80]`: the text of a literal without its frame | yes | app-visits, app-bills |
 | `@on` an event, its parameters by name | yes | world-events |
@@ -130,7 +130,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
 | `@fails(Err, ...)` on a `fn`, a `rule` and a `task`; what a `pub` one can fail with is in it | yes | types-fails, world-task-steps |
-| `@access(owner -> all)` on a `state` of rows: who may write one, and what a `fn` with an `@access` sees | yes | access-rows |
+| `@access(owner -> all)` on a `state` of rows: who may write one, and what a `fn` with an `@access` sees; a rule that gives them all to whoever calls is a warning | yes | access-rows |
 | a `task` that asks a `fn` with an `@access` | refused | E-ACCESS-ORPHAN/query-in-a-task |
 | `@access` on a `task`, asked at each start and call | yes | access-task |
 | `@memo(size: n)` on a `fn` that reads no state | yes | notes-memo |
@@ -165,6 +165,9 @@ A fence in the colours of the language is a program in every page here: it check
 | an error with data in a guard: `else Full(cap)`; in a test `-> fail Full;` asks for it whatever its data | yes | errors-with-data |
 | `fail E`, `x else v`, `x else fail E` | yes | f16-option-else, f25-rules-in-rules |
 | `try_call`, and an error's name in `Err(..)` | yes | types-try-call |
+| the sentence of an `error` in a printed app: at a shell behind its name, from a server as `why`; left out where it stops | yes | app-refusals, app-seats |
+| that sentence reading a state | refused | E-EFFECT-KIND/sentence-reads-state |
+| a label in that sentence, a `@secret` in the data of an error | refused | E-LABEL-FLOW/into-a-sentence, E-LABEL-FLOW/a-secret-in-an-error |
 | an error of another module by its path: `fail desk.Held(1)`, `@fails(desk.Held)`, `Err(desk.Held(by))` | yes | types-errors-by-path |
 | the data of an error that no `type` declares, in a pattern | refused | E-TYPE-ARITY/error-data-in-a-pattern |
 | a world that stands for the one state of its module: `s.before[k]` | yes | types-single-world |
@@ -195,14 +198,14 @@ A fence in the colours of the language is a program in every page here: it check
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
-| `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-TYPE-MISMATCH/trace-of-a-state, E-NAME-KIND/state-in-a-rule-set |
+| `Trace[..]` that is no parameter of a law or a `fn`, as in a `test`; a state in a named set of rules | refused | E-TYPE-MISMATCH/trace-of-a-state, E-TYPE-MISMATCH/trace-in-a-test, E-NAME-KIND/state-in-a-rule-set |
 | `tasks.drain`, `tasks.dead` | yes | world-retry |
 | `crash`, `net.drop`, `net.duplicate` | yes | world-crash |
 | a `law` over two traces of the same rules, also where time passes and events are heard | yes | laws-over-two-traces, laws-over-two-traces-that-draw, laws-over-two-traces-in-a-world |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
 | `@given` on a law: every trace starts in that world | yes | laws-given-a-world, draws-from-a-given |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice | yes | world-faults |
-| `t.eventually`, `t.within`; `at` of a state of a trace | yes | world-liveness |
+| `t.eventually`, `t.within`; `at` of a state of a trace | yes | world-liveness, within-a-task |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-OPEN/liveness-in-a-fn, E-OPEN/liveness-of-an-index, E-OPEN/liveness-of-two-traces |
 | **Verbs** | | |
 | `test`; with `--watch` again at every save, what is red first | yes | spec-lang test |
@@ -225,7 +228,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `init`: a project with what an agent needs, and with `--ci github` its checks on each pull request; `mcp`: `explain`, `view`, `edit`, `test`, `edges`, `fill`, `ask`, `laws`, `diff`, `land`, `story` and `build` as tools of a Model Context Protocol server, with resources and prompts | yes | spec-lang init, spec-lang mcp |
 | `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; laws over values, and laws that ask something of every state or every step, by induction | yes | spec-lang prove |
 | `prove`: a law whose starts, calls and parameters are few, by every trace up to a length: `bounded(n steps, k values)` | yes | spec-lang prove |
-| `retrace`: the calls that an app wrote down, made again: where it replied something else than the program does, and which law they break, each with a test to paste; an app of `cli` in which nothing waits writes such a log where `<BIN>_LOG` says | yes | spec-lang retrace |
+| `retrace`: the calls that an app wrote down, made again: where it replied something else than the program does, and which law they break, each with a test to paste; an app of `cli` with a store, no server, and nothing that waits, reads the clock or draws writes such a log where `<BIN>_LOG` says | yes | spec-lang retrace |
 
 A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; `prove` alone prints `bounded(n steps, k values)` too, of a law with every trace of up to n calls run. Of a law over a trace as a whole, or from a `@given`, it says `bounded` at most; of one over two traces, with a crash, or in a program where a deadline, a task or an event makes something happen that nobody calls, `unknown`, with the reason. A mistyped expression is refused before anything runs, and so are two units or two currencies that do not agree. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
@@ -243,3 +246,8 @@ A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `pro
 | Here for games | `13`, `33`, `31` |
 | Here for the OS and database | `14`, `03`, `23`, `04` |
 | Working on the language | `17`, `18`, `02`, [decisions](../decisions/README.md) |
+
+## Limits
+
+- The gate asks that each row names a program that is green or a code that is given, not that the row's words say all of it. A form with a limit of its own has it in the page of that form, or in the README of the printer.
+- A row is about the forms of the language and the commands. How well a design holds for a program of your kind is in [where it fits](00-thesis.md#where-it-fits), a prediction.

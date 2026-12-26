@@ -7,11 +7,13 @@ import re
 import sys
 
 from lark import Lark
-from lark.exceptions import LarkError
+from lark.exceptions import LarkError, UnexpectedInput
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GRAMMAR_DOC = ROOT / "docs/idea/25-grammar.md"
 FENCE = re.compile(r"^```slg\n(.*?)^```", re.S | re.M)
+# Said alone where one of them could stand: it is what was forgotten most often.
+FORGOTTEN = [";", ")", "]", "}", ","]
 
 
 def grammar() -> str:
@@ -37,6 +39,24 @@ def sources(paths):
                     yield str(f), m.group(1), text[: m.start()].count("\n") + 2
 
 
+def told(e: LarkError, src: str, first: int, parser: Lark) -> str:
+    """The place in the file, and what stood there instead of what: the names of the grammar say nothing to its reader."""
+    if not isinstance(e, UnexpectedInput):
+        return f"{first}: does not parse: {e}"
+    # At the end of a text there is no line.
+    at_end = not isinstance(e.line, int) or e.line < 1 or getattr(getattr(e, "token", None), "type", "") == "$END"
+    lines = src.splitlines() or [""]
+    line, column = (len(lines), len(lines[-1]) + 1) if at_end else (e.line, e.column)
+    found = "the end" if at_end else f"`{getattr(e, 'token', None) or getattr(e, 'char', '')}`"
+    literal = {t.name: t.pattern.value for t in parser.terminals if t.pattern.type == "str"}
+    names = getattr(e, "expected", None) or getattr(e, "allowed", None) or []
+    could = sorted({literal.get(name, name.lower()) for name in names})
+    likely = [text for text in FORGOTTEN if text in could][:1] or could[:6]
+    others = len(could) - len(likely)
+    expected = " or ".join(f"`{text}`" for text in likely) + (f", or {others} others" if others else "")
+    return f"{first + line - 1}:{column}: does not parse: found {found}, expected {expected or 'something else'}"
+
+
 def main() -> int:
     parser = Lark(grammar(), start="file", parser="lalr", lexer="basic", strict=True)
     failed = checked = 0
@@ -46,7 +66,7 @@ def main() -> int:
             parser.parse(src)
         except LarkError as e:
             failed += 1
-            print(f"{name}:{line}: does not parse\n{e}", file=sys.stderr)
+            print(f"{name}:{told(e, src, line, parser)}", file=sys.stderr)
     if not checked:
         sys.exit("nothing asked: there were no slg blocks")
     print(f"asked: {checked} slg blocks")

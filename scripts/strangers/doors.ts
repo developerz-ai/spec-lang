@@ -37,6 +37,26 @@ const VALUES: readonly (readonly [name: string, json: string, why: string | unde
   ["at", '"01"', "expected Time"],
 ];
 
+/** A refusal with its sentence as JSON writes it, one whose sentence stops, and one with nothing to say. */
+const REFUSED: readonly (readonly [name: string, body: string, answer: string])[] = [
+  [
+    "with a sentence",
+    '{"words":"a\\nb\\u001b"}',
+    '{"error":"Said","data":{"words":"a\\u000ab\\u001b"},"why":"nobody says a\\u000ab\\u001b"}',
+  ],
+  ["with one of a number", '{"among":2}', '{"error":"Shared","data":{"cents":7,"among":2},"why":"each has 3"}'],
+  ["whose sentence stops", '{"among":0}', '{"error":"Shared","data":{"cents":7,"among":0}}'],
+  ["whose sentence is empty", "{}", '{"error":"Silent"}'],
+];
+
+/** Who asks for a seat, and what the log says of it: the status, and whose key it was, also where the rest is wrong. */
+const ASKING: readonly (readonly [path: string, key: string, status: number, by: number | null])[] = [
+  ["/seats/7", "k1", 204, 1],
+  ["/seats/7", "k2", 409, 2],
+  ["/seats/99", "k2", 400, 2],
+  ["/seats/8", "k3", 401, null],
+];
+
 /** What a body says that it is, and whether it is taken: with spaces and tabs, and nothing else, between its parts. */
 const TYPES: readonly (readonly [type: string, isJson: boolean])[] = [
   ["application/json", true],
@@ -106,6 +126,7 @@ export async function doors(program: string, work: string): Promise<{ all: numbe
     const answer = await server.hears(Buffer.from(`${head}{}`, "latin1"));
     is(`a body of the type ${type}`, Number.parseInt(answer, 10), isJson ? 200 : 415);
   }
+  for (const [name, body, answer] of REFUSED) is(`a refusal ${name}`, await server.post("/refuse", body), `409 ${answer}`);
   is("a text", await server.post("/texts", '{"t":"a"}'), "200 1");
   is("a line that changes nothing in the store", await server.post("/hear", '{"t":"b"}'), "204 ");
   is("its store", server.store(), '{"version":1,"seats":[],"texts":["a"],"keys":[["k1",1],["k2",2]]}\n');
@@ -122,11 +143,32 @@ export async function doors(program: string, work: string): Promise<{ all: numbe
   is("a call while another process has the store", await server.post("/texts", '{"t":"e"}'), '503 {"error":"Contended"}');
   is("a question then", await server.ask("/texts", {}), '200 ["a","d"]');
   await other.letGo();
+  for (const [path, key] of ASKING) await server.ask(path, { method: "POST", headers: { "X-Key": key } });
   const { code, out } = await server.ends();
   is("its end", code, 0);
+  const lines = server.said.trimEnd().split("\n").slice(-ASKING.length);
+  const asking = lines.map((line) => JSON.parse(line) as { status: number; by?: number });
+  is(
+    "who asks, by the lines of the log",
+    asking.map(({ status, by }) => [status, by ?? null]),
+    ASKING.map(([, , ...says]) => says),
+  );
   is("its lines", out, "1: a\nheard b\n2: d\n");
   is("every file is its owner's alone", server.open(), []);
   for (const leak of await server.leaks()) is(`a secret is written down: ${leak}`, true, false);
+
+  const shut = await new Server(program, work).opens();
+  shut.may(3);
+  is("a call where nobody may list the folder", await shut.post("/texts", '{"t":"a"}'), "200 1");
+  shut.may(7);
+  is("the end of one whose folder nobody may list", (await shut.ends()).code, 0);
+  shut.forgets();
+  shut.may(5);
+  const full = await new Server(program, work, shut.dir).opens();
+  is("a server begins where its folder takes no file", await full.post("/texts", '{"t":"a"}'), '503 {"error":"Contended"}');
+  shut.may(7);
+  is("and writes when it takes one", await full.post("/texts", '{"t":"a"}'), "200 1");
+  is("its end", (await full.ends()).code, 0);
 
   const unread = await new Server(program, work).opens(true);
   for (const n of [1, 2]) is(`${n}, when nobody reads its log`, await unread.post("/texts", '{"t":"a"}'), `200 ${n}`);

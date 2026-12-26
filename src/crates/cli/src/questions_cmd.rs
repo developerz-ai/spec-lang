@@ -41,6 +41,15 @@ pub fn of_a_project(root: PathBuf) -> (PathBuf, Option<PathBuf>) {
             let dir = if whole.as_os_str().is_empty() { Path::new(".") } else { whole };
             (dir.to_path_buf(), Some(file.to_path_buf()))
         }
+        _ if is_file => above(&root).unwrap_or((root, None)),
         _ => (root, None),
     }
+}
+
+/// The same for a file whose project is above the current directory, which `shop/stock.slg` does not say.
+fn above(file: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
+    let (file, here) = (std::path::absolute(file).ok()?, std::env::current_dir().ok()?);
+    let whole = Project::nearest(file.parent()?);
+    let up = here.strip_prefix(whole).ok().filter(|_| Project::is_marked(whole))?.components().count();
+    Some((std::iter::repeat_n("..", up).collect(), Some(file.strip_prefix(whole).ok()?.to_path_buf())))
 }

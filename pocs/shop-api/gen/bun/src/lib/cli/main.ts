@@ -7,11 +7,11 @@ import { commands, helpText, parse } from "./args.ts";
 import { CallLog, Unwritable, unlogged } from "./log.ts";
 import { Out } from "./out.ts";
 import {
-  binOf,
   type Environment,
   EXIT,
   failure,
   type Output,
+  refused,
   stopped,
   storeFailure,
   storePath,
@@ -29,7 +29,7 @@ export function run<W extends rt.Machine, V>(
   env: Environment,
 ): Output {
   const cmds = commands(app);
-  const help = helpText(binOf(app), cmds);
+  const help = helpText(app.executable, cmds);
   const parsed = parse(cmds, argv);
   if (parsed.kind === "help") {
     return parsed.stream === "stdout"
@@ -63,7 +63,8 @@ export function run<W extends rt.Machine, V>(
       rule.reads ? "shared" : "exclusive",
       invoke,
       (reply, read, wrote) => {
-        const wrong = log?.add(app, { rule, args: parsed.values, reply, read, wrote });
+        const initial = () => form.encode(program.world({ ...rt.realHandlers(program, libraries), out }));
+        const wrong = log?.add(app, { rule, args: parsed.values, reply, read, wrote, initial });
         if (wrong !== undefined) said = `${wrong.message}\n`;
       },
     );
@@ -71,8 +72,8 @@ export function run<W extends rt.Machine, V>(
     reply = session.value;
   }
   if (reply.kind === "Err") {
-    const refused = failure(reply.error.name, EXIT.refused);
-    return { ...refused, stderr: said + refused.stderr };
+    const told = refused(app, reply.error);
+    return { ...told, stderr: said + told.stderr };
   }
   // Lines are printed only now, after the commit.
   return { stdout: out.take(), stderr: said, code: EXIT.ok };

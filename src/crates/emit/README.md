@@ -28,7 +28,7 @@ A printer (`emit-rust`, `emit-ts`, `emit-ruby`, `emit-cpp`) turns the LIR into o
 | `text` | `Text::new(s, prec)`, `Text::atom(s)`, `.at(min)` puts parentheses where needed; `indent` |
 | `names` | `camel pascal snake kebab screaming`; `unreserved(name, WORDS)`; `Unique` for names in one place; `distinct(infos, join, spell)` for declarations; `state_names`; `type_word`, `value_word` for a helper per type |
 | `scope` | `Scopes<T>`: `bind`, `bind_as`, `fresh`, `lookup`; `pop` frees a scope's names, `merge` keeps them taken |
-| `library` | `Runtimes::of(&lir, &facts, app, "rust")`: `runner`, `others`, `executable`, `provider(role)`; `Runtime`: `get(key)`, `all(key)`, `files(into)` |
+| `library` | `Runtimes::of(&lir, &facts, app, "rust")`: `runner`, `others`, `executable`, `variables()`, `provider(role)`; `Runtime`: `get(key)`, `all(key)`, `files(into)` |
 | `model` | `AppModel::of(&lir, &facts, app)`: types by index, rules, `fn`s, foreign declarations, states, notes |
 | `project` | `Project`: `text`, `script`, `add`, `extend`, `finish`; `location(&lir, span)` for `todo/board.slg:16` |
 | `marks`, `provenance` | which printed lines come from which declaration |
@@ -47,7 +47,8 @@ A library's runtime is `real/<lang>/` in the library's directory, and has a `run
 |---|---|
 | `entry` | the file the project loads the runtime by, when the language has no fixed one |
 | `module` | what that file defines |
-| `executable` | `note.param`, the app note whose text names the executable. A library with this key can run an app |
+| `executable` | `note.param`, the app note whose text names the executable; without the note it is the app's name in kebab case. A library with this key can run an app |
+| `starts` | with `executable`: the arguments by which the built executable does something at once and leaves no trace, `--help`. The project's `bin/check` starts it by them |
 | `requires` | a role another runtime provides, or a library to bring along; may repeat |
 | `provides` | a role it fills; may repeat. Every runtime fills the role of its library's name |
 | `link` | what the build links |
@@ -96,7 +97,7 @@ project.add(provenance::file([(path, lines.as_slice())]));
 `provenance.json` is `{"spans": [{"file", "start", "end", "level", "kind", "decl", "origin"}]}`, a span on a line; the `view` crate links a program's declarations to it ([`view/README.md`](../view/README.md)).
 
 ## What a printed gate asks
-An app is printed with a `bin/check`, and whoever takes the code over has it as their gate. The legs `<poc>-apps` run it for every app of `pocs/`, in all four languages. Each builds the app, runs the program's checks and the tests of the libraries' runtimes; what reads the code differs by what the language has:
+An app is printed with a `bin/check`, and whoever takes the code over has it as their gate. The legs `<poc>-apps` run it for every app of `pocs/`, in all four languages. Each builds the app and starts it, runs the program's checks and the tests of the libraries' runtimes. It is red for a check that is printed and not asked any more: the tests and laws that `provenance.json` names have to be among the answers of `bin/test`. What reads the code differs by what the language has:
 
 | Language | Style and lint | Types and warnings | Not in it |
 |---|---|---|---|
@@ -105,10 +106,17 @@ An app is printed with a `bin/check`, and whoever takes the code over has it as 
 | C++ | `clang-format --Werror` | `-Wall -Wextra -Wpedantic -Werror`, but for what a program may mean: a value compared with itself, a comparison that is always so, a call without end | `clang-tidy` |
 | Ruby | | `ruby -wc` on every file, and no warning while the checks and the tests run | a linter: no `rubocop` |
 
+The leg `printed` plants mistakes in a printed app, one at a time, and holds each gate to a sentence that names the place ([`scripts/printed/`](../../../scripts/printed/README.md)).
+
+What it does not see:
+- **A runtime that was changed by hand**, where no test of the runtimes and no check of the program meets the change. Nothing in a project says what the printer wrote: print it again, and `git diff --exit-code` says what differs.
+- **A check written by hand that never ends.** It has no limit of time. The printed ones end, for the runtimes count their turns.
+- **A test of a runtime taken out of its file.** A file that is gone is seen.
+
 The checks of a program printed with `--tests` have no such gate, so the judge asks these tools about every program of the corpus and of the hunt ([what a strict reader says](../../../scripts/corpus/README.md#what-a-strict-reader-says)).
 
 ## Limits
-- **That a printed project passes its own gate is measured, not guaranteed.** Of 300 random programs, `src/bin/hunt --only 0` to `299`, every one that the checker takes does in all four languages (2026-12-25), and so does every program of the corpus and every app of `pocs/`. The hunt asks others every week.
+- **That a printed project passes its own gate is measured, not guaranteed.** Of 300 random programs, `src/bin/hunt --only 0` to `299`, every one that the checker takes does in all four languages (2026-12-25), and so does every program of the corpus and every app of `pocs/`. Others were asked about once, on the same day: 995 as TypeScript, 995 as Ruby and 120 as C++, and every one passed; 749 as Rust, of which two did not build and three met a rule of `clippy`, each mended since. The hunt asks others every week.
 - A `Mark` names a declaration and a level, not the strategy that printed it.
 - `Facts` say what can happen, never that it does: `stops` is true of every `Int` addition, because a sum can leave the range.
 - A `foreign` declaration's library is found beside a library the program `use`s; a program without any has no place to look.

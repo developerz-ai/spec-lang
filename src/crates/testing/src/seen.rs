@@ -59,10 +59,27 @@ impl Seen {
     }
 
     pub fn json(&self) -> Object {
-        let Traces { judged, steps, lawful, faults, fair: _, given, refused_by, calls, pairs, begun: _ } = &self.traces;
+        let Traces {
+            judged,
+            steps,
+            lasted,
+            lawful,
+            faults,
+            fair: _,
+            prompt: _,
+            given,
+            refused_by,
+            calls,
+            pairs,
+            begun: _,
+        } = &self.traces;
         let refused_by: Vec<Json> = refused_by.iter().map(|law| Json::from(law.as_str())).collect();
-        let counted =
-            Object::new().set("judged", *judged).set("steps", *steps).set("lawful", *lawful).set("faults", *faults);
+        let counted = Object::new()
+            .set("judged", *judged)
+            .set("steps", *steps)
+            .set("lasted", *lasted)
+            .set("lawful", *lawful)
+            .set("faults", *faults);
         let of_rule =
             |c: &Calls| -> Json { std::iter::once(&c.accepted).chain(&c.refused).map(|n| Json::from(*n)).collect() };
         let calls: Json = calls.iter().map(of_rule).collect();
@@ -92,9 +109,11 @@ impl Seen {
         let traces = Traces {
             judged: counted("judged")?,
             steps: counted("steps")?,
+            lasted: traces.get("lasted")?.as_int()?,
             lawful: counted("lawful")?,
             faults: counted("faults")?,
             fair: false,
+            prompt: false,
             given: match traces.get("given") {
                 Some(written) => Some(written.as_str()?.to_string()),
                 None => None,

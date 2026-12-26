@@ -21,12 +21,26 @@ bool is_enum(const rt::meta::Type& type) {
   return type.kind == Kind::Sum && std::ranges::all_of(type.variants, [](const auto& v) { return v.fields.empty(); });
 }
 
+// The word of each variant of such a sum: its name in lower case, or the name itself where two are the same in lower case.
+std::vector<std::string> words(const rt::meta::Type& type) {
+  std::vector<std::string> out;
+  for (const auto& v : type.variants) {
+    const std::string low = lower(v.name);
+    const auto same = std::ranges::count_if(type.variants, [&](const auto& other) { return lower(other.name) == low; });
+    out.push_back(same == 1 ? low : std::string{v.name});
+  }
+  return out;
+}
+
+std::string joined(const std::vector<std::string>& words, std::string_view between) {
+  std::string out;
+  for (const std::string& word : words) out += (out.empty() ? "" : std::string{between}) + word;
+  return out;
+}
+
 // What `--help` shows after a flag of this type.
 std::string hint(const rt::meta::Type& type) {
-  if (!is_enum(type)) return "<" + lower(type.shown()) + ">";
-  std::string out;
-  for (const auto& v : type.variants) out += (out.empty() ? "" : "|") + lower(v.name);
-  return out;
+  return is_enum(type) ? joined(words(type), "|") : "<" + lower(type.shown()) + ">";
 }
 
 // An optional minus and ASCII digits, of any length the runtime's Int holds.
@@ -85,6 +99,10 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
 
   for (std::size_t i = 1; i < args.size(); ++i) {
     const std::string_view arg = args[i];
+    // The command is the first argument.
+    const auto at_place = [i](std::string_view what) {
+      return "argument " + std::to_string(i + 1) + ": " + std::string{what};
+    };
     if (!flags_ended && arg == "--") {
       flags_ended = true;
       continue;
@@ -92,7 +110,8 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
     if (!flags_ended && arg.starts_with("--")) {
       const auto found = std::ranges::find_if(
           params, [&](const Param& p) { return p.shape != Shape::Positional && p.name == arg.substr(2); });
-      if (found == params.end()) return usage("unknown flag " + std::string{arg});
+      if (found == params.end())
+        return usage(command.hides ? at_place("unknown flag") : "unknown flag " + std::string{arg});
       const auto at = static_cast<std::size_t>(found - params.begin());
       const Param& p = *found;
       if (p.shape == Shape::Switch) {
@@ -103,9 +122,8 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
         if (i + 1 == args.size()) return usage(std::string{arg} + " needs a value");
         const std::string_view text = args[++i];
         if (p.shape == Shape::Once && seen[at]) return usage(std::string{arg} + " given twice");
-        const rt::meta::Type& type = (*p.type)();
-        auto value = parse_value(type, text);
-        if (!value) return usage(std::string{arg} + ": not a " + type.shown());
+        auto value = parse_value((*p.type)(), text);
+        if (!value) return usage(std::string{arg} + ": not a " + p.wanted);
         if (p.shape == Shape::Repeat) {
           auto& items = repeated[at];
           const auto [first, last] = std::ranges::equal_range(items, *value, before);
@@ -118,11 +136,12 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
       seen[at] = true;
       continue;
     }
-    if (filled == positionals.size()) return usage("unexpected argument " + quoted(arg));
+    if (filled == positionals.size()) {
+      return usage(command.hides ? at_place("unexpected") : "unexpected argument " + quoted(arg));
+    }
     const std::size_t at = positionals[filled];
-    const rt::meta::Type& type = (*params[at].type)();
-    auto value = parse_value(type, arg);
-    if (!value) return usage("<" + params[at].name + ">: not a " + type.shown());
+    auto value = parse_value((*params[at].type)(), arg);
+    if (!value) return usage("<" + params[at].name + ">: not a " + params[at].wanted);
     values[at] = std::move(*value);
     ++filled;
   }
@@ -138,9 +157,11 @@ std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view
   if (type.read != nullptr) {
     value = type.read(text);
   } else if (is_enum(type)) {
-    for (std::size_t i = 0; i < type.variants.size() && !value; ++i) {
-      if (lower(type.variants[i].name) == text) value = rt::Data::fields(i, {});
-    }
+    const auto named = std::ranges::find(type.variants, text, [](const auto& v) { return std::string_view{v.name}; });
+    const std::vector<std::string> all = words(type);
+    const auto at =
+        named != type.variants.end() ? named - type.variants.begin() : std::ranges::find(all, text) - all.begin();
+    if (at < std::ssize(all)) value = rt::Data::fields(static_cast<std::size_t>(at), {});
   } else if (type.kind == Kind::Int) {
     if (const auto n = parse_int(text)) value = rt::Data{*n};
   } else if (type.kind == Kind::Bool) {
@@ -159,12 +180,21 @@ std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view
 
 std::vector<Command> commands(const rt::meta::App& app) {
   std::vector<Command> out;
-  for (const rt::meta::Callable& rule : app.rules) {
+  const auto named = std::ranges::find(app.params, "rules", [](const auto& param) { return param.first; });
+  if (named == app.params.end()) return out;
+  for (const std::string& name_of_rule : named->second) {
+    const rt::meta::Callable* found = app.find(name_of_rule);
+    if (found == nullptr) continue;
+    const rt::meta::Callable& rule = *found;
     const rt::meta::Note* trigger = rule.trigger("cli", "cli");
     const rt::meta::NoteValue* name = trigger == nullptr ? nullptr : trigger->arg("command");
     if (name == nullptr || name->kind != rt::meta::NoteValue::Kind::Text) continue;
     Command command{name->text, &rule, {}};
-    for (const rt::meta::Param& p : rule.params) command.params.push_back(param_of(p));
+    for (const rt::meta::Param& p : rule.params) {
+      command.params.push_back(param_of(p));
+      command.params.back().wanted = app.wanted.at(rule.qualified).at(p.name);
+      command.hides = command.hides || app.hidden.has(rule.qualified, p.name);
+    }
     out.push_back(std::move(command));
   }
   return out;
@@ -189,7 +219,11 @@ Parsed parse(const std::vector<Command>& commands, const std::vector<std::string
     if (a == "--help" || a == "-h") return Help{true};
   }
   const auto command = std::ranges::find_if(commands, [&](const Command& c) { return c.name == args[0]; });
-  if (command == commands.end()) return usage("unknown command " + quoted(args[0]));
+  if (command == commands.end()) {
+    // Whoever leaves the command out says a value first.
+    const bool hides = std::ranges::any_of(commands, &Command::hides);
+    return usage(hides ? "argument 1: unknown command" : "unknown command " + quoted(args[0]));
+  }
   return parse_args(*command, args);
 }
 

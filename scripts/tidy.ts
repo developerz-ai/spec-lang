@@ -6,17 +6,25 @@ import { ROOT } from "./lib/files.ts";
 import { takeFile } from "./lib/flock.ts";
 import { tryLock } from "./lib/lock.ts";
 
+/** The repository with all its worktrees, also when this is called in one of them: they share a disk. */
+const PROJECT = (() => {
+  const git = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT });
+  return git.exitCode === 0 ? dirname(git.stdout.toString().trim()) : ROOT;
+})();
+
 const HELP = `Usage: bin/tidy [--minutes N] [--dry-run]
        bin/tidy --all [--dry-run]
 
-Says what this project holds on the disk and can build again: here, in the queue (tmp/queue) and in the worktrees of agents (.claude/worktrees).
-Then it frees what nothing reads any more. Cargo keeps every unit it ever built, and after a change of a profile or of
+Frees what nothing reads any more in the whole project, wherever this is called: in the repository, in the queue (tmp/queue)
+and in the worktrees of agents (.claude/worktrees), and says so folder by folder: whoever ends it early has what it has said. Cargo keeps every unit it ever built, and after a change of a profile or of
 Rust each stands there twice; tests leave their folders in src/target/tmp. The newest of each product stays, and all that was
-written in the last N minutes (default 45).
+written in the last N minutes (default 45). In tmp/ the same goes for the programs that a judge has printed and built, and
+for old toolchains; what it has learnt from them stays.
 
-  --all        frees all of it: build folders, node_modules, what the printed projects built, and the results of tests
-               that spec-lang keeps for every project of yours. The next build and the next tests start from nothing
-  --dry-run    only says it
+  --all        frees all of it: build folders, node_modules, toolchains, what printed projects built, and the results of
+               tests that spec-lang keeps for every project of yours. The next build and the next tests start from nothing
+  --dry-run    only says it, and with it what the project holds and can build again; that looks at every file of it, which
+               takes minutes where many worktrees are
 
 Only folders that git ignores are touched, and of tmp/ only what was built in it. A folder where cargo builds, or where
 a landing is checked, is left as it is.`;
@@ -47,6 +55,20 @@ function unit(path: string, of?: string): Unit {
   return { path, of: of ?? `${dirname(path)} ${[...names].sort().join(" ")}`, newest, bytes };
 }
 
+/** Whether something in the folder was written since: it looks no further than to the first such file. */
+function isUsed(dir: string, since: number): boolean {
+  const all = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [];
+  const files = all.filter((e) => !e.isDirectory());
+  return (
+    files.some((e) => (lstatSync(join(dir, e.name), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since) ||
+    all.some((e) => e.isDirectory() && isUsed(join(dir, e.name), since))
+  );
+}
+
+/** Those that have another beside them, by what `of` says of a path: nothing can follow on one that is alone, and nobody looks into it. */
+const several = (paths: string[], of: (path: string) => string): string[] =>
+  [...Map.groupBy(paths, of).values()].filter((those) => those.length > 1).flat();
+
 const folders = (dir: string): string[] =>
   existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true })
@@ -73,7 +95,8 @@ function takeCargos(profile: string): (() => void) | undefined {
 
 /** What a target folder was freed of, in bytes, and the folders in it where a cargo builds: those stay as they are. */
 export type Tidied = { freed: number; busy: string[] };
-export type How = { minutes?: number; dryRun?: boolean };
+/** `goesOn` is asked before each folder: where it says no, the rest stays. */
+export type How = { minutes?: number; dryRun?: boolean; goesOn?: () => boolean };
 
 const isProfile = (dir: string): boolean => existsSync(join(dir, "build"));
 
@@ -82,7 +105,7 @@ const nested = (dir: string, depth = 2): string[] =>
   folders(dir).flatMap((d) => (basename(d) === "target" && folders(d).some(isProfile) ? [d] : depth > 0 ? nested(d, depth - 1) : []));
 
 /** Takes out of a target folder what is superseded, and what tests left that has not been used since. */
-export function tidy(target: string, { minutes = 45, dryRun = false }: How = {}): Tidied {
+export function tidy(target: string, { minutes = 45, dryRun = false, goesOn = () => true }: How = {}): Tidied {
   const since = Date.now() - minutes * 60_000;
   const all: Tidied = { freed: 0, busy: [] };
   const remove = ({ path, bytes }: Unit) => {
@@ -90,11 +113,11 @@ export function tidy(target: string, { minutes = 45, dryRun = false }: How = {})
     all.freed += bytes;
   };
   for (const dir of folders(join(target, "tmp"))) {
-    const left = unit(dir);
-    if (left.newest < since) remove(left);
+    if (!goesOn()) return all;
+    if (!isUsed(dir, since)) remove(unit(dir));
     else
       for (const own of nested(dir)) {
-        const { freed, busy } = tidy(own, { minutes, dryRun });
+        const { freed, busy } = tidy(own, { minutes, dryRun, goesOn });
         all.freed += freed;
         all.busy.push(...busy);
       }
@@ -107,14 +130,46 @@ export function tidy(target: string, { minutes = 45, dryRun = false }: How = {})
     }
     try {
       const built = folders(join(profile, "build")).filter((crate) => basename(crate).startsWith("spec-lang"));
-      const units = built.flatMap(folders).map((path) => unit(path));
-      const incremental = folders(join(profile, "incremental")).map((path) => unit(path, path.slice(0, path.lastIndexOf("-"))));
-      for (const old of [...superseded(units, since), ...superseded(incremental, since)]) remove(old);
+      const units = several(built.flatMap(folders), dirname).map((path) => unit(path));
+      const product = (path: string): string => path.slice(0, path.lastIndexOf("-"));
+      const incremental = several(folders(join(profile, "incremental")), product).map((path) => unit(path, product(path)));
+      for (const old of [...superseded(units, since), ...superseded(incremental, since)]) {
+        if (!goesOn()) return all;
+        remove(old);
+      }
     } finally {
       release();
     }
   }
   return all;
+}
+
+/**
+ * What the judges of src/bin/corpus and src/bin/strangers print and build, a folder for each language, whose programs share a
+ * build. They make it again. What they know, tmp/corpus/results, is small, saves whole runs, and is not among it.
+ */
+const judged = (root: string): string[] =>
+  ["corpus/apps", "corpus/printed", "corpus/printed-apps", "corpus/projects", "strangers", "strangers-long"].flatMap((dir) =>
+    folders(join(root, "tmp", dir)),
+  );
+
+/** The binaries of bin/toolchain, a folder each. */
+const toolchains = (root: string): string[] => folders(join(root, "tmp/toolchain"));
+/** A run goes on with the binary that it began with, also when a newer one is there by now: none takes as long as this. */
+const RUN_MINUTES = 240;
+
+/** Takes out of the tmp/ of a worktree what judges left and have not used since, and the toolchains that others have followed. */
+export function tidyTmp(root: string, { minutes = 45, dryRun = false, goesOn = () => true }: How = {}): number {
+  const ago = (m: number): number => Date.now() - m * 60_000;
+  const old = judged(root).filter((dir) => !isUsed(dir, ago(minutes)));
+  const tools = several(toolchains(root), dirname).map((path) => unit(path, "toolchain"));
+  let freed = 0;
+  for (const { path, bytes } of [...old.map((path) => unit(path)), ...superseded(tools, ago(Math.max(minutes, RUN_MINUTES)))]) {
+    if (!goesOn()) break;
+    if (!dryRun) rmSync(path, { recursive: true, force: true });
+    freed += bytes;
+  }
+  return freed;
 }
 
 /** Empties a folder of what was built in it; a folder where a cargo builds is left, and given back. */
@@ -171,16 +226,88 @@ const GB = (bytes: number): string => `${(bytes / 1e9).toFixed(2)} GB`;
 
 /** What the folders are to whoever reads the list. */
 function kind(root: string, path: string): string {
-  const [area = "", , part = ""] = relative(root, path).split("/");
-  const place = root === ROOT ? "" : `${relative(ROOT, root)}/`;
+  const [area = "", of = "", part = ""] = relative(root, path).split("/");
+  const place = root === PROJECT ? "" : `${relative(PROJECT, root)}/`;
   if (relative(root, path) === "src/target") return `${place}src/target`;
   if (basename(path) === "node_modules") return `${place}**/node_modules`;
+  if (area === "tmp" && of === "toolchain") return `${place}tmp/toolchain`;
+  if (area === "tmp" && /^(corpus|strangers)/.test(of)) return `${place}tmp/{corpus,strangers}, programs that judges printed and built`;
   return area === "pocs" && /^(gen|out)$/.test(part)
     ? `${place}pocs/*/{gen,out}, what the printed projects built`
     : `${place}${relative(root, path)}`;
 }
 
-const building = (dir: string): string => `cargo builds in ${relative(ROOT, dir)}`;
+const building = (dir: string): string => `cargo builds in ${relative(PROJECT, dir)}`;
+
+const QUEUE = join(PROJECT, "tmp/queue");
+const GROUND = join(QUEUE, "ground");
+
+/** Whether somebody waits to land: scripts/queue/queue.ts has a file for each. */
+const isWaitedFor = (): boolean => {
+  const dir = join(QUEUE, "tickets");
+  return existsSync(dir) && readdirSync(dir).some((name) => name.endsWith(".json"));
+};
+
+/**
+ * Does this in the folder where landings are checked, with the lock of the queue, which nobody has for longer. Nothing, and it
+ * is not waited for, when the queue is at work or a landing waits: that goes first.
+ */
+async function inGround<T>(work: () => T): Promise<T | undefined> {
+  const release = isWaitedFor() ? undefined : await tryLock(join(QUEUE, "lock"));
+  if (!release) {
+    console.log(`left as it is: ${relative(PROJECT, GROUND)}, where a landing is checked`);
+    return undefined;
+  }
+  try {
+    return work();
+  } finally {
+    release();
+  }
+}
+
+/** What nothing reads any more, folder by folder: each is said when it is gone, for whoever ends this early. */
+async function freeOld(roots: string[], how: How): Promise<Tidied> {
+  const all: Tidied = { freed: 0, busy: [] };
+  for (const root of roots) {
+    const target = join(root, "src/target");
+    // Whoever only looks takes nothing away from under a landing.
+    const isShared = root === GROUND && !how.dryRun;
+    const both = (h: How) => ({ ...tidy(target, h), tmp: tidyTmp(root, h) });
+    const old = isShared ? await inGround(() => both({ ...how, goesOn: () => !isWaitedFor() })) : both(how);
+    if (old === undefined) continue;
+    for (const [freed, dir] of [
+      [old.freed, target],
+      [old.tmp, join(root, "tmp")],
+    ] as const)
+      if (freed > 0) console.log(`${GB(freed).padStart(9)}  ${how.dryRun ? "would be freed" : "freed"} in ${relative(PROJECT, dir)}`);
+    all.freed += old.freed + old.tmp;
+    all.busy.push(...old.busy);
+  }
+  return all;
+}
+
+/** A folder that was built; `root`: the repository or the worktree it is of; `what`: what it is to whoever reads the list. */
+type Held = { root: string; path: string; what: string };
+
+/** Says what they hold, and gives it in bytes. */
+function list(held: Held[]): number {
+  const bytes = sizes(held.map((h) => h.path));
+  const rows = [...Map.groupBy(held, (h) => h.what)].map(([what, those]) => ({
+    what: those.length > 1 ? `${what} (${those.length})` : what,
+    bytes: sum(those.map((h) => bytes.get(h.path) ?? 0)),
+  }));
+  for (const row of rows.filter((r) => r.bytes >= 5e6).sort((a, b) => b.bytes - a.bytes))
+    console.log(`${GB(row.bytes).padStart(9)}  ${row.what}`);
+  return sum(bytes.values());
+}
+
+async function freeAll(held: Held[], bytes: number): Promise<Tidied> {
+  const of = (isShared: boolean): string[] => held.filter((h) => (h.root === GROUND) === isShared).map((h) => h.path);
+  const [shared, others] = [of(true), of(false)];
+  const busy = others.flatMap(empty);
+  if (shared.length > 0) busy.push(...((await inGround(() => shared.flatMap((path) => (isWaitedFor() ? [] : empty(path))))) ?? []));
+  return { busy, freed: bytes - sum(sizes(held.map((h) => h.path)).values()) };
+}
 
 async function main(): Promise<number> {
   const { values } = parseArgs({
@@ -201,46 +328,22 @@ async function main(): Promise<number> {
   }
   const dryRun = values["dry-run"] ?? false;
   const how: How = { dryRun, ...(values.minutes ? { minutes: Number(values.minutes) } : {}) };
-  const ground = join(ROOT, "tmp/queue/ground");
-  const roots = [ROOT, ground, ...folders(join(ROOT, ".claude/worktrees"))].filter((dir) => existsSync(join(dir, ".git")));
-  const release = existsSync(ground) ? await tryLock(join(ROOT, "tmp/queue/lock")) : undefined;
-  const busy: string[] = [];
-  let freed = 0;
-  try {
-    const checked = existsSync(ground) && !release;
-    if (checked) busy.push(`a landing is checked in ${relative(ROOT, ground)}`);
-    if (!values.all)
-      for (const root of roots.filter((dir) => !(checked && dir === ground))) {
-        const old = tidy(join(root, "src/target"), how);
-        freed += old.freed;
-        busy.push(...old.busy.map(building));
-      }
-
-    const held = roots.flatMap((root) =>
-      builtIn(root).map((path) => ({ path, what: kind(root, path), free: !(checked && root === ground) })),
-    );
-    held.push(...results().map((path) => ({ path, what: `${path}, results of tests, of every project of yours`, free: true })));
-    const bytes = sizes(held.map((h) => h.path));
-    const rows = [...Map.groupBy(held, (h) => h.what)].map(([what, those]) => ({
-      what: those.length > 1 ? `${what} (${those.length})` : what,
-      bytes: sum(those.map((h) => bytes.get(h.path) ?? 0)),
-    }));
-    for (const row of rows.filter((r) => r.bytes >= 5e6).sort((a, b) => b.bytes - a.bytes))
-      console.log(`${GB(row.bytes).padStart(9)}  ${row.what}`);
-
-    const free = held.filter((h) => h.free).map((h) => h.path);
-    const all = sum(free.map((path) => bytes.get(path) ?? 0));
-    if (values.all) {
-      if (!dryRun) busy.push(...free.flatMap(empty).map(building));
-      freed = dryRun ? all : all - sum(sizes(free).values());
-    }
-    for (const why of busy) console.log(`left as it is: ${why}`);
-    const more = dryRun ? all - freed : all;
-    const rest = values.all ? "" : `; --all frees ${GB(more)} more, and the next build starts from nothing`;
-    console.log(`${GB(freed)} ${dryRun ? "would be freed" : "freed"}${rest}`);
-  } finally {
-    release?.();
+  const roots = [PROJECT, GROUND, ...folders(join(PROJECT, ".claude/worktrees")).sort()].filter((dir) => existsSync(join(dir, ".git")));
+  const old = values.all ? { freed: 0, busy: [] } : await freeOld(roots, how);
+  if (!values.all && !dryRun) {
+    for (const dir of old.busy) console.log(`left as it is: ${building(dir)}`);
+    console.log(`${GB(old.freed)} freed; bin/tidy --all --dry-run says what else can be built again`);
+    return 0;
   }
+  const held = roots.flatMap((root) =>
+    [...builtIn(root), ...judged(root), ...toolchains(root)].map((path) => ({ root, path, what: kind(root, path) })),
+  );
+  held.push(...results().map((path) => ({ root: PROJECT, path, what: `${path}, results of tests, of every project of yours` })));
+  const all = list(held);
+  const { freed, busy } = values.all && !dryRun ? await freeAll(held, all) : { freed: values.all ? all : old.freed, busy: old.busy };
+  for (const dir of busy) console.log(`left as it is: ${building(dir)}`);
+  const rest = values.all ? "" : `; --all frees ${GB(all - freed)} more, and the next build starts from nothing`;
+  console.log(`${GB(freed)} ${dryRun ? "would be freed" : "freed"}${rest}`);
   return 0;
 }
 

@@ -1,5 +1,5 @@
 parse   ok       
-check   error    3 errors
+check   error    4 errors
   error[E-NAME-UNKNOWN]: no `nothing_of_this_name` in scope
     --> <dir>/main.slg:5:38-5:58  in main.length
     |
@@ -13,7 +13,12 @@ check   error    3 errors
   error[E-NAME-UNKNOWN]: no `out` in scope
     --> <dir>/main.slg:10:3-10:6  in main.greet body.stmt[0]
      |
-  10 |   out.line("{no_such_name}"); //~ E-NAME-UNKNOWN
+  10 |   out.line("{no_such_name}"); //~ E-NAME-UNKNOWN E-NAME-UNKNOWN
      |   ^^^
      = option: it comes from the library cli: insert `use cli;` at 3:1
      = option: it comes from the library game: insert `use game;` at 3:1
+  error[E-NAME-UNKNOWN]: no `no_such_name` in scope
+    --> <dir>/main.slg:10:14-10:26  in main.greet body.stmt[0]
+     |
+  10 |   out.line("{no_such_name}"); //~ E-NAME-UNKNOWN E-NAME-UNKNOWN
+     |              ^^^^^^^^^^^^

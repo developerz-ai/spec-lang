@@ -50,6 +50,8 @@ pub enum Change {
     Shift { at: Option<String>, place: Place },
     /// The target, or a name it binds: a variant, a field, a parameter, a local.
     Rename { at: Option<String>, to: String },
+    /// Only the lock file: another tool gave the target the name `to` everywhere, and nothing says yet that both are one.
+    Renamed { to: String },
 }
 
 /// Where something new goes.
@@ -63,13 +65,14 @@ pub enum Place {
 }
 
 /// The names of the operations, and the members each may have beside `op`, `target` and `base`.
-pub const OPS: [(&str, &[&str]); 6] = [
+pub const OPS: [(&str, &[&str]); 7] = [
     ("replace", &["at", "with"]),
     ("add", &["at", "before", "after", "with"]),
     ("create", &["with"]),
     ("remove", &["at"]),
     ("move", &["at", "to", "before", "after"]),
     ("rename", &["at", "to"]),
+    ("renamed", &["to"]),
 ];
 
 impl Request {
@@ -111,6 +114,7 @@ impl Edit {
             Change::Move { to } => ("move", None, None, Some(to)),
             Change::Shift { at, place } => ("move", at.as_ref(), Some(place), None),
             Change::Rename { at, to } => ("rename", at.as_ref(), None, Some(to)),
+            Change::Renamed { to } => ("renamed", None, None, Some(to)),
         };
         let named = Object::new().set("op", op).set("target", &self.target).set_opt("at", at);
         let placed = match place {
@@ -147,7 +151,11 @@ impl Change {
     pub(crate) fn with(&self) -> Option<&str> {
         match self {
             Change::Replace { with, .. } | Change::Add { with, .. } | Change::Create { with } => Some(with),
-            Change::Remove { .. } | Change::Move { .. } | Change::Shift { .. } | Change::Rename { .. } => None,
+            Change::Remove { .. }
+            | Change::Move { .. }
+            | Change::Shift { .. }
+            | Change::Rename { .. }
+            | Change::Renamed { .. } => None,
         }
     }
 
@@ -180,6 +188,7 @@ impl Change {
             "create" => Change::Create { with: need(with, "with")? },
             "remove" => Change::Remove { at },
             "rename" => Change::Rename { at, to: need(to, "to")? },
+            "renamed" => Change::Renamed { to: need(to, "to")? },
             "move" => match (to, beside(before, after)?) {
                 (Some(to), None) if at.is_none() => Change::Move { to },
                 (None, Some(place)) => Change::Shift { at, place },

@@ -107,7 +107,7 @@ pub(super) enum Known {
 
 impl Part {
     pub(super) fn bool(value: bool, span: Span) -> Part {
-        Part::Known(Known::Bool(value), Expr::new(ExprKind::Name(value.to_string()), span))
+        Part::Known(Known::Bool(value), Expr::new(ExprKind::Bool(value), span))
     }
 
     pub(super) fn text(text: &str, span: Span) -> Part {
@@ -596,6 +596,7 @@ impl<'a, 't> Opening<'a, 't> {
                 let rest = rest.into_iter().map(|(op, at, x)| Ok((op, self.as_code(x, at)?))).collect::<R<_>>()?;
                 ExprKind::Compare(Box::new(self.as_code(left, first.span)?), rest)
             }
+            ExprKind::Bool(b) => return Ok(Part::bool(*b, span)),
             ExprKind::Num(_) | ExprKind::Hole(_) => e.kind.clone(),
             ExprKind::Group { args, trailing_comma } => match args.as_slice() {
                 // Parentheses around one value are that value.
@@ -678,11 +679,7 @@ impl<'a, 't> Opening<'a, 't> {
             );
             return Err(form(span, what));
         }
-        Ok(match name {
-            "true" => Part::bool(true, span),
-            "false" => Part::bool(false, span),
-            _ => Part::Code(Expr::new(ExprKind::Name(name.into()), span)),
-        })
+        Ok(Part::Code(Expr::new(ExprKind::Name(name.into()), span)))
     }
 
     fn text(&self, t: &TextLit, e: &Expr) -> R<Part> {
@@ -781,9 +778,8 @@ impl<'a, 't> Opening<'a, 't> {
         // An argument that is missing or stands nowhere is refused where the notes of the use are read.
         let hole = || Expr::new(ExprKind::Hole(param.clone()), given.span);
         let arg = arg.or_else(|| params[at].default.clone()).unwrap_or_else(hole);
-        Ok(match arg.as_name() {
-            Some("true") => Part::bool(true, arg.span),
-            Some("false") => Part::bool(false, arg.span),
+        Ok(match arg.kind {
+            ExprKind::Bool(b) => Part::bool(b, arg.span),
             _ => Part::Code(arg),
         })
     }

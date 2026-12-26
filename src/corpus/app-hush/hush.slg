@@ -1,0 +1,129 @@
+// app-hush: an app whose values have a label wherever one can stand, for src/bin/strangers, which gives each of them one word
+// and looks for it in all that the app writes by itself: what a shell reads, the lines of the server, its files but the store.
+use cli;
+use errors;
+use http;
+
+@secret
+type Pin = Text where self.size <= 6;
+
+type Person(@pii mail: Text, @secret pin: Pin, @secret tries: 0..=9 = 0);
+
+const nobody: Id[User] = Id(0);
+
+@pii
+state people: Map[Text, Person];
+
+@secret
+state keys: Map[Text, Id[User]] = Map("KEYSECRET" -> Id(7777001));
+
+@secret
+state token: Token = Token("KEYTOKEN");
+
+@pii
+state heard: List[Text];
+
+@secret
+state much: Int = 0;
+
+@why("the data goes to whoever is refused, the sentence may stand in a log")
+error Theirs(@pii mail: Text) = "somebody else has it";
+
+fn short(@secret text: Text) -> Pin = text;
+
+@on(http.bearer())
+pub fn who(key: Text) -> Option[Id[User]] = keys.get(key);
+
+@why("puts a person in, once")
+@on(cli("add"))
+@on(http.post("/people/{mail}"))
+@access(by != nobody)
+@uses(people[mail].write)
+@guard(not (mail in people) else Theirs(mail))
+pub rule add(@pii by: Id[User], @pii mail: Text, @secret pin: Pin) = {
+  people[mail] = Person(mail, pin: pin);
+}
+
+@why("stops where the text is longer than a pin")
+@on(cli("long"))
+@on(http.post("/long/{text}"))
+@access(by != nobody)
+@uses(people["x"].write)
+pub rule long(@pii by: Id[User], @secret text: Text) = {
+  people["x"] = Person("x", pin: short(text));
+}
+
+@why("stops where the number has no room")
+@on(cli("wide"))
+@access(by != nobody)
+@uses(much.write)
+pub rule wide(@pii by: Id[User], @secret n: Int) = {
+  much = n * n * n * n;
+}
+
+@why("is refused where nobody has the address")
+@on(http.get("/mails/{mail}"))
+@access(by != nobody)
+pub fn mail_of(@pii by: Id[User], @pii mail: Text) -> Text = people[mail].mail;
+
+@why("says who asks to nobody but them")
+@on(http.get("/me"))
+@access(by != nobody)
+pub fn me(@pii by: Id[User]) -> Id[User] = by;
+
+@why("begins a task under a key that nobody is to see")
+@on(cli("later"))
+@access(by != nobody)
+pub rule begin(@pii by: Id[User], @pii mail: Text) = {
+  later.start(mail);
+}
+
+@why("asks where nobody answers, with a secret, and then stops")
+@idempotent(mail)
+@uses(heard.write, http.call, people["x"].write, token.read)
+task later(@pii mail: Text) = {
+  let got =
+    http.call(url"http://127.0.0.1:9/x", bearer: Some(token), inside: true) else http.Reply(500);
+  ends(mail, status: got.status);
+}
+
+@uses(heard.write, people["x"].write)
+rule ends(@pii mail: Text, status: http.Status) = {
+  heard.push("{status}");
+  people["x"] = Person("x", pin: short(mail));
+}
+
+test it_is_refused_or_stops_with_labels_all_around = {
+  add(Id(1), mail: "a@x", pin: "1234");
+  add(Id(1), mail: "a@x", pin: "1234") -> fail Theirs("a@x");
+  long(Id(1), text: "1234");
+  wide(Id(1), n: 2);
+  begin(Id(1), mail: "b@x");
+  tasks.drain();
+  assert mail_of(Id(1), mail: "a@x") == "a@x" and me(Id(1)) == Id(1) and who("none") == none;
+  assert heard.size == 1 and much == 16;
+}
+
+@why("hush as one static binary")
+@target(rust)
+@bin("hush")
+@store(file(".hush.json"))
+app HushRust(rules: [add, long, wide, begin], queries: [mail_of, me], callers: [who]);
+
+@why("hush as a Bun program")
+@target(bun)
+@bin("hush")
+@store(file(".hush.json"))
+app HushBun(rules: [add, long, wide, begin], queries: [mail_of, me], callers: [who]);
+
+@why("hush as a Ruby program")
+@target(ruby)
+@bin("hush")
+@store(file(".hush.json"))
+app HushRuby(rules: [add, long, wide, begin], queries: [mail_of, me], callers: [who]);
+
+@why("hush as one static binary")
+@target(cpp)
+@bin("hush")
+@store(file(".hush.json"))
+app HushCpp(rules: [add, long, wide, begin], queries: [mail_of, me], callers: [who]);

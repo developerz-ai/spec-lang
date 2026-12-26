@@ -1,6 +1,7 @@
 // The app of src/corpus/app-hooks at a shell, with a store of its own.
 import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { endOf } from "../corpus/process.ts";
 import { UNMASKED, type Wrote } from "./secrets.ts";
 
 type Env = Record<string, string>;
@@ -8,6 +9,9 @@ type Ran = { out: string; err: string; code: number; mib: number };
 
 /** What an app would take from the machine that this runs on, and is not to. */
 const OURS = /_proxy$|^SSL_CERT|^HOOKS_/i;
+
+/** So long a command may take: more than any stranger is waited for. */
+const PATIENCE_S = 300;
 
 /** What a sanitizer of C++ says when it finds something. */
 const CAUGHT = /runtime error: |ERROR: \w+Sanitizer: /;
@@ -32,7 +36,8 @@ export class App {
 
   async run(args: string[], env: Env = {}): Promise<Ran> {
     const p = this.start(args, env);
-    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    const end = endOf(p, args.join(" ").slice(0, 200), PATIENCE_S);
+    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), end]);
     if (CAUGHT.test(err)) throw new Error(`${args.join(" ")}\n${err}`);
     const doing = args.join(" ").slice(0, 200);
     this.wrote.push({ doing, on: "stderr", text: err });
@@ -57,9 +62,11 @@ export class App {
     const line = /^(\{.*\})\n$/.exec(err)?.[1];
     if (line === undefined) return says;
     const { at, calls, task, key, why, ms, ...more } = JSON.parse(line) as Record<string, unknown>;
+    // Never the name and the password that an address can have.
+    const [, scheme, host] = /^([a-z]+:\/\/)(?:[^/?#@]*@)?([^/?#]*)/.exec(args[1] ?? "") ?? [];
     const whole = [
       typeof at === "string" && Math.abs(Date.parse(at) - Date.now()) < 120_000,
-      calls === /^[a-z]+:\/\/[^/?#]*/.exec(args[1] ?? "")?.[0],
+      calls === `${scheme}${host}`,
       task === "hooks.ask",
       typeof key === "string" && /^[0-9a-f]{32}$/.test(key),
       Object.keys(more).length === 0,

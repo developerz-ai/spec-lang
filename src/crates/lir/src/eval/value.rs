@@ -13,8 +13,9 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::num::{Dim, F64, Ratio, Word};
 use spec_lang_ir::{Date, RuleId, TypeId};
 use spec_lang_syntax::Span;
+use spec_lang_world::table::Table;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 #[derive(Clone, Debug)]
@@ -42,7 +43,7 @@ pub enum Value<'l> {
     Regex(&'l Pattern),
     List(Rc<Vec<Value<'l>>>),
     Set(Rc<BTreeSet<Value<'l>>>),
-    Map(Rc<BTreeMap<Value<'l>, Value<'l>>>),
+    Map(Table<Value<'l>, Value<'l>>),
     Tuple(Rc<Vec<Value<'l>>>),
     Record(TypeId, Rc<Vec<Value<'l>>>),
     /// A sum value; `Option` and a trace reply (`Result`) too.
@@ -165,6 +166,8 @@ pub struct Tail<'l> {
     pub end: i128,
     /// Nothing happens any more that would change anything.
     pub rest: bool,
+    /// Nobody looked any further, for what happened holds too much.
+    pub full: bool,
 }
 
 impl<'l> Value<'l> {

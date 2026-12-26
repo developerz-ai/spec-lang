@@ -1,0 +1,22 @@
+// Where the language gives a word a meaning, only the author knows which is meant of two.
+state it: Int = 100;
+state result: Int = 0;
+const by: Int = 1;
+
+fn old(n: Int) -> Int = n - 1;
+
+fn ups(xs: List[Int]) -> List[Int] = xs.map(it + 1); //~ E-NAME-SHADOW
+
+fn sums(xs: List[Int]) -> List[Int] = xs.map(x => x + it);
+
+@post(result > 0) //~ E-NAME-SHADOW
+rule count() -> Int = {
+  result = result + 1;
+  return old(result);
+}
+
+@post(it == old(it) + 1) //~ E-NAME-SHADOW
+rule step() = { it = it + 1; }
+
+@access(by == 1) //~ E-NAME-SHADOW
+rule call() = { it = by; }

@@ -12,6 +12,9 @@ use spec_lang_ir::TypeId;
 use spec_lang_lir::node::{Expr, ExprKind, Logic, Pat, PatStep, PlaceRoot, Stmt, StmtKind};
 use spec_lang_lir::{LTy, Lir, Prim, TypeDef, walk};
 
+/// How a tuple ends whose parts nobody writes.
+pub(super) const FROZEN: &str = " as const";
+
 /// `subject` is one of the literals `values`, or none of them.
 #[derive(Clone, Debug)]
 pub(super) struct Known {
@@ -174,13 +177,45 @@ impl Code<'_, '_, '_> {
         self.known.push(Known { subject, values: vec![value], is, functions: self.functions });
     }
 
-    /// `subject` is a `const` that holds what `value` chooses: where each of those is a literal, TypeScript knows that it is
-    /// one of them.
-    pub(super) fn learn_choice(&mut self, subject: String, value: &Expr) {
-        let mut chosen = Vec::new();
-        if is_choice_of_literals(value, &mut chosen) {
-            let values = chosen.into_iter().map(|e| self.expr(e).s).collect();
-            self.known.push(Known { subject, values, is: true, functions: self.functions });
+    /// `name` is a `const` that holds `value`: what TypeScript knows of the value it knows of the name.
+    pub(super) fn learn_held(&mut self, name: &str, value: &Expr) {
+        for held in self.known_of(value) {
+            self.known.push(Known { subject: format!("{name}{}", held.subject), functions: self.functions, ..held });
+        }
+    }
+
+    /// What TypeScript knows of a value by the way it is written, each `subject` a path into it: a literal is itself, a
+    /// choice is one of what it chooses from, a name is what is known of it, and a tuple and an option keep what is known of
+    /// their parts.
+    fn known_of(&mut self, value: &Expr) -> Vec<Known> {
+        let value = taken(value);
+        let part = |step: String, held: Vec<Known>| {
+            held.into_iter().map(move |k| Known { subject: format!("{step}{}", k.subject), ..k })
+        };
+        match &value.kind {
+            _ if is_literal(value) => {
+                let values = vec![self.expr(value).s];
+                vec![Known { subject: String::new(), values, is: true, functions: self.functions }]
+            }
+            _ if self.can_read(value) => {
+                let read = self.expr(value).s;
+                let of_it = self.known.iter().filter(|k| is_part(&k.subject, &read));
+                of_it.map(|k| Known { subject: k.subject[read.len()..].to_string(), ..k.clone() }).collect()
+            }
+            ExprKind::Tuple(xs) => {
+                xs.iter().enumerate().flat_map(|(i, x)| part(format!("[{i}]"), self.known_of(x))).collect()
+            }
+            // `rt.some(1n)` is of any number.
+            ExprKind::Some(x) if !is_literal(x) => part(".value".into(), self.known_of(x)).collect(),
+            ExprKind::If { then, els, .. } => {
+                let then = self.known_of(then);
+                one_of(then, self.known_of(els))
+            }
+            ExprKind::Match { arms, .. } => {
+                let held: Vec<Vec<Known>> = arms.iter().map(|arm| self.known_of(&arm.value)).collect();
+                held.into_iter().reduce(one_of).unwrap_or_default()
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -232,7 +267,13 @@ impl Code<'_, '_, '_> {
     /// The value of `e`, to be matched against patterns: as its whole type where TypeScript knows more, as of a literal.
     pub(super) fn unknown(&mut self, e: &Expr) -> Text {
         let text = self.expr(e);
-        if is_literal(e) || self.is_narrowed(&text.s) { self.widened(&text, &e.ty) } else { text }
+        if self.known_of(e).is_empty() {
+            // Of an empty list it knows less.
+            return if text.s == "[]" { self.widened(&text, &e.ty) } else { text };
+        }
+        // `[0n, 1n] as readonly [bigint, bigint]`: of a tuple `as const` keeps the literals.
+        let bare = text.s.strip_suffix(FROZEN).filter(|_| matches!(e.kind, ExprKind::Tuple(_)));
+        self.widened(&bare.map_or_else(|| text.clone(), Text::atom), &e.ty)
     }
 
     /// `subject as T`: nothing is known of it.
@@ -282,17 +323,14 @@ pub(super) fn veiled(cond: Text) -> Text {
     cond
 }
 
-/// Whether `e` chooses between literals, all of them in `chosen`. `boolean` has no others than its two.
-fn is_choice_of_literals<'e>(e: &'e Expr, chosen: &mut Vec<&'e Expr>) -> bool {
-    match &e.kind {
-        ExprKind::Bool(_) => false,
-        ExprKind::If { then, els, .. } => is_choice_of_literals(then, chosen) && is_choice_of_literals(els, chosen),
-        ExprKind::Match { arms, .. } => arms.iter().all(|arm| is_choice_of_literals(&arm.value, chosen)),
-        _ => {
-            chosen.push(e);
-            is_literal(e)
-        }
-    }
+/// What is known of a value that is one of two. `boolean` has no others than its two.
+fn one_of(a: Vec<Known>, b: Vec<Known>) -> Vec<Known> {
+    let both = a.into_iter().filter(|a| a.is).filter_map(|a| {
+        let other = b.iter().find(|b| b.is && b.subject == a.subject)?;
+        let values = a.values.iter().chain(&other.values).cloned().collect::<Vec<_>>();
+        Some(Known { values, ..a })
+    });
+    both.filter(|k| !["true", "false"].iter().all(|b| k.values.iter().any(|v| v == b))).collect()
 }
 
 /// A literal that is a type of its own, as the negative of a number is. `-0.0` is `0.0` here and another number there.

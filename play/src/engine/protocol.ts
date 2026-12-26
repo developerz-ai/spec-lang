@@ -15,6 +15,8 @@ export type Diagnostic = {
   severity: "error" | "warning" | "failure" | "blocked";
   code: string;
   message: string;
+  /** Which limit ended the run. */
+  limit?: "steps" | "depth" | "turns" | "size" | "kept";
   place: Place | null;
   decl?: string;
   at?: string;

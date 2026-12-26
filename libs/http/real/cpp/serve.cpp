@@ -80,10 +80,10 @@ class Inbox {
 
 // What every connection has a hand on.
 struct Shared {
-  explicit Shared(const rt::meta::App& app) : routes(app), answers(app.answers.value()) {}
+  explicit Shared(const rt::meta::App& manifest) : routes(manifest), app(manifest) {}
 
   Routes routes;
-  const rt::meta::Answers& answers;
+  const rt::meta::App& app;
   Inbox inbox;
   std::atomic<std::size_t> connections = 0;
   // The requests that are read and not answered.
@@ -225,9 +225,8 @@ Answer answered(Shared& shared, const Head& head, std::string body, Asked& asked
   if (!body.empty() && !is_json(head)) {
     return wrong(415, "UnsupportedMediaType", {{"why", as_json("a body is Content-Type: application/json")}});
   }
-  auto asking =
-      std::make_unique<Asking>(shared.routes, shared.answers, *one->route, key_of(shared.routes.callers, head),
-                               Sent{.path = one->words, .query = query, .body = std::move(body)});
+  auto asking = std::make_unique<Asking>(shared.routes, shared.app, *one->route, key_of(shared.routes.callers, head),
+                                         Sent{.path = one->words, .query = query, .body = std::move(body)});
   auto told = asking->done();
   shared.inbox.put(std::move(asking));
   Done done = told.get();
@@ -248,9 +247,11 @@ void connect(cli::UniqueFd socket, const std::shared_ptr<Shared>& shared) {
   cli::waits::start_thread([socket = std::move(socket), shared]() mutable {
     const Counted one{shared->connections};
     try {
-      talk(Wire{std::move(socket)}, {.answer = std::bind_front(answered, std::ref(*shared)),
-                                     .open = shared->open,
-                                     .is_closing = shared->is_closing});
+      // Not `std::bind_front`: Clang 20 does not take one for the function of a `Host`.
+      const auto answer = [&shared](const Head& head, std::string body, Asked& asked) {
+        return answered(*shared, head, std::move(body), asked);
+      };
+      talk(Wire{std::move(socket)}, {.answer = answer, .open = shared->open, .is_closing = shared->is_closing});
     } catch (const Gone&) {
       // The connection is over.
       return;
@@ -335,7 +336,8 @@ cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view
   Desk desk{app, *bell};
   desk.sender().stay([&] { return signals.came(); });
   if (signals.came()) return {};
-  cli::waits::Left left = desk.first();
+  // What is due comes first, and a store that nobody can read is told before anybody asks.
+  cli::waits::Left left = desk.turn();
 
   cli::UniqueFd listener = listen_at(at);
   const std::string shown = at.host.contains(':') ? "[" + at.host + "]" : at.host;

@@ -94,3 +94,17 @@ pub struct Manifest {
     /// triggers and notes are in [`crate::Lir::rules`].
     pub rules: Vec<RuleId>,
 }
+
+impl Manifest {
+    /// The rules that somebody outside can call, by a trigger of theirs: those that the app names. Of one that it only
+    /// reaches, [`Manifest::rules`], a trigger says nothing.
+    pub fn named_rules(&self) -> impl Iterator<Item = RuleId> {
+        let decls = self.params.iter().flat_map(|p| &p.decls);
+        decls.filter_map(|d| if let Named::Rule(r) = d { Some(*r) } else { None })
+    }
+
+    /// Whether it is one of [`Manifest::named_rules`].
+    pub fn names(&self, rule: RuleId) -> bool {
+        self.named_rules().any(|r| r == rule)
+    }
+}

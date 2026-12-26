@@ -4,6 +4,7 @@ use spec_lang_diag::Edit;
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use spec_lang_types::behind_the_bracket;
 
 const NOW: &str = "now()";
 
@@ -28,7 +29,7 @@ pub(crate) fn as_an_argument(p: &Program, f: FnId) -> Option<Vec<Edit>> {
     let insert = |at: Span, lo: u32, text: String| Edit { span: Span { lo, hi: lo, ..at }, text };
     let parameter = match decl.params.last() {
         Some(last) => insert(last.span, last.span.hi, format!(", {name}: Time")),
-        None => insert(decl.info.name_span, behind_the_bracket(p, decl.info.name_span)?, format!("{name}: Time")),
+        None => insert(decl.info.name_span, behind_the_bracket(p, decl.info.name_span)?.lo, format!("{name}: Time")),
     };
     let mut edits = vec![parameter];
     edits.extend(asks.into_iter().map(|span| Edit { span, text: name.to_string() }));
@@ -61,11 +62,4 @@ pub(crate) fn as_an_argument(p: &Program, f: FnId) -> Option<Vec<Edit>> {
         edits.push(insert(span, span.hi - 1, text));
     }
     Some(edits)
-}
-
-/// Where the parameters of the declaration called at `name` begin: `fn late ()` may have a space before them.
-fn behind_the_bracket(p: &Program, name: Span) -> Option<u32> {
-    let rest = p.sources.get(name.file)?.text.get(name.hi as usize..)?;
-    let spaces = rest.len() - rest.trim_start().len();
-    rest.trim_start().starts_with('(').then_some(name.hi + u32::try_from(spaces).ok()? + 1)
 }

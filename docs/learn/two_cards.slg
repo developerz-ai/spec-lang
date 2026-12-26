@@ -25,8 +25,8 @@ rule join(from: Person, to: Person) = {
   cards.remove(from);
 }
 
-law no_stamp_is_lost(t: Trace[join]) =
-  t.steps.all(s => s.after.cards.values.sum() == s.before.cards.values.sum()); //~ F-LAW
+law no_stamp_is_lost(t: Trace[buy | join]) =
+  t.steps.all(s => s.after.cards.values.sum() >= s.before.cards.values.sum()); //~ F-LAW
 
 @given(cards -> Map(Ana -> 4, Bob -> 7))
 test two_cards_become_one = {

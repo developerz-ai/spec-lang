@@ -50,6 +50,9 @@ pub struct Rust;
 /// The printer the command line lists.
 pub static PRINTER: Rust = Rust;
 
+/// The oldest Rust that builds what is printed: `File::try_lock`, by which a store is held, came with it.
+pub const LEAST: [u32; 2] = [1, 89];
+
 impl Printer for Rust {
     fn targets(&self) -> &'static [&'static str] {
         &["rust"]

@@ -132,7 +132,7 @@ test a_claim_is_asked_of_every_tree(b: Bush, m: Map[Bool, Bush]) = {
 
 test trees_have_an_order(ts: List[Tree]) = {
   assert ts.sort().sort() == ts.sort() and ts.sort().size == ts.size;
-  assert ts.all(Leaf == it or it != Leaf);
+  assert ts.all((Leaf == it) == (it == Leaf));
   assert ([Leaf] + ts).min() == Leaf;
 }
 

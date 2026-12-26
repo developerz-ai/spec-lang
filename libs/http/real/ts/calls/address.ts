@@ -1,5 +1,7 @@
-// The `http` library's runtime for TypeScript (libs/http/real/ts): whether everybody reaches an address. The tables are
-// those of libs/http/contract.slg, whose `is_public` asks the same of a host as it is written.
+// The `http` library's runtime for TypeScript (libs/http/real/ts): whether everybody reaches an address, and a host as it is
+// written. The tables are those of libs/http/contract.slg.
+
+import { isIP } from "node:net";
 
 /** A network as the registries write it, `10.0.0.0/8`: the bytes with which its addresses begin, and how many bits count. */
 interface Net {
@@ -41,6 +43,24 @@ export function isPublic(address: string): boolean {
     });
   if (bytes.length === 4) return !KEPT_4.some(isIn);
   return GIVEN_6.some(isIn) && !KEPT_6.some(isIn);
+}
+
+/** The names that nobody can register, and what networks and their resolvers call themselves. */
+const KEPT_NAMES: ReadonlySet<string> = new Set(
+  (
+    "alt arpa invalid local localhost onion test internal corp home mail intranet lan private localdomain svc " +
+    "consul"
+  ).split(" "),
+);
+/** Letters, digits and `-` between them, 63 at most; at least two of these, and the last one without a digit. */
+const NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63})$/;
+
+/** `is_public` of the contract, of a host as a `Url` writes it: in small letters, an address in one way, and no `xn--`. */
+export function isPublicHost(host: string): boolean {
+  const bare = host.replace(/^\[|\]$/g, "");
+  if (isIP(bare) !== 0) return isPublic(bare);
+  const last = NAME.exec(host)?.[1];
+  return last !== undefined && host.length <= 253 && !KEPT_NAMES.has(last);
 }
 
 /** The four bytes of an IPv4 address, or the sixteen of an IPv6 one, whose last two groups may be an IPv4 one. */

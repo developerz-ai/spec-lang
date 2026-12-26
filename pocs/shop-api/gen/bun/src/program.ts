@@ -247,6 +247,18 @@ export const httpCallRule: rt.RuleInfo<World> = {
   reads: false,
 };
 
+export const kernelHttpCallIndexedRule: rt.RuleInfo<World> = {
+  id: "kernel.http_call_indexed",
+  name: "http_call_indexed",
+  why: undefined,
+  params: [{ name: "key", type: rt.int, hasDefault: false, unseen: true }],
+  result: rt.unit,
+  call: (w, a) => kernel.httpCallIndexed(w, a[0] as bigint),
+  module: "kernel",
+  triggers: [],
+  reads: false,
+};
+
 export const kernelHttpCallStartRule: rt.RuleInfo<World> = {
   id: "kernel.http_call_start",
   name: "http_call_start",
@@ -361,6 +373,18 @@ export const kernelHttpCallFailedRule: rt.RuleInfo<World> = {
   reads: false,
 };
 
+export const kernelIndexRule: rt.RuleInfo<World> = {
+  id: "kernel.index",
+  name: "index",
+  why: undefined,
+  params: [],
+  result: rt.unit,
+  call: (w, _a) => kernel.index(w),
+  module: "kernel",
+  triggers: [],
+  reads: false,
+};
+
 export const kernelShopOrderLifeMovedRule: rt.RuleInfo<World> = {
   id: "kernel.shop_order_life_moved",
   name: "shop_order_life_moved",
@@ -428,7 +452,7 @@ export const kernelTakeRule: rt.RuleInfo<World> = {
   id: "kernel.take",
   name: "take",
   why: undefined,
-  params: [{ name: "at", type: rt.int, hasDefault: false, unseen: true }],
+  params: [{ name: "number", type: rt.int, hasDefault: false, unseen: true }],
   result: kernel.Queued,
   call: (w, a) => kernel.take(w, a[0] as bigint),
   module: "kernel",
@@ -560,9 +584,9 @@ export const httpReplyOkFn: rt.FnInfo<World> = {
 export const httpPermitFn: rt.FnInfo<World> = {
   id: "http.permit",
   name: "permit",
-  why: "whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be",
+  why: "whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be. Every runtime (real/) asks the same once more before a byte leaves",
   params: [{ name: "c", type: http.Call, hasDefault: false }],
-  result: rt.unit,
+  result: http.Permitted,
   call: (_w, a) => http.permit(a[0] as http.Call),
 };
 
@@ -966,6 +990,7 @@ export const kernelTable: rt.Kernel<World> = {
   falls: { Timer0: { kind: "timer", rule: shopExpireRule, fired: kernel.fired0, timeless: false } },
   set: kernel.set,
   forget: kernel.forget,
+  index: kernel.index,
   crash: undefined,
   tasks: { RunHttpCall: httpCallRuns },
   called: new Map<unknown, rt.RuleInfo<World>>([]),
@@ -990,12 +1015,14 @@ export const program: rt.Program<World, WorldValue> = {
     shopRemarkRule,
     httpSecretRule,
     httpCallRule,
+    kernelHttpCallIndexedRule,
     kernelHttpCallStartRule,
     kernelHttpCallBeganRule,
     kernelHttpCallWakeRule,
     kernelHttpCallNoteRule,
     kernelHttpCallWellRule,
     kernelHttpCallFailedRule,
+    kernelIndexRule,
     kernelShopOrderLifeMovedRule,
     kernelShopOrderLifeChangedRule,
     kernelFired0Rule,

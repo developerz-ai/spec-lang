@@ -52,6 +52,19 @@ const TYPES: &str = "
     fn use_it(n: Small) -> Int = n;
 ";
 
+/// A default is worked out before any argument is checked, so what a parameter is declared as holds in none of them. In
+/// the body it does.
+#[test]
+fn a_default_is_worked_out_before_the_checks() {
+    let of = |default: &str, body: &str| {
+        trusted(&format!("{TYPES}\nfn asked(a: Small, b: Int = {default}, c: Int = {default}) -> Int = {body};"))
+    };
+    assert_eq!(of("use_it(a)", "c"), Vec::<String>::new());
+    assert_eq!(of("1", "use_it(a)"), ["use_it.n"]);
+    assert_eq!(of("use_it(5)", "use_it(a)"), ["use_it.n"]);
+    assert_eq!(of("use_it(if a >= 0 and a <= 9 then a else 0)", "c"), ["use_it.n"]);
+}
+
 /// The call in a `@pre` runs before any clause of `@guard`, so what those say is not known in it. Behind them it is, and
 /// so is what a `@pre` says.
 #[test]

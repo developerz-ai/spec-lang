@@ -7,7 +7,6 @@ use spec_lang_ir::{PretendId, TestId};
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, PlaceRoot};
 use spec_lang_lir::{Given, Info, Law, Lir};
-use std::collections::BTreeSet;
 use std::fmt::Write;
 
 /// The parameters of such a function; `Checks` is the part of the suite that every program's has.
@@ -28,7 +27,7 @@ pub fn functions(g: &Gen<'_>, t: TestId) -> (String, String) {
     let body = if is_in_circle(g.lir, t) {
         "rt::stop(\"E-TYPE-MISMATCH\", \"`@given` tests form a cycle\");\n".into()
     } else {
-        items(g, &test.info, &test.given, BTreeSet::from([t]))
+        items(g, &test.info, &test.given)
     };
     let decl = format!("void {name}(Checks& suite, Machine& ctx);\n");
     (decl, format!("void {name}({PARAMS}) {{\n{body}}}\n"))
@@ -36,7 +35,7 @@ pub fn functions(g: &Gen<'_>, t: TestId) -> (String, String) {
 
 /// The items of a law's `@given` as a function of the suite; `None`: its traces start anywhere.
 pub fn of_law(g: &Gen<'_>, law: &Law) -> Option<String> {
-    let body = (!law.given.is_empty()).then(|| items(g, &law.info, &law.given, BTreeSet::new()))?;
+    let body = (!law.given.is_empty()).then(|| items(g, &law.info, &law.given))?;
     Some(format!("[]({PARAMS}) {{\n{body}}}"))
 }
 
@@ -60,26 +59,6 @@ fn is_in_circle(lir: &Lir, t: TestId) -> bool {
     false
 }
 
-/// The pretends that a `@given` leaves, in the order they are installed: those of the tests it names, then its own.
-fn installs<'l>(
-    lir: &'l Lir,
-    given: &'l [Given],
-    met: &mut BTreeSet<TestId>,
-    out: &mut Vec<(PretendId, &'l [Option<Expr>])>,
-) {
-    for item in given {
-        if let Given::Test(parent) | Given::Join { test: parent, .. } = item
-            && met.insert(*parent)
-        {
-            installs(lir, &lir.test(*parent).given, met, out);
-        }
-    }
-    out.extend(given.iter().filter_map(|item| match item {
-        Given::Install { pretend, args } => Some((*pretend, args.as_slice())),
-        _ => None,
-    }));
-}
-
 /// `@given(Late(by: 3))`: this pretend answers for its handler from here on, at its starting state.
 fn install(g: &Gen<'_>, fx: &mut Fx<'_, '_>, pretend: PretendId, args: &[Option<Expr>], out: &mut String) {
     let p = &g.lir.pretends[pretend.index()];
@@ -96,8 +75,8 @@ fn install(g: &Gen<'_>, fx: &mut Fx<'_, '_>, pretend: PretendId, args: &[Option<
     }
 }
 
-/// The pretends that answer, then every other item in order. `on`: the test or the law that has them; `met`: that test.
-fn items(g: &Gen<'_>, on: &Info, given: &[Given], mut met: BTreeSet<TestId>) -> String {
+/// The pretends that it names, then every other item in order. `on`: the test or the law that has them.
+fn items(g: &Gen<'_>, on: &Info, given: &[Given]) -> String {
     let lir = g.lir;
     let mut fx = Fx::new(g, Some("ctx"), on.span);
     fx.reserve("suite");
@@ -105,9 +84,13 @@ fn items(g: &Gen<'_>, on: &Info, given: &[Given], mut met: BTreeSet<TestId>) -> 
         fx.caller = Caller::Test;
     }
     let mut out = String::new();
-    let mut named = Vec::new();
-    installs(lir, given, &mut met, &mut named);
-    named.into_iter().for_each(|(pretend, args)| install(g, &mut fx, pretend, args, &mut out));
+    let mut own = Vec::new();
+    for item in given {
+        let Given::Install { pretend, args } = item else { continue };
+        install(g, &mut fx, *pretend, args, &mut out);
+        own.push(lir.pretends[pretend.index()].handler.0.to_string());
+    }
+    let own = own.join(", ");
     for item in given {
         match item {
             Given::Place { place, value } => {
@@ -140,7 +123,7 @@ fn items(g: &Gen<'_>, on: &Info, given: &[Given], mut met: BTreeSet<TestId>) -> 
                 out.push_str("rt::stop(\"E-TYPE-MISMATCH\", \"`@given` names a test with parameters; it has no one end world\");\n");
             }
             Given::Test(parent) => {
-                let _ = writeln!(out, "suite.starts_from(ctx, {});", ended(g, *parent));
+                let _ = writeln!(out, "suite.starts_from(ctx, {{{own}}}, {});", ended(g, *parent));
             }
             Given::Join { test: parent, takes, call } => {
                 fx.push_scope();
@@ -151,7 +134,11 @@ fn items(g: &Gen<'_>, on: &Info, given: &[Given], mut met: BTreeSet<TestId>) -> 
                 fx.discard(call, &mut join);
                 fx.caller = outside;
                 fx.pop_scope();
-                let _ = writeln!(out, "suite.joins({}, [&](const Machine& end) {{\n{join}}});", ended(g, *parent));
+                let _ = writeln!(
+                    out,
+                    "suite.joins(ctx, {{{own}}}, {}, [&](const Machine& end) {{\n{join}}});",
+                    ended(g, *parent)
+                );
             }
         }
     }

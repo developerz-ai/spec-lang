@@ -15,7 +15,7 @@ use crate::conform::Extents;
 use crate::display::show_as;
 use crate::error::{Halt, Halted, Missed};
 use crate::eval::entries::Names;
-use crate::eval::{Env, Room};
+use crate::eval::{Env, Room, too_large};
 use crate::fill::Fills;
 use crate::machine::Machine;
 use crate::machine::still::Rings;
@@ -27,7 +27,7 @@ use code::Codes;
 use constants::Constants;
 use recall::Recall;
 use shared::Shared;
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_ir::*;
 use spec_lang_types::{Labels, Typed};
 use spec_lang_world::{Record, room, stack};
@@ -112,6 +112,8 @@ pub struct Interp<'p> {
     pub(crate) names: Option<Names<'p>>,
     /// The results that a `fn` with `@memo` keeps; a fork has none.
     pub(crate) memos: Memos,
+    /// Of an evaluation that got too deep, the calls that it was in, the innermost first, until one comes again.
+    pub(crate) deep: Option<Vec<(DeclRef, spec_lang_syntax::Span)>>,
     /// The timers of the program, and when each is due next; a fork has the same.
     pub(crate) rings: Rc<Rings<'p>>,
 }
@@ -153,6 +155,7 @@ impl<'p> Interp<'p> {
             fills: self.fills.clone(),
             names: None,
             memos: Memos::new(),
+            deep: None,
             rings: self.rings.clone(),
         }
     }
@@ -209,7 +212,7 @@ impl<'p> Interp<'p> {
     /// The steps of making a value that is whole texts and collections put together: by their size.
     pub(crate) fn pay(&mut self, made: &Value, span: spec_lang_syntax::Span) -> Halted<()> {
         let is_text = matches!(made, Value::Text(_) | Value::Bytes(_));
-        let steps = room::cost(made.size_of_copy(), is_text).map_err(|why| Diag::error("E-RUNTIME", span, why))?;
+        let steps = room::cost(made.size_of_copy(), is_text).map_err(|why| too_large(span, why))?;
         if steps == 0 || self.fuel.spend(steps + 1) { Ok(()) } else { Err(self.fuel.ran_out(span).into()) }
     }
 
@@ -240,8 +243,9 @@ impl<'p> Interp<'p> {
         r
     }
 
-    pub(crate) fn too_deep(&self, span: Option<spec_lang_syntax::Span>) -> Halt {
-        let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep());
+    pub(crate) fn too_deep(&mut self, span: Option<spec_lang_syntax::Span>) -> Halt {
+        self.deep = Some(Vec::new());
+        let d = Diag::new(Severity::Error, "E-RUNTIME", stack::too_deep()).with_limit(Limit::Depth);
         span.map_or(d.clone(), |s| d.with_span(s)).into()
     }
 

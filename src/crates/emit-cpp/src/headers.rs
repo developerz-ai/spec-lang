@@ -402,7 +402,7 @@ fn reach(g: &Gen<'_>, item: Item, head: &mut Reach) {
         head.lty(lir, result);
         check.iter().for_each(|x| head.dty(lir, x));
         let held = params[g.first_cpp_default(params)..].iter().filter_map(|p| p.default.as_ref());
-        held.filter(|d| !g.is_apart(d)).for_each(|d| head.expr(lir, d));
+        held.filter(|d| !g.is_apart(d)).for_each(|d| head.expr(g, d));
     };
     match item {
         // It stands with the type whose values it has.
@@ -413,7 +413,7 @@ fn reach(g: &Gen<'_>, item: Item, head: &mut Reach) {
             }
             for f in fields(&lir.ty(t).def) {
                 head.dty(lir, &f.check);
-                f.default.iter().filter(|d| !g.is_apart(d)).for_each(|d| head.expr(lir, d));
+                f.default.iter().filter(|d| !g.is_apart(d)).for_each(|d| head.expr(g, d));
             }
         }
         Item::Const(i) => {
@@ -421,7 +421,7 @@ fn reach(g: &Gen<'_>, item: Item, head: &mut Reach) {
             head.lty(lir, &d.ty);
             d.declared.iter().for_each(|t| head.dty(lir, t));
             if g.const_is_plain(ConstId(i as u32)) {
-                head.expr(lir, &d.value);
+                head.expr(g, &d.value);
             }
         }
         Item::Fn(i) => {

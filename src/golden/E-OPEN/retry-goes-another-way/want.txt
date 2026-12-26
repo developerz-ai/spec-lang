@@ -1,0 +1,10 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-OPEN]: the next try may go another way: `booked` changes `paid`, which has decided for this one, so what is behind it here may never be done
+    --> <dir>/main.slg:15:5-15:16  in main.marked_before
+     |
+  15 |     booked(who); //~ E-OPEN
+     |     ^^^^^^^^^^^
+     = option: what may fail is done first, and then this step
+     = option: where this step has to come first, a rule with `@idempotent(run)`, given `run.key`, reads what decides and returns it: that reply is kept, and each try goes the same way; where all tries fail, what this step wrote stays until somebody starts it again
+     = is it right each time? `@assume("why that is right")` on `marked_before` says so, and every report lists it

@@ -16,10 +16,11 @@ impl Interp<'_> {
         let env = self.bind(&of.info, &of.config, args)?;
         let config = values(&env, &of.config);
         let env = self.bind_in(env, &of.info, &of.state, vec![None; of.state.len()])?;
+        let begins = values(&env, &of.state);
         if let Some(slot) = self.handlers.get_mut(of.handler.index()) {
-            *slot = values(&env, &of.state);
+            slot.clone_from(&begins);
         }
-        self.machine.installed.insert(of.handler, Installed { pretend, config });
+        self.machine.installed.insert(of.handler, Installed { pretend, config, begins });
         Ok(())
     }
 }

@@ -244,6 +244,8 @@ fn data_world(w: World, d: &Data) -> Option<World> {
 /// The app `apps.rust.TogetherRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "TogetherRust",
+    executable: "together",
+    variables: "TOGETHER",
     qualified: "apps.rust.TogetherRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -526,6 +528,15 @@ pub static APP: App<Machine> = App {
         },
     ],
     hidden: Hidden { world: false, calls: &[] },
+    wanted: &[
+        ("together.terminal.open", &[("site", "Site, such as 7")]),
+        (
+            "together.terminal.edit",
+            &[("at", "Count, such as 7"), ("cut", "Count, such as 7"), ("add", "Text")],
+        ),
+        ("together.terminal.hear", &[("lines", "Text")]),
+        ("together.terminal.play", &[("told", "Text")]),
+    ],
     reads: &[
         Read {
             library: "cli",
@@ -534,6 +545,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: |_| None,
     answers: None,
     world_data,
     data_world,

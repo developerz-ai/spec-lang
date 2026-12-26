@@ -7,7 +7,7 @@ use crate::pretend::unasked_class;
 use crate::worlds::Worlds;
 use spec_lang_emit::names::{Unique, distinct, kebab, state_names};
 use spec_lang_ir::{FnId, HandlerId, LawId, ModuleId, PretendId, RuleId, StateId, TypeId};
-use spec_lang_lir::facts::Facts;
+use spec_lang_lir::facts::{Facts, Grown};
 use spec_lang_lir::node::{Expr, ExprKind, StmtKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{Body, Field, Info, TypeDef};
@@ -52,7 +52,7 @@ const AROUND: &[&str] = &[
 
 /// What every world, and every handler, has beside the program's own.
 const WORLD_MEMBERS: &[&str] = &["fx", "save", "restore", "value", "constructor"];
-const HANDLER_MEMBERS: &[&str] = &["save", "restore", "constructor"];
+const HANDLER_MEMBERS: &[&str] = &["save", "restore", "told", "copy", "constructor"];
 
 /// Whether the runtime declares the type: core's own that its functions take and give.
 pub fn of_runtime(info: &Info) -> bool {
@@ -79,6 +79,7 @@ pub struct Plan<'l> {
     /// Whether an app is printed: its libraries make the calls to the outside, which a test answers at once.
     pub is_app: bool,
     pub facts: Facts,
+    pub grown: Grown,
     pub worlds: Worlds,
     modules: Vec<ModuleFile>,
     /// By qualified name: every type, `fn`, rule, constant, law and test.
@@ -113,6 +114,7 @@ impl<'l> Plan<'l> {
             lir,
             is_app,
             facts: Facts::of(lir),
+            grown: Grown::of(lir),
             worlds: Worlds::of(lir),
             modules: Vec::new(),
             declared: BTreeMap::new(),

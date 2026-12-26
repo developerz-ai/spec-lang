@@ -53,6 +53,10 @@ pub(crate) fn broken(lir: &Lir, facts: &Facts, reports: &[Report], decl: Decl, s
 
 /// The rulings on what stopped a run of `decl`, where each of them is that it is proven: one of them is wrong.
 fn proven(lir: &Lir, facts: &Facts, reports: &[Report], decl: Decl, s: &Stopped) -> Vec<(usize, usize)> {
+    // A claim there that nobody ruled on, for the looks were used up on it, may be what stopped the run.
+    if reports.iter().flat_map(|r| &r.not_seen).any(|n| n.span == Some(s.at)) {
+        return Vec::new();
+    }
     let on = rulings(reports, s);
     let all: Vec<&Ruling> = on.iter().map(|&(j, k)| &reports[j].claims[k]).collect();
     let is_wrong = all.iter().all(|c| matches!(c.level, Level::Proven { .. })) && all_ruled(lir, facts, decl, s, &all);

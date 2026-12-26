@@ -23,16 +23,23 @@ impl Span {
     pub fn to(self, other: Span) -> Span {
         Span { file: self.file, lo: self.lo.min(other.lo), hi: self.hi.max(other.hi) }
     }
+
+    /// Whether some text is in both.
+    pub fn meets(self, other: Span) -> bool {
+        self.file == other.file && self.lo < other.hi && other.lo < self.hi
+    }
 }
 
 /// One source text. `first_line` is the line number of its first line, which
 /// is not 1 for a code fence extracted from a Markdown file.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct SourceFile {
     pub path: String,
     pub text: String,
     pub first_line: u32,
     line_starts: Vec<u32>,
+    /// The library it is a file of.
+    pub library: Option<String>,
 }
 
 impl SourceFile {
@@ -44,7 +51,11 @@ impl SourceFile {
                 line_starts.push(to_u32(i + 1));
             }
         }
-        SourceFile { path: path.into(), text, first_line, line_starts }
+        SourceFile { path: path.into(), text, first_line, line_starts, library: None }
+    }
+
+    pub fn of_library(self, name: &str) -> Self {
+        SourceFile { library: Some(name.into()), ..self }
     }
 
     /// 1-based line and column (in characters) of a byte offset.
@@ -66,7 +77,7 @@ impl SourceFile {
 }
 
 /// Every file the toolchain has read, addressed by [`FileId`].
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct SourceMap {
     files: Vec<SourceFile>,
 }
@@ -83,6 +94,10 @@ impl SourceMap {
 
     pub fn get(&self, id: FileId) -> Option<&SourceFile> {
         self.files.get(id.0 as usize)
+    }
+
+    pub fn files(&self) -> &[SourceFile] {
+        &self.files
     }
 
     pub fn location(&self, span: Span) -> Location {

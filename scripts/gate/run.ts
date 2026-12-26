@@ -8,9 +8,10 @@ import { goesFirst } from "../lib/memory.ts";
 import { again, redIn, triedTwice } from "./again.ts";
 import { annotation } from "./annotation.ts";
 import { each } from "./each.ts";
-import { shardOf, Tree } from "./inputs.ts";
+import { shardOf, Tree, wholeOf } from "./inputs.ts";
 import { asked, isLong, isQuick, type Leg, lacking, select, UsageError } from "./legs.ts";
 import { changedSince, sinceMain } from "./main.ts";
+import { counted } from "./numbers.ts";
 import { Progress } from "./progress.ts";
 import { leftBehind, Scratch } from "./scratch.ts";
 import { type Item, redOf, soonest, together } from "./together.ts";
@@ -25,7 +26,8 @@ that. It says first what will run and which files are the reason, and at a failu
 CI runs the same legs from the same table (scripts/gate/legs.ts); one that needs a tool this machine lacks is left to it,
 unless it is named.
 
-  --fix       first let the tools mend what they can of the legs that will run: layouts, printed code
+  --fix       first let the tools mend what they can of the legs that will run: layouts, printed code; and write down how
+              much each asked, where that is new or has grown (scripts/gate/asked/)
   --list      every leg: what it proves, and whether and why it would run now; with --fix it mends first, and the toolchain
               is built when that is what mends; with --result those that would run are in F as \`due\`
   --green     runs nothing: the legs named are green for the files as they are, somebody else has run them on the same ones
@@ -48,12 +50,14 @@ const NODE_CACHE = join(ROOT, "tmp/gate/node");
 const TAIL = 60;
 /** What is asked after the last command of a leg. */
 const IS_EMPTY = '[ -z "$(ls -A "$TMPDIR")" ]';
+/** And after that. */
+const AS_MUCH = '"as much as before"';
 
 const bold = (s: string) => (process.stdout.isTTY ? `\x1b[1m${s}\x1b[0m` : s);
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
-/** `failed`: the command that ended a red item. */
-type Result = { item: Item; failed?: string; ms: number; log: string };
+/** `failed`: the command that ended a red item; `wrote`: the file that has what a green one asked. */
+type Result = { item: Item; failed?: string; ms: number; log: string; wrote?: string };
 /** What a red leg is told to `--result`. */
 export type Red = { leg: string; failed: string[]; log: string };
 type Env = Record<string, string | undefined>;
@@ -63,6 +67,18 @@ const named = (legs: Leg[]): string => legs.map((l) => l.name).join(", ");
 /** What a leg takes: here, the last time, or else on a runner of CI, which has four cores. */
 const msOf = (l: Leg): number => lastGreen(l.name)?.ms ?? l.seconds * 1000;
 const minutesOf = (legs: Leg[]): number => Math.ceil(legs.reduce((sum, l) => sum + msOf(l), 0) / 60_000);
+
+/**
+ * From a clone nothing is built yet and two legs share the cores, while the table has what each takes by itself: 35 minutes for
+ * its 27 on a bare Debian, 89 for its 61 on a bare Ubuntu with every tool, both on such a machine on 2026-12-25.
+ */
+const FROM_A_CLONE = 1.5;
+
+/** How long that will be, and by what: these took so many minutes, `here` all of them. */
+export const howLong = (minutes: number, here: boolean): string =>
+  here
+    ? `about ${minutes} minutes by what they last took here`
+    : `${minutes} to ${Math.ceil(minutes * FROM_A_CLONE)} minutes on a machine of GitHub with four cores`;
 
 /** The legs this machine cannot run, each with the command it lacks. */
 const missing = (legs: Leg[]): Map<Leg, string> =>
@@ -105,6 +121,18 @@ export async function run(item: Item, env: Env, scratch: Scratch, verbose: boole
   appendFileSync(log, told);
   if (verbose) process.stdout.write(told);
   return ended(IS_EMPTY);
+}
+
+/** What was green is so only when it asked about as much as before. `writes`: a number that is new or has grown is kept. */
+function asMuch(r: Result, writes: boolean, verbose: boolean): Result {
+  if (r.failed !== undefined) return r;
+  const { legs } = r.item;
+  const isPart = legs.some((l) => shardOf(l) !== undefined);
+  const { wrong, wrote } = counted([...new Set(legs.map(wholeOf))], plain(r.log), { isPart, writes });
+  if (wrong === undefined) return { ...r, wrote };
+  appendFileSync(r.log, wrong);
+  if (verbose) process.stdout.write(wrong);
+  return { ...r, failed: AS_MUCH };
 }
 
 /** A log without the colours of the tools. */
@@ -238,6 +266,7 @@ async function main(): Promise<number> {
   const red: Red[] = [];
   const reds: Result[] = [];
   const flaky: string[] = [];
+  const wrote: string[] = [];
   const answered = new Set(unchanged.map((l) => l.name));
   let latest = "";
   const finish = (): number => {
@@ -245,6 +274,7 @@ async function main(): Promise<number> {
     if (values.verbose) for (const r of reds.filter((r) => r.item.name !== latest)) console.log(report(r, false));
     const mends = legs.flatMap((l) => l.mends ?? []);
     if (before && mends.length > 0) mended.push(...since(before.hashes(mends), mends).filter((file) => !mended.includes(file)));
+    mended.push(...wrote);
     if (values.result) writeFileSync(values.result, JSON.stringify({ asked: [...answered], red, flaky, mended }));
     if (red.length > 0) console.log(bold(`red: ${red.map((r) => r.leg).join(", ")}`));
     return red.length > 0 ? 1 : 0;
@@ -258,7 +288,10 @@ async function main(): Promise<number> {
   const longest = due.reduce((a, b) => (msOf(a) > msOf(b) ? a : b));
   if (due.length > 1 && minutesOf(due) > 1)
     console.log(
-      `${due.length} legs, about ${minutesOf(due)} minutes on four cores, the longest \`${longest.name}\` with ${minutesOf([longest])}; bin/check <leg or area> asks for fewer`,
+      `${due.length} legs, ${howLong(
+        minutesOf(due),
+        due.every((l) => lastGreen(l.name)),
+      )}, the longest \`${longest.name}\` with ${minutesOf([longest])}; bin/check <leg or area> asks for fewer`,
     );
 
   const env: Env = { ...process.env, FIX: values.fix ? "1" : undefined };
@@ -280,11 +313,17 @@ async function main(): Promise<number> {
     if (own !== env && unbuilt) return "no more";
     progress.start(item.name, logOf(item), item.legs.length > 1 ? undefined : lastGreen(item.name)?.ms);
     latest = item.name;
-    const r = await run(item, own, scratch, streams);
+    // A run of the queue on GitHub has what is written put into the landing.
+    const writes = values.fix === true || process.env.QUEUE === "true";
+    const r = asMuch(await run(item, own, scratch, streams), writes, streams);
     if (values.verbose && !streams) progress.say(readFileSync(r.log, "utf8"));
     progress.end(item.name, report(r, values.verbose));
     const log = plain(r.log);
     flaky.push(...triedTwice(log));
+    if (r.wrote !== undefined) {
+      wrote.push(r.wrote);
+      progress.say(`  ${r.wrote} has what it asked`);
+    }
     const wrong = r.failed === undefined ? [] : redOf(item, log);
     if (wrong.length > 0) {
       reds.push(r);

@@ -1,0 +1,68 @@
+// What tells or starts can stand where a failure is handled, and under a claim. What was told before a refusal is taken back.
+
+state sent: Int = 0;
+state heard: Int = 0;
+
+event rang(n: Int);
+
+@on(rang)
+rule hear(n: Int) = {
+  heard = heard + n;
+}
+
+@idempotent(n)
+task once(n: Int, how: Int) = {
+  hear(how);
+}
+
+// It tells, and never fails.
+rule tell(n: Int) -> Int = {
+  rang.emit(n);
+  sent = sent + 1;
+  return n;
+}
+
+// It tells, and may refuse behind that: then nothing was told.
+@fails(Odd)
+rule tell_even(n: Int) -> Int = {
+  rang.emit(n);
+  if n mod 2 == 1 { fail Odd; }
+  return n;
+}
+
+@fails(KeyReused)
+rule start(n: Int, how: Int) -> Int = {
+  rang.emit(100);
+  once.start(n, how: how);
+  return n;
+}
+
+rule handled(n: Int) -> Int = {
+  return (tell_even(n) else tell(n + 100)) + (start(1, how: n) else tell(1000));
+}
+
+@post(sent == old(sent) + 1, result == n)
+rule claimed(n: Int) -> Int = {
+  return tell(n);
+}
+
+test an_even_one = {
+  assert handled(2) == 3;
+  assert (sent, heard) == (0, 104);
+}
+
+test an_odd_one = {
+  assert handled(3) == 104;
+  assert (sent, heard) == (1, 206);
+}
+
+test a_key_with_other_arguments = {
+  assert handled(2) == 3;
+  assert handled(4) == 1004;
+  assert (sent, heard) == (1, 1108);
+}
+
+test under_a_claim = {
+  assert claimed(5) == 5;
+  assert (sent, heard) == (1, 5);
+}

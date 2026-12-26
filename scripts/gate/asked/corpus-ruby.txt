@@ -1,0 +1,4 @@
+# Written by a green run (bin/check --fix). To ask less than nine tenths of a number, take its line out.
+5114 checks compared on lir
+5114 checks compared on ruby
+278 programs

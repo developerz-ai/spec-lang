@@ -9,7 +9,8 @@ require_relative "passes"
 module Spec
   module Testing
     # What a trace adds to a machine: what happened, each a Happened; the timers that fire; what becomes of the calls to the
-    # outside (a Chance or a Plan, nil: what the test asked for); the deliveries that may come once more.
+    # outside when no test asked for something (a Chance or a Plan, nil: they are answered); the deliveries that may come
+    # once more.
     Trail = Struct.new(:steps, :fires, :outside, :again) do
       def self.begin(fires: [], outside: nil) = new([], fires, outside, [])
     end
@@ -17,7 +18,9 @@ module Spec
     # The calls to the outside in a drawn trace: now and then one is lost, or cut off by a crash. A call that names no
     # failure is never lost.
     Chance = Data.define(:crash) do
-      def answer(machine, fails)
+      def answer(machine, fails, asked)
+        return asked if asked
+
         case machine.pick(8)
         when 5 then :replies if fails
         when 6 then :requests if fails
@@ -52,10 +55,10 @@ module Spec
         @seeded = false
       end
 
-      # Another that stands in the same world: what a test asked for and what a trace saw stay behind.
+      # Another that stands in the same world: what a trace saw stays behind.
       def initialize_copy(source)
         super
-        @faults = Hash.new(0)
+        @faults = @faults.dup
         @goes_on = false
         @order = @trail = nil
       end
@@ -73,12 +76,15 @@ module Spec
         unwrap(given)
       end
 
-      # A call from outside every rule: one commit, or nothing at all.
+      # A call from outside every rule: one commit, or nothing at all. The block hears the arguments once all are there, the
+      # defaults too.
       def outside(rule, args)
         lost = 0
         loop do
           before = [@world, @handlers]
-          given = rule.call(args)
+          all = rule.fill(args)
+          yield all if block_given?
+          given = rule.call(all)
           if @faults[:conflicts].zero?
             committed
             return given
@@ -90,28 +96,31 @@ module Spec
         end
       end
 
-      # The same as a step of a trace: what it gave, or the refusal.
+      # The same as a step of a trace: what it gave, or the refusal. One whose default failed is no call, and no step.
       def outcome(rule, args)
-        args = rule.fill(args)
-        answer { outside(rule, args) }.tap { |given| happened(rule, args, given) }
+        made = nil
+        given = answer { outside(rule, args) { |all| made = all } }
+        happened(rule, made, given) if made
+        given
       end
 
       # The start of a task from outside. It is a step of a trace when a kept reply answers it, or when it is refused.
-      def start(run, args)
-        task = rule(run.task)
-        args = task.fill(args)
-        given = answer { outside(rule(run.start), args) }
+      def start_run(run, args)
+        made = nil
+        given = answer { outside(rule(run.start), args) { |all| made = all } }
+        return if made.nil?
+
         if given.is_a?(Err)
-          happened(task, args, given)
+          happened(rule(run.task), made, given)
         elsif given.value.variant_name == "Known"
-          happened(task, args, Ok.new(given.value.spec_fields.first))
+          happened(rule(run.task), made, Ok.new(given.value.spec_fields.first))
         end
       end
 
       # A call that no body wrote: of a trace, or of what waited.
       def happens(rule, args)
         run = @plan.runs_of(rule.name)
-        run ? start(run, args) : outcome(rule, args)
+        run ? start_run(run, args) : outcome(rule, args)
       end
 
       # ---- the queue ----
@@ -277,6 +286,20 @@ module Spec
         @goes_on = true
       end
 
+      # What was still to go wrong there, too.
+      def take_over(ended, began, own)
+        return false unless super
+
+        left = ended.faults_left
+        return true if left.empty? || left == faults_left
+        return false if faults_left.any?
+
+        @faults.update(left)
+        true
+      end
+
+      def faults_left = @faults.reject { |_, times| times.zero? }
+
       def fresh_id
         number = count(:ids) { |ids| ids + 1 }
         Spec.stop!("E-RUNTIME", "2^32 fresh ids were taken") if number > MOST
@@ -412,14 +435,12 @@ module Spec
         nil
       end
 
-      # What becomes of a call to the outside; one that names no failure is never lost.
+      # What becomes of a call to the outside; one that names no failure is never lost. What a test asked for comes first,
+      # also in a trace that starts where the test ended.
       def answered(fails)
-        return @trail.outside.answer(self, fails) if @trail&.outside
-        return if fails.nil?
-
-        how = %i[requests replies twice].find { |kind| @faults[kind].positive? }
-        @faults[how] -= 1 if how
-        how
+        asked = %i[requests replies twice].find { |kind| @faults[kind].positive? } if fails
+        @faults[asked] -= 1 if asked
+        @trail&.outside ? @trail.outside.answer(self, fails, asked) : asked
       end
     end
   end

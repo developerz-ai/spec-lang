@@ -1,0 +1,67 @@
+// Each of these may be right, for a reason that the text does not show. Whoever relaxes the check sees it here.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+type Order(code: Text, is_vip: Bool = false, status: Text = "open");
+
+type Bill(nr: Int, cents: Int);
+
+state orders: Map[Int, Order];
+state bills: List[Bill];
+state keys: Map[Int, Text];
+state greeted: Set[Int];
+
+rule close(n: Int) = {
+  orders[n].status = "closed";
+}
+
+@idempotent(nr)
+rule paid(nr: Int) = {
+  bills = bills.filter(it.nr != nr);
+}
+
+rule keep(n: Int, key: Text) = {
+  keys[n] = key;
+}
+
+rule greet(n: Int) = {
+  greeted.insert(n);
+}
+
+// No rule changes the code of an order.
+@retry(5, on: Unreachable)
+@idempotent(n)
+task under_the_code_of_the_order(n: Int) = {
+  http.call(BANK, body: "charge {n}", headers: Map("Idempotency-Key" -> "order-{orders[n].code}")); //~ E-OPEN
+}
+
+// No rule changes the number of a bill.
+@retry(5, on: Unreachable)
+task under_the_number_of_the_bill() = {
+  for bill in bills {
+    http.call(
+      BANK,
+      body: "charge {bill.cents}",
+      headers: Map("Idempotency-Key" -> "bill-{bill.nr}"), //~ E-OPEN
+    );
+    paid(bill.nr);
+  }
+}
+
+// Whoever finds a key there takes that.
+@retry(5, on: Unreachable)
+@idempotent(n)
+task under_a_key_that_is_kept_by_hand(n: Int) = {
+  let key = keys.get(n) else "{random.token()}"; //~ E-OPEN
+  keep(n, key: key);                             //~ E-OPEN
+  http.call(BANK, body: "charge {n}", headers: Map("Idempotency-Key" -> key));
+}
+
+// Nobody makes a customer a good one while they pay.
+@retry(5, on: Unreachable)
+@idempotent(n)
+task behind_a_step_for_some(n: Int) = {
+  if orders[n].is_vip { greet(n); }
+  http.call(BANK, body: "charge {n}"); //~ E-OPEN
+}

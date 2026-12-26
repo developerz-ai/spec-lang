@@ -22,6 +22,7 @@ const CONFIG: Config = Config {
     verdict_only: false,
     jobs: 4,
     closures_after: Some(12),
+    kept: 256 << 20,
     digests: false,
 };
 
@@ -115,13 +116,13 @@ fn a_rule_is_not_mended_by_refusing_all() {
     let (_, tested) = program(
         "refuses",
         "state n: Int = 0;
-@guard(by >= 0 else No)
+@guard(n >= 0 else No)
 rule up(by: 0..=9) = { n = n + by; }
 law still(t: Trace[up]) = t.states.all(w => w.n == 0);
 ",
     );
     let d = tested.report.checks[0].diag.as_ref().unwrap();
-    assert_eq!(does(&d.fixes), ["`*` for `+` in m.up"], "the guard is always true, and `by < 0` never");
+    assert_eq!(does(&d.fixes), ["`*` for `+` in m.up"], "the guard is always true, and `n < 0` never");
 }
 
 /// Edits of a loop's counter make loops without an end. Each stops at the steps it may take.
@@ -249,17 +250,18 @@ law all_there(t: Trace[lend | hold]) =
     let d = tested.report.checks[0].diag.as_ref().unwrap();
     let [fix] = &d.fixes[..] else { panic!("{d:?}") };
     assert_eq!((fix.effect, fix.checked.red), (Effect::Strengthens, 0));
-    // What is a fix is no longer an edit that nobody tried.
-    assert!(d.alternatives.iter().all(|a| a.edits.is_empty()), "{d:?}");
+    // What is a fix is no guess any more, and says still how it is known.
+    assert!(d.guess().is_none(), "{d:?}");
+    assert!(d.notes.iter().any(|n| n.starts_with("one more law: ") && n.contains("not proven")), "{d:?}");
     let [edit] = &fix.edits[..] else { panic!("{fix:?}") };
     assert_eq!(edit.text.matches("\nlaw ").count(), 2, "{}", edit.text);
     let (_, green) = program("lacks-none", &format!("{text}{}", edit.text));
     assert!(green.report.checks.iter().all(|c| c.status == Status::Pass), "{:?}", green.report.checks);
 }
 
-/// A law that is offered and does not mend is said to be none.
+/// A law that was tried and does not mend is offered to nobody.
 #[test]
-fn a_law_that_is_offered_and_does_not_mend_is_no_fix() {
+fn a_law_that_does_not_mend_is_not_offered() {
     let shop = |more_rules: &str, more: &str| {
         format!(
             "type Book(title: Text);
@@ -274,16 +276,19 @@ law all_there(t: Trace[lend]) =
         )
     };
     let burn = "rule burn(book: Id[Book]) = { books.remove(book); }";
-    // One that is false itself is nothing to insert; one that holds stays, though the red law wants more than that.
-    for (name, text, says, stays) in [
-        ("lacks-false", shop(burn, ""), "`m.loans_is_in_books`, which is offered, fails itself", false),
-        ("lacks-more", shop("", " and w.loans.size < 2"), "with it `all_there` still fails", true),
+    // One is false itself. The other holds, and the red law wants more than that.
+    for (name, text, says) in [
+        ("lacks-false", shop(burn, ""), "tried: one more law, `loans_is_in_books`, fails itself"),
+        ("lacks-more", shop("", " and w.loans.size < 2"), "`loans_is_in_books`, `all_there` still fails"),
     ] {
         let (_, tested) = program(name, &text);
         let d = tested.report.checks.iter().find_map(|c| c.diag.as_ref()).unwrap();
         assert!(d.fixes.iter().all(|f| f.effect == Effect::Unknown), "{name}: {:?}", d.fixes);
         assert!(d.notes.iter().any(|note| note.starts_with("tried: ") && note.contains(says)), "{name}: {d:?}");
-        assert_eq!(d.alternatives.iter().any(|a| !a.edits.is_empty()), stays, "{name}: {d:?}");
+        let options: Vec<(&str, usize)> = d.alternatives.iter().map(|a| (&*a.does, a.edits.len())).collect();
+        let [(cannot_be, 0), (can_be, 0)] = options[..] else { panic!("{name}: {options:?}") };
+        assert!(cannot_be.starts_with("this start cannot be: say what is always so of `w."), "{cannot_be}");
+        assert!(can_be.starts_with("this start can be: "), "{can_be}");
     }
 }
 

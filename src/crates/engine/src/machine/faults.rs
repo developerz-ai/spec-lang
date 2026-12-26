@@ -9,8 +9,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::{Effect, EngineOp, HandlerOp};
 use spec_lang_syntax::Span;
 
-/// How many of the next calls each fault hits. They are no part of a world, so a test that starts where another ended has
-/// none.
+/// How many of the next calls each fault hits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Faults {
     /// The call is made and its reply is lost.
@@ -78,36 +77,41 @@ impl Interp<'_> {
         }
     }
 
-    /// In a trace it is planned, or drawn for each call, out of eight; in a test it is what the test asked for.
+    /// What a test asked for comes first, also in a trace that starts where the test ended. Then it is planned in a trace,
+    /// or drawn for each call, out of eight.
     fn fate(&mut self, may_be_lost: bool) -> Fate {
+        if let Outside::Planned(_) = self.machine.policy.outside {
+            self.machine.outside.push(may_be_lost);
+        }
+        if may_be_lost && let Some(fate) = self.machine.faults.next() {
+            return fate;
+        }
         match self.machine.policy.outside {
-            Outside::Drawn => {
-                return match self.machine.picks.pick(8) {
-                    5 if may_be_lost => Fate::ReplyLost,
-                    6 if may_be_lost => Fate::RequestLost,
-                    7 if self.machine.policy.crash => Fate::CutOff,
-                    _ => Fate::Answered,
-                };
-            }
+            Outside::Drawn => match self.machine.picks.pick(8) {
+                5 if may_be_lost => Fate::ReplyLost,
+                6 if may_be_lost => Fate::RequestLost,
+                7 if self.machine.policy.crash => Fate::CutOff,
+                _ => Fate::Answered,
+            },
             Outside::Planned(plan) => {
-                let n = self.machine.outside.len();
-                self.machine.outside.push(may_be_lost);
+                let n = self.machine.outside.len() - 1;
                 let is_hit = n == plan.from || plan.on && n > plan.from;
                 let is_possible = may_be_lost || plan.fate == Fate::CutOff;
-                return if is_hit && is_possible { plan.fate } else { Fate::Answered };
+                if is_hit && is_possible { plan.fate } else { Fate::Answered }
             }
-            Outside::AsAsked if !may_be_lost => return Fate::Answered,
-            Outside::AsAsked => {}
+            Outside::AsAsked => Fate::Answered,
         }
-        let Faults { drop_reply, drop_request, duplicate, .. } = &mut self.machine.faults;
-        for (left, fate) in [(drop_request, Fate::RequestLost), (drop_reply, Fate::ReplyLost), (duplicate, Fate::Twice)]
-        {
-            if *left > 0 {
-                *left -= 1;
-                return fate;
-            }
-        }
-        Fate::Answered
+    }
+}
+
+impl Faults {
+    /// What the next call that can be lost meets.
+    fn next(&mut self) -> Option<Fate> {
+        let Faults { drop_reply, drop_request, duplicate, .. } = self;
+        let all = [(drop_request, Fate::RequestLost), (drop_reply, Fate::ReplyLost), (duplicate, Fate::Twice)];
+        let (left, fate) = all.into_iter().find(|(left, _)| **left > 0)?;
+        *left -= 1;
+        Some(fate)
     }
 }
 

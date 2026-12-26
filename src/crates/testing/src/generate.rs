@@ -558,7 +558,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Array(t, n) => {
             let n = n.known().and_then(|n| usize::try_from(n).ok());
             let n = n.ok_or_else(|| GenError::Undrawn(show_ty(prog, ty)))?;
-            Value::Array(Rc::new((0..n).map(|_| part(it, draw, t)).collect::<Result<_, _>>()?))
+            Value::Array((0..n).map(|_| part(it, draw, t)).collect::<Result<_, _>>()?)
         }
         Ty::Set(t) => Value::Set(Rc::new(draw.items(|draw| part(it, draw, t))?.into_iter().collect::<BTreeSet<_>>())),
         Ty::Map(k, v) => {

@@ -1,0 +1,44 @@
+parse   ok       2 files
+check   error    5 errors
+  error[E-LABEL-FLOW]: a `@secret` value goes to a text, which is not `@secret`
+    --> <dir>/main.slg:28:68-28:71
+     |
+  28 | pub fn pin_page(n: Int = 1, pin: Text = shown(n)) -> Text = "{n}: {pin}"; //~ E-LABEL-FLOW
+     |                                                                    ^^^
+     = the type of `key` is `@secret` (<dir>/main.slg:9:7)
+     = `pin` is `key` where nobody gives it (<dir>/main.slg:18:30)
+     = `shown` gives what it made of it (<dir>/main.slg:28:41)
+     = `pin` is `shown(n)` where nobody gives it (<dir>/main.slg:28:41)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `pin` of the foreign `sent`, which is not `@secret`
+    --> <dir>/main.slg:44:17-44:32
+     |
+  44 | fn sent(n: Int, pin: Text = key) -> Int = foreign rust "sent"; //~ E-LABEL-FLOW
+     |                 ^^^^^^^^^^^^^^^
+     = option: the parameter `pin` of the foreign `sent` is `@secret` too, and what it holds is shown to nobody: insert `@secret ` at 44:17
+     = the type of `key` is `@secret` (<dir>/main.slg:9:7)
+     = `pin` is `key` where nobody gives it (<dir>/main.slg:44:29)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `text` of `out.line`, which is not `@secret`
+    --> <dir>/main.slg:23:12-23:16
+     |
+  23 |   out.line(text); //~ E-LABEL-FLOW
+     |            ^^^^
+     = the type of `key` is `@secret` (<dir>/main.slg:9:7)
+     = `text` is `key` where nobody gives it (<dir>/main.slg:22:27)
+  error[E-LABEL-FLOW]: a `@pii` value goes to the parameter `text` of `out.line`, which is not `@pii`
+    --> <dir>/main.slg:33:12-33:14
+     |
+  33 |   out.line(to); //~ E-LABEL-FLOW
+     |            ^^
+     = the state `mails` is `@pii` (<dir>/main.slg:12:7)
+     = `mails` reads it (<dir>/main.slg:16:30)
+     = `mail_of` gives what it made of it (<dir>/main.slg:32:36)
+     = `to` is `mail_of(n)` where nobody gives it (<dir>/main.slg:32:36)
+  error[E-LABEL-FLOW]: a `@pii` value goes to the parameter `text` of `out.line`, which is not `@pii`
+    --> <dir>/main.slg:40:12-40:16
+     |
+  40 |   out.line(line); //~ E-LABEL-FLOW
+     |            ^^^^
+     = the state `mails` is `@pii` (<dir>/main.slg:12:7)
+     = `mails` reads it (<dir>/main.slg:16:30)
+     = `mail_of` gives what it made of it (<dir>/main.slg:38:31)
+     = `to` is `mail_of(n)` where nobody gives it (<dir>/main.slg:38:31)

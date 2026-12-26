@@ -19,7 +19,7 @@ mod libs {
         use crate::rt::program::Program;
 
         pub struct Spec<'s> {
-            pub bin: &'s str,
+            pub variables: &'s str,
             pub title: &'s str,
             pub width: i32,
             pub height: i32,

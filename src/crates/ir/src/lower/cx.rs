@@ -35,8 +35,18 @@ pub(super) struct Local {
     pub(super) mutable: bool,
     /// The type written on it (`var x: T`).
     pub(super) ty: Option<Ty>,
-    /// The word that binds it; for `it` and `self`, which no word binds, the argument or claim they stand in.
+    /// The word that binds it; for `it`, `self` and `result`, which no word binds, the argument, claim or `@post` they
+    /// stand in.
     pub(super) bound: Span,
+    /// Whether it is one of these: a name that the program never wrote down as one.
+    pub(super) is_implicit: bool,
+}
+
+/// A computed value in a pattern: where it stands, and the name that takes what is there.
+#[derive(Debug)]
+pub(super) struct Computed {
+    pub(super) at: Span,
+    pub(super) called: String,
 }
 
 /// The lowering context of one body.
@@ -54,8 +64,8 @@ pub(crate) struct Cx {
     old: Vec<(String, Span)>,
     /// The statement being lowered, where something may be put before it.
     pub(super) stmt: Option<Span>,
-    /// The `x.is(..)` whose pattern is being lowered.
-    pub(super) asks: Option<Span>,
+    /// What is computed in the pattern of the `x.is(..)` that is being lowered, each with what is wrong with it.
+    pub(super) asks: Option<Vec<(IrError, Computed)>>,
     /// What may be asked here of the run of a task.
     pub(super) of_run: OfRun,
     /// The functions and loops around this place, the outermost first, that take something of the law's trace: each by
@@ -152,15 +162,21 @@ impl Cx {
         self.nth(name, word).is_some_and(|i| i < end && self.locals.get(i).is_some_and(|l| l.mutable))
     }
 
-    /// `it` of an argument, or `self` of a claim.
-    pub(super) fn push_implicit(&mut self, name: &str, stands_in: Span) {
-        self.locals.push(Local {
-            name: name.to_string(),
-            is: Name::new(name),
-            mutable: false,
-            ty: None,
-            bound: stands_in,
-        });
+    /// `it` of an argument, `self` of a claim, or `result` of a `@post`. Gives what it is called behind this stage.
+    pub(super) fn push_implicit(&mut self, name: &str, stands_in: Span) -> Name {
+        let is = self.told_apart(name, stands_in);
+        let name = name.to_string();
+        self.locals.push(Local { name, is, mutable: false, ty: None, bound: stands_in, is_implicit: true });
+        is
+    }
+
+    /// What a new local is called behind this stage: the template of a kind and a use of it do not see each other's
+    /// locals, and there a name in a body is one local.
+    pub(super) fn told_apart(&self, name: &str, word: Span) -> Name {
+        if self.locals.iter().any(|l| l.name == name && l.bound.file != word.file) {
+            return Name::new(&format!("${name}{}", self.locals.len()));
+        }
+        Name::new(name)
     }
 
     /// The local that `name`, the word at `word`, means: one of the same file, since a kind's template and a use of it

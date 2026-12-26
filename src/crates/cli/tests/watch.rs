@@ -114,7 +114,7 @@ fn a_save_ends_the_run_before_it() {
 }
 
 const RED: &str = "test a = { assert 1 == 2; }\n";
-const GREEN: &str = "test a = { assert 1 == 1; }\n";
+const GREEN: &str = "test a = { assert 1 + 1 == 2; }\n";
 
 #[test]
 fn a_reply_a_line_for_every_change() {
@@ -136,7 +136,7 @@ fn a_reply_a_line_for_every_change() {
 #[test]
 fn a_log_has_what_is_not_green() {
     let place = Place::new("text");
-    place.put("src/main.slg", &format!("{RED}test b = {{ assert 1 == 1; }}\n"));
+    place.put("src/main.slg", &format!("{RED}test b = {{ assert 1 + 1 == 2; }}\n"));
     let watched = place.watch(&[]);
     let first = watched.run();
     assert_eq!((first[0].as_str(), first[1].as_str()), ("run 1", "  main"), "{first:?}");
@@ -146,14 +146,31 @@ fn a_log_has_what_is_not_green() {
         !said.contains("pass  ") && said.contains("2 checks: 1 passed, 1 failed") && !said.contains('\x1b'),
         "{said}"
     );
-    place.put("src/main.slg", &format!("{GREEN}test b = {{ assert 1 == 1; }}\n"));
+    place.put("src/main.slg", &format!("{GREEN}test b = {{ assert 1 + 1 == 2; }}\n"));
     let second = watched.run();
-    assert_eq!((second.len(), second[0].as_str()), (2, "run 2 (main.slg)"), "{second:?}");
-    assert!(second[1].starts_with("2 checks: 2 passed"), "{second:?}");
+    // Green for the first time after red: what green does not say, before the count that ends every run.
+    let asks = "what would these checks not notice? `spec-lang test --mutate`";
+    assert_eq!((second.len(), second[0].as_str(), second[1].as_str()), (3, "run 2 (main.slg)", asks), "{second:?}");
+    assert!(second[2].starts_with("2 checks: 2 passed"), "{second:?}");
     // Broken in two places at once.
     place.put("src/main.slg", "test a = \n");
     let third = watched.run();
     assert_eq!((third[0].as_str(), third.last().unwrap().as_str()), ("run 3 (main.slg)", "1 error"), "{third:?}");
+    place.put("src/main.slg", RED);
+    assert_eq!(watched.run()[0], "run 4 (main.slg)");
+    place.put("src/main.slg", GREEN);
+    let fifth = watched.run();
+    assert_eq!((fifth.len(), fifth[0].as_str()), (2, "run 5 (main.slg)"), "it is said once: {fifth:?}");
+}
+
+#[test]
+fn a_log_says_why_a_denied_warning_is_red() {
+    let place = Place::new("denied");
+    place.put("src/main.slg", "test a = { let x = 2; assert 1 + 1 == 2; }\n");
+    let said = place.watch(&["--deny", "warnings"]).run();
+    let last = said.last().unwrap();
+    let why = "1 warning; red: 1 warning is denied (--deny warnings): W-LINT-UNUSED-LOCAL";
+    assert!(last.contains("1 passed, 0 failed") && last.ends_with(why), "{said:?}");
 }
 
 #[test]

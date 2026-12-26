@@ -1,4 +1,4 @@
-Change the program by the names of its parts; written only when the result checks.
+Change the program by the names of its parts; written when it has no error, red tests or not.
 
 usage: spec-lang edit [<project>] <what to do> [options]
        spec-lang edit [<project>] -        many edits, all or none, as JSON on standard input
@@ -10,6 +10,10 @@ What to do, one of
   --remove <module or decl> [--at <part>]
   --move <decl> --to <module>, or beside its like: --move <decl> [--at <part>] --before | --after <part>
   --rename <decl> [--at <variant or local>] --to <name>
+  --renamed <decl that was> --to <decl>    only tells spec-lang.lock: another tool gave the new name
+
+A test or a law that turns red does not stop the change, for it may be what is wrong: the first line says `written, and
+red`, and the exit code is 1.
 
 A part is `guard[0]`, `case[2]`, `@why`, `body`, `body.stmt[1]`, `param[title]`, or its own words.
 

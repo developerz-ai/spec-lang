@@ -6,6 +6,8 @@ import type * as rt from "./runtime/index.ts";
 
 export const app: rt.App<World> = {
   name: "DroneBun",
+  executable: "drone",
+  variables: "DRONE",
   qualified: "apps.bun.DroneBun",
   target: "bun",
   shape: undefined,
@@ -13,4 +15,5 @@ export const app: rt.App<World> = {
   params: [{ name: "rules", decls: [{ kind: "rule", rule: droneLogFlyRule }] }],
   rules: [droneLogFlyRule],
   stored: [],
+  wanted: { "drone.log.fly": { points: "Text", wind: "Seed: 1 to 2147483646" } },
 };

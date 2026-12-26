@@ -8,7 +8,7 @@
 use crate::claim::{Claim, End};
 use crate::copies;
 use crate::draw::{self, Decl, Ended, Ran, Start};
-use crate::encode::{Encoder, Entry, Inputs, Outcome, Since, Way};
+use crate::encode::{Encoder, Entry, Inputs, Outcome, Since, To, Way};
 use crate::fill::Filler;
 use crate::model::Model;
 use crate::run::Options;
@@ -40,7 +40,7 @@ pub struct Audit {
     pub undecided: u32,
     /// Of the runs, those that the declaration's own `@pre` let in.
     pub entered: u32,
-    /// Facts that no run gave a truth to: they speak of a round of a loop, or of a value that is any.
+    /// Facts that no run was held against: they speak of a round of a loop, or of a value that is any.
     pub untried: u32,
     /// Differences between a run and the terms: none, or nothing here is proven.
     pub wrong: Vec<String>,
@@ -51,6 +51,8 @@ pub struct Audit {
     pub stopped: Vec<Stopped>,
     /// A piece of it is not followed step by step, as a call of a function that somebody hands on.
     pub hides: bool,
+    /// The facts that some run was held against, by their place in the log.
+    pub(crate) tried: BTreeSet<usize>,
     /// Where an `@access` may refuse a write: the kernel accepted no proof that it never does.
     pub refuses: Vec<Span>,
     pub branches: Branches,
@@ -92,10 +94,19 @@ impl Stopped {
     }
 }
 
-/// The branches of what was looked at, each a place in the text and a side there, and whether a run came to it: in one of
+/// The branches of what was looked at, each a place in the text and a side there, and what the runs showed of it: in one of
 /// the calls that the text is unfolded for. Not those that the kernel accepted no run comes to.
 #[derive(Clone, Debug, Default)]
-pub struct Branches(BTreeMap<(Past, Side), bool>);
+pub struct Branches(BTreeMap<(Past, Side), Came>);
+
+/// Whether a run came to a branch. What it is in one call of the text, or at one member, is said of the branch: the most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Came {
+    /// Of no run do the terms say whether it was there, and it has no text of its own that the evaluator would know of.
+    Untold,
+    Never,
+    Yes,
+}
 
 /// What the branch at a place is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -104,6 +115,8 @@ pub enum Side {
     Runs,
     /// What stands there fails, or refuses.
     Fails,
+    /// What stands there could have failed or refused, and has not: what is behind it.
+    Passes,
     /// What stands there is skipped, or the rest of it: an `if` without an `else`, an `and` whose left side is false.
     Skips,
 }
@@ -113,6 +126,7 @@ impl Side {
         match self {
             Side::Runs => "runs",
             Side::Fails => "fails",
+            Side::Passes => "passes",
             Side::Skips => "skips",
         }
     }
@@ -121,21 +135,33 @@ impl Side {
 impl Branches {
     pub(crate) fn of(ways: &[Way], went: &[Went]) -> Branches {
         let mut out = Branches::default();
-        for (way, went) in ways.iter().zip(went).filter(|(way, went)| went.is_told(way)) {
-            let side = match (way.runs, way.fails) {
-                (Some(_), _) => Side::Runs,
-                (None, true) => Side::Fails,
-                (None, false) => Side::Skips,
+        for (way, went) in ways.iter().zip(went).filter(|(_, went)| !went.never) {
+            let side = match (way.to, way.runs) {
+                (To::Failure, _) => Side::Fails,
+                (To::On, _) => Side::Passes,
+                (To::Branch, Some(_)) => Side::Runs,
+                (To::Branch, None) => Side::Skips,
+            };
+            let came = match went {
+                Went { gone: true, .. } => Came::Yes,
+                Went { told: true, .. } => Came::Never,
+                Went { .. } if way.runs.is_some() || way.to == To::On => Came::Never,
+                Went { .. } => Came::Untold,
             };
             if let Some(at) = way.runs.or(way.from) {
-                *out.0.entry((place(at), side)).or_default() |= went.gone;
+                out.add_one((place(at), side), came);
             }
         }
         out
     }
 
+    fn add_one(&mut self, at: (Past, Side), came: Came) {
+        let held = self.0.entry(at).or_insert(came);
+        *held = (*held).max(came);
+    }
+
     pub fn add(&mut self, others: &Branches) {
-        others.0.iter().for_each(|(side, came)| *self.0.entry(*side).or_default() |= came);
+        others.0.iter().for_each(|(at, came)| self.add_one(*at, *came));
     }
 
     pub fn count(&self) -> usize {
@@ -144,8 +170,17 @@ impl Branches {
 
     /// Those that no run came to: what the terms say there was held against nothing.
     pub fn missed(&self) -> impl Iterator<Item = (Span, Side)> {
-        let missed = self.0.iter().filter(|(_, came)| !**came);
-        missed.map(|(&((file, lo, hi), side), _)| (Span::new(FileId(file), lo, hi), side))
+        self.that(Came::Never)
+    }
+
+    /// Those of which nobody can tell, as a side of a round of a loop, or of what is asked of a member.
+    pub fn untold(&self) -> impl Iterator<Item = (Span, Side)> {
+        self.that(Came::Untold)
+    }
+
+    fn that(&self, is: Came) -> impl Iterator<Item = (Span, Side)> {
+        let all = self.0.iter().filter(move |(_, came)| **came == is);
+        all.map(|(&((file, lo, hi), side), _)| (Span::new(FileId(file), lo, hi), side))
     }
 }
 
@@ -229,19 +264,12 @@ pub(crate) fn goes(model: &mut Model<'_, '_>, way: &Way) -> Option<bool> {
     goes
 }
 
-impl Went {
-    /// Whether a run that goes there can be told from one that does not: of a member of a list the terms do not say it.
-    pub fn is_told(self, way: &Way) -> bool {
-        !self.never && (self.gone || self.told || way.runs.is_some())
-    }
-}
-
 /// What the runs of one declaration are weighed into.
 #[derive(Default)]
 struct Weighed<'l> {
     audit: Audit,
     seen: BTreeMap<usize, Seen<'l>>,
-    /// Facts that a run gave a truth to.
+    /// Facts that a run was held against.
     tried: BTreeSet<usize>,
 }
 
@@ -250,7 +278,10 @@ struct Weighed<'l> {
 struct Look {
     /// Of each claim, by its place in the log: whether the run came to it, and what it showed.
     claims: BTreeMap<usize, (bool, Bears)>,
+    /// Of each fact whether it is true, where the terms say so.
     facts: BTreeMap<usize, bool>,
+    /// Those of them that the run was held against.
+    tried: Vec<usize>,
     /// The claim it was stopped at, where that is one that only the text of the declaration makes: whatever the terms say of
     /// it, a call broke it.
     at: Option<usize>,
@@ -353,6 +384,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
                 }
             }
         }
+        audit.tried.clone_from(&tried);
         let facts = self.enc.log.iter().enumerate().filter(|(_, e)| matches!(e, Entry::Fact { .. }));
         audit.untried = u32::try_from(facts.filter(|(n, _)| !tried.contains(n)).count()).unwrap_or(u32::MAX);
         audit.hides = self.enc.hidden > 0;
@@ -450,7 +482,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
     fn weigh(&mut self, start: Start<'l>, into: &mut Weighed<'l>) {
         let Weighed { audit, seen, tried } = into;
         let look = self.look(&start);
-        tried.extend(look.facts.keys().copied());
+        tried.extend(look.tried.iter().copied());
         if look.ended || look.stopped.is_some() {
             audit.runs += 1;
             audit.entered += u32::from(look.enters);
@@ -540,6 +572,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
         let mut look = Look {
             claims: BTreeMap::new(),
             facts: BTreeMap::new(),
+            tried: Vec::new(),
             at: None,
             unseen: false,
             stopped: None,
@@ -592,7 +625,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
         let is_own = |s: Span| body.is_some_and(|b| b.file == s.file && b.lo <= s.lo && s.hi <= b.hi);
         let in_the_text = |end: &End| matches!(end, End::Stop { span, .. } if is_own(*span));
         let failed = ran.trail.failed_at();
-        let is_there = |c: &Claim| {
+        let failed_here = |c: &Claim| {
             !matches!(ran.ended, Ended::Fails(_))
                 || failed.is_some_and(|f| f.place == place(c.span) && (!f.is_below || is_own(c.span)))
         };
@@ -600,9 +633,10 @@ impl<'a, 'l> Auditor<'a, 'l> {
         let mut over = false;
         for (n, entry) in log.iter().enumerate() {
             match entry {
-                Entry::Fact { term, since, owed, .. } => {
+                Entry::Fact { term, path, since, owed, .. } => {
                     let Some(truth) = model.truth(*term) else { continue };
                     look.facts.insert(n, truth);
+                    look.tried.extend(is_there(&mut model, path, look.ended).then_some(n));
                     over |= !truth && matches!((owed, &ran.ended), (Some(o), Ended::Stops(d)) if ends_so(&o.end, d));
                     // What a run that was stopped did not come to may be false.
                     if !truth && (look.ended || *since != Since::Here) {
@@ -630,7 +664,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
                             }
                             Bears::Not
                         }
-                        _ if ends && is_there(c) => Bears::Maybe,
+                        _ if ends && failed_here(c) => Bears::Maybe,
                         _ => Bears::Not,
                     };
                     // What a run was stopped before it did not come to. That an arm takes the value is asked of every
@@ -658,7 +692,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
         }
         for (went, way) in self.ways.iter_mut().zip(&ways).filter(|(went, _)| !went.gone) {
             let goes = goes(&mut model, way);
-            let is_past = way.runs.is_some_and(|at| ran.trail.past.contains(&place(at)));
+            let is_past = way.text().is_some_and(|at| ran.trail.past.contains(&place(at)));
             went.told |= goes.is_some();
             went.gone = goes != Some(false) && is_past || goes == Some(true) && look.ended;
             if went.never && goes == Some(true) && look.ended {
@@ -703,21 +737,49 @@ pub fn ends_so(end: &End, d: &Diag) -> bool {
     matches!(end, End::Stop { code, span, says } if d.code == *code && d.span == Some(*span) && d.message.starts_with(says.as_str()))
 }
 
-/// Every fact is true of a run that ended.
+/// Whether a run was where a fact was learned, as far as the terms say so: where they do not, one that was stopped may
+/// have been stopped before. Of any other run the fact is true, and that shows nothing.
+fn is_there(model: &mut Model<'_, '_>, path: &[TermId], ended: bool) -> bool {
+    path.iter().all(|&p| model.truth(p).unwrap_or(ended))
+}
+
+/// Every fact is true of a run that ended. The answer is which of them the run was held against.
 pub(crate) fn truth_of_facts(
     model: &mut Model<'_, '_>,
     log: &[Entry],
     but: &[std::ops::Range<usize>],
     wrong: &mut Vec<String>,
-) {
+) -> Vec<usize> {
+    let mut tried = Vec::new();
     for (n, entry) in log.iter().enumerate() {
-        if let Entry::Fact { term, .. } = entry
-            && !but.iter().any(|entries| entries.contains(&n))
-            && model.truth(*term) == Some(false)
-        {
-            wrong.push(format!("fact {n} is false: {}", model.show(*term)));
+        let Entry::Fact { term, path, .. } = entry else { continue };
+        if but.iter().any(|entries| entries.contains(&n)) {
+            continue;
+        }
+        if let Some(is_so) = model.truth(*term) {
+            tried.extend(is_there(model, path, true).then_some(n));
+            if !is_so {
+                wrong.push(format!("fact {n} is false: {}", model.show(*term)));
+            }
         }
     }
+    tried
+}
+
+/// The places of the code that says `uses`, entries of the log, but for those that some run was held against. Of a claim
+/// before the one in question another ruling speaks.
+pub(crate) fn untested(
+    log: &[Entry],
+    uses: impl IntoIterator<Item = usize>,
+    tried: &BTreeSet<usize>,
+) -> BTreeSet<Past> {
+    let of = |n: usize| if let Some(Entry::Fact { at, .. }) = log.get(n) { *at } else { None };
+    uses.into_iter().filter(|n| !tried.contains(n)).filter_map(of).map(place).collect()
+}
+
+/// Such places, for whoever shows them.
+pub(crate) fn spans<'a>(all: impl IntoIterator<Item = &'a Past>) -> impl Iterator<Item = Span> {
+    all.into_iter().map(|&(file, lo, hi)| Span::new(FileId(file), lo, hi))
 }
 
 /// Holds how a run ended against what the terms say. With `hides` what is wrong says no value: one may have a label.

@@ -52,12 +52,19 @@ struct Lane {
 enum class Leg { reply, request };
 Text show(Leg leg);
 
+// How a call to the outside ends.
+enum class CallEnd { replies, loses_reply, loses_request, twice, crashes };
+
 // How many of the next calls each fault hits.
 struct Faults {
   std::uint32_t conflicts = 0;
   std::uint32_t requests = 0;
   std::uint32_t replies = 0;
   std::uint32_t twice = 0;
+
+  // What the next call that can be lost meets, which is that much less to come.
+  std::optional<CallEnd> next();
+  bool operator==(const Faults&) const = default;
 };
 
 // How a pass over a run of a task ends before its body does (rt/task.hpp). It is no failure, so no `else` sees it, and no check reports it.
@@ -78,9 +85,6 @@ class Watcher {
   // Whether every state that a program sees is as the last step left it.
   virtual bool unmoved() const = 0;
 };
-
-// How a call to the outside ends.
-enum class CallEnd { replies, loses_reply, loses_request, twice, crashes };
 
 // Which calls to the outside go wrong in a trace of which that is written down, counted from its first.
 struct Plan {

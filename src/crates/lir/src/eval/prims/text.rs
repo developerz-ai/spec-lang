@@ -1,7 +1,7 @@
 //! `text.*`.
 
 use super::{no_fit, takes};
-use crate::eval::machine::{Halted, Machine, runtime};
+use crate::eval::machine::{Halted, Machine, too_large};
 use crate::eval::value::Value;
 use crate::prim::Prim;
 use spec_lang_syntax::Span;
@@ -33,7 +33,7 @@ impl<'l> Machine<'l> {
             (Prim::TextSplit, _) => return Err(takes(span, op, "one non-empty Text")),
             (Prim::TextReplace, [V::Text(t), V::Text(old), V::Text(new)]) if !old.is_empty() => {
                 let size = room::replaced(t, old, new);
-                room::cost(size, true).map_err(|why| runtime(span, why))?;
+                room::cost(size, true).map_err(|why| too_large(span, why))?;
                 V::text(&t.replace(&**old, new))
             }
             (Prim::TextReplace, _) => return Err(takes(span, op, "two Text, the first not empty")),

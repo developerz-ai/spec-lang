@@ -57,7 +57,7 @@ impl Queue {
         let number = *self.first.nth(n)?.0;
         self.first.remove(&number);
         let item = self.items.remove(&number)?;
-        let mut of_commit = self.items.from(|k| *k < number).take_while(|(_, i)| i.commit == item.commit);
+        let mut of_commit = self.items.beginning(|k| *k < number).take_while(|(_, i)| i.commit == item.commit);
         if let Some(next) = of_commit.find(|(_, i)| i.to == item.to).map(|(next, _)| *next) {
             self.first.insert(next, ());
         }

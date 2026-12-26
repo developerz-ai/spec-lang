@@ -1,7 +1,7 @@
-//! What whoever asks from outside is told: the errors with the data that `fail` gives them and the status that the kind
-//! they are declared by has worked out, `Taken.status`, and the schemas of it all.
+//! What whoever asks from outside is told: the errors with the data that `fail` gives them, the sentence that is made of
+//! it and the status that the kind they are declared by has worked out, `Taken.status`, and the schemas of it all.
 
-use crate::model::{Answers, Asked, Builder, Callable, ErrorAnswer, FieldShape};
+use crate::model::{Answers, Asked, Builder, Callable, ErrorAnswer, FieldShape, Sentence};
 use crate::schema::Schemas;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{ConstId, TypeId};
@@ -36,6 +36,34 @@ pub(crate) fn answers(b: &mut Builder<'_>, called: Vec<&Callable>, refused: &mut
     Answers { errors, calls, schemas: schemas.all().to_string() }
 }
 
+/// The sentences of the errors that a call can end with.
+pub(crate) fn sentences(lir: &Lir, called: &[&Callable], refused: &mut Vec<Diag>) -> BTreeMap<String, Sentence> {
+    let names: BTreeSet<&String> = called.iter().flat_map(|c| &c.fails).collect();
+    let declared = declared(lir);
+    let mut out = BTreeMap::new();
+    for name in names {
+        let Some(types) = declared.get(name.as_str()) else { continue };
+        let Some((of, told)) = types.iter().find_map(|t| Some((*t, lir.ty(*t).sentence?))) else { continue };
+        if let Err(d) = one_of(lir, types) {
+            refused.push(d);
+        }
+        if let TypeDef::Record { fields } = &lir.ty(of).def {
+            let data = fields.iter().map(|f| f.ty.clone()).collect();
+            out.insert(name.clone(), Sentence { told, data });
+        }
+    }
+    out
+}
+
+/// The type of an error by its name, where the name is of one alone: a failure says no more than that.
+fn one_of(lir: &Lir, types: &BTreeSet<TypeId>) -> Result<Option<TypeId>, Diag> {
+    let mut of = types.iter().copied();
+    let (Some(ty), Some(other)) = (of.next(), of.next()) else { return Ok(types.first().copied()) };
+    let (info, other) = (&lir.ty(ty).info, &lir.ty(other).info.qualified);
+    let what = format!("an error with the name of `{other}`, in an app that answers with both");
+    Err(Diag::unsupported(info.span, what).with_decl(&info.qualified))
+}
+
 /// The error, when it says more than its name.
 fn said(
     b: &mut Builder<'_>,
@@ -43,13 +71,8 @@ fn said(
     name: &str,
     types: &BTreeSet<TypeId>,
 ) -> Result<Option<ErrorAnswer>, Diag> {
-    let mut of = types.iter().map(|t| b.lir.ty(*t));
-    let Some(ty) = of.next() else { return Ok(None) };
+    let Some(ty) = one_of(b.lir, types)?.map(|t| b.lir.ty(t)) else { return Ok(None) };
     let refuse = |what: String| Err(Diag::unsupported(ty.info.span, what).with_decl(&ty.info.qualified));
-    if let Some(other) = of.next() {
-        let other = &other.info.qualified;
-        return refuse(format!("an error with the name of `{other}`, in an app that answers with both"));
-    }
     let TypeDef::Record { fields } = &ty.def else { return Ok(None) };
     let field = |f: &spec_lang_lir::Field| Some(FieldShape { name: f.name.clone(), ty: b.ty(&f.check)? });
     let Some(data) = fields.iter().map(field).collect::<Option<Vec<_>>>() else {
@@ -57,8 +80,9 @@ fn said(
     };
     let status = status(b.lir, &ty.info.qualified);
     let schema = schemas.fields(fields.iter().map(|f| (f.name.as_str(), &f.check))).to_string();
-    let says = status.is_some() || !data.is_empty();
-    Ok(says.then(|| ErrorAnswer { name: name.to_string(), status, data, schema }))
+    let says = ty.sentence.is_some();
+    let is_more = says || status.is_some() || !data.is_empty();
+    Ok(is_more.then(|| ErrorAnswer { name: name.to_string(), status, data, schema, says }))
 }
 
 /// The types that a failure of each name is raised with.

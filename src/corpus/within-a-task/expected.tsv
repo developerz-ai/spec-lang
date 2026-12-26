@@ -1,0 +1,4 @@
+desk.open_for_a_minute_at_most	fail	F-LAW
+desk.left_is_picked_up	fail	F-LAW
+desk.sent_before_the_last_try	fail	F-LAW
+desk.answered_before_the_hour	fail	F-LAW

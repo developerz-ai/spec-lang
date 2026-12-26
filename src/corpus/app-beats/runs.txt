@@ -27,3 +27,10 @@ $ ["beats"]
 @ 1766498001000
 $ ["beats"]
 > 50001
+
+# case: a store that an earlier build left goes on: the run that sleeps in it beats, and the file keeps its form
+@ 1766448002500
+< {"version":1,"beats":0,"kernel":{"code":{"beats.sleeps":["1b1732b6e8bc1263",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":1,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"beats_sleeps_runs":[{"number":0,"key":0,"args":{},"attempt":2,"tries":2,"began":null,"sleeps":"1766448001000000000","journal":[],"end":"Live","due":"1766448000000000000"}],"due_next":[]}}
+$ ["beats"]
+> 2
+= {"version":1,"beats":2,"kernel":{"code":{"beats.sleeps":["1b1732b6e8bc1263",2]},"lines":[],"now":"1766448002500000000","counters":{"commits":6,"starts":3,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"beats_sleeps_runs":[{"number":2,"key":2,"args":{},"attempt":2,"tries":2,"began":null,"sleeps":"1766448003000000000","journal":[],"end":"Live","due":"1766448002000000000"}],"due_next":[]}}

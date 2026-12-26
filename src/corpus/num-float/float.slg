@@ -133,3 +133,13 @@ test an_array_in_a_constructor = {
   assert row.first.sum() == 0.30000000000000004 and row.all.size == 0;
   assert Grid(Row([0.5, 1.5], all: [[1.0, 2.0]])).rows.all[0] == [1.0, 2.0];
 }
+
+/// A local that is given what was worked out of itself.
+@cases(([0.5, 0.25], 2.0) -> 0.5, ([], 1.0) -> -1.0)
+pub fn gathered(xs: List[Float], by: Float) -> Float = {
+  var total = 0.0;
+  for x in xs { total = total + x; }
+  total = total * by;
+  total = total - 1.0;
+  return total;
+}

@@ -48,16 +48,16 @@ export function freeOrTaken(p: chessPosition.Position, s: bigint): boolean {
 export function pawnTargets(p: chessPosition.Position, from: bigint): readonly bigint[] {
   const up = rt.mul(8n, board.ahead(p.turn));
   const first = p.turn.kind === "White" ? 1n : 6n;
-  let to: readonly bigint[] = [];
+  const to: bigint[] = [];
   if (!p.board.has(rt.add(from, up))) {
-    to = [...to, rt.check(board.Square, rt.add(from, up))];
+    to.push(rt.check(board.Square, rt.add(from, up)));
     if (board.rankOf(from) === first && !p.board.has(rt.add(from, rt.mul(2n, up)))) {
-      to = [...to, rt.check(board.Square, rt.add(from, rt.mul(2n, up)))];
+      to.push(rt.check(board.Square, rt.add(from, rt.mul(2n, up))));
     }
   }
   for (const s of board.pawnTakes(from, p.turn)) {
     if ((p.board.has(s) && p.board.at(s).side.kind !== p.turn.kind) || rt.equal(rt.some(s), p.passed)) {
-      to = [...to, rt.check(board.Square, s)];
+      to.push(rt.check(board.Square, s));
     }
   }
   return to;
@@ -227,6 +227,7 @@ export function stuck(p: chessPosition.Position): boolean {
 
 /** fn count (chess/moves.slg:139): how many ways there are to make so many moves: known for some positions from outside, so it judges all of the above */
 export function count(p: chessPosition.Position, depth: bigint): bigint {
+  rt.turn();
   if (depth === 0n) {
     return 1n;
   }

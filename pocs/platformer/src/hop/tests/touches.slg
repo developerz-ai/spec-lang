@@ -16,6 +16,13 @@ test a_gem_is_taken_once = {
   assert out.text == "1 gem 3\n";
 }
 
+@given(world.at_the_third_gem_with_one_life)
+test a_gem_gives_no_life = {
+  world.step(rest);
+  assert world.taken == Set(3);
+  assert world.lives == 1;
+}
+
 @why("a gem hangs above the floor: whoever runs under it leaves it there")
 @given(world.under_the_first_gem)
 test a_gem_is_not_taken_from_below = {

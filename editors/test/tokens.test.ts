@@ -1,7 +1,7 @@
 // The TextMate grammar against the language's own lexer, over every spec-lang text of the repository.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { fences, programs, read, type Source } from "./files.ts";
-import { interpolations, KEYWORDS, type Kind, type Lexeme, lex } from "./lexer.ts";
+import { interpolations, KEYWORDS, type Kind, type Lexeme, lex, VALUES } from "./lexer.ts";
 import { type Token, tokenize } from "./textmate.ts";
 
 // The whole repository, on a machine that may be busy
@@ -127,11 +127,13 @@ describe("keywords", () => {
     ref: "f(ref x)",
     mut: "f(mut x)",
     else: "a else b",
+    true: "x = true;",
+    false: "x = false;",
   };
   const place = (word: string) => PLACES[word] ?? (/^(if|match|while|return|assert|fail|not)$/.test(word) ? `${word} a b` : `a ${word} b`);
 
   it.each([...KEYWORDS])("%s is a keyword where the grammar takes it", (word) => {
-    expect(scopes(place(word)).get(word)).toMatch(/^(keyword|storage)\./);
+    expect(scopes(place(word)).get(word)).toMatch(VALUES.includes(word) ? /^constant\.language\./ : /^(keyword|storage)\./);
   });
 
   it.each(["pub", "let", "var"])("%s is one before the rest is typed", (word) => {

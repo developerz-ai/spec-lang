@@ -19,18 +19,21 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Mends } from "../gate/mends.ts";
+import { isOfNumbers } from "../gate/numbers.ts";
 import { readJson, writeJson } from "../lib/json.ts";
-import { alive, lock, nameOf, tryLock } from "../lib/lock.ts";
+import { alive, commandOf, holder, lock, nameOf, tryLock } from "../lib/lock.ts";
+import { POLL_MS } from "../pr/gh.ts";
 import { tidy } from "../tidy.ts";
 import { MACHINES, machinesFor } from "../try/turn.ts";
 import { type Copy, readCopy, writeCopy } from "./copy.ts";
 import { type Git, makeRepository, withoutGit } from "./git.ts";
-import { farness, isGreenIn, type Known, names, type Result, refusal, STOPPED } from "./red.ts";
-import { type Answer, type Base, type Remote, Unwanted } from "./remote.ts";
+import { farness, isGreenIn, type Known, legOf, names, type Result, refusal, STOPPED } from "./red.ts";
+import { type Answer, type Base, type Pause, type Remote, Unwanted } from "./remote.ts";
 
 /**
  * What a copy hands in, from `folder`. `undo`: it means to take back what others landed. `alone`: it was in a run that was
@@ -47,14 +50,44 @@ export type Ticket = {
   alone?: true;
   after?: number;
 };
-/** How it ended, in words for whoever handed it in. `dropped`: nobody waited for that any more, so `status` says it. */
-export type Verdict = { landed: boolean; says: string; dropped?: true };
+/** How it ended, in words for whoever handed it in; of one that was sent back also in a line, for whoever looks for it. */
+export type Verdict = { landed: boolean; says: string; back?: Why };
+/** `next`: what its worktree has to do now. */
+type Why = { why: string; next: string };
+/** Who was sent back, and when. `dropped`: nobody waited for the answer any more, so it is said until something is done. */
+export type Back = Why & { at: number; dropped?: true };
 /** What the copy in `folder` has changed, nobody else changes meanwhile. `by`: the process that hands it in, once there is one. */
 export type Reservation = { name: string; folder: string; at: number; by?: string };
 type Member = { ticket: Ticket; commit: string };
 type Asked = Result & Partial<Pick<Answer, "freed">>;
-/** The run there is; `at`: where it can be watched on GitHub. */
-type Run = { id: string; of: string[]; since: string; at: string[] };
+/**
+ * The run there is; `by`: the process that leads it; `at`: where it can be watched on GitHub; `waits`: until that answers again;
+ * `short`: since when it waits for machines there, and who goes first; without `why` it stands in GitHub's own line.
+ */
+type Run = {
+  id: string;
+  by?: string;
+  of: string[];
+  since: string;
+  at: string[];
+  waits?: true;
+  short?: { since: string; why?: string };
+};
+
+/** `later`: legs that only a built toolchain mends; `bare`: legs that build nothing; `seconds`: what each leg takes by the table. */
+type Planned = Result & { later: string[]; bare: string[]; seconds: Record<string, number> };
+
+/** GitHub was waited for: whoever has handed in by now is in one run. */
+class Later extends Error {}
+/** GitHub answers again, and what is left of a run here goes there. */
+class Answers extends Error {}
+/** Machines are short there, and this one is done with what is due before they would be free. */
+class Sooner extends Error {}
+/** For less than so long, five minutes as a run gives way, what builds nothing is done here while it would wait. */
+const HERE_MS = 10 * POLL_MS;
+/** So long all legs take on GitHub, ten minutes: what is left here is not handed over for less. */
+const THERE_MS = 20 * POLL_MS;
+
 const TOGETHER = 8;
 export const RESERVED_MIN = 15;
 /** How often a copy is read that cannot be, a second apart: a file that vanishes under git is there or gone a moment later. */
@@ -68,6 +101,8 @@ export const PROFILE = "landing";
 const RESULT = "tmp/queue-result.json";
 const CHANGED = "tmp/queue-changed";
 const KNOWN = "tmp/queue-known.json";
+/** So long `status` says who was sent back. */
+const BACK_MS = 60 * 60_000;
 /** The time of day. */
 export const clock = (at = Date.now()): string => new Date(at).toTimeString().slice(0, 8);
 
@@ -77,6 +112,8 @@ export class Queue {
   /** Whether this process has the lock, and the runs it watches on GitHub. */
   private leads = false;
   private links: string[] = [];
+  /** Who waits to hear what the branch by itself says. */
+  private askedBy: Ticket[] = [];
 
   constructor(
     private readonly git: Git,
@@ -88,7 +125,7 @@ export class Queue {
     this.ground = join(state, "ground");
   }
 
-  private path = (kind: "tickets" | "verdicts" | "copies" | "index", name: string): string =>
+  private path = (kind: "tickets" | "verdicts" | "back" | "copies" | "index", name: string): string =>
     join(this.state, kind, kind === "index" ? name : `${name}.json`);
 
   /** What its runs on GitHub are called under try/, of which ci.yml knows the first word: two queues do not end each other's. */
@@ -112,31 +149,65 @@ export class Queue {
   /** What was handed in by a process that has ended would land with nobody there to be told, or to mend it. */
   private drop({ name, by, at }: Ticket, say: (text: string) => void): void {
     if (readJson<Ticket>(this.path("tickets", name))?.at !== at) return; // another one dropped it
-    const says = `dropped at ${clock()}: its bin/land, process ${by.split(" ")[0]}, has ended, and nobody waits for the answer; hand it in again`;
-    writeJson(this.path("verdicts", name), { landed: false, says, dropped: true } satisfies Verdict);
+    const why = `its bin/land, process ${by.split(" ")[0]}, has ended, and nobody waits for the answer`;
+    writeJson(this.path("back", name), { at: Date.now(), why, next: "bin/land", dropped: true } satisfies Back);
     rmSync(this.path("tickets", name), { force: true });
-    say(`${name} was ${says}`);
+    say(this.back(name) ?? name);
   }
 
-  /** Those that were dropped, and have neither been handed in again nor taken back. */
-  private dropped(): string[] {
+  /** What is said of the copy's last landing, when it was sent back and has not been handed in again since. */
+  back(name: string): string | undefined {
+    const back = readJson<Back>(this.path("back", name));
+    if (!back || (!back.dropped && Date.now() - back.at > BACK_MS)) return undefined;
+    return `${name} did not land, ${clock(back.at)}: ${back.why} (next: ${back.next})`;
+  }
+
+  /** Whom older scripts have dropped, in their words: they have it with the verdicts. */
+  private droppedBefore(): string[] {
     const dir = join(this.state, "verdicts");
     const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : [];
-    return files.sort().flatMap((f) => {
-      const verdict = readJson<Verdict>(join(dir, f));
+    return files.flatMap((f) => {
+      const verdict = readJson<{ says: string; dropped?: true }>(join(dir, f));
       return verdict?.dropped ? [`${f.slice(0, -".json".length)} was ${verdict.says}`] : [];
     });
+  }
+
+  /** The same of every copy, the last first. */
+  private allBack(): string[] {
+    const dir = join(this.state, "back");
+    const names = existsSync(dir) ? readdirSync(dir).flatMap((f) => (f.endsWith(".json") ? [f.slice(0, -".json".length)] : [])) : [];
+    const at = (name: string): number => readJson<Back>(this.path("back", name))?.at ?? 0;
+    return names.sort((a, b) => at(b) - at(a)).flatMap((name) => this.back(name) ?? []);
+  }
+
+  private sentBack(name: string, verdict: Verdict): Verdict {
+    if (verdict.back) writeJson(this.path("back", name), { ...verdict.back, at: Date.now() } satisfies Back);
+    return verdict;
   }
 
   // --- a copy ---
 
   /** The copy as a commit on the one it stands on. */
   private snapshot(name: string, folder: string, index = name): { commit: string; copy: Copy } {
-    const copy = readCopy(folder);
-    if (copy?.name !== name)
+    const known = readCopy(folder);
+    if (known?.name !== name)
       throw new Error(`${folder} does not say that it is the worktree ${name}: bin/take, in the repository, makes one`);
     const tree = this.readable(name, folder, index);
+    const copy = this.standing(known, folder, tree);
     return { commit: this.git.carry(tree, copy.base, `copy of ${name}`), copy };
+  }
+
+  /**
+   * The copy, on a later commit of the branch where git was told to go there without bin/take: counted from the older one,
+   * all that landed in between would be its own, and conflict with what came after. Only where each file that others changed
+   * in between is as they left it: one that is not may be from before that, and counted from here it would take theirs back.
+   */
+  private standing(copy: Copy, folder: string, tree: string): Copy {
+    const at = this.git.at(folder);
+    const isBefore = (one: string, other: string): boolean => this.git.ask(["merge-base", "--is-ancestor", one, other]).ok;
+    if (at === copy.base || !isBefore(copy.base, at) || !isBefore(at, this.head())) return copy;
+    const own = new Set(this.git.changed(at, tree));
+    return this.git.changed(copy.base, at).some((file) => own.has(file)) ? copy : { ...copy, base: at, sent: undefined };
   }
 
   /** The files of the copy as a tree, once a moment has come in which nothing writes there. */
@@ -182,6 +253,12 @@ export class Queue {
     return conflicts;
   }
 
+  /** The files in which the copy differs from what it stands on. */
+  changed(name: string, folder: string): string[] {
+    const { commit, copy } = this.snapshot(name, folder);
+    return this.git.changed(copy.base, commit);
+  }
+
   /** The copy as it is now, merged onto the head of the branch, as a commit: what a landing would check. */
   merged(name: string, folder: string): { commit: string; conflicts: string[] } {
     const { commit, copy } = this.snapshot(name, folder);
@@ -225,14 +302,14 @@ export class Queue {
   private clearOf({ name, folder, at }: Reservation, tickets: Ticket[]): Ticket[] {
     const open = tickets.filter((t) => t.after !== at);
     if (open.length === 0) return open;
-    let holder: { commit: string; copy: Copy };
+    let owner: { commit: string; copy: Copy };
     try {
-      holder = this.snapshot(name, folder, "reserved");
+      owner = this.snapshot(name, folder, "reserved");
     } catch {
       return open; // it is being written: what conflicts with it is told when it lands
     }
     const head = this.head();
-    const conflicts = (onto: string): string[] => this.git.merge(onto, holder.commit, holder.copy.sent).conflicts;
+    const conflicts = (onto: string): string[] => this.git.merge(onto, owner.commit, owner.copy.sent).conflicts;
     const today = conflicts(head);
     return open.filter((ticket) => {
       const merged = this.git.merge(head, ticket.commit);
@@ -254,13 +331,15 @@ export class Queue {
       return { landed: false, says: "nothing to land: the worktree is what it stands on" };
     const gone = undo ? 0 : this.git.gone(copy.base, commit);
     if (gone > GONE)
-      return {
+      return this.sentBack(name, {
         landed: false,
         says: `NOT landed: ${gone} files are missing in the worktree. Hand in with --undo when you mean to take them away.`,
-      };
+        back: { why: `${gone} files are missing in it`, next: "bin/land --undo, when that is meant" },
+      });
     let on: string | undefined | null = null; // the commit it was last held against
     const verdict = this.path("verdicts", name);
     rmSync(verdict, { force: true });
+    rmSync(this.path("back", name), { force: true });
     const ticket: Ticket = { name, folder, commit, message, by: nameOf(process.pid), at: Date.now(), ...(undo ? { undo } : {}) };
     writeJson(this.path("tickets", name), ticket);
     const own = this.reserved();
@@ -278,7 +357,7 @@ export class Queue {
           on = now;
           // Told now, so that the merge happens while others are tested.
           const conflict = this.conflictWithBranch(commit);
-          if (conflict) return conflict;
+          if (conflict) return this.sentBack(name, conflict);
         }
         const release = await tryLock(join(this.state, "lock"));
         if (release) {
@@ -301,9 +380,24 @@ export class Queue {
     }
   }
 
-  /** The run there is now. */
+  /** The run there is now: one whose leader has the lock. */
   private running(): Run | undefined {
-    return existsSync(join(this.state, "lock")) ? readJson<Run>(join(this.state, "run.json")) : undefined;
+    const run = readJson<Run>(join(this.state, "run.json"));
+    const by = holder(join(this.state, "lock"));
+    // Older scripts do not say who leads: then it is whoever has the lock. Where nobody has it, the run is over.
+    return by !== undefined && run && (run.by ?? by) === by && alive(by) ? run : undefined;
+  }
+
+  /** Who has the lock while there is no run: one of those who wait, or another program. */
+  private held(waiting: Ticket[]): string {
+    const path = join(this.state, "lock");
+    const by = holder(path);
+    if (by === undefined || !alive(by)) return "";
+    const own = waiting.find((t) => t.by === by);
+    if (own) return `, ${own.name} begins one`;
+    const pid = Number(by.split(" ")[0]);
+    const minutes = Math.round((Date.now() - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? Date.now())) / 60_000);
+    return `, for process ${pid} has the lock for ${minutes} min now: ${commandOf(pid)}`;
   }
 
   /** What this process has open on GitHub is ended: it is about to end itself. */
@@ -320,11 +414,10 @@ export class Queue {
     try {
       const ticket = this.waiting().find((t) => t.name === name);
       if (ticket === undefined) {
-        const verdict = this.path("verdicts", name);
-        if (readJson<Verdict>(verdict)?.dropped) rmSync(verdict, { force: true });
+        for (const kind of ["back", "verdicts"] as const) rmSync(this.path(kind, name), { force: true });
         return `${name} has nothing handed in`;
       }
-      this.answer(ticket, { landed: false, says: "withdrawn" });
+      this.answer(ticket, { landed: false, says: "withdrawn", back: { why: "withdrawn", next: "bin/land" } });
       const others = this.running()?.of ?? [];
       if (!others.includes(name)) return "withdrawn before its turn";
       return `withdrawn while it was checked${others.length > 1 ? `: the run goes on for ${others.filter((n) => n !== name).join(", ")}` : ""}`;
@@ -335,16 +428,20 @@ export class Queue {
 
   status(): string {
     const run = this.running();
-    const lines = run
-      ? [`${run.of.join(", ")} in one run since ${run.since}${run.at?.length ? `, on GitHub: ${run.at.join(" ")}` : ""}`]
-      : ["no run"];
+    const waiting = this.waiting(() => {}); // `allBack` says who is not there
     const pause = this.remote?.paused();
-    if (pause) lines.push(`checked here until ${clock(pause.until)}, for GitHub gave no answer: ${pause.why}`);
-    const rest = this.waiting(() => {}).filter((t) => !run?.of.includes(t.name)); // `dropped` says who is not there
+    const { since, why } = run?.short ?? {};
+    const where = [
+      since && `waits for machines since ${since}${why ? `: ${why}` : ""}`,
+      run?.at?.length ? `on GitHub: ${run.at.join(" ")}` : run?.waits ? "waits for GitHub" : !since && this.remote && "on this machine",
+    ].filter(Boolean);
+    const lines = [run ? [`${run.of.join(", ")} in one run since ${run.since}`, ...where].join(", ") : `no run${this.held(waiting)}`];
+    if (pause) lines.push(`GitHub gave no answer, and is asked again at ${clock(pause.until)}: ${pause.why}`);
+    const rest = waiting.filter((t) => (run ? !run.of.includes(t.name) : t.by !== holder(join(this.state, "lock"))));
     if (rest.length > 0) lines.push(`then ${rest.map((t) => t.name).join(", ")}`);
     const r = this.reserved();
     if (r) lines.push(`reserved for ${r.name} since ${clock(r.at)}: who changes the same lines comes after it`);
-    lines.push(...this.dropped());
+    lines.push(...this.allBack(), ...this.droppedBefore());
     return lines.join("; ");
   }
 
@@ -352,7 +449,7 @@ export class Queue {
     const { conflicts } = this.git.merge(this.head(), commit);
     if (conflicts.length === 0) return undefined;
     const says = `NOT landed: these files conflict with what landed since. bin/take marks the places:\n  ${conflicts.join("\n  ")}`;
-    return { landed: false, says };
+    return { landed: false, says, back: { why: `conflict in ${few(conflicts)}`, next: "bin/take, solve what it marks, bin/land" } };
   }
 
   // --- one run, by whoever has the lock ---
@@ -364,16 +461,27 @@ export class Queue {
 
   private answer(ticket: Ticket, verdict: Verdict): void {
     if (!this.waits(ticket)) return;
-    writeJson(this.path("verdicts", ticket.name), verdict);
+    writeJson(this.path("verdicts", ticket.name), this.sentBack(ticket.name, verdict));
     rmSync(this.path("tickets", ticket.name), { force: true });
   }
 
   /** False when there is nobody whose turn it is. */
   private async lead(): Promise<boolean> {
+    try {
+      return await this.round();
+    } catch (e) {
+      if (e instanceof Later) return true;
+      throw e;
+    } finally {
+      rmSync(join(this.state, "run.json"), { force: true });
+    }
+  }
+
+  private async round(): Promise<boolean> {
     const reserved = this.reserved();
     const waiting = this.waiting();
-    const holder = waiting.find((t) => t.name === reserved?.name);
-    const all = holder ? [holder, ...waiting.filter((t) => t !== holder)] : reserved ? this.clearOf(reserved, waiting) : waiting;
+    const first = waiting.find((t) => t.name === reserved?.name);
+    const all = first ? [first, ...waiting.filter((t) => t !== first)] : reserved ? this.clearOf(reserved, waiting) : waiting;
     if (all.length === 0) return false;
     endLeftovers(this.state);
     this.links = [];
@@ -392,8 +500,7 @@ export class Queue {
       if (still.length === 0) return true;
       if (still.length < members.length) {
         this.say(`no longer handed in: ${of.filter((n) => !still.some((m) => m.ticket.name === n)).join(", ")}; once more without`);
-        const tickets = still.map((m) => m.ticket);
-        members = await this.stack(head, tickets, false);
+        members = await this.stack(head, ticketsOf(still), false);
         if (members.length === 0) return true;
         result = await this.whole(head, members);
         continue;
@@ -404,19 +511,21 @@ export class Queue {
         continue;
       }
       this.say(`red: ${added.join("; ")}`);
-      const branch = await this.learned(head, result);
-      if (branch) {
+      // Red now in a leg that the branch was asked is new, whatever else is red: nobody waits for more to be known of that.
+      const [sure, open] = this.sorted(added, this.askedOf(head, result));
+      if (sure.length === 0) {
+        const branch = await this.learned(head, result, ticketsOf(members));
         // It ended at what was red before: once more, with what is known now. Once more too when GitHub said what is red with
         // them and this machine what is red without: the two say nothing of each other.
-        if (this.newly(result).length === 0 || (result.tree && !branch.tree)) result = await this.whole(head, members);
+        if (branch && (this.newly(result).length === 0 || (result.tree && !branch.tree))) result = await this.whole(head, members);
         continue;
       }
       const [only] = members;
       if (members.length === 1 && only) {
-        this.answer(only.ticket, { landed: false, says: refusal(added, result.red) });
+        this.answer(only.ticket, isRed(sure, refusal(sure, result.red, open)));
         return true;
       }
-      const without = await this.withoutCulprits(head, members, result, added);
+      const without = await this.withoutCulprits(head, members, result, sure);
       if (without === undefined) {
         this.say("no single one of them: each runs alone now");
         for (const { ticket } of members) if (this.waits(ticket)) writeJson(this.path("tickets", ticket.name), { ...ticket, alone: true });
@@ -435,14 +544,16 @@ export class Queue {
       const last = members.at(-1);
       if (freed.length === 0 || last === undefined || this.newly(result).length > 0) return result;
       for (const [file, text] of freed) {
-        if (text === null) rmSync(join(this.ground, file));
-        else writeFileSync(join(this.ground, file), text);
+        const at = join(this.ground, file);
+        mkdirSync(dirname(at), { recursive: true });
+        if (text === null) rmSync(at);
+        else writeFileSync(at, text);
       }
       const files = freed.map(([file]) => file);
       const tree = this.mended(last, [...result.mended, ...files]);
       if (tree === result.tree) return result;
-      // What the judge took out on GitHub was still in the tree that the others were asked of, and this one lands.
-      this.say(`no longer refused: ${files.join(", ")}; asked again as it will land`);
+      // What a job has written on GitHub was not yet in the tree that the others were asked of, and this one lands.
+      this.say(`mended there: ${files.join(", ")}; asked again as it will land`);
       last.commit = this.git.commit(tree, `${last.commit}^`, last.ticket.message);
     }
   }
@@ -474,20 +585,22 @@ export class Queue {
       const secret = ask ? (this.remote?.brought(member.commit) ?? []) : [];
       if (secret.length > 0) {
         const says = `NOT landed: it is checked on GitHub, in public, and nothing of it went there, for this must not:\n  ${secret.join("\n  ")}`;
-        this.answer(ticket, { landed: false, says });
+        const why = `it must not be published: ${few(secret)}`;
+        this.answer(ticket, { landed: false, says, back: { why, next: "take that out, bin/land" } });
         continue;
       }
       const undone = ask && !ticket.undo ? this.git.undone(member.commit) : [];
       if (undone.length > UNDONE) {
-        this.answer(ticket, { landed: false, says: tooOld(undone) });
+        const why = `it would take back what others changed in ${few(undone.map((u) => u.file))}`;
+        this.answer(ticket, { landed: false, says: tooOld(undone), back: { why, next: "give those files back, bin/land" } });
         continue;
       }
       if (ask) {
         const result = await this.gate([...members, member], head, ["--landing", "--quick", "--fix"]);
         let added = this.newly(result);
-        if (added.length > 0 && members.length === 0 && (await this.learned(head, result))) added = this.newly(result);
+        if (added.length > 0 && members.length === 0 && (await this.learned(head, result, [ticket]))) added = this.newly(result);
         if (added.length > 0) {
-          if (members.length === 0) this.answer(ticket, { landed: false, says: refusal(added, result.red) });
+          if (members.length === 0) this.answer(ticket, isRed(added, refusal(added, result.red)));
           continue;
         }
       }
@@ -524,20 +637,34 @@ export class Queue {
     return [...new Set([...still, ...names(result.red)])].sort();
   }
 
+  /** The legs that the branch was asked at this commit, where the result is from. */
+  private askedOf(head: string, { tree }: Result): string[] {
+    const { on, legs, there = [] } = this.known();
+    return on === head ? (tree ? [...there, STOPPED] : legs) : [];
+  }
+
+  /** What is red in these legs, and what is red in others. */
+  private sorted = (added: string[], legs: string[]): [string[], string[]] => [
+    added.filter((name) => legs.includes(legOf(name))),
+    added.filter((name) => !legs.includes(legOf(name))),
+  ];
+
   /**
    * Whoever moves the branch without this queue may leave something red on it, and so may a landing in a leg it was not
-   * asked in: that is no fault of the copy that finds it. So before a copy is told, the branch is asked these legs by
-   * itself, where they were red, once for every commit; nothing when it had been.
+   * asked in: that is no fault of the copy that finds it. So before a copy is told of nothing else, the branch is asked these
+   * legs by itself, where they were red, once for every commit; nothing when it had been, or when none of `by` waits any more.
    */
-  private async learned(head: string, { red, tree }: Result): Promise<Result | undefined> {
-    const { on, legs, there = [] } = this.known();
-    const asked = on === head ? (tree ? [...there, STOPPED] : legs) : [];
+  private async learned(head: string, result: Result, by: Ticket[]): Promise<Result | undefined> {
+    const { red, tree } = result;
+    const asked = this.askedOf(head, result);
     const open = [...new Set(red.map((r) => r.leg))].filter((leg) => !asked.includes(leg));
     if (open.length === 0) return undefined;
+    this.askedBy = by;
     this.say(`nobody has asked yet whether ${open.join(", ")} is red on ${this.branch} itself, at ${head.slice(0, 9)}: asked now`);
     const args = ["--landing", ...open.filter((leg) => leg !== STOPPED)];
     // What is green here says nothing of what was red there: GitHub is asked again.
     const itself = tree || open.includes(STOPPED) ? await this.check([], head, args, ["--force"]) : await this.gate([], head, args);
+    if (!this.isWanted([])) return undefined;
     const stopped = itself.red.find((r) => r.leg === STOPPED);
     if (stopped) throw new Error(`bin/check stopped on ${this.branch} itself, before it could say what is red: ${stopped.log}`);
     this.learn(head, itself);
@@ -551,12 +678,18 @@ export class Queue {
     const { remote } = this;
     if (remote === undefined) return this.gate(members, head, args);
     const pause = remote.paused();
-    if (pause) return this.gate(members, head, args, `checked here, for GitHub gave no answer: ${pause.why}`);
+    if (pause) return this.meanwhile(remote, pause, members, head, args, there);
     try {
       const planned = await this.plan(members, head, [...args, ...there]);
       if (!planned.due?.length) return planned;
+      // What was red there is asked there again, whatever is green here.
+      const isSooner = there.length === 0 && this.isSooner(planned);
       const ask = async (plan: Result) => {
-        const base = await remote.ready(head, () => this.isWanted(members));
+        const hears = (why?: string) => {
+          if (why && isSooner) throw new Sooner(why);
+          this.short(why);
+        };
+        const base = await remote.ready(head, () => this.isWanted(members), hears);
         return this.elsewhere(remote, base, members, head, plan, this.published);
       };
       let answer: Result & Answer = await ask(planned);
@@ -574,24 +707,89 @@ export class Queue {
         }
       }
       const green = (answer.there ?? []).filter((leg) => !answer.red.some((r) => r.leg === leg));
-      if (Object.keys(answer.freed).length === 0 && green.length > 0) this.remember(green);
+      // A judge that took a line out was green without it, and not of the files that lie here.
+      if (Object.keys(answer.freed).every(isOfNumbers) && green.length > 0) this.remember(green);
       return answer;
     } catch (e) {
       this.links = [];
       if (e instanceof Unwanted) return { asked: [], red: [{ leg: STOPPED, failed: [], log: "" }], mended: [] };
-      return this.gate(members, head, args, this.alone(e as Error));
+      if (e instanceof Sooner) {
+        const why = `checked here, for that is sooner done than machines are free on GitHub: ${e.message}`;
+        this.say(why);
+        return this.gate(members, head, args, why);
+      }
+      return this.meanwhile(remote, this.alone(remote, e as Error), members, head, args, there);
     }
   }
+
+  /**
+   * While GitHub gives no answer. When it has said when it will, and that is sooner than this machine would be done, it is
+   * waited for. Else it begins here, and what is not green yet when GitHub answers again goes there.
+   */
+  private async meanwhile(
+    remote: Remote,
+    { why, until, isKnown }: Pause,
+    members: Member[],
+    head: string,
+    args: string[],
+    there: string[],
+  ): Promise<Asked> {
+    const { due = [], seconds } = await this.plan(members, head, [...args, ...there]);
+    if (isKnown && this.takes(due, seconds) > until - Date.now()) {
+      this.say(`waits for GitHub until ${clock(until)}, for it would take longer here: ${why}`);
+      this.notes({ waits: true });
+      while (Date.now() < until && this.isWanted(members)) await Bun.sleep(Math.min(POLL_MS, 1000));
+      throw new Later();
+    }
+    this.say(`checked here, for GitHub gave no answer: ${why}`);
+    const began = Date.now();
+    const isBack = async () => !remote.paused() && this.takes(this.open(due, began), seconds) > THERE_MS && (await remote.isBack());
+    try {
+      return await this.gate(members, head, args, `checked here, for GitHub gave no answer: ${why}`, isBack);
+    } catch (e) {
+      if (!(e instanceof Answers)) throw e;
+      this.say(`GitHub answers again, and is asked what is not green yet`);
+      return this.check(members, head, args, there);
+    }
+  }
+
+  /** More of the run there is, for `status`. */
+  private notes(more: Partial<Run>): void {
+    const run = readJson<Run>(join(this.state, "run.json"));
+    if (run) writeJson(join(this.state, "run.json"), { ...run, ...more } satisfies Run);
+  }
+
+  /** The run waits for machines, for this reason; without one it no longer does. */
+  private short(why?: string): void {
+    const since = readJson<Run>(join(this.state, "run.json"))?.short?.since ?? clock();
+    this.notes({ short: why === undefined ? undefined : { since, why } });
+  }
+
+  /** Whether this machine is done with it in less time than it would wait for others. */
+  private isSooner = ({ due = [], bare, seconds }: Planned): boolean =>
+    due.every((leg) => bare.includes(leg)) && this.takes(due, seconds) < HERE_MS;
+
+  /** What the gate notes in the ground when a leg is green: scripts/gate/verdicts.ts. */
+  private noted = (leg: string): string => join(this.ground, "tmp/gate/last", `last-${leg}.json`);
+
+  /** So long these legs take here one after the other: as the last time, or by the table. */
+  private takes = (legs: string[], seconds: Record<string, number>): number =>
+    legs.reduce((all, leg) => all + (readJson<{ ms: number }>(this.noted(leg))?.ms ?? (seconds[leg] ?? 0) * 1000), 0);
+
+  /** Those that have not been green here since. */
+  private open = (legs: string[], since: number): string[] =>
+    legs.filter((leg) => (statSync(this.noted(leg), { throwIfNoEntry: false })?.mtimeMs ?? 0) < since);
 
   /**
    * What is due with these members, once the tools have mended what they can in seconds. `later`: legs that only a built
    * toolchain mends. That takes minutes of this machine, and most landings need none of it: their legs say so when they are red.
    */
-  private async plan(members: Member[], head: string, args: string[]): Promise<Result & { later: string[] }> {
+  private async plan(members: Member[], head: string, args: string[]): Promise<Planned> {
     this.lay(members, head);
     const { exitCode, stdout, stderr } = Bun.spawnSync(["bun", "scripts/gate/mends.ts"], { cwd: this.ground, env: ofGround() });
     if (exitCode !== 0) throw new Error(`scripts/gate/mends.ts: ${stderr.toString().trim()}`);
-    const { now, built } = JSON.parse(stdout.toString()) as Mends;
+    const said = JSON.parse(stdout.toString()) as Partial<Mends> & Omit<Mends, "seconds" | "bare">;
+    const { now, built, bare = [], seconds = {} } = said;
     const flags = args.filter((a) => a.startsWith("-"));
     const named = args.filter((a) => !a.startsWith("-"));
     const of = (legs: string[]) => (named.length > 0 ? legs.filter((leg) => named.includes(leg)) : legs);
@@ -599,21 +797,19 @@ export class Queue {
     if (lost.length > 0) throw new Error(`scripts/gate/mends.ts knows no leg ${lost.join(", ")}`);
     const none: Result = { asked: [], red: [], mended: [], due: [] };
     const first = of(now).length > 0 ? await this.run(members, head, [...of(now), ...flags, "--list"]) : none;
-    if (first.due === undefined) return { ...first, later: [] };
+    if (first.due === undefined) return { ...first, later: [], bare, seconds };
     const second =
       of(built).length > 0 ? await this.run(members, head, [...of(built), ...flags.filter((f) => f !== "--fix"), "--list"]) : none;
-    if (second.due === undefined) return { ...second, later: [] };
+    if (second.due === undefined) return { ...second, later: [], bare, seconds };
     const both = { asked: [...first.asked, ...second.asked], red: [], mended: first.mended, due: [...first.due, ...second.due] };
     if (both.asked.length + both.due.length === 0) throw new Error("no leg was found to ask: that is no green");
-    return { ...both, later: built };
+    return { ...both, later: built, bare, seconds };
   }
 
-  /** GitHub gave no answer: it is left alone for a while, and why is said. */
-  private alone({ message }: Error): string {
-    this.remote?.pause(message);
-    const says = `checked here, for GitHub gave no answer: ${message}`;
-    this.say(says);
-    return says;
+  /** GitHub gave no answer: it is left alone for a while. */
+  private alone(remote: Remote, why: Error): Pause {
+    this.say(`GitHub gave no answer: ${why.message}`);
+    return remote.pause(why);
   }
 
   /** Asks GitHub the legs that are due of the tree as the tools have left it in the ground. */
@@ -633,13 +829,15 @@ export class Queue {
     const began = Date.now();
     const note = (text: string) => appendFileSync(`${log}.log`, `${text}\n`);
     note(`asked on GitHub: ${due.join(" ")}`);
-    const answer = await remote.ask(base, { name, tree, legs: due, logs: log }, wanted, (url) => {
+    const onRun = (url: string) => {
       note(url);
       this.say(`${of.replaceAll("+", ", ")} on GitHub: ${url}`);
       this.links.push(url);
-      const run = readJson<Run>(join(this.state, "run.json"));
-      if (run) writeJson(join(this.state, "run.json"), { ...run, at: this.links } satisfies Run);
-    });
+      // Of several at once it is enough that one has a machine.
+      this.notes({ at: this.links, ...(this.links.length === 1 ? { short: { since: clock() } } : {}) });
+    };
+    const onBegin = () => this.short();
+    const answer = await remote.ask(base, { name, tree, legs: due, logs: log }, wanted, { onRun, onBegin });
     note(`${answer.red.length > 0 ? `red: ${names(answer.red).join("; ")}` : "green"}, after ${Math.round((Date.now() - began) / 1000)} s`);
     return { ...answer, asked: [...asked, ...answer.asked], there: answer.asked, mended, tree };
   }
@@ -650,16 +848,20 @@ export class Queue {
     if (exitCode !== 0) this.say(`what is green on GitHub is not remembered here: ${stderr.toString().trim()}`);
   }
 
-  private isWanted = (members: Member[]): boolean => members.length === 0 || members.some((m) => this.waits(m.ticket));
+  /** Whether somebody waits for a run with these members; for one of the branch by itself, whoever it is asked for. */
+  private isWanted = (members: Member[]): boolean => (members.length > 0 ? ticketsOf(members) : this.askedBy).some(this.waits);
 
   /** How the logs of a run with these members are called. */
   private of = (members: Member[]): string =>
     members.length > 0 ? members.map((m) => m.ticket.name).join("+") : this.branch.replaceAll("/", "-");
 
-  /** Puts the last member's tree into the ground and asks `bin/check` there what is red. `why`: the first line of its log. */
-  private gate(members: Member[], head: string, args: string[], why = ""): Promise<Result> {
+  /**
+   * Puts the last member's tree into the ground and asks `bin/check` there what is red. `why`: the first line of its log;
+   * `isBack` is asked meanwhile whether GitHub takes over, and then this ends with `Answers`.
+   */
+  private gate(members: Member[], head: string, args: string[], why = "", isBack?: () => Promise<boolean>): Promise<Result> {
     this.lay(members, head);
-    return this.run(members, head, args, why);
+    return this.run(members, head, args, why, isBack);
   }
 
   private lay(members: Member[], head: string): void {
@@ -674,11 +876,11 @@ export class Queue {
   }
 
   /** Asks `bin/check` in the ground, with what lies there. */
-  private async run(members: Member[], head: string, args: string[], why = ""): Promise<Result> {
+  private async run(members: Member[], head: string, args: string[], why = "", isBack?: () => Promise<boolean>): Promise<Result> {
     const top = members.at(-1)?.commit ?? head;
     const run = crypto.randomUUID();
     const of = members.length > 0 ? members.map((m) => m.ticket.name) : [this.branch.replaceAll("/", "-")];
-    writeJson(join(this.state, "run.json"), { id: run, of, since: clock(), at: this.links } satisfies Run);
+    writeJson(join(this.state, "run.json"), { id: run, by: nameOf(process.pid), of, since: clock(), at: this.links } satisfies Run);
     const result = join(this.ground, RESULT);
     mkdirSync(dirname(result), { recursive: true });
     rmSync(result, { force: true });
@@ -701,16 +903,23 @@ export class Queue {
     });
     closeSync(out);
     // When nobody waits for it any more, those behind them do not have to wait for its end either.
-    const wanted = setInterval(() => {
-      if (!this.isWanted(members)) endLeftovers(this.state);
+    let [asks, goesThere] = [false, false];
+    const looks = setInterval(async () => {
+      if (isBack && !asks && !goesThere) {
+        asks = true;
+        goesThere = await isBack();
+        asks = false;
+      }
+      if (goesThere || !this.isWanted(members)) endLeftovers(this.state);
     }, 1000);
     const code = await child.exited;
-    clearInterval(wanted);
+    clearInterval(looks);
     endLeftovers(this.state); // of the legs that a red one ended
     const said = readJson<Result>(result);
     // The next run writes these logs anew, so what is red now is kept where whoever is told can read it.
     if (said) return { ...said, red: said.red.map((r) => ({ ...r, log: this.kept(r.log, `${this.of(members)}.${r.leg}.log`) })) };
     if (code === 0) throw new Error("bin/check ended green and wrote no result");
+    if (goesThere) throw new Answers();
     return { asked: [], red: [{ leg: STOPPED, failed: [], log }], mended: [] };
   }
 
@@ -733,14 +942,14 @@ export class Queue {
   ): Promise<{ members: Member[]; result: Result } | undefined> {
     const far = farness(added, red);
     const suspects = members.toSorted((a, b) => far(this.changes(a)) - far(this.changes(b)));
-    const legs = [...new Set(red.map((r) => r.leg))].filter((leg) => leg !== STOPPED);
+    const legs = [...new Set(added.map(legOf))].filter((leg) => leg !== STOPPED);
     // What does not build is found out here, a minute each.
-    if (this.remote && !this.remote.paused() && legs.length === new Set(red.map((r) => r.leg)).size) {
+    if (this.remote && !this.remote.paused() && !red.some((r) => r.leg === STOPPED)) {
       try {
         return await this.sideBySide(this.remote, head, members, suspects, legs, red, added, built);
       } catch (e) {
         if (e instanceof Unwanted) return { members: [], result: { asked: [], red: [], mended: [] } };
-        this.alone(e as Error);
+        this.alone(this.remote, e as Error);
       }
     }
     return this.oneByOne(head, members, suspects, legs, red, added);
@@ -757,7 +966,7 @@ export class Queue {
   }
 
   private blame(suspect: Member, its: string[], red: Result["red"]): void {
-    this.answer(suspect.ticket, { landed: false, says: `${refusal(its, red)}\nWithout yours these are green.` });
+    this.answer(suspect.ticket, isRed(its, `${refusal(its, red)}\nWithout yours these are green.`));
   }
 
   /**
@@ -804,7 +1013,11 @@ export class Queue {
     let open = added;
     const culprits: Member[] = [];
     const atOnce = Math.max(1, Math.floor(MACHINES / machinesFor(legs)));
-    const base = await remote.ready(head, () => this.isWanted(members));
+    const base = await remote.ready(
+      head,
+      () => this.isWanted(members),
+      (why) => this.short(why),
+    );
     for (let i = 0; i < suspects.length && open.length > 0; i += atOnce) {
       this.links = [];
       let goesOn = true;
@@ -834,7 +1047,7 @@ export class Queue {
         }
       } catch (e) {
         if (culprits.length === 0) throw e;
-        this.alone(e as Error); // what is still red comes up again without those who are told
+        this.alone(remote, e as Error); // what is still red comes up again without those who are told
         break;
       } finally {
         goesOn = false;
@@ -896,6 +1109,17 @@ export class Queue {
     tidy(join(this.ground, "src/target"), { minutes: 0 });
   }
 }
+
+const ticketsOf = (members: Member[]): Ticket[] => members.map((m) => m.ticket);
+
+/** The first of a list, and how many more there are. */
+const few = (all: string[]): string => `${all.slice(0, 2).join(", ")}${all.length > 2 ? ` and ${all.length - 2} more` : ""}`;
+
+const isRed = (what: string[], says: string): Verdict => ({
+  landed: false,
+  says,
+  back: { why: `red: ${few(what)}`, next: "mend it, bin/land" },
+});
 
 function tooOld(undone: { file: string; by: string }[]): string {
   const some = undone.slice(0, 6).map(({ file, by }) => `  ${file}, which ${by} changed`);

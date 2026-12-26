@@ -6,11 +6,11 @@ import type * as rt from "../../../runtime/index.ts";
 import { commands, helpText, parse } from "../args.ts";
 import { unlogged } from "../log.ts";
 import {
-  binOf,
   DONE,
   EXIT,
   failure,
   type Output,
+  refused,
   stopped,
   storeFailure,
   storePath,
@@ -25,6 +25,7 @@ import { Sender } from "./sender.ts";
 import { type App, type Call, Command, type Left, Turns } from "./turn.ts";
 
 const SERVE = "serve";
+const USAGE = "serve  stays, and does what falls due at its time; without it the next command does";
 const SECOND = 1_000_000_000n;
 
 /** How long it waits for the calls that are out when it was told to end. */
@@ -36,13 +37,13 @@ export const PAUSE_MS = 1000;
 /** A command that no rule of the program is. */
 export interface Own {
   readonly name: string;
-  /** With its arguments, for `--help`. */
+  /** Its line in `--help`: with its arguments, and what it does. */
   readonly usage: string;
   run<W extends rt.Machine, V>(app: App<W, V>, args: readonly string[]): Promise<Output>;
 }
 
 export function main(waits: rt.Waits<rt.Machine>): NonNullable<rt.Library["main"]> {
-  return mainOf(waits, waits.falls ? [{ name: SERVE, usage: SERVE, run: serve }] : []);
+  return mainOf(waits, waits.falls ? [{ name: SERVE, usage: USAGE, run: serve }] : []);
 }
 
 /** The process: argv and the environment in, standard output and error and an exit code out. */
@@ -79,7 +80,7 @@ async function run<W extends rt.Machine, V>(
 ): Promise<Output> {
   const cmds = commands(app.manifest);
   const help = helpText(
-    binOf(app.manifest),
+    app.manifest.executable,
     cmds,
     own.map((o) => o.usage),
   );
@@ -135,7 +136,7 @@ async function command<W extends rt.Machine, V>(app: App<W, V>, call: Command<W>
   if (call.reads) {
     const looked = desk.turns.look(call);
     if (!looked.ok) return storeFailure(looked.error, app.path ?? "");
-    if (looked.value !== undefined) return replied(call);
+    if (looked.value !== undefined) return replied(app, call);
   }
   let answered = false;
   for (let more = true; more || calls.isOut(); ) {
@@ -151,11 +152,11 @@ async function command<W extends rt.Machine, V>(app: App<W, V>, call: Command<W>
     if (!sent.ok) return storeFailure(sent.error, app.path ?? "");
     while (!more && calls.isOut() && !desk.isDue(left.value)) await desk.wait(left.value);
   }
-  return { ...replied(call), stdout: "" };
+  return { ...replied(app, call), stdout: "" };
 }
 
-function replied<W extends rt.Machine>(call: Command<W>): Output {
-  if (call.reply?.kind === "Err") return failure(call.reply.error.name, EXIT.refused);
+function replied<W extends rt.Machine, V>(app: App<W, V>, call: Command<W>): Output {
+  if (call.reply?.kind === "Err") return refused(app.manifest, call.reply.error);
   return { ...DONE, stdout: call.answer };
 }
 

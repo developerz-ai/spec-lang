@@ -12,23 +12,12 @@ lint    ok       0 warnings
                start    main.books = Map(), main.loans = Map(), main.held = Set(Id(6))
                reached  not searched
                broke    already at the start
-               as a test:
-                 @given(
-                   held -> Set(Id(6)),
-                 )
-                 test all_are_there_counterexample = {
-                   // the trace starts here
-                   // here the law is broken, which one line of a test cannot say: add an `assert` of what should be so
-                 }
-           = option: this start cannot be: say so with one more law, and no trace starts there; `all_are_there` stays as it is: insert this at 24:54:
-               @why("what held names is there in books")
-               law held_is_in_books(t: Trace[held | books]) =
-                 t.states.all(w => w.held.all(k => k in w.books));
+               no test says this, for calls and an `assert` cannot: the same seed makes it again
+           = option: this start cannot be: say what is always so of `w.held` in one more law, and no trace starts where it is not; `all_are_there` stays as it is. It has the form `law held_is_well(t: Trace[held]) = t.states.all(w => ..);`
            = option: this start can be: then `all_are_there` or a rule is wrong about it, and that is to be mended
            = `w.books[b]` has no entry for `Id(6)`
            = law all_are_there has no answer after 0 calls from a random lawful world
            = this start is drawn, no call led to it: traces start from any world that the types and laws allow, and nothing in the program says that `held = Set(Id(6))` cannot be; it begins with `held = Set()`
-           = `held_is_in_books` is false of this start and held of all 1324 worlds that 40 traces from the beginning came to (sampled, not proven)
            = `@given(<a test>)` on `all_are_there` would hide this and mend nothing: no trace has a drawn start then, so the law finds less
            = trace 3 of 200, seed 7345231694180746412 (base seed 0)
     pass    test     one_is_lent                                example
@@ -43,5 +32,6 @@ mends
          @why("what held names is there in books")
          law held_is_in_books(t: Trace[held | books]) =
            t.states.all(w => w.held.all(k => k in w.books)); (strengthens; 3 checks green)
+     = one more law: `held_is_in_books`, false of this start, and held of all 1324 worlds that 40 traces from the beginning came to (sampled, not proven)
 test    failure  seed 0; 200 traces of up to 40 calls a law
 2 checks: 1 passed, 1 failed, 0 blocked

@@ -40,9 +40,11 @@ impl Lowerer {
     }
 
     pub(super) fn law_body(&mut self, l: LawId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let given = self.lower_givens(m, decl)?;
+        let given = self.lower_givens(m, decl);
+        let given = self.or(given, None, Vec::new)?;
         if let Some(g) = given.first()
             && self.prog.laws[l.index()].trace().is_none()
+            && !self.prog.law(l).params.iter().any(|x| self.prog.holds_unknown(&x.ty))
         {
             let what = "a law without a trace reads no state, so it starts from no world";
             return Err(IrError::error("E-NOTE-PLACE", g.span(), what)

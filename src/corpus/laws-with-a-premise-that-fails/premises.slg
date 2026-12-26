@@ -45,7 +45,7 @@ law one_in_another(xs: List[Int], ys: List[Int]) =
   xs[0] > 0 implies (ys[0] > 0 implies xs.size + ys.size >= 2);
 
 law of_a_trace(t: Trace[hold | leave], n: 1..=3) =
-  t.steps.all(s => s.before.seats[n].is(Held(by)) and s.event.is(hold(_, n)) implies
+  t.steps.all(s => s.before.seats[n].is(Held(_)) and s.event.is(hold(_, n)) implies
     s.reply.is(Err(_)));
 
 law not_the_right_side(xs: List[Int], n: 0..=2) =

@@ -1,7 +1,7 @@
 //! Between the requests and the world, which one thread has. A question is answered at once, a call waits for the next
 //! turn, and every call of a turn has its answer after the one write.
 
-use super::answer::{Answer, given, refused, stopped, unstored, wrong};
+use super::answer::{Answer, Told, given, refused, stopped, unstored, wrong};
 use super::request::{Sent, arguments};
 use super::routes::{Called, KeyIn, Routes};
 use crate::libs::cli::shell::Failure;
@@ -9,7 +9,6 @@ use crate::libs::cli::store::{StoreError, json};
 use crate::libs::cli_waits;
 use crate::libs::cli_waits::sender::Sender;
 use crate::libs::cli_waits::turn::{Call, Left, reply};
-use crate::rt::app::Answers;
 use crate::rt::data::{Data, Shape};
 use crate::rt::live::Live;
 use crate::rt::program::Program;
@@ -50,7 +49,7 @@ pub struct Request {
 struct Waiting<'a, P: 'static> {
     request: Request,
     routes: &'a Routes<P>,
-    answers: &'static Answers,
+    told: Told,
     done: Option<Done>,
     since: Instant,
 }
@@ -74,18 +73,22 @@ impl<P: Program> Waiting<'_, P> {
             },
             None => None,
         };
+        if let Some((asked, caller)) = &caller {
+            // An id says nothing of whoever has it, where no label says otherwise; any other value may be one that nobody
+            // writes down.
+            let is_id = asked.param.ty.wanted.trim_start_matches("Option[").starts_with("Id[");
+            if is_id && !route.hides_caller && *caller != Data::None {
+                let mut out = String::new();
+                json::encode_whole(&mut out, caller, asked.param.ty);
+                *by = Some(out);
+            }
+        }
         let size = route.params.len() + usize::from(route.by.is_some());
         let mut values = match arguments(&route.params, size, &self.request.sent) {
             Ok(values) => values,
             Err(answer) => return Ok(answer),
         };
         if let Some((asked, caller)) = caller {
-            // An id says nothing of whoever has it; any other value may be one that nobody writes down.
-            if asked.param.ty.wanted.trim_start_matches("Option[").starts_with("Id[") && caller != Data::None {
-                let mut out = String::new();
-                json::encode_whole(&mut out, &caller, asked.param.ty);
-                *by = Some(out);
-            }
             values[asked.at] = Some(caller);
         }
         let values: Vec<Option<&Data>> = values.iter().map(Option::as_ref).collect();
@@ -95,7 +98,7 @@ impl<P: Program> Waiting<'_, P> {
         };
         Ok(match replied {
             Ok(value) => given(&value, route.called.result()),
-            Err(failure) => refused(&failure, self.answers),
+            Err(failure) => refused(&failure, self.told),
         })
     }
 
@@ -155,7 +158,7 @@ impl<P: Program> Call<P> for Waiting<'_, P> {
 pub struct Desk<'a, P: Program> {
     pub sender: Sender<'a, P>,
     routes: &'a Routes<P>,
-    answers: &'static Answers,
+    told: Told,
     waiting: Vec<Waiting<'a, P>>,
 }
 
@@ -163,8 +166,8 @@ pub struct Desk<'a, P: Program> {
 const NOTHING: Left = Left { more: true, next: None, lines: Vec::new(), fell: 0, since: None };
 
 impl<'a, P: Program> Desk<'a, P> {
-    pub fn of(sender: Sender<'a, P>, routes: &'a Routes<P>, answers: &'static Answers) -> Self {
-        Desk { sender, routes, answers, waiting: Vec::new() }
+    pub fn of(sender: Sender<'a, P>, routes: &'a Routes<P>, told: Told) -> Self {
+        Desk { sender, routes, told, waiting: Vec::new() }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -177,24 +180,13 @@ impl<'a, P: Program> Desk<'a, P> {
 
     /// Answers a question at once. When something is due first, or another process has the store, it waits like any other.
     pub fn ask(&mut self, request: Request) {
-        let (routes, answers) = (self.routes, self.answers);
-        let mut one = Waiting { request, routes, answers, done: None, since: Instant::now() };
+        let (routes, told) = (self.routes, self.told);
+        let mut one = Waiting { request, routes, told, done: None, since: Instant::now() };
         if one.reads() && self.sender.turns.look(&mut one, true).is_ok_and(|looked| looked) {
             one.settle(None);
         } else {
             one.done = None;
             self.waiting.push(one);
-        }
-    }
-
-    /// The first turn: what is due comes first, and a store that nobody can read is told before anybody asks.
-    pub fn first(&mut self) -> Result<Left, Failure> {
-        let end = Instant::now() + PATIENCE;
-        loop {
-            match self.sender.turn(&mut []) {
-                Err(Failure::Store(StoreError::Contended)) if Instant::now() < end => thread::sleep(PAUSE),
-                left => return left,
-            }
         }
     }
 

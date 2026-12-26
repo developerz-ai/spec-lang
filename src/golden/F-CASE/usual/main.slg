@@ -1,0 +1,7 @@
+// Ten and more is a big order, says the shop.
+@cases(9 -> 0, 10 -> 5, 11 -> 5) //~ F-CASE
+fn discount(cups: Int) -> Int = if cups > 10 then 5 else 0;
+
+test a_big_order_is_cheaper = {
+  assert discount(20) == 5;
+}

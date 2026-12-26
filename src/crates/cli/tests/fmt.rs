@@ -44,6 +44,30 @@ fn fmt_rewrites_the_slg_files_that_have_another_layout() {
 }
 
 #[test]
+fn fmt_rewrites_the_fences_of_a_page_that_is_named_and_nothing_else_in_it() {
+    let dir = dir("page");
+    let short = "fn g()->Int=1;\n";
+    let page = |first: &str, second: &str| {
+        format!(
+            "# T  \n\n```slg\n{first}```\n\n```text\n{LOOSE}```\n\n```slg\n{BROKEN}```\n\n```slg\n{second}```\n\nend  "
+        )
+    };
+    for (end, name) in [("\n", "c.md"), ("\r\n", "windows.md")] {
+        let path = dir.join(name);
+        std::fs::write(&path, page(LOOSE, short).replace('\n', end)).unwrap();
+        // Named twice, and once more by its folder: it is written once.
+        let (code, out, _) = fmt(&dir, &[name, ".", name]);
+        assert_eq!(
+            (code, out.lines().next().unwrap()),
+            (Some(1), format!("{name}:4").as_str()),
+            "a fence does not parse"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), page(TIDY, "fn g() -> Int = 1;\n").replace('\n', end));
+        assert!(fmt(&dir, &[name]).1.contains("0 formatted"));
+    }
+}
+
+#[test]
 fn fmt_check_names_files_and_fences_and_writes_nothing() {
     let dir = dir("check");
     let fences = format!("# T\n\n```slg\n{TIDY}```\n\n```slg\n{LOOSE}```\n");
@@ -87,7 +111,7 @@ fn a_wrong_fmt_command_line_ends_with_2_and_says_why() {
         (&["--fast", "."], "unknown flag --fast"),
         (&["none.slg"], "none.slg: no such file or directory"),
         (&["inner"], "nothing to format under inner"),
-        (&["c.md"], "c.md: fmt rewrites .slg files"),
+        (&["c.md"], "nothing to format under c.md"),
     ];
     for (args, why) in wrong {
         let (code, out, err) = fmt(&dir, args);

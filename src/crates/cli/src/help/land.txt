@@ -5,7 +5,13 @@ usage: spec-lang land <base> [<project>] [options]
 <base> is the branch or the commit the change goes into, `main`; the change is all that came since the history left it,
 and what is not committed yet. Every check runs, and nothing that an earlier run kept is believed. What was guaranteed
 there and is not any more is listed in plain words, with the smallest input that passes now and did not: a law, a test,
-a `@cases` row, a `@guard`, an `@access`, a `@pre`, a `@post`, a claim of a type, an edge of a flow.
+a `@cases` row, a `@guard`, an `@access`, a `@pre`, a `@post`, an `assert` in a body, a claim of a type, an edge of a
+flow. So is what is gone with what it held; one that looks like it under another name is taken for it, and the guess is
+said.
+
+What refuses more, answers otherwise or only reads otherwise is told and goes in; where runs are all that says that
+nothing is lost, the last line says to look at it. What nobody could compare is named with the reason, and costs a word
+where a law, a test or a `pub` declaration leans on it.
 
 Somebody who means it says why in the message of a commit of the change, in a line at its end:
   Weakens: shop.refund: nobody asks for money back after twenty days

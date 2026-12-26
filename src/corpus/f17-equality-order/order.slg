@@ -109,12 +109,22 @@ test equality_is_structural = {
   assert [Job(Low, name: "a")].position(it == Job(Low, name: "a")) == Some(0);
 }
 
+fn numbers_in_order() -> List[Bool] = [
+  1 < 2,
+  2 < 1,
+  2 <= 2,
+  3 >= 3,
+  3 > 2,
+  -9223372036854775809 < -9223372036854775808,
+];
+
+fn chains_in_order() -> List[Bool] = [1 <= 2 <= 2, 1 <= 3 <= 2, 1 < 2 < 3];
+
 test less_than_reads_numbers_and_text = {
-  assert 1 < 2 and not (2 < 1) and 2 <= 2 and 3 >= 3 and 3 > 2;
-  assert -9223372036854775809 < -9223372036854775808;
+  assert numbers_in_order() == [true, false, true, true, true, true];
   assert "a" < "b" and "B" < "a" and "" < "a" and "a" < "aa" and "a" <= "a";
   assert "é" > "z" and "😀" > "\u{FFFF}";
-  assert 1 <= 2 <= 2 and not (1 <= 3 <= 2) and 1 < 2 < 3;
+  assert chains_in_order() == [true, false, true];
 }
 
 test sort_agrees_with_less_than(a: Int, b: Int, s: Text, t: Text) = {

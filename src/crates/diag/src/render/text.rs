@@ -181,11 +181,16 @@ fn counterexample(c: &Counterexample) -> String {
         Replay::Hidden => out.push_str(", no --replay: it has a value that is not shown, so it is not kept"),
         Replay::Unasked => {}
     }
-    out + &c.steps()
+    out.push_str(&c.steps());
+    if let Some(test) = &c.test {
+        out.push_str(&format!("\n  as a test:\n{}", indent(&indent(test))));
+    }
+    no_test(c).into_iter().for_each(|why| out.push_str(&format!("\n  {why}: {}", again(c))));
+    out
 }
 
 impl Counterexample {
-    /// The run itself, a line each: where it starts, its calls, what the last changed, and the test to paste.
+    /// The run itself, a line each: where it starts, its calls, and what the last changed.
     pub fn steps(&self) -> String {
         steps(self)
     }
@@ -209,9 +214,23 @@ fn steps(c: &Counterexample) -> String {
         line("broke", "already at the start".to_string());
     }
     line("changed", c.changed.join("; "));
-    out.push_str("\n  as a test:\n");
-    out.push_str(&indent(&indent(&c.test)));
     out
+}
+
+/// Why there is no test that says what is broken; `None` where there is one.
+pub(crate) fn no_test(c: &Counterexample) -> Option<&'static str> {
+    c.test.is_none().then_some(match c.yet {
+        true => "no test is written for this yet, though calls and an `assert` could say it",
+        false => "no test says this, for calls and an `assert` cannot",
+    })
+}
+
+/// How to have a run again.
+fn again(c: &Counterexample) -> String {
+    match &c.replay {
+        Replay::By(handle) => format!("`spec-lang test --replay {handle}` runs it again"),
+        Replay::Hidden | Replay::Unasked => "the same seed makes it again".to_string(),
+    }
 }
 
 /// What came of looking for a fix, when none was found. What it cost is for tools.

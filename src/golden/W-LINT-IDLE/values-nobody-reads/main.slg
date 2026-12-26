@@ -1,0 +1,60 @@
+// A value that is written over, or left behind, before anything reads it.
+state seats: Int = 9;
+
+fn both_ways(n: Int) -> Int = {
+  var out = 0; //~ W-LINT-IDLE
+  if n > 3 { out = 1; } else { out = 2; }
+  return out;
+}
+
+fn last_of(xs: List[Int]) -> Int = {
+  var at = 0; //~ W-LINT-IDLE
+  var last = 0;
+  for x in xs {
+    at = x + 1;
+    last = last.max(at);
+    at = 0; //~ W-LINT-IDLE
+  }
+  if last > 9 {
+    last = 9; //~ W-LINT-IDLE
+    return 7;
+  }
+  return last;
+}
+
+fn left_behind(n: Int) -> Int = {
+  var m = n;
+  let out = m;
+  m = 0; //~ W-LINT-IDLE
+  return out;
+}
+
+// Each of these is read: on the next turn, on the way that writes nothing, by a lambda, by a push.
+fn read(xs: List[Int]) -> Int = {
+  var sum = 0;
+  for x in xs { sum = sum + x; }
+  var most = 0;
+  if xs.size > 3 { most = 1; }
+  var step = 1;
+  let sum_by = xs.map(n => n + step).sum();
+  step = 2;
+  var all: List[Int] = [];
+  for x in xs { all.push(x); }
+  return sum + most + sum_by + step + all.size;
+}
+
+rule take(n: 1..=9) = {
+  var left = seats;
+  if n > left { fail Full; }
+  left = left - n;
+  seats = left;
+}
+
+test t = {
+  take(2);
+  assert seats == 7
+    and both_ways(1) == 2
+    and last_of([1, 2]) == 3
+    and left_behind(3) == 3
+    and read([1]) == 6;
+}

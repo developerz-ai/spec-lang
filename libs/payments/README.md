@@ -39,9 +39,12 @@ test a_lost_answer_costs_nothing = {
 
 The [suite](tests/once.slg) loses and repeats calls in both directions: a key costs its sum once.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - That the same key never takes money twice is a promise of the provider. The bank of a test keeps it; no run here shows that a real one does.
 - A sum is in USD. There is no refund, no part of a sum, and no message from the provider hours later.
 - One bank refuses every card or none.
 - There is no runtime that reaches a provider.
+- A program can call `payments.answer` without `payments.ask`: the bank of a test then says that it took the money, and nothing was taken. This is going to be closed before a runtime comes, as [`http`](../http/README.md#how-a-call-leaves) has it: call `payments.charge` and neither of the two.

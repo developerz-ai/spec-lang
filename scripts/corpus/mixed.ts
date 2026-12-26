@@ -6,6 +6,7 @@ import { playEveryKill } from "./every-kill.ts";
 import { keep } from "./files.ts";
 import { FullPipe } from "./full-pipe.ts";
 import { asked, engineOf, type Kills, playKills, Shell, type Spoken, type World, worldOf } from "./kills.ts";
+import { playFailures, playOrder } from "./order.ts";
 import type { Program } from "./programs.ts";
 import type { Runs } from "./runs.ts";
 import { alone, buildApp, placeApp, printApp, type Run, type Side, TARGETS } from "./target.ts";
@@ -100,8 +101,8 @@ async function playSaid(kills: Kills, executables: string[], runs: Runs): Promis
   const wrong: string[] = [];
   let turn = 0;
   const shell = new Shell(executables, runs, () => turn, kills);
-  const within = async (is: () => boolean): Promise<boolean> => {
-    for (const late = performance.now() + FULL_MS; performance.now() < late; await Bun.sleep(1)) if (is()) return true;
+  const within = async (is: () => boolean | Promise<boolean>, ms = FULL_MS): Promise<boolean> => {
+    for (const late = performance.now() + ms; performance.now() < late; await Bun.sleep(1)) if (await is()) return true;
     return false;
   };
   try {
@@ -128,7 +129,10 @@ async function playSaid(kills: Kills, executables: string[], runs: Runs): Promis
       });
       if (!isSaid) wrong.push(`${which} says nothing of what fell due`);
       setTimeout(() => release?.(), HELD_MS);
-      const ended = await shell.end("SIGTERM");
+      const ends = shell.end("SIGTERM");
+      // Asked again until somebody is sent away, for it may take a second until it has heard that it is to end.
+      if (!(await within(async () => !(await shell.letsWait(200)), HELD_MS))) wrong.push(`${which} lets whoever comes wait while it ends`);
+      const ended = await ends;
       if (ended !== 0) wrong.push(`${which} ends with ${ended} while another process has its store`);
       const kept = shell.kept();
       if (kept.length > 0) wrong.push(`${which} has said and ends, and its store still has ${JSON.stringify(kept)}`);
@@ -222,6 +226,8 @@ async function judge(run: Run, { p, runs, kills }: { p: Program; runs: Runs; kil
   const played = [
     playKills(kills, executables, runs, world, 2),
     playEveryKill(kills, executables, runs, world),
+    playOrder(kills, executables, runs),
+    playFailures(kills, executables, runs),
     playReaders(kills, executables, runs),
     playSeconds(kills, executables, runs),
     playFull(kills, executables, runs),

@@ -1,0 +1,128 @@
+// world-no-call pins: a call has all its arguments, a default among them. Where one of them fails there is no call: the
+// trace has no step of it, whoever would have made it, and the failure is that caller's.
+
+state shown: List[Int];
+state told: Int = 0;
+
+event rang(n: 0..=9);
+
+@fails(Missing)
+fn pick(q: 0..=9) -> Int = [10, 20][q];
+
+@fails(Missing)
+rule show(n: 0..=9, price: Int = pick(n)) = {
+  shown.push(price);
+}
+
+// What fails behind the arguments is a call that was refused, and a step.
+@guard(shown.size < 2 else Full)
+rule show_few(n: 0..=9, price: Int = 0) = {
+  shown.push(price + n);
+}
+
+rule tell(n: 0..=9) = {
+  told = told + 1;
+  rang.emit(n);
+}
+
+@fails(Missing)
+task by_default(n: 0..=9) = {
+  show(n);
+}
+
+@fails(Missing)
+task by_argument(n: 0..=9) = {
+  show(n, price: pick(n));
+}
+
+task handled(n: 0..=9) = {
+  show(n) else show(n, price: 0);
+}
+
+@fails(Full)
+task refused(n: 0..=9) = {
+  show_few(n);
+}
+
+// A run that finds its reply kept is answered with it: that is a step, and has the default too.
+@on(rang)
+@idempotent(n)
+@fails(Missing)
+task hear(n: 0..=9, price: Int = pick(n), twice: Int = price * 2) = {
+  show(n, price: twice);
+}
+
+@on(rang)
+@fails(Missing)
+rule overhear(n: 0..=9, price: Int = pick(n)) = {
+  shown.push(price);
+}
+
+test the_failure_is_the_callers = {
+  by_default(1) -> ();
+  by_default(2) -> fail Missing;
+  by_argument(2) -> fail Missing;
+  handled(2) -> ();
+  assert shown == [20, 0];
+  refused(1) -> fail Full;
+}
+
+test a_listener_without_its_arguments_does_nothing = {
+  tell(0);
+  tell(5);
+  tell(0);
+  assert told == 3;
+  assert shown.sort() == [10, 10, 20];
+}
+
+// Each event of a trace has all its arguments, so a law can ask for each.
+law a_price_was_picked(t: Trace[by_default | by_argument]) =
+  t.steps.all(s => {
+    return match s.event {
+      show(n, price: p) => n < 2 and p == pick(n);
+      _ => true;
+    }
+  });
+
+law who_fails_is_the_caller(t: Trace[by_default | by_argument]) =
+  t.steps.all(s => s.reply.is(Err(_)) implies
+    s.event.is(by_default(_)) or s.event.is(by_argument(_)));
+
+law a_handled_failure_leaves_no_step(t: Trace[handled]) =
+  t.steps.all(s => s.reply.is(Ok(_)));
+
+law whoever_listens_has_its_defaults(t: Trace[tell]) =
+  t.steps.all(s => {
+    return match s.event {
+      tell(_) => true;
+      hear(n, price: p, twice: q) => n < 2 and p == pick(n) and q == 2 * p;
+      overhear(n, price: p) => n < 2 and p == pick(n);
+      show(n, price: p) => n < 2 and p == 2 * pick(n);
+    }
+  });
+
+// A start in a rule is a part of that rule's call, which keeps its own argument.
+rule begin(n: 2..=9) = {
+  by_default.start(n - 2);
+}
+
+law a_rule_that_starts_keeps_its_own(t: Trace[begin]) =
+  t.steps.all(s => {
+    return match s.event {
+      begin(n) => n >= 2;
+      by_default(n) => n <= 7;
+      show(n, price: p) => p == pick(n);
+    }
+  });
+
+// False: a guard that refuses is asked by a call that was made.
+law nothing_is_refused(t: Trace[refused]) =
+  t.steps.all(s => s.event.is(show_few(_, price: _)) implies s.reply.is(Ok(_)));
+
+// False: the task that calls ends with the failure.
+law no_run_fails(t: Trace[by_default]) =
+  t.steps.all(s => s.reply.is(Ok(_)));
+
+// False: behind the failure somebody goes on, and the run that shows it has no line of what was not called.
+law nothing_is_free(t: Trace[handled]) =
+  t.states.all(w => not (0 in w.shown));

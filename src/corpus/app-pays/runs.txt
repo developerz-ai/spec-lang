@@ -1,0 +1,30 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). The bank it asks is played by
+# scripts/strangers, for a line on standard error has a time in it.
+bin pays
+store .pays.json
+app rust PaysRust
+app ts PaysBun
+app ruby PaysRuby
+app cpp PaysCpp
+
+# case: nobody was asked
+$ ["list"]
+= absent
+
+# case: no order, and nobody is asked
+$ ["pay","0","http://127.0.0.1:1/"]
+! error: <order>: not a Order: 1 to 1000000
+? 2
+= absent
+
+# case: an order that is paid is not asked for again, and never of another bank
+@ 1766448001000
+< {"version":1,"paid":[7],"told":[],"given_up":[9],"tries":[],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"pays_charge_runs":[[7,{"number":0,"key":7,"args":{"order":7,"at":"http://127.0.0.1:1/"},"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[],"end":{"Well":{"reply":null}},"due":"1766448000000000000"}]],"pays_tell_runs":[],"pays_asks_runs":[],"pays_close_runs":[],"http_call_runs":[],"pays_tried_replies":[],"due_next":[]}}
+$ ["pay","7","http://127.0.0.1:1/"]
+$ ["pay","7","http://127.0.0.1:2/"]
+! error: KeyReused
+? 1
+$ ["forget","9"]
+$ ["list"]
+> 7 paid
+= {"version":1,"paid":[7],"told":[],"given_up":[],"tries":[],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448001000000000","counters":{"commits":4,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"pays_charge_runs":[[7,{"number":0,"key":7,"args":{"order":7,"at":"http://127.0.0.1:1/"},"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[],"end":{"Well":{"reply":null}},"due":"1766448000000000000"}]],"pays_tell_runs":[],"pays_asks_runs":[],"pays_close_runs":[],"http_call_runs":[],"pays_tried_replies":[],"due_next":[]}}

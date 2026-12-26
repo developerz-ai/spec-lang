@@ -10,8 +10,9 @@ module Libs
   module Cli
     # A call that ended: `args` in the order of the parameters, one that was left out is Spec::ABSENT; `failed` is the
     # name of the error, or nil and `value` is what the rule gave. `read` are the bytes of the store that it read, `wrote`
-    # those that took their place, each nil where there are none.
-    Ended = Data.define(:rule, :args, :value, :failed, :read, :wrote)
+    # those that took their place, each nil where there are none. `initial` gives the bytes of the world that a missing store
+    # is, or nil when no store holds it.
+    Ended = Data.define(:rule, :args, :value, :failed, :read, :wrote, :initial)
 
     # Where `<BIN>_LOG` says that the calls go.
     class CallLog
@@ -28,7 +29,7 @@ module Libs
 
       # What an app says that writes none, when one is asked for.
       def self.none(app, env)
-        Cli.told(app, "LOG", env) ? "no log: an app writes one that has a store and in which nothing waits\n" : ""
+        Cli.told(app, "LOG", env) ? "no log: an app with a store writes one, but no server, and none that waits, reads the clock or draws\n" : ""
       end
 
       def initialize(app, path)
@@ -55,10 +56,11 @@ module Libs
         # Whoever makes the calls again cannot make this one, and goes on from what it left.
         unknown = hidden.any?
         gave = call.failed ? "\"fails\":#{quoted(call.failed)}" : member("ok", reply(call, hidden))
-        members = ["\"rule\":#{quoted(call.rule.name)}", "\"args\":{#{args.join(",")}}", *gave,
-                   "\"from\":\"#{hash_of(call.read || "")}\""]
+        members = ["\"rule\":#{quoted(call.rule.name)}", "\"args\":{#{args.join(",")}}", *gave]
+        # Whoever knows the program could try short values of a state until the hash is right.
+        members << "\"from\":\"#{hash_of(call.read || "")}\"" unless @hidden.world && call.read
         members << "\"hidden\":[#{hidden.map { |name| quoted(name) }.join(",")}]" if hidden.any?
-        "#{world(call.read) if first}{#{members.join(",")}}\n#{world(call.wrote) if unknown}"
+        "#{world(call.read || call.initial.call) if first}{#{members.join(",")}}\n#{world(call.wrote) if unknown}"
       end
 
       def arguments(call, hidden)

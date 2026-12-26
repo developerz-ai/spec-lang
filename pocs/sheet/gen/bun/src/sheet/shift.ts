@@ -132,6 +132,7 @@ export function withCols(a: sheetFormula.Corners, cols: rt.Option<readonly [bigi
 
 /** fn after (sheet/shift.slg:84): a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left */
 export function after(e: sheetFormula.Expr, how: Shift): sheetFormula.Expr {
+  rt.turn();
   rt.check(sheetFormula.Expr, e, "argument `e`");
   rt.check(Shift, how, "argument `how`");
   switch (e.kind) {

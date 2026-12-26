@@ -25,7 +25,7 @@ rule deep(order: Int) = { pay(order); note(order); }
 task mail(order: Int) = { pay(order); }
 
 @idempotent(order)
-task keyed(order: Int) = { pay(order); }
+task keyed(order: Int) = { count(order); }
 
 @retry(3)
 task work(order: Int) = {

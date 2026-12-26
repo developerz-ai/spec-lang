@@ -109,9 +109,13 @@ fn given_sets_only_its_own_modules_state() {
 }
 
 #[test]
-fn a_parameter_may_take_a_free_name_but_not_call_it() {
+fn a_parameter_may_take_a_free_name_and_its_body_calls_the_parameter() {
     assert_eq!(code(one("fn f(all: Bool) -> Bool = all;")), "ok");
-    assert_eq!(code(one("fn f(all: Bool) -> Bool = all(1);")), "E-NAME-SHADOW");
+    // That one which is no function cannot be called is for the types to say: golden/E-NAME-SHADOW/free-name-taken.
+    let p = one("fn f(race: Int -> Int) -> Int = race(1);").unwrap_or_else(|f| panic!("{}", f.render()));
+    let f = p.fns.iter().find(|f| f.info.name == "f" && !p.is_core(&f.info)).expect("it is declared");
+    let Some(ExprKind::CallValue { callee, .. }) = f.body.expr().map(|e| &e.kind) else { panic!("it calls no value") };
+    assert!(matches!(callee.kind, ExprKind::Local(_)));
 }
 
 #[test]

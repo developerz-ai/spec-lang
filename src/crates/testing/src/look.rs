@@ -5,17 +5,20 @@ use crate::law::render::{changed, changes};
 use crate::runner::Runner;
 use crate::scenario::halt_diag;
 use spec_lang_diag::Diag;
-use spec_lang_engine::display::{show, show_as};
+use spec_lang_engine::display::{on_one_line, show_as, show_in};
 use spec_lang_engine::{Env, Flow, Halt, Interp, Value};
-use spec_lang_ir::{DeclRef, Stmt, StmtKind, TestId};
+use spec_lang_ir::{DeclRef, LabelSet, ModuleId, Stmt, StmtKind, TestId};
 use spec_lang_types::Checked;
 use spec_lang_world::Config;
 
 /// One statement that ran.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Looked {
-    /// What it gave, `fail Full` for a refusal; `None` for a statement that gives nothing.
+    /// What it gave, as the module of the test writes it, `fail Full` for a refusal; `None` for a statement that gives
+    /// nothing.
     pub answer: Option<String>,
+    /// What the program says to whoever is refused so, `ticket 2 is not paid`.
+    pub why: Option<String>,
     /// The state entries that are different now, `cards[Ana]: absent -> 1`, and what the outside world was told.
     pub changed: Vec<String>,
 }
@@ -36,17 +39,21 @@ pub fn look(program: &Checked, config: Config, test: TestId) -> (Vec<Looked>, Op
     let mut seen = Vec::new();
     for s in &decl.body.stmts {
         let (before, handlers) = (it.world.clone(), it.handlers.clone());
-        let answer = match step(&mut it, &mut env, s) {
-            Ok((answer, goes_on)) => {
+        let answer = match step(&mut it, &mut env, s, decl.info.module) {
+            Ok(Stepped { answer, why, goes_on }) => {
                 let mut changed = changes(&before, &it.world, p, |s| match s.info.module == decl.info.module {
                     true => s.info.name.clone(),
                     false => p.qualified(&s.info),
                 });
                 changed.extend(told(&it, &handlers));
-                seen.push(Looked { answer, changed });
+                seen.push(Looked { answer, why, changed });
                 goes_on
             }
-            Err(h) => return (seen, Some(halt_diag(p, h, Some(s.span)))),
+            Err(h) => {
+                let why = if let Halt::Fail(f) = &h { it.sentence(f) } else { None };
+                let stopped = halt_diag(p, h, Some(s.span));
+                return (seen, Some(why.into_iter().fold(stopped, |d, why| d.with_note(on_one_line(&why)))));
+            }
         };
         if !answer {
             break;
@@ -65,7 +72,7 @@ fn told(it: &Interp<'_>, before: &[Vec<Value>]) -> Vec<String> {
             let labels = it.prog.labels_of(&param.labels, &param.ty);
             match (b, a) {
                 _ if b == a => {}
-                (Value::List(b), Value::List(a)) if a.starts_with(b) => {
+                (Value::List(b), Value::List(a)) if b.len() < a.len() && a.iter().zip(b).all(|(a, b)| a == b) => {
                     let told = |v| format!("{name}.{}: {}", param.name, show_as(it.prog, labels, v));
                     out.extend(a.iter().skip(b.len()).map(told));
                 }
@@ -76,18 +83,30 @@ fn told(it: &Interp<'_>, before: &[Vec<Value>]) -> Vec<String> {
     out
 }
 
-/// What a statement gives, and whether the next one runs.
-fn step(it: &mut Interp<'_>, env: &mut Env, s: &Stmt) -> Result<(Option<String>, bool), Halt> {
-    let shown = |it: &Interp<'_>, at, v: &Value| (*v != Value::Unit).then(|| it.told(at, v));
+/// What came of a statement: what it gives, with the sentence of a refusal, and whether the next one runs.
+struct Stepped {
+    answer: Option<String>,
+    why: Option<String>,
+    goes_on: bool,
+}
+
+fn step(it: &mut Interp<'_>, env: &mut Env, s: &Stmt, home: ModuleId) -> Result<Stepped, Halt> {
+    let gave = |answer, flow| Stepped { answer, why: None, goes_on: matches!(flow, Flow::Normal) };
+    let shown =
+        |it: &Interp<'_>, at, v: &Value| (*v != Value::Unit).then(|| show_in(it.prog, it.labels.at(at), v, home));
     if let StmtKind::Expr(e) = &s.kind {
         // Beside the run: as a statement it says nothing of what it gives.
         let gives = it.fork().eval_in(&mut env.clone(), e);
         match gives {
-            Err(Halt::Fail(f)) => return Ok((Some(show(it.prog, &Value::Failure(f))), true)),
+            Err(Halt::Fail(f)) => {
+                let why = it.sentence(&f).map(|t| t.to_string());
+                let answer = Some(show_in(it.prog, LabelSet::NONE, &Value::Failure(f), home));
+                return Ok(Stepped { answer, why, goes_on: true });
+            }
             Err(h) => return Err(h),
             Ok(v) => {
                 let flow = it.exec(env, s)?;
-                return Ok((shown(it, e.span, &v), matches!(flow, Flow::Normal)));
+                return Ok(gave(shown(it, e.span, &v), flow));
             }
         }
     }
@@ -96,5 +115,5 @@ fn step(it: &mut Interp<'_>, env: &mut Env, s: &Stmt) -> Result<(Option<String>,
         StmtKind::Let { name, .. } => env.get(*name).and_then(|v| shown(it, s.span, v)),
         _ => None,
     };
-    Ok((bound, matches!(flow, Flow::Normal)))
+    Ok(gave(bound, flow))
 }

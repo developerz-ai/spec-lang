@@ -12,18 +12,18 @@ warning[E-VACUOUS]: no call of `add` was accepted: all 40000 were refused in sam
    |
 21 | law adds_nothing(t: Trace[add]) = //~ E-VACUOUS
    |                  ^^^^^^^^^^^^^
-   = 7625 by `x < 90` else TooMuch
-   = 32375 by `x > 5 and x < 3` else Bad
+   = 7215 by `x < 90` else TooMuch
+   = 32785 by `x * 2 > 10 and x < 3` else Bad
    = the law was asked about refusals alone
    = its traces start as the program begins, after some calls, or in a drawn world, and none of these lets `add` in, nor does the end of any test here
    = write a test that ends in a world where `add(..)` is let in, and start the law there, `@given(<that test>)`; or trace the rules that lead to one; or, if there is no such world, mend the guard
-warning[E-VACUOUS]: no call of `add` was accepted: all 20202 were refused in sampled(1000 traces of up to 40 steps, 500 from lawful worlds)
+warning[E-VACUOUS]: no call of `add` was accepted: all 20156 were refused in sampled(1000 traces of up to 40 steps, 500 from lawful worlds)
   --> <dir>/main.slg:24:11-24:32  in main.stays
    |
 24 | law stays(t: Trace[add | reset]) = //~ E-VACUOUS
    |           ^^^^^^^^^^^^^^^^^^^^^
-   = 3877 by `x < 90` else TooMuch
-   = 16325 by `x > 5 and x < 3` else Bad
+   = 3731 by `x < 90` else TooMuch
+   = 16425 by `x * 2 > 10 and x < 3` else Bad
    = the law was never asked what holds after `add` did something
    = its traces start as the program begins, after some calls, or in a drawn world, and none of these lets `add` in, nor does the end of any test here
    = write a test that ends in a world where `add(..)` is let in, and start the law there, `@given(<that test>)`; or trace the rules that lead to one; or, if there is no such world, mend the guard

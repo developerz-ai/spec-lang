@@ -62,12 +62,12 @@ lint    ok       0 warnings
            = expected Paid(?secret, by: 2), found Paid(?secret, by: 2)
            = they differ in what is not shown
     FAIL    test     refused                                example
-        failure[F-TEST]: give_up(users[1]) gave fail Wrong(?secret)
+        failure[F-TEST]: give_up(users[1]) gave fail Wrong(?pii)
           --> <dir>/main.slg:43:18-43:41  in main.refused body.stmt[0]
            |
         43 | test refused = { give_up(users[1]) -> 1; } //~ F-TEST
            |                  ^^^^^^^^^^^^^^^^^^^^^^^
-           = expected 1, found fail Wrong(?secret)
+           = expected 1, found fail Wrong(?pii)
     FAIL    test     claim                                  example
         error[E-CLAIM]: the result is not a Pin: `self.size == 4` is false for ?secret
           --> <dir>/main.slg:14:4-14:7  in main.pin body.stmt[0]
@@ -108,13 +108,7 @@ lint    ok       0 warnings
                reached  main.set_key(2, key: ?secret);; main.set_key(2, key: ?secret);
                with     u = User(?pii, key: ?secret, tries: 3)
                broke    already at the start
-               as a test:
-                 test once_counterexample = {
-                   set_key(2, key: ?secret);
-                   set_key(2, key: ?secret);
-                   // the trace starts here
-                   // here the law is broken, which one line of a test cannot say: add an `assert` of what should be so
-                 }
+               no test says this, for calls and an `assert` cannot: the same seed makes it again
            = trace 0 of 200, seed 17347919161289959799 (base seed 0)
     pass    test     start                                  example
     pass    case     size_of "k-1" -> 3                     example

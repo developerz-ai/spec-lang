@@ -46,10 +46,26 @@ pub struct AppModel {
     /// Something of the app waits, falls due or is answered once.
     pub waits: Option<Waits>,
     pub hidden: Hidden,
+    pub wanted: Wanted,
     /// `rules: [...]`, then the shape's parameters.
     pub params: Vec<AppParam>,
+    /// What whoever is refused is told beside the name of the error, by that name.
+    pub sentences: BTreeMap<String, Sentence>,
     /// For a runtime that answers whoever asks from outside: [`AppModel::answering`].
     pub answers: Option<Answers>,
+}
+
+/// What whoever gives a command a wrong word is told, of the right ones too, by the whole name of its rule and by the
+/// parameter: `Price, such as 2.50EUR`. Given by [`crate::Runtimes::model`], which knows the commands.
+pub type Wanted = Vec<(String, Vec<(String, String)>)>;
+
+/// The sentence of an error. One that stops, or is empty, is not told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sentence {
+    /// Gives it, from the data of the error in order.
+    pub told: FnId,
+    /// The types of that data, as a failure holds it.
+    pub data: Vec<LTy>,
 }
 
 /// What somebody outside can be told of an app: schemas are JSON, of what a store writes (`schema.rs`).
@@ -82,6 +98,8 @@ pub struct ErrorAnswer {
     /// What `fail` gives it, in order, and the schema of an object with that.
     pub data: Vec<FieldShape>,
     pub schema: String,
+    /// It has a sentence: [`AppModel::sentences`].
+    pub says: bool,
 }
 
 /// What the app's store keeps for the kernel, and whether the app can stay (`libs/cli/real/README.md`, What waits).
@@ -207,25 +225,32 @@ pub enum Shape {
 pub struct Hidden {
     /// A state that the app stores.
     pub world: bool,
-    /// Of a rule, by its whole name: the parameters, and `reply` for what it gives.
+    /// Of a rule of the app or a `fn` that it names, by its whole name: the parameters, and `reply` for what it gives. A
+    /// rule that only a task or a timer leads to is not here: nobody outside calls it, and no line is written of it.
     pub calls: BTreeMap<String, Vec<String>>,
 }
 
 impl Hidden {
     pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Hidden {
         let labelled = |labels: &[LabelKind], d: &DTy| !labels.is_empty() || has_label(lir, d, &mut BTreeSet::new());
-        let of_call = |r: &RuleId| {
-            let r = lir.rule(*r);
-            let params = r.params.iter().filter(|p| labelled(&p.labels, &p.check)).map(|p| p.name.clone());
-            let reply = declared(&r.result).is_some_and(|d| labelled(&r.info.labels, &d)).then(|| "reply".to_string());
+        let of_call = |called: &Named| {
+            let (info, params, result) = match called {
+                Named::Rule(r) => (&lir.rule(*r).info, &lir.rule(*r).params, &lir.rule(*r).result),
+                Named::Fn(f) => (&lir.func(*f).info, &lir.func(*f).params, &lir.func(*f).result),
+                _ => return None,
+            };
+            let params = params.iter().filter(|p| labelled(&p.labels, &p.check)).map(|p| p.name.clone());
+            let reply = declared(result).is_some_and(|d| labelled(&info.labels, &d)).then(|| "reply".to_string());
             let names: Vec<String> = params.chain(reply).collect();
-            (!names.is_empty()).then(|| (r.info.qualified.clone(), names))
+            (!names.is_empty()).then(|| (info.qualified.clone(), names))
         };
+        let rules = app.rules.iter().map(|r| Named::Rule(*r));
+        let called: Vec<Named> = rules.chain(app.params.iter().flat_map(|p| &p.decls).copied()).collect();
         Hidden {
             world: stored(lir, facts, app)
                 .iter()
                 .any(|(s, _)| labelled(&lir.state(*s).info.labels, &lir.state(*s).check)),
-            calls: app.rules.iter().filter_map(of_call).collect(),
+            calls: called.iter().filter_map(of_call).collect(),
         }
     }
 
@@ -383,12 +408,9 @@ impl AppModel {
 
         let mut rules = Vec::new();
         for id in &app.rules {
-            let r = lir.rule(*id);
             match b.rule(*id) {
                 Some(c) => rules.push(c),
-                None if named.contains(&Named::Rule(*id)) || !r.triggers.is_empty() => {
-                    errors.push(not_data(&r.info, "a rule an app calls"));
-                }
+                None if app.names(*id) => errors.push(not_data(&lir.rule(*id).info, "a rule an app calls")),
                 // Only another rule calls it.
                 None => {}
             }
@@ -413,10 +435,10 @@ impl AppModel {
             }
         }
         let waits = plays(lir, facts, app).then(|| b.waits(app, &mut errors));
-        let answers = answers.then(|| {
-            let called = rules.iter().chain(&fns).filter(|c| named.contains(&c.decl)).collect();
-            crate::errors::answers(&mut b, called, &mut errors)
-        });
+        let called: Vec<&Callable> = rules.iter().chain(&fns).filter(|c| named.contains(&c.decl)).collect();
+        let sentences = crate::errors::sentences(lir, &called, &mut errors);
+        let answers = answers.then(|| crate::errors::answers(&mut b, called, &mut errors));
+        errors.dedup();
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -445,7 +467,9 @@ impl AppModel {
             states,
             waits,
             hidden: Hidden::of(lir, facts, app),
+            wanted: Wanted::default(),
             params,
+            sentences,
             answers,
         })
     }
@@ -590,8 +614,9 @@ impl Builder<'_> {
             errors.push(Diag::unsupported(info.span, what).with_decl(&info.qualified));
         };
         for r in runs.iter().filter(|r| lir.rule(**r).kind == RuleKind::Task) {
-            // One with a library's trigger is a command, and nobody says what it answers while its run waits.
-            if !lir.rule(*r).triggers.is_empty() {
+            // One with a library's trigger is a command where the app names it, and nobody says what it answers while its
+            // run waits.
+            if app.names(*r) && !lir.rule(*r).triggers.is_empty() {
                 refuse(*r, "a task that a command calls: let a rule start it");
             }
         }
@@ -601,14 +626,16 @@ impl Builder<'_> {
             refuse(r, "a task that waits for the run of another: a store has no form for it");
         }
         let timers = lir.kernel.iter().flat_map(|k| &k.timers).map(|t| t.rule);
-        for r in timers.filter(|r| !runs.contains(r)) {
+        for r in timers.filter(|r| !app.names(*r)) {
             refuse(r, &format!("a timer that the app `{}` does not name: its times would pass unseen", app.name));
         }
         let pausing: Vec<Pass> = runs.iter().filter_map(|r| Pass::of(lir, *r)).filter(|p| !p.asks.is_empty()).collect();
         let asks = self.asks(pausing.iter().flat_map(|p| &p.asks).copied().collect(), errors);
         let journal = self.journal(pausing.into_iter().flat_map(|p| p.tasks).collect(), errors);
         let mut states = Vec::new();
-        for (id, s) in (0..).map(StateId).zip(&lir.states).filter(|(_, s)| s.role == StateRole::Kernel) {
+        let follows = |id: &StateId| lir.kernel.as_ref().is_some_and(|k| k.is_index(*id));
+        let kept = |(id, s): &(StateId, &State)| s.role == StateRole::Kernel && !follows(id);
+        for (id, s) in (0..).map(StateId).zip(&lir.states).filter(kept) {
             let (key, qualified) = (s.info.name.clone(), s.info.qualified.clone());
             match declared(&s.ty).and_then(|d| self.ty(&d)) {
                 Some(ty) => states.push(StateShape { id, key, qualified, ty }),

@@ -31,6 +31,7 @@ mod stops;
 pub mod term;
 mod unasked;
 pub mod value;
+mod words;
 
 /// The version of the checker of certificates, and of the terms it is asked about.
 pub const KERNEL: u32 = spec_lang_proof::VERSION;

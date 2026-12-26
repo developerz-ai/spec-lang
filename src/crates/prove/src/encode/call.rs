@@ -10,10 +10,12 @@
 //! claimed by the rule in the text, and its `@pre` is owed by whoever called that.
 
 use super::writes::Written;
-use super::{Callee, Encoder, Entry, Flow, Local, Meaning, NotSeen, R, Since, Sv, UNFOLD, lost};
+use super::{Callee, Encoder, Entry, Flow, Local, Meaning, NotSeen, R, Since, Sv, To, UNFOLD, lost};
 use crate::claim::{End, Kind, Owed};
 use crate::term::Terms;
+use crate::words;
 use spec_lang_ir::{FnId, RuleId, RuleKind, StateId};
+use spec_lang_lir::facts;
 use spec_lang_lir::node::Expr;
 use spec_lang_lir::{Body, Contract, DTy, Guard, Info, LTy, Param};
 use spec_lang_proof::{Bank, TermId};
@@ -68,6 +70,7 @@ impl<'l> Encoder<'l> {
         self.path.truncate(path);
         self.under.truncate(under);
         self.handled = handled;
+        let is_unfolded = unfolded.is_some();
         let v = match unfolded {
             Some(Ok((inner, v))) if self.unknowns == unknowns => {
                 entry.go_on(inner);
@@ -81,11 +84,28 @@ impl<'l> Encoder<'l> {
                 self.ways.truncate(ways);
                 self.entered.clear();
                 self.unknowns = unknowns;
+                let (of, facts) = (facts::Callee::Fn(f), self.facts);
+                self.hide(Some(span), || {
+                    let so = if facts.is_recursive(of) {
+                        "which calls itself"
+                    } else if facts.callee(of).blocks {
+                        "which comes to a `?hole` or a `foreign` body"
+                    } else if is_unfolded {
+                        "which has a loop, or another piece whose value nobody knows"
+                    } else {
+                        "behind so many calls"
+                    };
+                    format!("`{}`, {so}", words::short_name(self.lir, &d.info))
+                });
                 self.named_call(&mut entry, f, &params)?
             }
         };
         if says {
             self.promised(&mut entry, callee, &d.info, &d.post, &v)?;
+        }
+        if let (Some(s), None) = (d.view_of, &self.asked) {
+            let seen = self.term(&v)?;
+            self.some_rows_of(seen, entry.world[s.index()], &self.lir.state(s).check)?;
         }
         if unseen {
             self.forget_all_that_functions_write(&mut entry)?;
@@ -108,7 +128,6 @@ impl<'l> Encoder<'l> {
     /// The call as a name. A function gives the same on the same arguments in the same world, but for one that asks
     /// something outside of it.
     fn named_call(&mut self, fl: &mut Flow<'l>, f: FnId, params: &[Local<'l>]) -> R<Sv<'l>> {
-        self.hidden += 1;
         let d = self.lir.func(f);
         let sort = self.sorts.sort(&mut self.terms, &d.result)?;
         let mut key = Vec::with_capacity(params.len());
@@ -261,11 +280,17 @@ impl<'l> Encoder<'l> {
             let not = self.terms.not(holds)?;
             let around = self.now.replace(g.cond.span);
             // Its data is worked out only then.
+            if not != Terms::FALSE && holds != Terms::FALSE {
+                self.goes_on(fl, holds)?;
+                if let Some(way) = self.ways.last_mut() {
+                    way.asks = true;
+                }
+            }
             let mut other = self.enter(fl, not)?;
             let data = self.values(&mut other, &g.error.args)?;
             self.now = around;
             for way in self.entered.drain(..) {
-                self.ways[way].fails = true;
+                self.ways[way].to = To::Failure;
             }
             if let Some(data) = data {
                 let types: Vec<LTy> = g.error.args.iter().map(|a| a.ty.clone()).collect();
@@ -313,10 +338,10 @@ impl<'l> Encoder<'l> {
         let again = self.asking.contains(&callee);
         let may = !again && self.unfolded <= UNFOLD;
         if has_one && !may {
-            self.hidden += 1;
+            let behind = if again { "in what it promises" } else { "behind so many calls" };
+            let what = format!("what `{}` promises, {behind}", info.name);
+            self.hide(Some(by.span), || what.clone());
             if by.own && self.asked.is_none() {
-                let behind = if again { "in what it promises" } else { "behind so many calls" };
-                let what = format!("what `{}` promises, {behind}", info.name);
                 self.not_seen.push(NotSeen { span: Some(by.span), what });
             }
         }
@@ -343,10 +368,10 @@ impl<'l> Encoder<'l> {
                 self.claim(fl, holds, Kind::Pre, by.span, end, &format!("pre:{called}"))?;
                 self.own = own;
             } else {
-                let here = self.here(fl)?;
-                let term = self.terms.implies(here, holds)?;
-                let owed = Some(Owed { at: None, end });
-                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
+                let path = self.here(fl)?;
+                let term = self.terms.implies(path, holds)?;
+                let (each, owed) = (self.under.clone(), Some(Owed { at: None, end }));
+                self.log.push(Entry::Fact { term, path: vec![path], since: Since::Here, each, owed, at: self.now });
             }
         }
         Ok(())
@@ -486,7 +511,7 @@ impl<'l> Encoder<'l> {
             }
             None => {
                 // What it may write has any value of its type; where it fails, nothing has changed.
-                self.hidden += 1;
+                self.hide(Some(span), || format!("a call of `{}`", words::short_name(self.lir, &d.info)));
                 let (fine, failure) = (self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?);
                 self.leave_unless(&mut entry, fine, failure, self.facts.rules[r.index()].can_fail())?;
                 let (written, mark) = (self.written_by_rule(r), self.log.len());

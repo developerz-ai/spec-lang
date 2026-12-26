@@ -8,6 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/poc.sh
 source ../../scripts/lib/poc.sh
+# shellcheck source=scripts/lib/asked.sh
+source ../../scripts/lib/asked.sh
 
 plan="0,10 20,10 20,20 0,12"
 wind=7
@@ -47,13 +49,15 @@ same() {
 }
 
 programs() {
-  local name failed=0
+  local name failed=0 lines=0
   for name in $(bun -e 'console.log(Object.keys(require("./poc.json").programs).join(" "))'); do
     "$(program . "$name")" fly "$plan" --wind "$wind" >"$logs/$name"
     same "$name" "$logs/$name" || failed=1
+    lines=$((lines + $(wc -l <"$logs/$name")))
   done
   python3 model/flight.py "$plan" "$wind" --against "$first"
   python3 model/picture.py "$plan" <"$first" | cmp - flight.svg
+  asked "$lines" "lines of the flight"
   return "$failed"
 }
 

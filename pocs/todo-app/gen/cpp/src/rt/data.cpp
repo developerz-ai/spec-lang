@@ -168,6 +168,23 @@ const Note* App::note(std::string_view library, std::string_view note_name) cons
   return nullptr;
 }
 
+bool Hidden::has(std::string_view qualified, std::string_view name) const {
+  const auto of = calls.find(qualified);
+  return of != calls.end() && std::ranges::find(of->second, name) != of->second.end();
+}
+
+std::optional<Text> App::sentence_of(const Failure& failure) const {
+  try {
+    Text said = sentence(failure);
+    if (!said.empty()) return said;
+  } catch (const Failure&) {
+  } catch (const Stop&) {
+  } catch (const Blocked&) {
+  } catch (const std::exception&) {
+  }
+  return std::nullopt;
+}
+
 const Callable* App::find(std::string_view wanted) const {
   for (const Callable& c : rules) {
     if (c.qualified == wanted) return &c;

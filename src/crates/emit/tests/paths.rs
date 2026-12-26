@@ -33,7 +33,7 @@ paths = net.ask net.put
 words = net.ask
 callers = net.key net.badge
 ";
-const SHELL_CONF: &str = "executable = bin.name\nwaits = later\nstays = cmd.serve\n";
+const SHELL_CONF: &str = "executable = bin.name\ncommands = cmd\nwaits = later\nstays = cmd.serve\n";
 const WHO: &str = "state users: Map[Text, Id[User]];
 rule add(key: Text, user: Id[User]) = { users[key] = user; }
 @on(net.key())
@@ -109,6 +109,45 @@ fn the_commands_of_the_runtime_are_no_rules() {
     assert_eq!(refusals("own_serve", &body("serve")), [says("serve")]);
 }
 
+/// Nobody calls one by its trigger, so it is told apart from a rule without one by nothing.
+#[test]
+fn a_rule_that_the_app_only_reaches_is_no_door() {
+    let two = "@on(net.put(\"/a\"))
+rule there(xs: List[Int]) = { }
+@on(cmd(\"serve\"))
+rule here() = { there([1]); }
+@on(cmd(\"go\"))
+rule go() = { here(); }
+app A(rules: [go]);";
+    let p = net_app("reached", two);
+    let of = |p: &Program| Runtimes::of(&p.lir, &p.facts, p.app(), "lang").unwrap();
+    assert_eq!(of(&p).all().map(|r| r.library.as_str()).collect::<Vec<_>>(), ["shell"], "nobody asks it over the net");
+    assert!(model(&p).unwrap().waits.is_none(), "so it does not stay");
+    let asked = two
+        .replace("app A(rules: [go]);", "@on(net.ask(\"/b\"))\nfn b() -> Int = 1;\napp A(rules: [go], queries: [b]);");
+    assert_eq!(refusals("reached_and_stays", &asked), [""; 0], "`serve` is still the app's own");
+    let named = asked.replace("[go]", "[go, here, there]");
+    assert_eq!(refusals("named_and_stays", &named).len(), 1);
+}
+
+/// The reply of a command; a request is told it.
+#[test]
+fn a_reply_that_nobody_sees() {
+    let body = "@on(cmd(\"one\"))
+rule one() -> Int = { return 1; }
+@on(cmd(\"none\"))
+rule none_() = { one(); }
+@on(cmd(\"both\"))
+@on(net.put(\"/both\"))
+rule both() -> Int = { return 2; }
+rule inner() -> Int = { return 3; }
+app A(rules: [one, none_, both, inner]);";
+    let p = net_app("unheard", body);
+    let r = Runtimes::of(&p.lir, &p.facts, p.app(), "lang").unwrap();
+    let names: Vec<_> = r.unheard(&p.lir, p.app()).into_iter().map(|r| p.lir.rule(r).info.name.as_str()).collect();
+    assert_eq!(names, ["one"]);
+}
+
 #[test]
 fn a_path_leads_to_one_declaration() {
     let two = "@on(net.put(\"/a/{x}\"))
@@ -169,6 +208,16 @@ fn a_caller_is_whom_the_program_says() {
         refusals("nobody", &format!("{WHO}{asked}{nobody}")),
         ["m.mine: a `by`, and the app names nothing that says who it is"]
     );
+    // Whoever has a command too is told how to leave the net out.
+    let both = "@on(cmd(\"take\"))\n@on(net.put(\"/take\"))\n@access(true)\nrule take(by: Id[User]) = { }\n";
+    let notes = |test: &str, body: &str| {
+        let refused = model(&net_app(test, body)).err().unwrap_or_default();
+        refused.into_iter().flat_map(|d| d.notes).collect::<Vec<_>>()
+    };
+    let caller = "a `fn` with `@on(net.key(..))` or `@on(net.badge(..))` does";
+    let shell = "an app for a shell alone has no path: it names a rule with `@on(cmd(..))` alone, which calls `take`";
+    assert_eq!(notes("nobody_asks", &format!("{WHO}{asked}{nobody}")), [caller]);
+    assert_eq!(notes("nobody_takes", &format!("{WHO}{both}app A(rules: [add, take]);")), [caller, shell]);
     let in_path = "@on(net.ask(\"/of/{by}\"))\n@access(true)\nfn of(by: Id[User]) -> Id[User] = by;\n";
     assert_eq!(
         refusals("in_path", &format!("{WHO}{asked}{in_path}{}", app(", of"))),

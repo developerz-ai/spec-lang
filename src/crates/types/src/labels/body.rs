@@ -1,13 +1,15 @@
 //! One body: what each value in it is made of, and under which conditions each statement runs.
 
 use super::flow::Flow;
-use super::place::Holds;
+use super::handed::{Given, flows};
+use super::place::{Holds, foreign};
 use super::{Pass, grow};
 use crate::Member;
+use crate::divisor::params_of;
 use crate::ty::Type;
 use spec_lang_ir::{
-    Args, Block, Callee, CmpOp, DeclRef, Expr, ExprKind, InterpPart, LabelSet, LambdaBody, LambdaId, Mode, Param,
-    Place, PlaceRoot, PlaceStep, RuleId, Stmt, StmtKind, TypeDef,
+    Args, Block, Callee, CmpOp, DeclInfo, DeclRef, Expr, ExprKind, InterpPart, LabelSet, LambdaBody, LambdaId, Mode,
+    Param, Place, PlaceRoot, PlaceStep, RuleId, Stmt, StmtKind, TypeDef,
 };
 use spec_lang_syntax::Span;
 
@@ -161,7 +163,7 @@ impl<'a, 'p> Walk<'a, 'p> {
 
     // ---- expressions ----
 
-    /// The labels of the value of `e`, but for those its type says of a part.
+    /// The labels of the value of `e`. Those that its type says of a part are apart: [`Flow::inside`].
     pub(super) fn expr(&mut self, e: &'p Expr) -> Flow {
         let mut flow = self.kind(e);
         // `it.before[k]`: the world stands for the one state its module has.
@@ -169,7 +171,8 @@ impl<'a, 'p> Walk<'a, 'p> {
             flow = flow.join(self.pass.state(s));
         }
         self.pass.note(self.decl, e.span, flow);
-        flow
+        let inside = self.inside(e, flow);
+        flow.holding(inside)
     }
 
     pub(super) fn all(&mut self, xs: impl IntoIterator<Item = &'p Expr>) -> Flow {
@@ -179,14 +182,26 @@ impl<'a, 'p> Walk<'a, 'p> {
     /// `e`, looked at with all that is in it: compared, or made a text.
     fn whole(&mut self, e: &'p Expr) -> Flow {
         let flow = self.expr(e);
-        let Some(ty) = self.pass.typed.ty(e) else { return flow };
+        flow.join(flow.inside())
+    }
+
+    /// The labels of what is in `e`, whose own are `flow`, by its type. What a type parameter stands for the caller knows,
+    /// and `flow` brings it along.
+    fn inside(&mut self, e: &'p Expr, flow: Flow) -> Flow {
+        let Some(ty) = self.pass.typed.ty(e) else { return flow.inside() };
+        let open = if is_open(ty) { flow.inside() } else { Flow::NONE };
         let set = self.pass.whole(ty);
         if set.is_empty() {
-            return flow;
+            return open;
         }
-        let what = || format!("a part of `{}` is `{set}`", self.pass.p.snippet(e.span));
-        let path = self.pass.steps.add(None, e.span, what);
-        flow.join(Flow::of(set, path))
+        let p = self.pass.p;
+        let what = || match ty {
+            Type::Failure | Type::Result(_) => {
+                format!("`{}` may be any error that is raised, and one has `{set}` data", p.snippet(e.span))
+            }
+            _ => format!("a part of `{}` is `{set}`", p.snippet(e.span)),
+        };
+        open.join(Flow::of(set, self.pass.steps.add(None, e.span, what)))
     }
 
     fn kind(&mut self, e: &'p Expr) -> Flow {
@@ -403,16 +418,16 @@ impl<'a, 'p> Walk<'a, 'p> {
         match callee {
             Callee::Fn(f) => {
                 let d = p.func(f);
-                let given: Vec<Option<Flow>> = args.iter().map(|a| a.as_ref().map(|x| self.expr(x))).collect();
-                if d.body.foreign().is_some() {
-                    self.sent(&d.info, &d.params, args, &format!("`{}`, whose body is foreign", d.info.name));
-                }
+                let given = self.arguments(args);
+                let sent =
+                    if d.body.foreign().is_some() { self.foreign_gets(&d.info, &d.params, args) } else { Vec::new() };
                 if d.body.expr().is_none() || p.is_core(&d.info) {
-                    let all = given.into_iter().flatten().fold(Flow::NONE, Flow::join);
+                    let all =
+                        given.into_iter().flatten().map(|(_, flow)| flow).chain(sent).fold(Flow::NONE, Flow::join);
                     self.apply(all);
                     return d.result.as_ref().map_or(all, |ty| all.join(self.pass.typed_as(ty, d.info.name_span)));
                 }
-                self.gives(DeclRef::Fn(f), given, at)
+                self.gives(DeclRef::Fn(f), &given, at)
             }
             Callee::Rule(r) if self.decl.is_none() => {
                 // A call from outside, which a trace shows: its parameters say what they get.
@@ -431,10 +446,14 @@ impl<'a, 'p> Walk<'a, 'p> {
                 self.pass.rules[r.index()].result.called(&self.pass.rules[r.index()].params, Flow::NONE)
             }
             Callee::Rule(r) => {
-                let given: Vec<Option<Flow>> = args.iter().map(|a| a.as_ref().map(|x| self.expr(x))).collect();
-                let filled = self.filled(DeclRef::Rule(r), given.clone());
+                let d = p.rule(r);
+                if d.body.foreign().is_some() {
+                    self.foreign_gets(&d.info, &d.params, args);
+                }
+                let given = self.arguments(args);
+                let filled = self.filled(DeclRef::Rule(r), flows(&given));
                 self.lent(r, args, &filled);
-                self.gives(DeclRef::Rule(r), given, at)
+                self.gives(DeclRef::Rule(r), &given, at)
             }
             Callee::Record(t) => match &p.ty(t).def {
                 TypeDef::Record(fields) => self.made(fields, args),
@@ -450,14 +469,19 @@ impl<'a, 'p> Walk<'a, 'p> {
                 let params = p.effect_op(op).and_then(|o| o.params.as_deref()).unwrap_or(&[]);
                 let name = p.effect_name(op);
                 let told = |set| format!("whether `{name}` is called tells of a `{set}` value");
-                if let Some((d, _)) = self.tells(self.under, at, told) {
-                    self.pass.errors.push(d);
+                if let Some((d, set)) = self.tells(self.under, at, told) {
+                    self.says(d, set, self.under);
                 }
                 let given = self.sent(&p.handler(op.handler).info, params, args, &format!("`{name}`"));
                 given.into_iter().fold(self.pass.answer(op.handler, op.op), Flow::join)
             }
             Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => self.all(args.iter().flatten()),
         }
+    }
+
+    /// What a body in another language gets, which nobody here reads.
+    fn foreign_gets(&mut self, info: &DeclInfo, params: &'p [Param], args: &'p Args) -> Vec<Flow> {
+        self.sent(info, params, args, &foreign(info))
     }
 
     /// What `r` leaves in the places it is lent, where its parameters get `given`.
@@ -479,26 +503,26 @@ impl<'a, 'p> Walk<'a, 'p> {
     pub(super) fn filled(&mut self, d: DeclRef, given: Vec<Option<Flow>>) -> Vec<Flow> {
         let defaults = self.pass.known(d).map_or_else(Vec::new, |known| known.defaults.clone());
         let mut args: Vec<Flow> = Vec::new();
-        for (given, default) in given.into_iter().zip(defaults) {
-            args.push(given.unwrap_or_else(|| default.called(&args, Flow::NONE)));
+        for ((given, default), x) in given.into_iter().zip(defaults).zip(params_of(self.pass.p, d)) {
+            args.push(given.unwrap_or_else(|| self.pass.left_out(x, default, &args, Flow::NONE)));
         }
         args
     }
 
     /// What a call of `d`, whose body the program has, gives.
-    fn gives(&mut self, d: DeclRef, given: Vec<Option<Flow>>, at: Span) -> Flow {
-        let mut args = self.filled(d, given);
+    fn gives(&mut self, d: DeclRef, given: &Given, at: Span) -> Flow {
+        let mut args = self.filled(d, flows(given));
         let (p, name) = (self.pass.p, &self.pass.p.info(d).name);
-        let params: &[Param] = match d {
-            DeclRef::Fn(f) => &p.func(f).params,
-            DeclRef::Rule(r) => &p.rule(r).params,
-            _ => &[],
-        };
-        for (arg, x) in args.iter_mut().zip(params) {
+        let is_given = given.iter().map(Option::is_some);
+        for ((arg, x), _) in args.iter_mut().zip(params_of(p, d)).zip(is_given).filter(|(_, is_given)| *is_given) {
             // Two parameters may get one value: a step is told from another by where it is.
             *arg = arg.step(&mut self.pass.steps, x.span, || format!("`{name}` gets it as `{}`", x.name));
         }
+        // The step into a library is one of the condition of this call, and of no other.
+        let under = self.under;
+        self.hands(d, given, at);
         self.give(d, &args);
+        self.under = under;
         let result = self.pass.known(d).map_or(Flow::NONE, |known| known.result);
         result.called(&args, Flow::NONE).step(&mut self.pass.steps, at, || format!("`{name}` gives what it made of it"))
     }
@@ -523,19 +547,20 @@ impl<'a, 'p> Walk<'a, 'p> {
                 places.fold(of, |out, (r, i)| out.join(self.pass.rules[r.index()].params[i]))
             }
             Some(Member::Decl(d @ (DeclRef::Fn(_) | DeclRef::Rule(_)))) => {
-                let given = std::iter::once(Some(of)).chain(args.map(|x| Some(self.expr(x)))).collect();
-                self.gives(*d, given, e.span)
+                let mut given: Given = vec![Some((recv.span, of))];
+                given.extend(args.map(|x| Some(self.argument(x))));
+                self.gives(*d, &given, e.span)
             }
             Some(Member::Trace) if name == "reply" => {
                 let all = self.pass.rules.iter().map(|r| r.result.called(&r.params, Flow::NONE));
                 all.fold(of, Flow::join)
             }
-            _ => self.core(recv, of, name, args),
+            _ => self.core(of, name, args),
         }
     }
 
     /// A member that core has: it looks at the value, and at what is in it through the functions it is given.
-    fn core(&mut self, recv: &'p Expr, of: Flow, name: &str, args: impl Iterator<Item = &'p Expr>) -> Flow {
+    fn core(&mut self, of: Flow, name: &str, args: impl Iterator<Item = &'p Expr>) -> Flow {
         let (functions, plain): (Vec<_>, Vec<_>) =
             args.partition(|x| matches!(self.pass.typed.ty(x), Some(Type::Func(..))));
         let mut out = of.join(self.all(plain));
@@ -551,16 +576,18 @@ impl<'a, 'p> Walk<'a, 'p> {
                 out = out.join(self.expr(f));
             }
         }
-        if (COMPARE.contains(&name) || ORDER.contains(&name) && functions.is_empty())
-            && let Some(ty) = self.pass.typed.ty(recv)
-        {
-            let set = self.pass.whole(ty);
-            if !set.is_empty() {
-                let what = || format!("a part of `{}` is `{set}`", self.pass.p.snippet(recv.span));
-                let path = self.pass.steps.add(None, recv.span, what);
-                out = out.join(Flow::of(set, path));
-            }
+        if COMPARE.contains(&name) || ORDER.contains(&name) && functions.is_empty() {
+            out = out.join(of.inside());
         }
         out
+    }
+}
+
+/// Whether something in a value of this type is of a type that only the caller knows. An id has nothing of what it is of.
+fn is_open(ty: &Type) -> bool {
+    match ty {
+        Type::Param(_) => true,
+        Type::Id(_) => false,
+        _ => ty.inside().into_iter().any(is_open),
     }
 }

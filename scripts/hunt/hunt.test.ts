@@ -5,17 +5,21 @@ import { join } from "node:path";
 import { fewNames, renamed, without } from "./again.ts";
 import { changed, inOtherOrder, lookingOther, renamer, withLets } from "./change.ts";
 import { Forms, meetings } from "./forms.ts";
-import { logOf } from "./log.ts";
-import { mended } from "./mend.ts";
+import { logOf, storeOf } from "./log.ts";
+import { HEAD, mended } from "./mend.ts";
 import { filesOf, parted } from "./modules.ts";
 import { program } from "./program.ts";
 import { Rng } from "./rng.ts";
 import { shrink } from "./shrink.ts";
-import { inWords, leastOf, type Partly, quiet, Tally } from "./tally.ts";
+import { whyOf } from "./sides.ts";
+import { isNamedTwice, partsOf } from "./steps/away.ts";
+import { declsOf, drawn, untidy } from "./steps/draw.ts";
+import { another } from "./steps/play.ts";
+import { counted, inWords, leastOf, type Partly, quiet, Tally } from "./tally.ts";
 import { mutant, shortened } from "./texts.ts";
 import { at, isList, list, type Node, put, render, type Value, walk } from "./tree.ts";
 import { INT, listOf } from "./types.ts";
-import { guardedIn, met, promised, proofs } from "./verbs.ts";
+import { met, promised, proofs, provingOf } from "./verbs.ts";
 
 const int = (of: Node): Value => ({ ty: INT.name, least: "0", of });
 const ints = (...items: Node[]): Value => ({ ty: listOf(INT).name, least: "[]", of: ["[", list("item", ", ", items), "]"] });
@@ -51,6 +55,8 @@ describe("a generated program", () => {
       "what only a backend has": / = foreign c "/,
       "a task in a task": /^task j\d+\([\s\S]*?^(?:let v\d+ = )?\(?j\d+\(/m,
       "an error of another module": /Held\(4\)/,
+      "a task that listens": /^@on\(e\d+\)\n(?:@.*\n)*task /m,
+      "a default that calls": /^(?:fn|rule|task) \w+\(.*n\d+: \w+ = f\d+\(/m,
     };
     expect(words.filter((w) => !all.includes(w))).toEqual([]);
     expect(Object.entries(forms).flatMap(([what, form]) => (form.test(all) ? [] : [what]))).toEqual([]);
@@ -124,6 +130,18 @@ describe("a program that is refused", () => {
     expect(render(mended(once ?? "", [error(2, 11, 12)], false) ?? "")).toBe('const t = "😀";');
   });
 
+  it("says what it uses and how it fails where it has to, as the checker offers it", () => {
+    const rule = list("declaration", "\n", ["state n: Int;", [list(HEAD, "", [["pub "]]), "rule r() = { n = ", int("1"), "; }"]]);
+    const missing = (code: string, line: number, expected: string) => ({ ...error(line, 10, 11), code, expected });
+    const uses = mended(rule, [missing("E-EFFECT-UNDECLARED", 2, "@uses(n.read)")], false);
+    expect(render(uses ?? "")).toBe("state n: Int;\n@uses(n.read)\npub rule r() = { n = 1; }");
+    const more = [missing("E-EFFECT-UNDECLARED", 3, "@uses(n.write)"), missing("E-FAIL-UNDECLARED", 3, "@fails(Odd)")];
+    const both = more.reduce<Node | undefined>((n, e) => n && mended(n, [e], false), uses);
+    expect(render(both ?? "")).toBe("state n: Int;\n@fails(Odd)\n@uses(n.write)\npub rule r() = { n = 1; }");
+    // One that the checker cannot offer as source is cut like any other mistake.
+    expect(render(mended(rule, [missing("E-EFFECT-UNDECLARED", 2, "something else")], false) ?? "")).toBe("state n: Int;");
+  });
+
   it("is given up when nothing is left to cut", () => {
     expect(mended("const a = 1;", [error(1, 1, 5)], false)).toBeUndefined();
   });
@@ -139,6 +157,12 @@ describe("other names", () => {
     expect([fn, again]).toEqual([field, type]);
     expect(new Set([type, variant, field, other, param]).size).toBe(5);
     expect(rename("f3")).toBe(field ?? "");
+  });
+
+  it("are no words that the text has already", () => {
+    const names = Array.from({ length: 200 }, (_, i) => `t${i}`).join(" ");
+    expect(renamer(1)(names)).toMatch(/\bself\b/);
+    expect(renamer(1)(`type C = Int where self != 0; ${names}`).match(/\bself\b/g)).toHaveLength(1);
   });
 
   it("leave alone what is none", () => {
@@ -209,6 +233,11 @@ describe("a program in two modules", () => {
       ["m.slg", "use base;\nuse storage.layout;\nstate s3: base.L1 = base.L1(0u8);"],
     ]);
     expect(inOtherOrder(stored)).toEqual(["use storage.layout;", ...stored.slice(1).toReversed()]);
+    // Which of two listeners is first is what the text says, and no promise.
+    const heard = ["event e1();", "@on(e1)\nrule r1() = {\n}", "@on(e1)\nrule r2() = {\n}"];
+    expect(inOtherOrder(heard)).toEqual(heard);
+    expect(inOtherOrder(heard.slice(1))).toEqual(heard.slice(1));
+    expect(inOtherOrder(heard.slice(0, 2))).toEqual(heard.slice(0, 2).toReversed());
   });
 
   it("names an error with data by the module that has it", () => {
@@ -216,6 +245,14 @@ describe("a program in two modules", () => {
     expect(filesOf(parted(failing))).toEqual([
       ["base.slg", "pub type Held(by: Int);\npub fn f1() -> Int = fail Held(3);\n"],
       ["m.slg", "use base;\nstate s2: Int = 0;\nrule r3() = {\nfail base.Held(s2);\n}"],
+    ]);
+  });
+
+  it("leaves as it is what others may call already", () => {
+    const open = ["type Held(by: Int);", "@fails(Held)\npub fn f1() -> Int = fail Held(3);", "@fails(Held)\npub rule r2() -> Int = f1();"];
+    expect(filesOf(parted(open))).toEqual([
+      ["base.slg", "pub type Held(by: Int);\n@fails(Held)\npub fn f1() -> Int = fail Held(3);\n"],
+      ["m.slg", "use base;\n@fails(base.Held)\npub rule r2() -> Int = base.f1();"],
     ]);
   });
 
@@ -323,6 +360,17 @@ describe("the log of a run", () => {
     expect(did("k12()", "")).toBe('{"rule":"m.k12","args":{},"ok":null}');
   });
 
+  it("begins with the store of an app that nobody has used, unless a value has no place in one", () => {
+    const store = (...answers: string[]) =>
+      storeOf(
+        decls,
+        ["s1", "told"],
+        answers.map((answer) => ({ answer })),
+      );
+    expect(store("Map(1 -> P1(-3, c3: none))", '["a"]')).toBe('{"world":{"version":1,"s1":[[1,{"c2":-3,"c3":null}]],"told":["a"]}}');
+    expect(store('b"a"', "[]")).toBeUndefined();
+  });
+
   it("is none where a statement is no call, or a value has no place in a store", () => {
     expect(did("tasks.drain()", "")).toBeUndefined();
     expect(did("let g1 = try_call(r9(P1(9007199254740993, c3: none), n11: V5))", "Err(fail Odd)")).toBeUndefined();
@@ -354,26 +402,20 @@ describe("a law that the checker has promised", () => {
 });
 
 describe("a proof that a run breaks", () => {
-  const program = "@access(c1 -> all)\nstate s1: List[Int];\nstate s2: Map[Int, Int];\n";
-  const said = async (claim: string, kind: string) => {
-    const message = `\`${claim}\` has a proof that the kernel accepted, and a run breaks it`;
-    const declarations = [{ name: "m.r1", claims: [{ claim, kind, level: "proven" }] }];
-    const reply = { result: { declarations }, diagnostics: [{ code: "E-PROVE-UNSOUND", message }] };
-    let refused = 0;
+  it("is a finding when `prove` says so itself", async () => {
+    const reply = { result: { declarations: [] }, diagnostics: [{ code: "E-PROVE-UNSOUND", message: "a run breaks it" }] };
     const sides = { run: async () => ({ code: 1, out: JSON.stringify(reply), err: "" }) } as never;
-    const tell = { partly: () => undefined, refused: () => void refused++ };
-    const finding = await proofs(sides, "m.slg", program, { checks: new Map() }, tell);
-    return { finding: finding === undefined ? undefined : (finding as { kind: string }).kind, refused };
-  };
+    const tell = { levels: () => undefined, partly: () => undefined };
+    expect(await proofs(sides, "m.slg", provingOf(0), { checks: new Map() }, tell)).toMatchObject({ kind: "says E-PROVE-UNSOUND" });
+  });
 
-  it("is a finding, but for the row of a guarded state, whose write may be refused though it is there", async () => {
-    expect(await said("m.r1#s1[].c2", "key")).toEqual({ finding: undefined, refused: 1 });
-    expect(await said("m.r1#s2[]", "key")).toEqual({ finding: "says E-PROVE-UNSOUND", refused: 0 });
-    expect(await said("m.r1#s1[].c2", "type")).toEqual({ finding: "says E-PROVE-UNSOUND", refused: 0 });
+  it("is looked for at each budget, with `--self-check` and without", () => {
+    expect(new Set(Array.from({ length: 12 }, (_, i) => provingOf(i).join(" "))).size).toBe(6);
   });
 
   it("is held against the claim that the call is about, and not against another of the same `fn`", async () => {
     const told: Partly[] = [];
+    const levels: string[] = [];
     const claims = [
       { claim: "m.f1[Int]#add", kind: "fits", level: "proven" },
       { claim: "m.f1[Int]#post", kind: "post", level: "unknown" },
@@ -381,15 +423,13 @@ describe("a proof that a run breaks", () => {
     const reply = { result: { declarations: [{ name: "m.f1[Int]", claims }] }, diagnostics: [] };
     const sides = { run: async () => ({ code: 0, out: JSON.stringify(reply), err: "" }) } as never;
     const answer = { checks: new Map([["m.f1_part", { status: "fail", code: "E-CLAIM-POST" }]]) as never };
-    const tell = { partly: (all: Partly[]) => void told.push(...all), refused: () => undefined };
-    expect(await proofs(sides, "m.slg", program, answer, tell)).toBeUndefined();
+    const tell = {
+      levels: (all: string[]) => void levels.push(...all),
+      partly: (all: Partly[]) => void told.push(...all),
+    };
+    expect(await proofs(sides, "m.slg", provingOf(0), answer, tell)).toBeUndefined();
     expect(told).toEqual([{ claim: "m.f1[Int]#post", isProven: false, isBroken: true }]);
-  });
-
-  it("knows the states with an `@access`", () => {
-    expect([
-      ...guardedIn(`${program}@access(c -> read, f -> all)\n@pii\nstate s3: Int;\n@access(true)\nrule r() = {}\nstate s4: Int;`),
-    ]).toEqual(["s1", "s3"]);
+    expect(levels).toEqual(["proven", "unknown"]);
   });
 });
 
@@ -418,8 +458,10 @@ describe("how much a hunt stands for", () => {
     tally.partly(1, [claim(true, false), claim(false, true)]);
     tally.partly(2, [claim(false, false)]);
     tally.partly(3, []);
-    tally.refused(3);
-    expect(tally.ofRows()).toEqual({ programs: 2, claims: 3, broken: 1, proven: 1, refused: 1 });
+    expect(tally.ofRows()).toEqual({ programs: 2, claims: 3, broken: 1, proven: 1 });
+    tally.said(1, ["proven", "unknown"]);
+    tally.said(2, ["proven"]);
+    expect(tally.ofClaims()).toEqual({ programs: 2, claims: 3, levels: { proven: 2, unknown: 1 } });
   });
 
   const run = { without: [], targets: ["rust"], texts: 5, isOne: false };
@@ -482,5 +524,97 @@ describe("how much a hunt stands for", () => {
     expect(met(answer("E-CLAIM-POST", "m.f2"))).toBe(false);
     expect(met(answer("F-TEST", "m.r1_met"))).toBe(true);
     expect(met({ checks: new Map() })).toBeUndefined();
+  });
+
+  it("says why a target gave no answer, and how often", () => {
+    const side = (outcome: "ran" | "unjudged", ...problems: string[]) => ({ name: "ts", problems, outcome });
+    const refused = side("ran", "does not print", "error[E-UNSUPPORTED]: unsupported: a generated `Atomic`", "  --> m.slg:3:1");
+    const late = side("unjudged", "not judged", "the clock ended it");
+    expect(counted([late, refused, undefined, refused].map(whyOf))).toEqual([
+      ["E-UNSUPPORTED: a generated `Atomic`", 2],
+      ["not judged: the clock ended it", 1],
+      ["the judge names no such program", 1],
+    ]);
+  });
+});
+
+describe("a sequence of edits", () => {
+  const text = [
+    "use b;",
+    "",
+    "// Of the shop.",
+    '@why("fn no is no declaration here")',
+    "@post(result >= 0)",
+    "pub fn total(n: Int) -> Int = n;",
+    "",
+    "app.state cups: Int = 0;",
+    "",
+  ].join("\n");
+
+  it("reads each declaration with its notes, and where its name stands", () => {
+    const [total, cups, ...none] = declsOf("a/shop.slg", text);
+    expect(none).toEqual([]);
+    expect(total).toMatchObject({ module: "a.shop", kind: "fn", name: "total" });
+    expect(total?.text).toStartWith("@why(");
+    expect(text.slice(total?.nameAt)).toStartWith("total(");
+    expect(cups).toMatchObject({ kind: "app.state", name: "cups", text: "app.state cups: Int = 0;\n" });
+  });
+
+  it("reads the members of a type and of a kind behind them, and no statement as one", () => {
+    const type = 'type Seat(no: Int = 1) {\n  @why("w")\n  fn free(s: Seat) -> Bool = {\n    return s.no > 0;\n  }\n}\n\n';
+    const kind =
+      "kind kept {\n  pub type this(data);\n\n  state this: List[this];\n}\n\nfn last() -> Int = {\n  let a = 1;\n  return a;\n}\n";
+    const lambda = "\nrule put(a: Int) = each(k => {\n  let b = k;\n  return b;\n});\n";
+    const renamed = "\npub x14 X4(row: Int);\n";
+    const all = declsOf("a.slg", type + kind + lambda + renamed);
+    expect(all.map((d) => d.name)).toEqual(["Seat", "Seat.free", "kept", "kept.this", "kept.this#state", "last", "put", "X4"]);
+    expect(all[1]?.text).toBe('  @why("w")\n  fn free(s: Seat) -> Bool = {\n    return s.no > 0;\n  }\n');
+    expect(all[0]?.text).toBe(type);
+  });
+
+  it("knows a declaration that got two new names", () => {
+    const [lock, pin] = [
+      { op: "rename", target: "safe.lock", to: "x3" },
+      { op: "rename", target: "safe.x3", at: "pin", to: "x4" },
+    ];
+    expect(isNamedTwice([[lock], [pin]])).toBe(true);
+    expect(isNamedTwice([[pin], [lock]])).toBe(false);
+    expect(isNamedTwice([[lock], [{ ...pin, target: "safe.open" }]])).toBe(false);
+  });
+
+  it("draws the same steps for the same seed, and every operation in some", () => {
+    const files = new Map([["shop.slg", text]]);
+    const steps = (seed: number) => Array.from({ length: 200 }, (_, i) => drawn(new Rng(seed, i), files, i));
+    expect(steps(1)).toEqual(steps(1));
+    expect(steps(1)).not.toEqual(steps(2));
+    expect(new Set(steps(1).flatMap((s) => s.map((e) => e.op)))).toEqual(new Set(["rename", "move", "add", "replace", "remove", "create"]));
+  });
+
+  it("takes away a clause, a claim or a check, and leaves the rest as it stands", () => {
+    const rule = '@why("it (is) so")\n@guard(\n  a > 0 else Bad(")"),\n)\n@post(a > 0)\npub rule go(a: Int) = { x = a; }\n\n';
+    const type = "type Row(a: Small) where self.a > 0 {\n  @pre(b > 0)\n  fn of(b: Int) -> Int = b;\n}\n\n";
+    const all = declsOf("a.slg", `${rule}${type}type Small = Int where self >= 0;\n\ntest none = { assert 1 == 1; }\n`);
+    const gone = Object.fromEntries(all.map((d) => [d.name, partsOf(d).map((p) => p.gone)]));
+    expect(gone).toEqual({
+      go: ['@guard(\n  a > 0 else Bad(")"),\n)\n', "@post(a > 0)\n"],
+      Row: [" where self.a > 0"],
+      "Row.of": ["  @pre(b > 0)\n"],
+      Small: [" where self >= 0"],
+      none: ["test none = { assert 1 == 1; }\n"],
+    });
+    expect(partsOf(all[0] as (typeof all)[0])[0]?.left).toBe('@why("it (is) so")\n@post(a > 0)\npub rule go(a: Int) = { x = a; }\n\n');
+  });
+
+  it("types a text anew without another word in it", () => {
+    const words = (of: string) => of.replaceAll("// why", "").split(/\s+/).filter(Boolean);
+    const other = untidy(new Rng(3), "{ let a = f(1, 2); let b = 3; return a; }");
+    expect(words(other)).toEqual(words("{ let a = f(1, 2); let b = 3; return a; }"));
+  });
+
+  it("knows two folders apart by a text, and by a file that one has not", () => {
+    const one = new Map([["a.slg", "1"]]);
+    expect(another(one, new Map(one))).toBeUndefined();
+    expect(another(one, new Map([["a.slg", "2"]]))).toStartWith("a.slg");
+    expect(another(one, new Map([...one, [".a.slg.1", ""]]))).toStartWith(".a.slg.1");
   });
 });

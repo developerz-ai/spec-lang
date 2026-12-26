@@ -20,6 +20,9 @@ export const reads = (leg: Leg): string[] => [...whole(leg), ...(leg.fences ?? [
 /** What a leg's commands get as SHARD: `2/3` for `<name>.2of3`, nothing for a whole leg. */
 export const shardOf = (leg: Leg): string | undefined => /\.(\d+)of(\d+)$/.exec(leg.name)?.slice(1).join("/");
 
+/** The name of the leg that this one is, or is a part of. */
+export const wholeOf = (leg: Leg): string => leg.name.replace(/\.\d+of\d+$/, "");
+
 /** What of a leg's row in legs.ts decides its verdict, beside the files it names: not what it is for, takes or waits for. */
 const row = (leg: Leg): string[] => [leg.name, shardOf(leg) ?? "", ...leg.tools, ...leg.run, JSON.stringify(leg.tests ?? {})];
 

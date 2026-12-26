@@ -81,14 +81,24 @@ pub fn status_of(name: &'static str, answers: &Answers) -> (u16, &'static str) {
     }
 }
 
-pub fn refused(failure: &Failure, answers: &Answers) -> Answer {
-    let (status, said) = status_of(failure.name, answers);
-    let error = answers.errors.iter().find(|e| e.name == said && !e.fields.is_empty());
+/// What whoever is refused can be told.
+#[derive(Clone, Copy, Debug)]
+pub struct Told {
+    pub answers: &'static Answers,
+    /// `App::sentence`.
+    pub sentence: fn(&Failure) -> Option<String>,
+}
+
+pub fn refused(failure: &Failure, told: Told) -> Answer {
+    let (status, said) = status_of(failure.name, told.answers);
+    let error = told.answers.errors.iter().find(|e| e.name == said && !e.fields.is_empty());
     let data = error.and_then(|e| {
         let values = (e.data)(failure)?;
         let mut out = String::new();
         json::object(&mut out, e.fields, &values, Int::MAX).ok()?;
         Some(("data", out))
     });
-    wrong(status, said, data.as_slice())
+    let why = (told.sentence)(failure).map(|sentence| ("why", quoted(&sentence)));
+    let members: Vec<_> = data.into_iter().chain(why).collect();
+    wrong(status, said, &members)
 }

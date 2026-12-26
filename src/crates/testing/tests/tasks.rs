@@ -2,6 +2,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::contract::Counterexample as Shown;
 use spec_lang_ir::load_sources;
 use spec_lang_testing::{Config, Pending, Runner, Status, checks, run_all};
 use spec_lang_types::Checked;
@@ -11,6 +12,11 @@ fn program(text: &str) -> Checked {
     Checked::typed(p).unwrap()
 }
 
+/// The run that breaks a law as calls, with an `assert` where that says what the law asks.
+fn written(c: Shown) -> String {
+    c.test.or(c.calls).unwrap()
+}
+
 /// What breaks `m.law_`, as a test; `None` when it holds.
 fn broken(text: &str) -> Option<String> {
     let p = program(text);
@@ -18,7 +24,7 @@ fn broken(text: &str) -> Option<String> {
     let judged = Runner::new(&p, Config::default()).check(check).check;
     match judged.status {
         Status::Pass => None,
-        _ => Some(judged.diag.unwrap().counterexample.unwrap().test),
+        _ => Some(written(judged.diag.unwrap().counterexample.unwrap())),
     }
 }
 
@@ -40,8 +46,6 @@ fn a_counterexample_shows_the_starts_and_what_ran() {
   visit.start();
   // then runs m.come();
   // then runs m.come();
-  // here 2 more wait to run; a test runs them before its next step
-  // here the law is broken, which one line of a test cannot say: add an `assert` of what should be so
 }";
     // Which of the two runs came first is open; nothing else is in it.
     let mut lines: Vec<String> = test.unwrap().lines().map(str::to_string).collect();

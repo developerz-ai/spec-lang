@@ -18,6 +18,7 @@ access-rules/papers.a_paper_changes_by_who_may	proven by steps
 access-rules/papers.who_is_expelled_changes_no_paper	proven by steps
 access-task/drafts.nothing_is_printed_for_a_stranger	unknown
 app-offers/offers.a_sale_is_an_offer_that_was_bought	unknown
+app-pays/pays.nothing_is_both	unknown
 app-remind/remind.no_number_twice	unknown
 app-store/shelf.loans.readers_have_room	proven by induction
 app-store/shelf.tests.walk.every_step_is_counted	unknown
@@ -112,6 +113,14 @@ functions-that-write/writes.a_rule	unknown
 functions-that-write/writes.an_id	unknown
 functions-that-write/writes.a_claim_late	unknown
 functions-that-write/writes.a_claim_soon	unknown
+given-what-was-told/desk.nothing_is_paid_there	unknown
+given-what-was-told/desk.nor_where_the_law_says_it	unknown
+given-what-was-told/desk.nothing_is_paid_anywhere	unknown
+given-what-was-told/desk.one_is_all	unknown
+given-what-was-told/desk.the_first_takes_two	unknown
+given-what-was-told/desk.the_first_always_takes_two	unknown
+given-what-was-told/desk.it_is_settled_all_the_same	unknown
+given-what-was-told/desk.one_is_settled_some_day	unknown
 laws-beside-claims/beats.adding_nothing	proven by values
 laws-beside-claims/beats.beats_are_counted	proven by steps
 laws-beside-claims/beats.a_call_is_no_beat	proven by steps
@@ -132,6 +141,8 @@ laws-given-a-world/tank.several_items	unknown
 laws-given-a-world/tank.it_looks_only_once	unknown
 laws-given-a-world/tickets.every_ticket_is_kept	unknown
 laws-of-a-hundred-beats/heart.on_the_beat	unknown
+laws-of-a-long-trace/pulse.it_ends	unknown
+laws-of-a-long-trace/pulse.so_do_two	unknown
 laws-of-a-run-that-stops/ticks.seldom	refuted
 laws-of-a-run-that-stops/ticks.the_first_ones	refuted
 laws-of-a-state/board.numbers_of_the_board	unknown
@@ -221,6 +232,8 @@ layouts-that-do-not-fit/cells.written_late	unknown
 ledger/ledger.money_is_conserved	proven by steps
 limits-no-end/ends.none_is_lost	unknown
 list-of-bools/flags.a_turn_says_what_was	proven by steps
+lists-longer/longer.one_call_changes_one_item	proven by steps
+lists-longer/longer.what_was_stays	unknown
 machine-arrays/main.nine_at_most	unknown
 machine-arrays/main.as_many_as_marked	unknown
 machine-layouts/main.Sector.comes_back	unknown
@@ -267,6 +280,7 @@ names-bound-again/names.of_both_ways	bounded(16 steps, 1 value)
 names-left-out/names.drawn	proven by values
 names-left-out/names.every_sale_counts	unknown
 names-of-rust/rt.last_is_small	proven by induction
+names-of-the-core/first.counted	unknown
 names-that-collide/letters.ört	unknown
 names-that-collide/words._8	unknown
 notes-budgets/main.presses_stay	unknown
@@ -311,6 +325,10 @@ runs-of-a-check/traces.low_is_small	refuted
 runs-of-a-check/traces.high_is_small	refuted
 runs-of-a-check/traces.never_moves	refuted
 runs-of-a-check/traces.waits_low	unknown
+task-asks-a-handler/desk.who_came_was_not_sent_away	unknown
+task-asks-a-handler/desk.nobody_has_that_place_too	unknown
+task-asks-a-handler/desk.some_day_all_are_answered	unknown
+task-asks-a-handler/desk.no_two_hear_the_same	unknown
 todo-app/todo.laws.numbers_below_next	unknown
 todo-app/todo.laws.next_only_grows	proven by steps
 todo-app/todo.laws.others_untouched	unknown
@@ -360,6 +378,7 @@ types-values/moves.only_moves	proven by induction
 unread-names/unread.nothing	unknown
 unread-names/unread.steps	proven by steps
 unread-names/unread.replies	proven by steps
+values-that-grow/grow.states_stay_apart	unknown
 verbs-premises/premises.an_emptied_shelf_is_still_there	proven by steps
 verbs-premises/premises.a_refusal_changes_nothing	proven by steps
 verbs-premises/premises.sold_counts_up	unknown
@@ -406,6 +425,18 @@ vocab-web-order/shop.Order.a_new_row_is_one_more	unknown
 vocab-web-order/shop.Order.a_row_has_the_id_it_stands_under	unknown
 vocab-web-todo/todo.Task.a_new_row_is_one_more	unknown
 vocab-web-todo/todo.Task.a_row_has_the_id_it_stands_under	unknown
+within-a-task/desk.finished_at_once	unknown
+within-a-task/desk.finished_in_a_minute	unknown
+within-a-task/desk.finished_after_a_crash	unknown
+within-a-task/desk.finished_some_day	unknown
+within-a-task/desk.open_for_a_minute_at_most	unknown
+within-a-task/desk.left_is_picked_up	unknown
+within-a-task/desk.sent_after_the_tries	unknown
+within-a-task/desk.sent_before_the_last_try	unknown
+within-a-task/desk.heard_in_a_second	unknown
+within-a-task/desk.written_in_a_second	unknown
+within-a-task/desk.answered_by_the_hour	unknown
+within-a-task/desk.answered_before_the_hour	unknown
 world-all-race/quotes.late_is_after_five_seconds	unknown
 world-all-race/quotes.nobody_is_late	unknown
 world-all-race/quotes.a_knock_is_answered_next	unknown
@@ -425,6 +456,7 @@ world-crash/post.no_step_is_late	unknown
 world-crash/post.a_stopped_run_is_well	unknown
 world-crash/post.a_refused_run_is_well	unknown
 world-crash/post.no_limit_no_haste	unknown
+world-defaults/defaults.a_step_has_its_own	unknown
 world-events/tests.only_orders_are_confirmed	unknown
 world-events/tests.a_delivery_changes_no_order	unknown
 world-events/tests.counted_in_order	unknown
@@ -453,6 +485,14 @@ world-liveness/lamp.who_asks_gets_an_answer	unknown
 world-liveness/lamp.who_asks_gets_it_done	unknown
 world-liveness/lamp.no_offer_stays_open	unknown
 world-liveness/lamp.no_offer_stays_open_for_long	unknown
+world-no-call/calls.a_price_was_picked	unknown
+world-no-call/calls.who_fails_is_the_caller	unknown
+world-no-call/calls.a_handled_failure_leaves_no_step	unknown
+world-no-call/calls.whoever_listens_has_its_defaults	unknown
+world-no-call/calls.a_rule_that_starts_keeps_its_own	unknown
+world-no-call/calls.nothing_is_refused	unknown
+world-no-call/calls.no_run_fails	unknown
+world-no-call/calls.nothing_is_free	unknown
 world-race-limits/limits.the_least_is_no_longer	unknown
 world-race-limits/limits.not_before_the_shortest_limit	unknown
 world-random/dice.a_die_has_six_sides	unknown

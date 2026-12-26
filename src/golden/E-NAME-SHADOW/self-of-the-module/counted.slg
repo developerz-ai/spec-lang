@@ -1,0 +1,1 @@
+pub const self: Int = 3;

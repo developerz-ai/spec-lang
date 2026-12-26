@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-LABEL-FLOW]: `seen` tells `by` of a row of `Order` that is not known to be theirs, by whether `owners` comes to an end
+    --> <dir>/main.slg:13:69-13:79  in main.seen
+     |
+  13 | fn seen(by: Text) -> List[Order] = orders.values.filter(it.owner in owners(by)); //~ E-LABEL-FLOW
+     |                                                                     ^^^^^^^^^^
+     = `orders` has the rows of every `Order` (<dir>/main.slg:13:36)
+     = `owners` is not known to give an answer each time, and is asked where a row is: that it gave none says that there is one. Ask it before the rows, `let found = owners(by);`

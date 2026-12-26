@@ -9,7 +9,7 @@ use seats;
 @bin("seats")
 @store(file(".seats.json"))
 app SeatsRust(
-  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.list],
+  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.refuse, seats.list],
   queries: [seats.mine, seats.say, seats.kept],
   callers: [seats.who],
 );
@@ -19,7 +19,7 @@ app SeatsRust(
 @bin("seats")
 @store(file(".seats.json"))
 app SeatsBun(
-  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.list],
+  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.refuse, seats.list],
   queries: [seats.mine, seats.say, seats.kept],
   callers: [seats.who],
 );
@@ -29,7 +29,7 @@ app SeatsBun(
 @bin("seats")
 @store(file(".seats.json"))
 app SeatsRuby(
-  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.list],
+  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.refuse, seats.list],
   queries: [seats.mine, seats.say, seats.kept],
   callers: [seats.who],
 );
@@ -39,7 +39,7 @@ app SeatsRuby(
 @bin("seats")
 @store(file(".seats.json"))
 app SeatsCpp(
-  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.list],
+  rules: [seats.take, seats.echo, seats.keep, seats.promise, seats.hear, seats.refuse, seats.list],
   queries: [seats.mine, seats.say, seats.kept],
   callers: [seats.who],
 );

@@ -3,16 +3,17 @@
 use crate::{colour, screen};
 use spec_lang_cache::{State, Tested};
 use spec_lang_diag::Diag;
-use spec_lang_ir::Program;
+use spec_lang_ir::{Program, StandIn, stand_ins};
 use spec_lang_syntax::SourceMap;
-use spec_lang_testing::{Coverage, What as Way};
-use spec_lang_verbs::build::{Output, What};
+use spec_lang_testing::{Coverage, What as Way, on_one_line};
+use spec_lang_verbs::build::{CHECKS, Output, What, named};
 use spec_lang_verbs::doctor::APPS_RUN;
 use spec_lang_verbs::explain::Page;
 use spec_lang_verbs::run::Did;
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
 use spec_lang_verbs::view::{Card, Listed};
 use spec_lang_verbs::{Loaded, Reply, Stopped};
+use spec_lang_wire::shown;
 use std::borrow::Borrow;
 use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,6 +64,7 @@ pub fn stopped(stopped: &Stopped, verb: &'static str, json: bool) -> u8 {
         reply(stopped.reply(verb));
     } else {
         complain(&diags(stopped.errors(), stopped.sources()));
+        complain(&own_libraries(&stand_ins(stopped.sources())));
         more(stopped.errors());
     }
     1
@@ -83,6 +85,11 @@ pub fn unanswered(why: &str, loaded: &Loaded<impl Borrow<Program>>, verb: &'stat
         complain(&format!("error: {why}\n"));
     }
     1
+}
+
+/// A line for each library that was taken for the one of the toolchain.
+pub fn own_libraries(all: &[StandIn]) -> String {
+    all.iter().map(|l| format!("`{}` comes from {}, not from this toolchain\n", l.name, l.from)).collect()
 }
 
 /// `1 file`, `2 files`.
@@ -214,12 +221,13 @@ pub fn card(c: &Card) -> String {
     out
 }
 
-/// What each statement of a `run` answered, and below it what it changed.
+/// What each statement of a `run` answered, and below it the sentence of a refusal, or what it changed.
 pub fn did(all: &[Did]) -> String {
     let mut out = String::new();
     for d in all {
         let answer = d.answer.as_ref().map(|a| format!(" -> {a}")).unwrap_or_default();
         out += &format!("{}{answer}\n", d.text);
+        d.why.iter().for_each(|why| out += &format!("  {}\n", on_one_line(why)));
         d.changed.iter().for_each(|entry| out += &format!("  {entry}\n"));
     }
     out
@@ -234,6 +242,9 @@ pub fn page(p: &Page) -> String {
         if let Some(answer) = &shown.answer {
             out += &format!("\n{}", indented(answer));
         }
+    }
+    if !p.also.is_empty() {
+        out += &format!("\ngets it too:\n\n{}", p.also.iter().map(|part| format!("  - {part}\n")).collect::<String>());
     }
     if !p.more.is_empty() {
         out += &format!("\n{}\n", p.more.join("\n"));
@@ -258,19 +269,27 @@ pub fn listing(all: &[Listed]) -> String {
 }
 
 pub fn output(o: &Output) -> String {
-    let mut dir = o.dir.display().to_string();
-    // The lines are for a shell that runs `bin/build`: Git Bash on Windows, which takes `\` for something else.
-    if cfg!(windows) {
-        dir = dir.replace('\\', "/");
-    }
+    let dir = shown(&o.dir);
     match &o.what {
         What::App(name) => {
             let on = if APPS_RUN { "start it" } else { "it does not run on Windows; on Linux or macOS" };
             let start = o.starts.as_ref().map(|s| format!("{on}: {dir}/bin/build && {dir}/{s}\n"));
-            let forgets = o.forgets.as_ref().map(|f| {
+            let serve = o.serves().filter(|_| APPS_RUN).map(|s| format!("serve it: {dir}/{s}\n"));
+            let check = format!("check it: {dir}/{CHECKS}\n");
+            let forgets = o.manual.forgets.as_ref().map(|f| {
                 format!("forgets when it ends: {}; `{}` on the app keeps it\n", f.states.join(", "), f.kept_by)
             });
-            format!("{name}  {} -> {dir}\n{}{}", o.written, start.unwrap_or_default(), forgets.unwrap_or_default())
+            let idle = (!o.manual.idle.is_empty()).then(|| {
+                let (timer, it) = if o.manual.idle.len() == 1 { ("timer", "it") } else { ("timers", "them") };
+                let names = named(o.manual.idle.iter().map(String::as_str));
+                format!("not in this app: the {timer} {names}; name {it} under `rules:` to have {it} run\n")
+            });
+            let unheard = (!o.manual.unheard.is_empty()).then(|| {
+                let names = named(o.manual.unheard.iter().map(String::as_str));
+                format!("nobody sees the reply of {names}: a command shows what its rule says by `out.line(..)`\n")
+            });
+            let lines = [start, serve, Some(check), forgets, idle, unheard].into_iter().flatten().collect::<String>();
+            format!("{name}  {} -> {dir}\n{lines}", o.written)
         }
         What::Tests(target) => format!("checks, {target}  {} -> {dir}\nrun them: {dir}/bin/test\n", o.written),
     }

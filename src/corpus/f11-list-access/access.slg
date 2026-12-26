@@ -120,7 +120,7 @@ test lists_of_lists_change_by_path = {
 }
 
 test a_list_is_equal_item_by_item = {
-  assert [1, 2] == [1, 2];
+  assert [1, 2, 3].take(2) == [1, 2];
   assert [1, 2] != [2, 1];
   assert [1, 2] != [1, 2, 3];
   assert [] + [] == [];

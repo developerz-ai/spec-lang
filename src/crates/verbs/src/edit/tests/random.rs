@@ -15,6 +15,7 @@ use spec_lang_ir::NameTarget;
 use spec_lang_syntax::{FileId, format};
 use spec_lang_testing::{Config, run_all};
 use spec_lang_types::Checked;
+use spec_lang_wire::shown;
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -82,7 +83,7 @@ fn on(dir: &Path, count: u64) -> (Tally, Vec<String>) {
     });
     let (mut tally, mut wrong) = (Tally::new(), Vec::new());
     // Where the program lies in the repository, never where the repository lies: the same requests on every machine.
-    let name = dir.strip_prefix(repo()).unwrap().display().to_string();
+    let name = shown(dir.strip_prefix(repo()).unwrap());
     for i in 0..count {
         let mut rng = Rng::new(seed_for(0, &name, i));
         let (unwritten, before) = &bases[rng.below(2) as usize];
@@ -146,6 +147,7 @@ fn op(change: &Change) -> &'static str {
         Change::Shift { at: Some(_), .. } => "move a part",
         Change::Rename { at: None, .. } => "rename a declaration",
         Change::Rename { at: Some(_), .. } => "rename what it binds",
+        Change::Renamed { .. } => "say what was renamed",
     }
 }
 
@@ -406,7 +408,7 @@ impl Before {
         }
         // The last value of a note takes the note with it.
         let without_note = |lose: &mut BTreeMap<String, i32>| {
-            ["@", "guard", "cases", "given", "(", ")"].iter().for_each(|w| add(lose, w))
+            ["@", "guard", "pre", "post", "cases", "given", "(", ")"].iter().for_each(|w| add(lose, w))
         };
         let parts = self.parts(at);
         match change {

@@ -4,10 +4,9 @@ use super::Interp;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::machine::{Frame, Refusal, RefusedBy};
-use crate::value::Value;
+use crate::value::{Event, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::*;
-use spec_lang_syntax::Span;
 
 impl Interp<'_> {
     /// Call a rule: all its writes or none. A failure restores the world and
@@ -23,8 +22,9 @@ impl Interp<'_> {
         if let Frame::Rule(_) = frame {
             self.machine.frame = Frame::Rule(r);
         }
+        let by = if let Frame::Rule(by) = &frame { Some(*by) } else { None };
         let caller = self.machine.caller.clone();
-        let result = self.rule_body(r, targs, args);
+        let result = self.rule_body(r, targs, args, by);
         (self.machine.asked, self.machine.frame, self.machine.caller) = (asked, frame, caller);
         if result.is_err() {
             self.world = world;
@@ -33,11 +33,15 @@ impl Interp<'_> {
         result
     }
 
-    /// The parts of a call in the order of [`RuleDecl`]: the first that does not hold ends it.
-    fn rule_body(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
+    /// The parts of a call in the order of [`RuleDecl`]: the first that does not hold ends it. `by`: the rule that makes it,
+    /// or `r` itself where it comes from outside.
+    fn rule_body(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>, by: Option<RuleId>) -> Halted<Value> {
         let d = self.prog.rule(r);
         let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.made(DeclRef::Rule(r), &env);
+        if let Some(within) = self.machine.within.as_mut().filter(|w| by == w.of && by != Some(r)) {
+            within.calls.push(Event::call(r, env.values()));
+        }
         let is_from_outside = self.machine.bound.is_none();
         self.machine.bound.get_or_insert_with(|| env.values());
         self.called_by(&env);
@@ -51,9 +55,11 @@ impl Interp<'_> {
         self.entry_moves(&mut env, r, &d.entry_moves)?;
         let owed = self.check_pre(&mut env, &d.info, &d.pre);
         // One that a condition breaks on its way is the condition's mistake.
-        let is_own = |at: Option<Span>| d.pre.iter().any(|c| at == Some(c.span));
+        let is_own = |e: &Diag| {
+            d.pre.iter().any(|c| e.span == Some(c.span)) && e.decl.as_ref() == Some(&self.prog.qualified(&d.info))
+        };
         self.machine.unowed =
-            is_from_outside && matches!(&owed, Err(Halt::Fatal(e)) if e.code == "E-CLAIM-PRE" && is_own(e.span));
+            is_from_outside && matches!(&owed, Err(Halt::Fatal(e)) if e.code == "E-CLAIM-PRE" && is_own(e));
         owed?;
         d.guards.iter().try_for_each(|g| self.clause(&mut env, DeclRef::Rule(r), "guard", g))?;
         self.save_old(&mut env, &d.info, &d.post)?;

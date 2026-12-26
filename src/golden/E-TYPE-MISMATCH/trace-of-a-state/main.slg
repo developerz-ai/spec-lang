@@ -1,7 +1,8 @@
-// `Trace[lines]` of a state is the type of a parameter of a law or a `fn`, and nothing else yet.
+// A trace is the type of a parameter of a law or a `fn`, and of nothing else: of a state, or of rules by their names.
 state lines: Int = 0;
 rule add() = { lines = lines + 1; }
 
 type Kept(of: Trace[lines]); //~ E-TYPE-MISMATCH
+type Named(of: Trace[add]); //~ E-TYPE-MISMATCH
 
 test adds = { add(); assert lines == 1; }

@@ -74,7 +74,7 @@ module Libs
         # What Ruby itself says of this one has the text in it.
         error = assert_raises(ArgumentError) { Integer("SECRET-1-", 10) }
         assert_includes error.message, "SECRET-1-"
-        assert_match(/\AE-RUNTIME: ArgumentError at \S+:\d+\z/, Cli::Waits.bug_of(error))
+        assert_match(/\AE-RUNTIME: ArgumentError at \S+:\d+\z/, Cli.bug_of(error))
       end
 
       # Far more than a head has room for, so that a second look at all before it for each of them takes minutes.

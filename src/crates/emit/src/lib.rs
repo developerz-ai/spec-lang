@@ -6,10 +6,13 @@
 //! * [`scope`]: the locals of one body.
 //! * [`library`]: the runtimes an app's libraries have for one language.
 //! * [`model`]: an app as data: its types, rules, `fn`s, states.
+//! * [`gate`]: what every printed `bin/check` asks.
 //! * [`project`]: a project's files, and where a declaration is written.
 //! * [`marks`], [`provenance`]: which printed lines come from which declaration.
 
+mod doors;
 mod errors;
+pub mod gate;
 pub mod library;
 pub mod marks;
 pub mod model;
@@ -20,9 +23,11 @@ mod real;
 mod schema;
 pub mod scope;
 pub mod text;
+mod word;
 
-pub use library::{Forgets, Runtime, Runtimes, forgets};
-pub use model::AppModel;
+pub use doors::declared;
+pub use library::{Forgets, Manual, Runtime, Runtimes, stand_ins};
+pub use model::{AppModel, Wanted};
 pub use project::Project;
 pub use scope::Scopes;
 pub use spec_lang_lir::names;

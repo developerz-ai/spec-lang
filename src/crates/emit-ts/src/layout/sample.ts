@@ -414,4 +414,82 @@ function shown(a: boolean): string {
     })();
   return direct;
 }
+function defaults(
+  first: bigint,
+  logic: boolean = rt.int.compare(first, 64_800_000_000_000n) >= 0 &&
+    someLongFunction([anItemOfTheList, anotherItemOfTheList]).some((it) => it),
+  three: boolean = someLongFunctionName(first) ||
+    anotherLongFunctionName(first) ||
+    theThirdLongFunctionName(first, theSecondArgumentOfIt),
+  wide: boolean = first > 0n &&
+    someLongFunctionName([rt.OrdMap.of(rt.bool, [[true, "x"]]), rt.OrdMap.of(rt.bool, [[false, "bb"]])], third).some(
+      (it) => it,
+    ),
+  sum: bigint = someLongFunctionName(first, second) +
+    anotherLongFunctionName(first, second) * theThirdLongFunctionName(first, second) +
+    1n,
+  test: boolean = someLongFunctionName(first, second, third, fourth) ===
+    anotherLongFunctionName(first, second, third, fourth, theFifth),
+  within: boolean = !(
+    someLongFunctionName(first) &&
+    anotherLongFunctionName(first) &&
+    theThirdLongFunctionName(first, theSecondArgumentOfIt)
+  ),
+  choice: bigint = someLongFunctionName(first)
+    ? anotherLongFunctionName(first)
+    : theThirdLongFunctionName(first, second),
+  chosen: bigint = someLongFunctionName(first) && anotherLongFunctionName(first)
+    ? theThirdLongFunctionName(first)
+    : theFourthName(second),
+  chain: boolean = [100000000000n, 200000000000n, 30000000000n]
+    .map((it: bigint) => it + 1000000000000n)
+    .some((x: bigint) => x > 1n),
+  call: bigint = someLongFunctionName(
+    theFirstArgumentOfIt,
+    theSecondArgumentOfIt,
+    theThirdArgumentOfIt,
+    theFourthArgumentOfIt,
+  ),
+  arrow: (a: bigint) => bigint = (theOnlyParameterOfTheArrow: bigint) =>
+    someLongFunctionName(theOnlyParameterOfTheArrow, 1n),
+  cast: readonly bigint[] = someLongFunctionName(
+    theFirstArgumentOfIt,
+    theSecondArgumentOfIt,
+    third,
+  ) as readonly bigint[],
+  tuple: readonly [bigint, bigint] = [
+    someLongFunctionName(theFirstArgumentOfIt),
+    anotherLongFunctionName(first),
+  ] as const,
+  field: bigint = someLongFunctionName(
+    theFirstArgumentOfIt,
+    theSecondArgumentOfIt,
+    theThirdArgumentOfIt,
+    theFourth,
+  ).someField,
+  object: Point = {
+    someFieldOfIt: someLongFunctionName(first),
+    anotherFieldOfIt: anotherLongFunctionName(first, theSecondArgumentOfIt),
+  },
+  arrows: Curried = (theFirstParameterOfTheArrow: bigint) =>
+    (theSecondParameterOfTheArrow: bigint): bigint =>
+      someLongFunctionName(1n),
+  few: Curried = (a: bigint) =>
+    (b: bigint): bigint =>
+      a + b,
+): null {
+  return null;
+}
+// Behind the `=>` of a conditional a column stays free.
+const fitsOne = someLongFunctionName(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, (first: bigint, second: bigint) =>
+  anotherLongFunctionName(first, second) ? theFirstArgumentOfIt.someField : theSecondArgumentOfIt.someField,
+);
+const fitsNone = someLongFunctionName(
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,
+  (first: bigint, second: bigint) =>
+    anotherLongFunctionName(first, second) ? theFirstArgumentOfIt.someField : theSecondArgumentOfIt.someField,
+);
+const fitsCall = someLongFunctionName(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, (first: bigint, second: bigint) =>
+  anotherLongFunctionName(first, second, theFirstArgumentOfIt.someField, theSecondArgumentOfIt.someField),
+);
 // The end.

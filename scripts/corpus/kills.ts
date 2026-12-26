@@ -13,6 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeFile } from "../lib/flock.ts";
@@ -97,6 +98,10 @@ const FAR_MS = 1_500;
 /** How far it is moved at the end, and how long `serve` may then take. */
 const LAST_MS = 60_000;
 const PATIENCE_S = 60;
+/** What `strace` begins with here. Who ends it ends the app under it too: one that goes on would hold the judge's pipes for ever. */
+export const STRACE = ["strace", "--follow-forks", "--quiet=all", "--kill-on-exit"];
+/** What a call ends with that goes on for so long though nobody killed it: the code of `timeout`. */
+const LATE = 124;
 /** How long an app is asked while calls are out and nothing changes, and how often while its file does. */
 const REST = { ms: PATIENCE_S * 1000, looks: 1_000 };
 
@@ -232,6 +237,16 @@ export class Shell {
     return () => clearInterval(look);
   }
 
+  /** Does it when `over` has not been called by then: `is` says that it was. An app may say the same for ever, and no kill excuses that. */
+  private late(patience: number, what: () => void): { is: boolean; over: () => void } {
+    const late = { is: false, over: () => clearTimeout(timer) };
+    const timer = setTimeout(() => {
+      late.is = true;
+      what();
+    }, patience);
+    return late;
+  }
+
   private spawn(args: string[], under: string[] = [], out?: number): ReturnType<typeof Bun.spawn> {
     const fd = out ?? openSync(this.log, "a");
     const executable = this.executables[this.next() % this.executables.length] as string;
@@ -243,23 +258,25 @@ export class Shell {
   }
 
   /** A call, killed at that time when it has not ended by itself. `under` is a command that runs it. */
-  async call(args: string[], kill?: When, under: string[] = []): Promise<Told> {
+  async call(args: string[], kill?: When, under: string[] = [], patience = PATIENCE_S * 1000): Promise<Told> {
     const before = this.lines().length;
     const began = performance.now();
     const child = this.spawn(args, under);
     let killed: Promise<void> | undefined;
-    const over =
-      kill === undefined
-        ? undefined
-        : this.at(kill, () => {
-            killed = this.kill(child);
-          });
+    const dies = () => {
+      killed ??= this.kill(child);
+    };
+    const over = kill === undefined ? undefined : this.at(kill, dies);
+    const late = this.late(patience, dies);
     const [err] = await Promise.all([new Response(child.stderr as ReadableStream).text(), child.exited]);
     over?.();
+    late.over();
     await killed;
+    const ms = performance.now() - began;
+    if (late.is) return { code: LATE, said: [], err: `it goes on for ${patience / 1000} s`, ms };
     // 137 is what a shell says that starts the app, and whose own child was killed.
     const code = child.signalCode === null && child.exitCode !== 137 ? child.exitCode : null;
-    return { code, said: this.lines().slice(before), err, ms: performance.now() - began };
+    return { code, said: this.lines().slice(before), err, ms };
   }
 
   /** Begins a `serve` in place of the one there was, whose lines go to the file of all, or there. */
@@ -274,9 +291,11 @@ export class Shell {
     const began = performance.now();
     const server = this.server;
     let killed: Promise<void> | undefined;
-    const over = this.at(kill ?? PATIENCE_S * 1000, () => {
-      if (server !== undefined) killed = this.kill(server);
-    });
+    const dies = () => {
+      if (server !== undefined) killed ??= this.kill(server);
+    };
+    const over = kill === undefined ? undefined : this.at(kill, dies);
+    const late = this.late(PATIENCE_S * 1000, dies);
     const told = async (): Promise<Pick<Told, "code" | "err">> => {
       const address = await this.address;
       if (address === undefined) return { code: null, err: "nobody listens" };
@@ -288,10 +307,13 @@ export class Shell {
       }
     };
     const { code, err } = await told();
-    over();
+    over?.();
+    late.over();
     await killed;
+    const ms = performance.now() - began;
+    if (late.is) return { code: LATE, said: [], err: `no answer in ${PATIENCE_S} s`, ms };
     // Without a kill nothing excuses a server that gives no answer.
-    return { code: code === null && killed === undefined ? 1 : code, said: [], err, ms: performance.now() - began };
+    return { code: code === null && killed === undefined ? 1 : code, said: [], err, ms };
   }
 
   /** Waits until `serve` has its place, the lock that it keeps as long as it lives: from then on it hears a signal. */
@@ -316,6 +338,18 @@ export class Shell {
     return false;
   }
 
+  /** Whether somebody who comes to `serve` now, and has not been there before, stands in its line: neither refused nor sent away. */
+  async letsWait(ms: number): Promise<boolean> {
+    const { hostname, port } = new URL((await this.address) ?? "http://127.0.0.1:0");
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const socket = connect({ host: hostname, port: Number(port) }, () => setTimeout(resolve, ms, true));
+    socket
+      .on("error", () => resolve(false))
+      .on("close", () => resolve(false))
+      .resume();
+    return promise.finally(() => socket.destroy());
+  }
+
   isServed(): boolean {
     return this.server?.exitCode === null && this.server.signalCode === null;
   }
@@ -333,11 +367,13 @@ export class Shell {
     return Number(this.server?.resourceUsage()?.cpuTime.total ?? 0) / 1e6;
   }
 
-  /** Ends `serve`; its exit code, none after a kill. */
-  async end(signal: "SIGKILL" | "SIGTERM"): Promise<number | null> {
+  /** Ends `serve`; its exit code, none after a kill, which is also the end of one that goes on when it is asked to end. */
+  async end(signal: "SIGKILL" | "SIGTERM", patience = PATIENCE_S * 1000): Promise<number | null> {
     if (signal === "SIGKILL" && this.server !== undefined) await this.kill(this.server);
     this.server?.kill(signal);
+    const late = setTimeout(() => this.server?.kill("SIGKILL"), patience);
     await this.server?.exited;
+    clearTimeout(late);
     return this.server?.exitCode ?? null;
   }
 
@@ -447,8 +483,8 @@ export async function worldOf(kills: Kills, shell: Shell, worlds: Asked[], most 
   for (let look = 0; look < most.looks; look++) {
     const told: Told[] = [];
     for (const a of kills.asks) {
-      const t = await shell.call(a.args, PATIENCE_S * 1000);
-      if (t.code === null) return `${JSON.stringify(a.args)} gives no answer within ${PATIENCE_S} s`;
+      const t = await shell.call(a.args);
+      if (t.code === LATE) return `${JSON.stringify(a.args)}: ${t.err}`;
       told.push(t);
     }
     const found = worlds.find((world) => answers(kills, world, told));

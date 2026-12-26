@@ -251,7 +251,7 @@ impl<'p> Around<'p> {
     }
 }
 
-fn params_of(p: &Program, d: DeclRef) -> &[Param] {
+pub(crate) fn params_of(p: &Program, d: DeclRef) -> &[Param] {
     match d {
         DeclRef::Fn(f) => &p.func(f).params,
         DeclRef::Rule(r) => &p.rule(r).params,

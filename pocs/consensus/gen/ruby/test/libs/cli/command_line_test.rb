@@ -4,6 +4,7 @@
 # built into.
 # The same in every app that uses `cli`; change the library, not this file.
 
+require "delegate"
 require "minitest/autorun"
 require "stringio"
 require "tmpdir"
@@ -44,30 +45,54 @@ module Libs
 
       def test_an_unknown_command_is_a_usage_error
         code, out, err = run_app("no-such-command")
-        assert_equal [USAGE, "", "error: unknown command \"no-such-command\"\n"], [code, out, err]
+        said = table.commands.any?(&:hides) ? "argument 1: unknown command" : "unknown command \"no-such-command\""
+        assert_equal [USAGE, "", "error: #{said}\n"], [code, out, err]
       end
 
       def test_an_unknown_flag_is_a_usage_error
-        command = table.commands.first
-        code, out, err = run_app(command.name, "--no-such-flag")
-        assert_equal [USAGE, "", "error: unknown flag --no-such-flag\n"], [code, out, err]
+        table.commands.each do |command|
+          code, out, err = run_app(command.name, "--no-such-flag")
+          said = command.hides ? "argument 2: unknown flag" : "unknown flag --no-such-flag"
+          assert_equal [USAGE, "", "error: #{said}\n"], [code, out, err]
+        end
       end
 
       def test_a_missing_positional_is_named
-        command = table.commands.find { |c| !c.positionals.empty? } or skip("no command takes a positional argument")
-        code, _, err = run_app(command.name)
-        assert_equal [USAGE, "error: missing #{command.positionals.first.shown}\n"], [code, err]
+        table.commands.reject { |command| command.positionals.empty? }.each do |command|
+          code, _, err = run_app(command.name)
+          assert_equal [USAGE, "error: missing #{command.positionals.first.shown}\n"], [code, err]
+        end
+      end
+
+      # A rule that calls itself, and nothing ends that.
+      class Endless < SimpleDelegator
+        def call(args) = call(args).nil?
+      end
+
+      def test_a_call_without_an_end_is_told_on_one_line
+        require "libs/cli/dispatch"
+        command = table.commands.first or skip("no command")
+        out = StringIO.new
+        err = StringIO.new
+        code = Dir.mktmpdir do |dir|
+          env = { "#{App::MANIFEST.variables}_STORE" => File.join(dir, "store.json") }
+          call = Invocation.new(command: command.with(rule: Endless.new(command.rule)), args: [])
+          Dispatch.call(PROGRAM, App::MANIFEST, call, sentences: {}, env:, out:, err:)
+        end
+        assert_equal [REFUSED, ""], [code, out.string]
+        assert_match(/\Aerror: E-RUNTIME: SystemStackError at \S+:\d+\n\z/, err.string)
       end
 
       def test_a_store_that_is_not_json_is_unreadable_and_left_alone
         skip "this app has no `@store`" unless App::MANIFEST.note("store")
-        command = table.commands.find { |c| c.positionals.empty? } or skip("every command takes an argument")
         Dir.mktmpdir do |dir|
           path = File.join(dir, "store.json")
           File.write(path, "not json\n")
-          code, out, err = run_app(command.name, env: { Cli.variable(App::MANIFEST, "STORE") => path })
-          assert_equal [STORE, "", "error: store #{path}: unreadable\n"], [code, out, err]
-          assert_equal "not json\n", File.read(path)
+          table.commands.select { |command| command.positionals.empty? }.each do |command|
+            code, out, err = run_app(command.name, env: { "#{App::MANIFEST.variables}_STORE" => path })
+            assert_equal [STORE, "", "error: store #{path}: unreadable\n"], [code, out, err]
+            assert_equal "not json\n", File.read(path)
+          end
         end
       end
     end

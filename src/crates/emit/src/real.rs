@@ -3,6 +3,7 @@
 
 use spec_lang_ir::LibFrom;
 use spec_lang_lir::OutFile;
+use spec_lang_wire::shown;
 use std::io::{Error, Result};
 use std::path::{Path, PathBuf};
 
@@ -38,7 +39,7 @@ impl Real {
     /// Where it is, for a message.
     pub(crate) fn place(&self) -> String {
         match self {
-            Real::Dir(dir) => dir.display().to_string(),
+            Real::Dir(dir) => shown(dir),
             Real::Bundled(under) => format!("libs/{}", under.trim_end_matches('/')),
         }
     }
@@ -78,7 +79,7 @@ fn copy(dir: &Path, into: &str, out: &mut Vec<OutFile>) -> Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
         let name = path.file_name().and_then(|n| n.to_str());
-        let name = name.ok_or_else(|| Error::other(format!("{}: not a UTF-8 name", path.display())))?;
+        let name = name.ok_or_else(|| Error::other(format!("{}: not a UTF-8 name", shown(&path))))?;
         if name.starts_with('.') || name == "README.md" {
             continue;
         }

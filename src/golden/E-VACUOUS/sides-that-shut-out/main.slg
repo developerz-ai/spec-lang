@@ -1,0 +1,42 @@
+// `!=` twice joined by `or` holds of everything, and two ends that no number is between of nothing.
+type Door = Open | Shut | Broken;
+state door: Door = Open;
+
+rule turn(to: Door) = {
+  door = to;
+}
+
+law one_of_them(t: Trace[turn]) =
+  t.states.all(it.door != Open or it.door != Shut); //~ E-VACUOUS
+
+law one_word(t: Text) =
+  t != "a" or t != "b"; //~ E-VACUOUS
+
+law left(n: Int) =
+  n > 5 and n < 3 implies n == 4; //~ E-VACUOUS
+
+law ends(n: Int) =
+  n > 5 or n <= 5; //~ E-VACUOUS
+
+@pre(n > 5 and n < 3) //~ E-VACUOUS
+fn nobody(n: Int) -> Int = n;
+
+law not_both(b: Bool) =
+  not (b and not b); //~ E-VACUOUS
+
+law two_of_them(t: Trace[turn]) =
+  t.states.all(it.door != Open or it.door == Open or it.door == Shut); //~ E-VACUOUS
+
+law none_between(x: Float) =
+  x > 5.0 and x < 6.0 implies x != 5.0;
+
+law one_side(n: Int, m: Int) =
+  n > 5 or m <= 5 or n < 10; //~ E-VACUOUS
+
+law either(n: Int, m: Int) =
+  n > 5 or m <= 5 or n < 3;
+
+test broken = {
+  turn(Broken);
+  assert door == Broken;
+}

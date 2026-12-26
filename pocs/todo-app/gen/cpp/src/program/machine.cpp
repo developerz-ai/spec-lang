@@ -22,6 +22,14 @@ std::unique_ptr<Out> Out::clone() const {
   return std::make_unique<Out>(*this);
 }
 
+std::unique_ptr<Out> Out::goes_on() const {
+  return clone();
+}
+
+bool Out::same(const Out& other) const {
+  return typeid(*this) == typeid(other);
+}
+
 void PretendOut::line(const rt::Text& text) {
   rt::push(sent, text);
 }
@@ -34,6 +42,17 @@ std::unique_ptr<Out> PretendOut::clone() const {
   return std::make_unique<PretendOut>(*this);
 }
 
+std::unique_ptr<Out> PretendOut::goes_on() const {
+  auto next = std::make_unique<PretendOut>(*this);
+  next->sent = sent_at_first;
+  return next;
+}
+
+bool PretendOut::same(const Out& other) const {
+  const auto* that = dynamic_cast<const PretendOut*>(&other);
+  return that != nullptr && sent == that->sent;
+}
+
 Machine::Machine() {
   out = std::make_unique<PretendOut>();
   world.next_no = 1_i;
@@ -42,6 +61,10 @@ Machine::Machine() {
              std::ranges::all_of(world.tasks, [](const auto& entry) { return valid(entry.second); })),
             "the initial value of todo.board.tasks");
   rt::claim(slg_program::todo::model::valid_task_no(world.next_no), "the initial value of todo.board.next_no");
+}
+
+bool Machine::take_over(const Machine& end, const Machine& began, const std::vector<int>& own) {
+  return (rt::among(own, 0) || rt::takes(out, end.out, began.out));
 }
 
 }  // namespace program

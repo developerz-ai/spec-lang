@@ -7,6 +7,7 @@
 #   after      those that do
 #   stop       ends the run when the toolchain does not build: that is what is wrong, and nothing else says more
 #   check      the one check to require: red when any of the above is
+#   run        `bin/try --run`: one command on one system, and none of the others
 #   tidy       says what ran, what was trusted and how long it took beside the last runs; takes away what those built
 name: ci
 
@@ -31,6 +32,22 @@ on:
         description: A ref whose green verdicts count here too, like refs/pull/1/merge
         type: string
         default: ""
+      run:
+        description: This command, and nothing of the gate; bin/try --run
+        type: string
+        default: ""
+      "on":
+        description: The machine for it
+        type: string
+        default: ubuntu-24.04
+      minutes:
+        description: So long it may take
+        type: string
+        default: "30"
+      keep:
+        description: Files and folders it leaves that are brought back, a line each
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -48,6 +65,7 @@ env:
 
 jobs:
   scope:
+    if: inputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -75,6 +93,7 @@ jobs:
           compiler: ${{ steps.scope.outputs.compiler }}
 
   toolchain:
+    if: inputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -163,7 +182,7 @@ jobs:
 
   check:
     needs: [scope, toolchain, now, after]
-    if: always()
+    if: always() && inputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -186,6 +205,70 @@ jobs:
           expect now "$NOW" "$([[ $NOW_LEGS == '[]' ]] && echo no || echo yes)"
           expect after "$AFTER" "$([[ $AFTER_LEGS == '[]' ]] && echo no || echo yes)"
           exit "$fail"
+
+  # `bin/try --run`: one command on one system, with what the legs have, and nothing of the gate.
+  run:
+    if: inputs.run != ''
+    runs-on: ${{ inputs.on }}
+    timeout-minutes: 180 # the command has a limit of its own, and what it needs is there in a few
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: ${{ runner.os != 'Linux' }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv tool install --quiet clang-format==22.1.8
+      - run: rustup toolchain install # the version rust-toolchain.toml pins
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: nextest@0.9.152
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - run: echo "SPEC_LANG=$(bin/toolchain)" >> "$GITHUB_ENV"
+        env:
+          CARGO_INCREMENTAL: "0"
+      - name: the command
+        timeout-minutes: ${{ fromJSON(inputs.minutes) }}
+        env:
+          RUN: ${{ inputs.run }}
+          CARGO_INCREMENTAL: "0"
+        run: |
+          mkdir -p tmp/run
+          code=0
+          bash -c "$RUN" 2>&1 | tee tmp/run/output || code=$?
+          echo "$code" > tmp/run/code
+          exit "$code"
+      - name: what is kept
+        if: always()
+        env:
+          KEEP: ${{ inputs.keep }}
+        run: |
+          [ -f tmp/run/output ] || exit 0
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            [ -e "$path" ] || { echo "nothing to keep at $path"; continue; }
+            mkdir -p tmp/run/kept
+            tar -cf - -- "$path" | tar -xf - -C tmp/run/kept
+          done <<< "$KEEP" | tee -a tmp/run/output
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run
+          path: tmp/run
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: ignore
 
   # No verdict hangs on this one, and nothing waits for it.
   tidy:

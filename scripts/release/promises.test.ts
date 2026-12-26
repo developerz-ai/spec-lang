@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { undescribed, unshown } from "./promised.ts";
-import { added, broken, options, ownCommands, ownFlags, type Promises, signatures, tools, written } from "./promises.ts";
+import { added, broken, options, ownCommands, ownFlags, type Promises, signatures, tools, withNumbers, written } from "./promises.ts";
 import { forms, type Seen, see } from "./replies.ts";
 
-const none: Promises = { version: "1.0.0", codes: [], reserved: [], names: {}, notes: {}, options: {}, tools: {}, replies: {} };
+const none: Promises = { version: "1.0.0", codes: [], reserved: [], names: {}, kinds: [], notes: {}, options: {}, tools: {}, replies: {} };
 
 describe("the sources have", () => {
   const now = written();
@@ -16,9 +16,11 @@ describe("the sources have", () => {
     expect(now.codes.length).toBeGreaterThan(50);
     expect(now.codes).toContain("E-PARSE");
     expect(now.reserved).toContain("if");
+    expect(now.reserved).toContain("true");
     expect(now.names["List.max"]).toBe("@fails(Missing) fn max[K: Key](f: T -> K = it) -> T");
     expect(now.names["cli: out.line"]).toBe("@uses(out.write) rule line(text: Text)");
     expect(now.names.next_every).toBeUndefined();
+    expect(now.kinds).toEqual(expect.arrayContaining(["flow", "rule", "type"]));
     expect(now.notes["@guard"]).toEqual(["rule", "task"]);
     expect(now.notes["@place"]).toBeUndefined();
     expect(now.tools.edit?.arguments["edits[].op"]).toContain("rename");
@@ -190,6 +192,24 @@ describe("what a major version promises", () => {
       "test: the key d[] is gone",
       "the answer view is gone",
     ]);
+  });
+});
+
+describe("a number that comes out whole", () => {
+  const seconds = (kind: string, key = "built?"): Promises => ({ ...none, replies: { bench: { [key]: kind } } });
+
+  it("breaks no promise, and a whole number that is none any more does", () => {
+    expect(broken(seconds("number"), seconds("int"))).toEqual([]);
+    expect(broken(seconds("null|number"), seconds("int|null"))).toEqual([]);
+    expect(broken(seconds("int"), seconds("number"))).toEqual(["bench: built was int and is number"]);
+    expect(broken(seconds("number"), seconds("text"))).toEqual(["bench: built was number and is text"]);
+  });
+
+  it("is written down as what it was promised to be", () => {
+    expect(withNumbers(seconds("number"), seconds("int"))).toEqual(seconds("number"));
+    expect(withNumbers(seconds("null|number"), seconds("int|null", "built"))).toEqual(seconds("null|number", "built"));
+    expect(withNumbers(seconds("int"), seconds("int"))).toEqual(seconds("int"));
+    expect(withNumbers(undefined, seconds("int"))).toEqual(seconds("int"));
   });
 });
 

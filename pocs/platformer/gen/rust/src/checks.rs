@@ -8,14 +8,14 @@ use crate::machine::{Draw, Trace};
 use std::collections::BTreeSet;
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.past_the_first_ledge`.
-fn given_34_0(m: &mut Machine) -> R<()> {
+fn given_35_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.past_the_first_ledge`.
-fn given_34_1(m: &mut Machine) -> R<()> {
+fn given_35_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(1090, 0, 0)?,
         None,
@@ -30,14 +30,14 @@ fn given_34_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.running_at_the_step`.
-fn given_35_0(m: &mut Machine) -> R<()> {
+fn given_36_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.running_at_the_step`.
-fn given_35_1(m: &mut Machine) -> R<()> {
+fn given_36_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(2400, 0, 0)?,
         Some(crate::hop::geom::Vec3::new(16, 0, 0)?),
@@ -52,7 +52,7 @@ fn given_35_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.under_a_low_ceiling`.
-fn given_36_0(m: &mut Machine) -> R<()> {
+fn given_37_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Level::new(
         String::from("box"),
         crate::hop::geom::Vec3::new(0, 0, 0)?,
@@ -82,7 +82,7 @@ fn given_36_0(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.under_a_low_ceiling`.
-fn given_36_1(m: &mut Machine) -> R<()> {
+fn given_37_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(0, 0, 0)?,
         None,
@@ -97,14 +97,14 @@ fn given_36_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.riding_the_mover`.
-fn given_37_0(m: &mut Machine) -> R<()> {
+fn given_38_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::ridge()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.riding_the_mover`.
-fn given_37_1(m: &mut Machine) -> R<()> {
+fn given_38_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(1600, 0, 0)?,
         None,
@@ -119,14 +119,14 @@ fn given_37_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.above_the_mover`.
-fn given_38_0(m: &mut Machine) -> R<()> {
+fn given_39_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::ridge()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.above_the_mover`.
-fn given_38_1(m: &mut Machine) -> R<()> {
+fn given_39_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(1600, 200, 0)?,
         None,
@@ -141,14 +141,44 @@ fn given_38_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.at_the_third_gem`.
-fn given_39_0(m: &mut Machine) -> R<()> {
+fn given_40_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.at_the_third_gem`.
-fn given_39_1(m: &mut Machine) -> R<()> {
+fn given_40_1(m: &mut Machine) -> R<()> {
+    let v = crate::hop::model::Player::new(
+        crate::hop::geom::Vec3::new(4608, 0, 0)?,
+        None,
+        Some(true),
+        None,
+        None,
+        None,
+        None,
+    )?;
+    m.world.player = v;
+    Ok(())
+}
+
+/// `@given(hop.world.stage -> ..)` of `hop.world.at_the_third_gem_with_one_life`.
+fn given_41_0(m: &mut Machine) -> R<()> {
+    let v = crate::hop::levels::meadow()?.to_owned();
+    m.world.stage = v;
+    Ok(())
+}
+
+/// `@given(hop.world.lives -> ..)` of `hop.world.at_the_third_gem_with_one_life`.
+fn given_41_1(m: &mut Machine) -> R<()> {
+    let v = 1;
+    rt::claim(crate::conform::range_0_3(&v)?, "the `@given` value of hop.world.lives")?;
+    m.world.lives = v;
+    Ok(())
+}
+
+/// `@given(hop.world.player -> ..)` of `hop.world.at_the_third_gem_with_one_life`.
+fn given_41_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(4608, 0, 0)?,
         None,
@@ -163,14 +193,14 @@ fn given_39_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.under_the_first_gem`.
-fn given_40_0(m: &mut Machine) -> R<()> {
+fn given_42_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.under_the_first_gem`.
-fn given_40_1(m: &mut Machine) -> R<()> {
+fn given_42_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(2048, 0, 0)?,
         None,
@@ -185,14 +215,14 @@ fn given_40_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.falling_on_the_crawler`.
-fn given_41_0(m: &mut Machine) -> R<()> {
+fn given_43_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.crawlers -> ..)` of `hop.world.falling_on_the_crawler`.
-fn given_41_1(m: &mut Machine) -> R<()> {
+fn given_43_1(m: &mut Machine) -> R<()> {
     let v = rt::map_of(
         vec![
             (
@@ -213,7 +243,7 @@ fn given_41_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.falling_on_the_crawler`.
-fn given_41_2(m: &mut Machine) -> R<()> {
+fn given_43_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(3072, 400, 0)?,
         Some(crate::hop::geom::Vec3::new(0, -20, 0)?),
@@ -228,14 +258,14 @@ fn given_41_2(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.running_at_the_crawler`.
-fn given_42_0(m: &mut Machine) -> R<()> {
+fn given_44_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.crawlers -> ..)` of `hop.world.running_at_the_crawler`.
-fn given_42_1(m: &mut Machine) -> R<()> {
+fn given_44_1(m: &mut Machine) -> R<()> {
     let v = rt::map_of(
         vec![
             (
@@ -256,7 +286,7 @@ fn given_42_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.running_at_the_crawler`.
-fn given_42_2(m: &mut Machine) -> R<()> {
+fn given_44_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(2900, 256, 0)?,
         Some(crate::hop::geom::Vec3::new(16, 0, 0)?),
@@ -271,14 +301,14 @@ fn given_42_2(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.between_two_crawlers_at_the_flag`.
-fn given_43_0(m: &mut Machine) -> R<()> {
+fn given_45_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.crawlers -> ..)` of `hop.world.between_two_crawlers_at_the_flag`.
-fn given_43_1(m: &mut Machine) -> R<()> {
+fn given_45_1(m: &mut Machine) -> R<()> {
     let v = rt::map_of(
         vec![
             (
@@ -310,7 +340,7 @@ fn given_43_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.between_two_crawlers_at_the_flag`.
-fn given_43_2(m: &mut Machine) -> R<()> {
+fn given_45_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(5050, 0, 0)?,
         None,
@@ -325,14 +355,14 @@ fn given_43_2(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.falling_onto_the_line`.
-fn given_44_0(m: &mut Machine) -> R<()> {
+fn given_46_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.falling_onto_the_line`.
-fn given_44_1(m: &mut Machine) -> R<()> {
+fn given_46_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(1280, -2002, 0)?,
         Some(crate::hop::geom::Vec3::new(0, -44, 0)?),
@@ -347,14 +377,14 @@ fn given_44_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out`.
-fn given_45_0(m: &mut Machine) -> R<()> {
+fn given_47_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.about_to_fall_out`.
-fn given_45_1(m: &mut Machine) -> R<()> {
+fn given_47_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(1280, -2040, 0)?,
         Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
@@ -369,14 +399,14 @@ fn given_45_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out_for_the_last_time`.
-fn given_46_0(m: &mut Machine) -> R<()> {
+fn given_48_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.lives -> ..)` of `hop.world.about_to_fall_out_for_the_last_time`.
-fn given_46_1(m: &mut Machine) -> R<()> {
+fn given_48_1(m: &mut Machine) -> R<()> {
     let v = 1;
     rt::claim(crate::conform::range_0_3(&v)?, "the `@given` value of hop.world.lives")?;
     m.world.lives = v;
@@ -384,57 +414,6 @@ fn given_46_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.about_to_fall_out_for_the_last_time`.
-fn given_46_2(m: &mut Machine) -> R<()> {
-    let v = crate::hop::model::Player::new(
-        crate::hop::geom::Vec3::new(1280, -2040, 0)?,
-        Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
-        None,
-        None,
-        None,
-        None,
-        None,
-    )?;
-    m.world.player = v;
-    Ok(())
-}
-
-/// `@given(hop.world.stage -> ..)` of `hop.world.beside_the_flag`.
-fn given_47_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?.to_owned();
-    m.world.stage = v;
-    Ok(())
-}
-
-/// `@given(hop.world.player -> ..)` of `hop.world.beside_the_flag`.
-fn given_47_1(m: &mut Machine) -> R<()> {
-    let v = crate::hop::model::Player::new(
-        crate::hop::geom::Vec3::new(5000, 0, 0)?,
-        None,
-        Some(true),
-        None,
-        None,
-        None,
-        None,
-    )?;
-    m.world.player = v;
-    Ok(())
-}
-
-/// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
-fn given_48_0(m: &mut Machine) -> R<()> {
-    let v = crate::hop::levels::meadow()?.to_owned();
-    m.world.stage = v;
-    Ok(())
-}
-
-/// `@given(hop.world.taken -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
-fn given_48_1(m: &mut Machine) -> R<()> {
-    let v = BTreeSet::from([1]);
-    m.world.taken = v;
-    Ok(())
-}
-
-/// `@given(hop.world.player -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
 fn given_48_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(1280, -2040, 0)?,
@@ -449,15 +428,66 @@ fn given_48_2(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// `@given(hop.world.stage -> ..)` of `hop.world.rising_beside_the_crawler`.
+/// `@given(hop.world.stage -> ..)` of `hop.world.beside_the_flag`.
 fn given_49_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
-/// `@given(hop.world.crawlers -> ..)` of `hop.world.rising_beside_the_crawler`.
+/// `@given(hop.world.player -> ..)` of `hop.world.beside_the_flag`.
 fn given_49_1(m: &mut Machine) -> R<()> {
+    let v = crate::hop::model::Player::new(
+        crate::hop::geom::Vec3::new(5000, 0, 0)?,
+        None,
+        Some(true),
+        None,
+        None,
+        None,
+        None,
+    )?;
+    m.world.player = v;
+    Ok(())
+}
+
+/// `@given(hop.world.stage -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
+fn given_50_0(m: &mut Machine) -> R<()> {
+    let v = crate::hop::levels::meadow()?.to_owned();
+    m.world.stage = v;
+    Ok(())
+}
+
+/// `@given(hop.world.taken -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
+fn given_50_1(m: &mut Machine) -> R<()> {
+    let v = BTreeSet::from([1]);
+    m.world.taken = v;
+    Ok(())
+}
+
+/// `@given(hop.world.player -> ..)` of `hop.world.about_to_fall_out_holding_a_gem`.
+fn given_50_2(m: &mut Machine) -> R<()> {
+    let v = crate::hop::model::Player::new(
+        crate::hop::geom::Vec3::new(1280, -2040, 0)?,
+        Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
+        None,
+        None,
+        None,
+        None,
+        None,
+    )?;
+    m.world.player = v;
+    Ok(())
+}
+
+/// `@given(hop.world.stage -> ..)` of `hop.world.rising_beside_the_crawler`.
+fn given_51_0(m: &mut Machine) -> R<()> {
+    let v = crate::hop::levels::meadow()?.to_owned();
+    m.world.stage = v;
+    Ok(())
+}
+
+/// `@given(hop.world.crawlers -> ..)` of `hop.world.rising_beside_the_crawler`.
+fn given_51_1(m: &mut Machine) -> R<()> {
     let v = rt::map_of(
         vec![
             (
@@ -478,7 +508,7 @@ fn given_49_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.rising_beside_the_crawler`.
-fn given_49_2(m: &mut Machine) -> R<()> {
+fn given_51_2(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(2920, 330, 0)?,
         Some(crate::hop::geom::Vec3::new(0, 20, 0)?),
@@ -493,14 +523,14 @@ fn given_49_2(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.under_the_mover`.
-fn given_50_0(m: &mut Machine) -> R<()> {
+fn given_52_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::ridge()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.under_the_mover`.
-fn given_50_1(m: &mut Machine) -> R<()> {
+fn given_52_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(1600, -200, 0)?,
         None,
@@ -515,14 +545,14 @@ fn given_50_1(m: &mut Machine) -> R<()> {
 }
 
 /// `@given(hop.world.stage -> ..)` of `hop.world.falling_fast_onto_the_floor`.
-fn given_51_0(m: &mut Machine) -> R<()> {
+fn given_53_0(m: &mut Machine) -> R<()> {
     let v = crate::hop::levels::meadow()?.to_owned();
     m.world.stage = v;
     Ok(())
 }
 
 /// `@given(hop.world.player -> ..)` of `hop.world.falling_fast_onto_the_floor`.
-fn given_51_1(m: &mut Machine) -> R<()> {
+fn given_53_1(m: &mut Machine) -> R<()> {
     let v = crate::hop::model::Player::new(
         crate::hop::geom::Vec3::new(0, 400, 0)?,
         Some(crate::hop::geom::Vec3::new(0, -48, 0)?),
@@ -1767,13 +1797,13 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     TestDecl {
         name: "hop.tests.moves.a_jump_just_after_the_edge_still_counts",
         has_params: false,
-        given: &[Given::Test(34)],
+        given: &[Given::Test(35)],
         run: crate::hop::tests::moves::a_jump_just_after_the_edge_still_counts,
     },
     TestDecl {
         name: "hop.tests.moves.a_jump_counts_for_so_long",
         has_params: true,
-        given: &[Given::Test(34)],
+        given: &[Given::Test(35)],
         run: |_| Err(
             rt::stop("E-TYPE-MISMATCH", "a test with parameters has no one end world"),
         ),
@@ -1781,43 +1811,43 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     TestDecl {
         name: "hop.tests.moves.one_edge_one_jump",
         has_params: false,
-        given: &[Given::Test(34)],
+        given: &[Given::Test(35)],
         run: crate::hop::tests::moves::one_edge_one_jump,
     },
     TestDecl {
         name: "hop.tests.moves.a_wall_stops_the_body_flush",
         has_params: false,
-        given: &[Given::Test(35)],
+        given: &[Given::Test(36)],
         run: crate::hop::tests::moves::a_wall_stops_the_body_flush,
     },
     TestDecl {
         name: "hop.tests.moves.a_ceiling_stops_a_jump",
         has_params: false,
-        given: &[Given::Test(36)],
+        given: &[Given::Test(37)],
         run: crate::hop::tests::moves::a_ceiling_stops_a_jump,
     },
     TestDecl {
         name: "hop.tests.moves.a_rider_moves_with_the_mover",
         has_params: false,
-        given: &[Given::Test(37)],
+        given: &[Given::Test(38)],
         run: crate::hop::tests::moves::a_rider_moves_with_the_mover,
     },
     TestDecl {
         name: "hop.tests.moves.a_mover_catches_a_falling_body",
         has_params: false,
-        given: &[Given::Test(38)],
+        given: &[Given::Test(39)],
         run: crate::hop::tests::moves::a_mover_catches_a_falling_body,
     },
     TestDecl {
         name: "hop.tests.moves.a_mover_never_catches_from_below",
         has_params: false,
-        given: &[Given::Test(50)],
+        given: &[Given::Test(52)],
         run: crate::hop::tests::moves::a_mover_never_catches_from_below,
     },
     TestDecl {
         name: "hop.tests.moves.a_fast_fall_lands",
         has_params: false,
-        given: &[Given::Test(51)],
+        given: &[Given::Test(53)],
         run: crate::hop::tests::moves::a_fast_fall_lands,
     },
     TestDecl {
@@ -1835,67 +1865,73 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     TestDecl {
         name: "hop.tests.touches.a_gem_is_taken_once",
         has_params: false,
-        given: &[Given::Test(39)],
+        given: &[Given::Test(40)],
         run: crate::hop::tests::touches::a_gem_is_taken_once,
+    },
+    TestDecl {
+        name: "hop.tests.touches.a_gem_gives_no_life",
+        has_params: false,
+        given: &[Given::Test(41)],
+        run: crate::hop::tests::touches::a_gem_gives_no_life,
     },
     TestDecl {
         name: "hop.tests.touches.a_gem_is_not_taken_from_below",
         has_params: false,
-        given: &[Given::Test(40)],
+        given: &[Given::Test(42)],
         run: crate::hop::tests::touches::a_gem_is_not_taken_from_below,
     },
     TestDecl {
         name: "hop.tests.touches.a_fall_keeps_the_gems",
         has_params: false,
-        given: &[Given::Test(48)],
+        given: &[Given::Test(50)],
         run: crate::hop::tests::touches::a_fall_keeps_the_gems,
     },
     TestDecl {
         name: "hop.tests.touches.rising_into_a_crawler_hurts",
         has_params: false,
-        given: &[Given::Test(49)],
+        given: &[Given::Test(51)],
         run: crate::hop::tests::touches::rising_into_a_crawler_hurts,
     },
     TestDecl {
         name: "hop.tests.touches.a_stomp_removes_the_crawler",
         has_params: false,
-        given: &[Given::Test(41)],
+        given: &[Given::Test(43)],
         run: crate::hop::tests::touches::a_stomp_removes_the_crawler,
     },
     TestDecl {
         name: "hop.tests.touches.a_crawler_hurts_from_the_side",
         has_params: false,
-        given: &[Given::Test(42)],
+        given: &[Given::Test(44)],
         run: crate::hop::tests::touches::a_crawler_hurts_from_the_side,
     },
     TestDecl {
         name: "hop.tests.touches.one_tick_costs_one_life",
         has_params: false,
-        given: &[Given::Test(43)],
+        given: &[Given::Test(45)],
         run: crate::hop::tests::touches::one_tick_costs_one_life,
     },
     TestDecl {
         name: "hop.tests.touches.the_line_itself_is_no_fall",
         has_params: false,
-        given: &[Given::Test(44)],
+        given: &[Given::Test(46)],
         run: crate::hop::tests::touches::the_line_itself_is_no_fall,
     },
     TestDecl {
         name: "hop.tests.touches.falling_out_costs_a_life",
         has_params: false,
-        given: &[Given::Test(45)],
+        given: &[Given::Test(47)],
         run: crate::hop::tests::touches::falling_out_costs_a_life,
     },
     TestDecl {
         name: "hop.tests.touches.the_last_life_ends_the_game",
         has_params: false,
-        given: &[Given::Test(46)],
+        given: &[Given::Test(48)],
         run: crate::hop::tests::touches::the_last_life_ends_the_game,
     },
     TestDecl {
         name: "hop.tests.touches.reaching_the_flag_wins",
         has_params: false,
-        given: &[Given::Test(47)],
+        given: &[Given::Test(49)],
         run: crate::hop::tests::touches::reaching_the_flag_wins,
     },
     TestDecl {
@@ -1907,52 +1943,62 @@ pub static TESTS: &[TestDecl<Machine>] = &[
     TestDecl {
         name: "hop.world.past_the_first_ledge",
         has_params: false,
-        given: &[Given::State(given_34_0), Given::State(given_34_1)],
+        given: &[Given::State(given_35_0), Given::State(given_35_1)],
         run: crate::hop::world::past_the_first_ledge,
     },
     TestDecl {
         name: "hop.world.running_at_the_step",
         has_params: false,
-        given: &[Given::State(given_35_0), Given::State(given_35_1)],
+        given: &[Given::State(given_36_0), Given::State(given_36_1)],
         run: crate::hop::world::running_at_the_step,
     },
     TestDecl {
         name: "hop.world.under_a_low_ceiling",
         has_params: false,
-        given: &[Given::State(given_36_0), Given::State(given_36_1)],
+        given: &[Given::State(given_37_0), Given::State(given_37_1)],
         run: crate::hop::world::under_a_low_ceiling,
     },
     TestDecl {
         name: "hop.world.riding_the_mover",
         has_params: false,
-        given: &[Given::State(given_37_0), Given::State(given_37_1)],
+        given: &[Given::State(given_38_0), Given::State(given_38_1)],
         run: crate::hop::world::riding_the_mover,
     },
     TestDecl {
         name: "hop.world.above_the_mover",
         has_params: false,
-        given: &[Given::State(given_38_0), Given::State(given_38_1)],
+        given: &[Given::State(given_39_0), Given::State(given_39_1)],
         run: crate::hop::world::above_the_mover,
     },
     TestDecl {
         name: "hop.world.at_the_third_gem",
         has_params: false,
-        given: &[Given::State(given_39_0), Given::State(given_39_1)],
+        given: &[Given::State(given_40_0), Given::State(given_40_1)],
         run: crate::hop::world::at_the_third_gem,
+    },
+    TestDecl {
+        name: "hop.world.at_the_third_gem_with_one_life",
+        has_params: false,
+        given: &[
+            Given::State(given_41_0),
+            Given::State(given_41_1),
+            Given::State(given_41_2),
+        ],
+        run: crate::hop::world::at_the_third_gem_with_one_life,
     },
     TestDecl {
         name: "hop.world.under_the_first_gem",
         has_params: false,
-        given: &[Given::State(given_40_0), Given::State(given_40_1)],
+        given: &[Given::State(given_42_0), Given::State(given_42_1)],
         run: crate::hop::world::under_the_first_gem,
     },
     TestDecl {
         name: "hop.world.falling_on_the_crawler",
         has_params: false,
         given: &[
-            Given::State(given_41_0),
-            Given::State(given_41_1),
-            Given::State(given_41_2),
+            Given::State(given_43_0),
+            Given::State(given_43_1),
+            Given::State(given_43_2),
         ],
         run: crate::hop::world::falling_on_the_crawler,
     },
@@ -1960,9 +2006,9 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         name: "hop.world.running_at_the_crawler",
         has_params: false,
         given: &[
-            Given::State(given_42_0),
-            Given::State(given_42_1),
-            Given::State(given_42_2),
+            Given::State(given_44_0),
+            Given::State(given_44_1),
+            Given::State(given_44_2),
         ],
         run: crate::hop::world::running_at_the_crawler,
     },
@@ -1970,47 +2016,47 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         name: "hop.world.between_two_crawlers_at_the_flag",
         has_params: false,
         given: &[
-            Given::State(given_43_0),
-            Given::State(given_43_1),
-            Given::State(given_43_2),
+            Given::State(given_45_0),
+            Given::State(given_45_1),
+            Given::State(given_45_2),
         ],
         run: crate::hop::world::between_two_crawlers_at_the_flag,
     },
     TestDecl {
         name: "hop.world.falling_onto_the_line",
         has_params: false,
-        given: &[Given::State(given_44_0), Given::State(given_44_1)],
+        given: &[Given::State(given_46_0), Given::State(given_46_1)],
         run: crate::hop::world::falling_onto_the_line,
     },
     TestDecl {
         name: "hop.world.about_to_fall_out",
         has_params: false,
-        given: &[Given::State(given_45_0), Given::State(given_45_1)],
+        given: &[Given::State(given_47_0), Given::State(given_47_1)],
         run: crate::hop::world::about_to_fall_out,
     },
     TestDecl {
         name: "hop.world.about_to_fall_out_for_the_last_time",
         has_params: false,
         given: &[
-            Given::State(given_46_0),
-            Given::State(given_46_1),
-            Given::State(given_46_2),
+            Given::State(given_48_0),
+            Given::State(given_48_1),
+            Given::State(given_48_2),
         ],
         run: crate::hop::world::about_to_fall_out_for_the_last_time,
     },
     TestDecl {
         name: "hop.world.beside_the_flag",
         has_params: false,
-        given: &[Given::State(given_47_0), Given::State(given_47_1)],
+        given: &[Given::State(given_49_0), Given::State(given_49_1)],
         run: crate::hop::world::beside_the_flag,
     },
     TestDecl {
         name: "hop.world.about_to_fall_out_holding_a_gem",
         has_params: false,
         given: &[
-            Given::State(given_48_0),
-            Given::State(given_48_1),
-            Given::State(given_48_2),
+            Given::State(given_50_0),
+            Given::State(given_50_1),
+            Given::State(given_50_2),
         ],
         run: crate::hop::world::about_to_fall_out_holding_a_gem,
     },
@@ -2018,22 +2064,22 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         name: "hop.world.rising_beside_the_crawler",
         has_params: false,
         given: &[
-            Given::State(given_49_0),
-            Given::State(given_49_1),
-            Given::State(given_49_2),
+            Given::State(given_51_0),
+            Given::State(given_51_1),
+            Given::State(given_51_2),
         ],
         run: crate::hop::world::rising_beside_the_crawler,
     },
     TestDecl {
         name: "hop.world.under_the_mover",
         has_params: false,
-        given: &[Given::State(given_50_0), Given::State(given_50_1)],
+        given: &[Given::State(given_52_0), Given::State(given_52_1)],
         run: crate::hop::world::under_the_mover,
     },
     TestDecl {
         name: "hop.world.falling_fast_onto_the_floor",
         has_params: false,
-        given: &[Given::State(given_51_0), Given::State(given_51_1)],
+        given: &[Given::State(given_53_0), Given::State(given_53_1)],
         run: crate::hop::world::falling_fast_onto_the_floor,
     },
 ];
@@ -3760,48 +3806,52 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Test(22),
     },
     Check {
-        name: "hop.tests.touches.a_gem_is_not_taken_from_below",
+        name: "hop.tests.touches.a_gem_gives_no_life",
         what: What::Test(23),
     },
     Check {
-        name: "hop.tests.touches.a_fall_keeps_the_gems",
+        name: "hop.tests.touches.a_gem_is_not_taken_from_below",
         what: What::Test(24),
     },
     Check {
-        name: "hop.tests.touches.rising_into_a_crawler_hurts",
+        name: "hop.tests.touches.a_fall_keeps_the_gems",
         what: What::Test(25),
     },
     Check {
-        name: "hop.tests.touches.a_stomp_removes_the_crawler",
+        name: "hop.tests.touches.rising_into_a_crawler_hurts",
         what: What::Test(26),
     },
     Check {
-        name: "hop.tests.touches.a_crawler_hurts_from_the_side",
+        name: "hop.tests.touches.a_stomp_removes_the_crawler",
         what: What::Test(27),
     },
     Check {
-        name: "hop.tests.touches.one_tick_costs_one_life",
+        name: "hop.tests.touches.a_crawler_hurts_from_the_side",
         what: What::Test(28),
     },
     Check {
-        name: "hop.tests.touches.the_line_itself_is_no_fall",
+        name: "hop.tests.touches.one_tick_costs_one_life",
         what: What::Test(29),
     },
     Check {
-        name: "hop.tests.touches.falling_out_costs_a_life",
+        name: "hop.tests.touches.the_line_itself_is_no_fall",
         what: What::Test(30),
     },
     Check {
-        name: "hop.tests.touches.the_last_life_ends_the_game",
+        name: "hop.tests.touches.falling_out_costs_a_life",
         what: What::Test(31),
     },
     Check {
-        name: "hop.tests.touches.reaching_the_flag_wins",
+        name: "hop.tests.touches.the_last_life_ends_the_game",
         what: What::Test(32),
     },
     Check {
-        name: "hop.tests.touches.starting_again_resets_everything",
+        name: "hop.tests.touches.reaching_the_flag_wins",
         what: What::Test(33),
+    },
+    Check {
+        name: "hop.tests.touches.starting_again_resets_everything",
+        what: What::Test(34),
     },
     Check {
         name: "hop.world.a_fall_ends_near",
@@ -3833,74 +3883,78 @@ pub static CHECKS: &[Check<Machine>] = &[
     },
     Check {
         name: "hop.world.past_the_first_ledge",
-        what: What::Test(34),
-    },
-    Check {
-        name: "hop.world.running_at_the_step",
         what: What::Test(35),
     },
     Check {
-        name: "hop.world.under_a_low_ceiling",
+        name: "hop.world.running_at_the_step",
         what: What::Test(36),
     },
     Check {
-        name: "hop.world.riding_the_mover",
+        name: "hop.world.under_a_low_ceiling",
         what: What::Test(37),
     },
     Check {
-        name: "hop.world.above_the_mover",
+        name: "hop.world.riding_the_mover",
         what: What::Test(38),
     },
     Check {
-        name: "hop.world.at_the_third_gem",
+        name: "hop.world.above_the_mover",
         what: What::Test(39),
     },
     Check {
-        name: "hop.world.under_the_first_gem",
+        name: "hop.world.at_the_third_gem",
         what: What::Test(40),
     },
     Check {
-        name: "hop.world.falling_on_the_crawler",
+        name: "hop.world.at_the_third_gem_with_one_life",
         what: What::Test(41),
     },
     Check {
-        name: "hop.world.running_at_the_crawler",
+        name: "hop.world.under_the_first_gem",
         what: What::Test(42),
     },
     Check {
-        name: "hop.world.between_two_crawlers_at_the_flag",
+        name: "hop.world.falling_on_the_crawler",
         what: What::Test(43),
     },
     Check {
-        name: "hop.world.falling_onto_the_line",
+        name: "hop.world.running_at_the_crawler",
         what: What::Test(44),
     },
     Check {
-        name: "hop.world.about_to_fall_out",
+        name: "hop.world.between_two_crawlers_at_the_flag",
         what: What::Test(45),
     },
     Check {
-        name: "hop.world.about_to_fall_out_for_the_last_time",
+        name: "hop.world.falling_onto_the_line",
         what: What::Test(46),
     },
     Check {
-        name: "hop.world.beside_the_flag",
+        name: "hop.world.about_to_fall_out",
         what: What::Test(47),
     },
     Check {
-        name: "hop.world.about_to_fall_out_holding_a_gem",
+        name: "hop.world.about_to_fall_out_for_the_last_time",
         what: What::Test(48),
     },
     Check {
-        name: "hop.world.rising_beside_the_crawler",
+        name: "hop.world.beside_the_flag",
         what: What::Test(49),
     },
     Check {
-        name: "hop.world.under_the_mover",
+        name: "hop.world.about_to_fall_out_holding_a_gem",
         what: What::Test(50),
     },
     Check {
-        name: "hop.world.falling_fast_onto_the_floor",
+        name: "hop.world.rising_beside_the_crawler",
         what: What::Test(51),
+    },
+    Check {
+        name: "hop.world.under_the_mover",
+        what: What::Test(52),
+    },
+    Check {
+        name: "hop.world.falling_fast_onto_the_floor",
+        what: What::Test(53),
     },
 ];

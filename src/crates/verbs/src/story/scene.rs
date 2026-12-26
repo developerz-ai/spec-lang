@@ -4,6 +4,7 @@
 use super::english::{English, listed, words};
 use super::{Line, Word};
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 use std::collections::BTreeSet;
 
 pub(super) struct Scene<'p> {
@@ -18,9 +19,14 @@ pub(super) struct Scene<'p> {
 }
 
 impl<'p> Scene<'p> {
-    pub(super) fn of(p: &'p Program, t: TestId) -> Scene<'p> {
-        let mut scene =
-            Scene { english: English::of(p), lines: Vec::new(), told: BTreeSet::new(), rules: Vec::new(), at: None };
+    pub(super) fn of(program: &'p Checked, t: TestId) -> Scene<'p> {
+        let mut scene = Scene {
+            english: English::of(program),
+            lines: Vec::new(),
+            told: BTreeSet::new(),
+            rules: Vec::new(),
+            at: None,
+        };
         scene.test(t, 0, true);
         scene
     }
@@ -111,7 +117,7 @@ impl<'p> Scene<'p> {
                             ExprKind::Unit => "it is done".into(),
                             _ => format!("it gives {}", e.expr(v)),
                         },
-                        Expect::Fail(f) => self.refusal(f),
+                        Expect::Fail(f) => e.expected(f),
                     };
                     self.say(depth, Word::Then, gives);
                 }
@@ -168,11 +174,6 @@ impl<'p> Scene<'p> {
             self.rules.push(*r);
         }
         Some(self.english.call(*r, args))
-    }
-
-    fn refusal(&self, f: &Failure) -> String {
-        let data: Vec<String> = f.args.iter().flatten().map(|a| self.english.expr(a)).collect();
-        self.english.refused(&f.error.name, &data)
     }
 }
 

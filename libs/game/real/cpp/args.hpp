@@ -37,9 +37,6 @@ Parsed parse(const rt::meta::App& app, const std::vector<std::string_view>& args
 
 std::string help_text(const rt::meta::App& app);
 
-// `@bin(name)`, or the app's name.
-std::string bin_of(const rt::meta::App& app);
-
 }  // namespace lib::game
 
 #endif  // LIB_GAME_ARGS_HPP

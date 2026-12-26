@@ -1,0 +1,65 @@
+[
+  {
+    "name": "every address that is written plainly is public",
+    "file": "contract.slg",
+    "from": "return not KEPT_4.any(it.holds(read_4(host)));",
+    "to": "return true;",
+    "checks": ["hosts.only_a_plain_address_is_public"]
+  },
+  {
+    "name": "a number may begin with a zero",
+    "file": "contract.slg",
+    "from": "re\"((\\d|[1-9]\\d|",
+    "to": "re\"((\\d|\\d\\d|",
+    "checks": ["hosts.no_number_has_a_zero_before_it_or_is_past_a_byte"]
+  },
+  {
+    "name": "`::` cannot stand for one group",
+    "file": "contract.slg",
+    "from": "halves.size == 2 and left_out > 0;",
+    "to": "halves.size == 2 and left_out > 1;",
+    "checks": ["hosts.every_spelling_of_an_ipv6_address_says_the_same"]
+  },
+  {
+    "name": "an IPv4 address may end an IPv6 one",
+    "file": "contract.slg",
+    "from": "re\"\\[[0-9A-Fa-f:]+\\]\";\nconst GROUP: Regex = re\"[0-9a-f]{1,4}\";",
+    "to": "re\"\\[[0-9A-Fa-f:.]+\\]\";\nconst GROUP: Regex = re\"[0-9a-f.]{1,15}\";",
+    "checks": ["hosts.no_ipv6_address_ends_in_an_ipv4_one"]
+  },
+  {
+    "name": "the last part of a name is in small letters",
+    "file": "contract.slg",
+    "from": "[A-Za-z]{2,}|",
+    "to": "[a-z]{2,}|",
+    "checks": ["hosts.the_case_of_a_name_says_nothing"]
+  },
+  {
+    "name": "the first part of a name is looked up, not the last",
+    "file": "contract.slg",
+    "from": "labels.last in KEPT_NAMES",
+    "to": "labels.first in KEPT_NAMES",
+    "checks": ["hosts.a_name_under_a_kept_one_is_not_public"]
+  },
+  {
+    "name": "a part of a name may begin and end with `-`",
+    "file": "contract.slg",
+    "from": "re\"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+(",
+    "to": "re\"([A-Za-z0-9-]+\\.)+(",
+    "checks": ["hosts.every_part_of_a_name_is_there"]
+  },
+  {
+    "name": "whatever stands inside a part of a name",
+    "file": "contract.slg",
+    "from": "re\"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+(",
+    "to": "re\"([A-Za-z0-9]([^.]*[A-Za-z0-9])?\\.)+(",
+    "checks": ["hosts.nothing_else_stands_in_a_name"]
+  },
+  {
+    "name": "a seat that is taken is taken again",
+    "file": "tests/seats.slg",
+    "from": "@guard(not (no in seats) else Taken)\n",
+    "to": "",
+    "checks": ["seats.nobody_loses_a_seat_to_another"]
+  }
+]

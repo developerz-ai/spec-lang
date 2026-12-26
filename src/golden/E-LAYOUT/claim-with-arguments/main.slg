@@ -1,5 +1,7 @@
 use storage.layout;
 
-type Known[T] = T where self == self;
+type Known[T] = T where is_known(self);
+
+fn is_known[T](x: T) -> Bool = "{x}" != "0";
 
 layout Slot(port: Known[u16]); //~ E-LAYOUT

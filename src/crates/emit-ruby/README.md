@@ -47,7 +47,8 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | declared type | a `Spec::Type` value: `check` (E-CLAIM), and what generators and libraries read |
 | `@memo(size: n)` | `Spec.memo(self, :fib, 3)` behind the method: what the last calls gave, by their arguments |
 | `try_call(x)` | `Spec.outcome { x }`: `Spec::Ok` or `Spec::Err` |
-| a write to a part (`shelf.rest[k].span.hi = v`) | a new root value from `Spec.put`; the part is checked, then each claimed value around it, innermost first |
+| a `var` that has its list, set or map for itself ([`Grown`](../lir/README.md)) | `xs.push(x)`, `Spec::Lists.put(xs, i, v)`, `m[k] = v`, `s.insert(x)`, `Spec.change(rows, path, v)` change it. A set or a map of the runtime is frozen, so the `var` begins with a `dup` |
+| any other write to a part (`shelf.rest[k].span.hi = v`) | a new root value from `Spec.put`; the part is checked, then each claimed value around it, innermost first |
 | rule | a module method; in `Spec.rule do ... end` when a refusal could leave a write behind (`lir::facts`): the world and handler state are restored on any way out but a value |
 | `@pre(n > 0)`, `@post(result > n)` | `Spec.pre("shop.pay", "n > 0" => -> { n > 0 })` where it is asked, between the guards of a rule; the body ends in `result = ..`, `Spec.post(..)` and `result`; each `old(e)` is a local before it. One that does not hold is a `Spec::Stop`. Of a call that a trace drew it is `Spec::Unowed`, and the call is not made |
 | an operation of a handler | `Spec.effect("cli.out", :line, text)`: a library's runtime does it; in a test the pretend that `@given` names (`SUITE.with("shop.post/Kept") { [9] }`), else the handler's own. A pretend is data: what it is told, its state, and a lambda for each operation, which gives the reply and the state after it |
@@ -89,10 +90,11 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 | Names Ruby cannot take | a trailing underscore (`end_`, `hash_`), and a number when the program declares that too (`hash__2`); `self` in a claim is `this`; a top-level module named like a Ruby or runtime constant gets one too |
 | A check a parameter already met | not repeated on a write of that parameter to a place of the same type; nor is what a removal leaves of a collection whose type has no claim of its own |
 | The store's shape (`libs/cli`) | the [library's](../../../libs/cli/real/README.md#the-store), from the states' types and `stored` of the app |
-| The store's environment variable, raylib's and the assets' | `<BIN>_STORE`, `<BIN>_RAYLIB`, `<BIN>_ASSETS`, from `@bin` |
+| The store's environment variable, raylib's and the assets' | `<BIN>_STORE`, `<BIN>_RAYLIB`, `<BIN>_ASSETS`: the manifest's `variables` |
 
 ## Limits
 
+- A write to a `state` copies the list, the map or the set it is in, so a loop that puts n items into one takes n² steps. Of a local that has its own it does not.
 - A property or a law that draws a pattern where the program has none, data or a function is refused by name (`src/drawn.rs`).
 - An app that stores a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.

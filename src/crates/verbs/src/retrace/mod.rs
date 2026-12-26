@@ -8,6 +8,7 @@
 //! | `kept` | the store as an app writes it, and its hash, call after call |
 //! | `step` | a call that was made, and made once more |
 //! | `laws` | the laws, asked of what was called |
+//! | `unshown` | why no line says what is in a store |
 //! | `tell` | the answer as text and JSON |
 //!
 //! What the program does is what it means, so a reply that differs is a mistake of the app: of a printer, a runtime, or a
@@ -21,6 +22,7 @@ mod stored;
 mod tell;
 #[cfg(test)]
 mod tests;
+mod unshown;
 
 pub use tell::Verdict;
 
@@ -141,6 +143,7 @@ pub fn retrace(project: &Project, loaded: &Loaded<Checked>, text: &str, config: 
         it,
         store: None,
         lost: false,
+        unshown: Unshown::No,
         stretches: Vec::new(),
         marks: Vec::new(),
         out: Retraced { calls, cut, ..Retraced::default() },
@@ -151,6 +154,15 @@ pub fn retrace(project: &Project, loaded: &Loaded<Checked>, text: &str, config: 
     let Walk { stretches, out, .. } = walk;
     let laws::Asked { asked, unasked, broken, ran_out } = laws::ask(loaded, &sampler, fresh, &stretches, config);
     Ok(Retraced { laws: asked, unasked, broken, ran_out, ..out })
+}
+
+/// Whether a line had a store and did not show it, and the calls since then cannot be followed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unshown {
+    No,
+    /// This line, and no call was lost for it yet.
+    At(usize),
+    Told,
 }
 
 struct Walk<'p> {
@@ -165,6 +177,7 @@ struct Walk<'p> {
     store: Option<Kept>,
     /// Nobody knows what the store holds.
     lost: bool,
+    unshown: Unshown,
     stretches: Vec<Stretch>,
     /// Worlds of the last stretch in which the test of a call can begin, each behind so many calls of it.
     marks: Vec<(usize, World)>,
@@ -174,15 +187,27 @@ struct Walk<'p> {
 impl<'p> Walk<'p> {
     fn follow(&mut self, line: usize, of: &Line) {
         let came = match of {
-            Line::World(None) => Err("the store has a value that is not shown".to_string()),
+            Line::World(None) => {
+                self.lost = true;
+                // The calls behind it are in the gap that is there, if it is one for this.
+                if self.unshown == Unshown::No {
+                    self.unshown = Unshown::At(line);
+                }
+                return;
+            }
             Line::World(Some(world)) => self.begin(line, world),
             Line::Call(call) if self.lost && !call.from.as_ref().is_some_and(|from| self.is_next(from)) => {
+                if let Unshown::At(line) = self.unshown {
+                    self.unshown = Unshown::Told;
+                    self.out.gaps.push(Gap { line, why: unshown::why(self.p), calls: 0 });
+                }
                 if let Some(gap) = self.out.gaps.last_mut() {
                     gap.calls += 1;
                 }
                 return;
             }
             Line::Call(call) => {
+                self.unshown = Unshown::No;
                 if std::mem::take(&mut self.lost) {
                     // What was not made changed nothing: the store is the one that is known.
                     self.stretches.push(self.stretch(None));
@@ -216,7 +241,7 @@ impl<'p> Walk<'p> {
             keys.push((s, key));
         }
         self.store = Some(Kept::new(self.p, &keys, &world.states));
-        (self.it.world, self.lost) = (world, false);
+        (self.it.world, self.lost, self.unshown) = (world, false, Unshown::No);
         self.stretches.push(self.stretch(Some(line)));
         Ok(())
     }
@@ -260,9 +285,11 @@ impl<'p> Walk<'p> {
     }
 
     fn call(&mut self, line: usize, call: &Call) -> Result<(), String> {
-        if let Some(from) = call.from.as_ref().filter(|from| !self.is_next(from)) {
+        if call.from.as_ref().is_some_and(|from| !self.is_next(from)) {
             return Err(match (&self.store, self.stretches.last()) {
-                (None, None) => format!("no line says what the store was, `{from}`"),
+                (None, None) => {
+                    "no line says what the store was that this call read: the log has lost its first lines".into()
+                }
                 _ => "the app read another store here than the program has: calls are missing before it, or the app \
                       wrote something else"
                     .into(),
@@ -292,10 +319,23 @@ impl<'p> Walk<'p> {
         }
         self.mark();
         // One that was left out is what its default gives here and now.
-        let bound = self.it.bind(p.info(to), &decl.params, given).map_err(|halt| match halt {
-            Halt::Fatal(d) => format!("the program does not take this: {}", d.message),
-            _ => "the program does not take this".to_string(),
-        })?;
+        let before = self.it.world.clone();
+        let bound = match self.it.bind(p.info(to), &decl.params, given.clone()) {
+            Ok(bound) => bound,
+            // A default that failed is what the app has answered. It is no call, so no law hears of it, and changed nothing.
+            Err(Halt::Fail(f)) => {
+                self.it.world = before;
+                self.out.made += 1;
+                if let Some((app, program)) = self.apart(rule, &result, call, &Gave::Refused(f)) {
+                    let shown = rows::args(p, decl.info.module, &decl.params, given.iter().map(Option::as_ref));
+                    let call = format!("{}({shown})", decl.info.name);
+                    self.out.differs.push(Differs { line, call, app, program, test: None });
+                }
+                return Ok(());
+            }
+            Err(Halt::Fatal(d)) => return Err(format!("the program does not take this: {}", d.message)),
+            Err(_) => return Err("the program does not take this".into()),
+        };
         let args: Vec<Value> = decl.params.iter().filter_map(|x| bound.get(x.name).cloned()).collect();
         let shown = rows::args(p, decl.info.module, &decl.params, args.iter().map(Some));
         let shown = format!("{}({shown})", decl.info.name);

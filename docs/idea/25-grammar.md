@@ -52,7 +52,7 @@ fail: "fail" wexpr
 ?post: atom | post "." NAME | post "(" args? ")" | post "[" args "]"
 args: arg ("," arg)* ","?
 arg: (NAME ":")? expr
-?atom: NAME | NUM | TEXT | "?" NAME | "(" args? ")" | "[" args? "]"
+?atom: NAME | NUM | TEXT | "true" | "false" | "?" NAME | "(" args? ")" | "[" args? "]"
 path: NAME ("." NAME)*
 CMP: "==" | "!=" | "<=" | ">=" | "<" | ">" | "≠" | "≤" | "≥"
 MULOP: "*" | "/" | "×" | "÷"

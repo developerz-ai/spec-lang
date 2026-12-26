@@ -32,12 +32,15 @@ rule keep(row: Row) = {
   last = Some(row.no);
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn is_size(n: Int) -> Bool = n >= 0;
+
 law held_in_a_field(t: Trace[put | name]) =
-  t.states.all(s => s.table.rows.size >= 0);
+  t.states.all(s => is_size(s.table.rows.size));
 
 law held_in_a_state(t: Trace[name | keep], no: No, label: Text, row: Row) =
   t.states.all(s => s.others.size + s.names.size >= 0 and s.last.is(Some(_)) implies
-    s.names.size >= 0 and no >= 1 and label.size >= 0 and row.no >= 1);
+    is_size(s.names.size) and is_size(label.size) and is_size(no) and is_size(row.no));
 
 test held_in_a_constant(no: No, row: Row, all: Rows) = {
   assert first.size == 1 and no >= 1 and row.no >= 1 and all.size >= 0;

@@ -100,7 +100,7 @@ pub(crate) fn add(project: &mut Project) {
     }
     let has = |file: &str| not_everywhere().all(|(name, _)| *name != file) || needed.contains(file);
     let of_those = |text: &'static str| {
-        let lines = text.lines().filter(|line| required(line).is_none_or(&has));
+        let lines = text.lines().filter(|line| required(line).is_none_or(has));
         lines.flat_map(|line| [line, "\n"]).collect::<String>()
     };
     project.text("lib/spec.rb", of_those(INDEX));

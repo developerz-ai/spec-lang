@@ -202,14 +202,17 @@ impl<'p> Walk<'_, 'p> {
                 Items::Keys => format!("{}[{item}].{field}", p.state(mend.from).info.name),
                 Items::Entries => format!("{item}.value.{field}"),
             };
+            let asks = format!("{of} {is_theirs}");
+            if self.is_asked_there(mend, &asks) {
+                return None;
+            }
             let does = "only the rows of `by`".to_string();
             let edits = match &mend.asks {
-                None => vec![Edit { span: mend.at, text: format!(".filter({of} {is_theirs})") }],
-                Some(a) if a.is_loose => vec![
-                    Edit { span: mend.at, text: format!("{of} {is_theirs} and (") },
-                    Edit { span: a.end, text: ")".into() },
-                ],
-                Some(_) => vec![Edit { span: mend.at, text: format!("{of} {is_theirs} and ") }],
+                None => vec![Edit { span: mend.at, text: format!(".filter({asks})") }],
+                Some(a) if a.is_loose => {
+                    vec![Edit { span: mend.at, text: format!("{asks} and (") }, Edit { span: a.end, text: ")".into() }]
+                }
+                Some(_) => vec![Edit { span: mend.at, text: format!("{asks} and ") }],
             };
             return Some((does, edits));
         }
@@ -228,6 +231,10 @@ impl<'p> Walk<'_, 'p> {
             return Some((does, vec![Edit { span: at, text: format!("@access({asks})\n") }]));
         };
         let at = first.cond.span;
+        // It asks that already, and it was not enough.
+        if p.snippet(at).contains(&asks) {
+            return None;
+        }
         Some(match &first.cond.kind {
             _ if !info.wrote(at) => return None,
             ExprKind::Bool(true) => (does, vec![Edit { span: at, text: asks }]),
@@ -237,6 +244,18 @@ impl<'p> Walk<'_, 'p> {
             }
             _ => (does, vec![Edit { span: Span { hi: at.lo, ..at }, text: format!("{asks} and ") }]),
         })
+    }
+
+    /// Whether `asks` stands in the filter there, or in the one that begins there: it was not enough.
+    fn is_asked_there(&self, mend: &Mend, asks: &str) -> bool {
+        let p = self.pass.p;
+        match &mend.asks {
+            Some(a) => p.snippet(Span { hi: a.end.lo, ..mend.at }).contains(asks),
+            None => {
+                let rest = p.sources.get(mend.at.file).and_then(|f| f.text.get(mend.at.lo as usize..));
+                rest.is_some_and(|rest| rest.starts_with(&format!(".filter({asks}")))
+            }
+        }
     }
 
     /// Whether nothing that `t`, a term of the world as the call begins, was read from has been written since.
@@ -251,9 +270,10 @@ impl<'p> Walk<'_, 'p> {
         own && t.parts().iter().all(|t| self.is_as_it_was(t))
     }
 
-    /// `t` as this declaration would write it where a call begins.
+    /// `t` as this declaration would write it where a call begins. `None` where its module has no name for a part of it.
     fn text(&self, t: &Term) -> Option<String> {
         let p = self.pass.p;
+        let named = |d| p.name_in(p.info(self.decl).module, d);
         Some(match t {
             Term::Param(i) => {
                 let params = match self.decl {
@@ -263,13 +283,13 @@ impl<'p> Walk<'_, 'p> {
                 };
                 params.get(*i as usize)?.name.to_string()
             }
-            Term::Const(c) => p.constant(*c).info.name.clone(),
-            Term::Row(s, 0, key) => format!("{}[{}]", p.state(*s).info.name, self.text(key)?),
-            Term::Whole(s, 0) => p.state(*s).info.name.clone(),
+            Term::Const(c) => named(DeclRef::Const(*c))?,
+            Term::Row(s, 0, key) => format!("{}[{}]", named(DeclRef::State(*s))?, self.text(key)?),
+            Term::Whole(s, 0) => named(DeclRef::State(*s))?,
             Term::Field(of, ty, i, 0) => format!("{}.{}", self.text(of)?, self.fields_of(*ty).get(*i as usize)?),
             Term::Call(f, 0, args) => {
                 let args: Option<Vec<String>> = args.iter().map(|a| self.text(a)).collect();
-                format!("{}({})", p.func(*f).info.name, args?.join(", "))
+                format!("{}({})", named(DeclRef::Fn(*f))?, args?.join(", "))
             }
             _ => return None,
         })

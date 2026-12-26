@@ -1,0 +1,128 @@
+// app-refusals pins: whoever is refused reads the name of the error, and behind it the sentence that the program has for
+// it, made of the data. One that stops or is empty is left out: the call was refused for a reason of its own.
+use cli;
+use errors;
+
+type Size = Small | Of(n: Int);
+
+type Seat(row: Int, no: Int);
+
+state paid: Set[Int];
+
+error NotPaid(no: Int) = "ticket {no} is not paid";
+
+@why("whoever gives no reason has one all the same")
+error Full(seats: Int, most: Int = 40, why: Text = "it is late") = "{seats} of {most}, {why}";
+
+error Short(missing: Money[EUR], near: Option[Int], size: Size) = "{missing} short, {near}, {size}";
+
+error Held(seat: Seat, until: Date, names: List[Text]) = held_by(seat, until: until, names: names);
+
+@why("the words are those of whoever asks, so they can have any sign in them")
+error Said(words: Text) = "nobody says {words}";
+
+error Shared(cents: Int, among: Int) = "each has {cents.div(among, floor)}";
+
+error Shut = "the house is closed";
+
+error Silent = "";
+
+@why("the data says who, the sentence may not")
+error Booked(no: Int, @pii name: Text) = "seat {no} is booked";
+
+fn held_by(seat: Seat, until: Date, names: List[Text]) -> Text =
+  "row {seat.row}, seat {seat.no} until {until}, first by {names.first}";
+
+@why("a ticket is paid once")
+@on(cli("pay"))
+@uses(paid[no].write)
+rule pay(no: Int) = {
+  paid.insert(no);
+}
+
+@why("whoever has paid goes")
+@on(cli("leave"))
+@uses(paid.read)
+@guard(no in paid else NotPaid(no))
+rule leave(no: Int) = {}
+
+@on(cli("buy"))
+@uses(paid.write)
+rule buy(missing: Money[EUR], near: Option[Int] = none) = {
+  paid = Set();
+  fail Short(missing, near: near, size: if near.is(Some(n)) then Of(n) else Small);
+}
+
+@why("what is not said where it fails has the default of its field")
+@on(cli("fill"))
+rule fill(seats: Int, most: Option[Int] = none) = {
+  if most.is(Some(n)) { fail Full(seats, most: n, why: "it is small"); }
+  fail Full(seats);
+}
+
+@on(cli("sit"))
+rule sit(until: Date, names: Set[Text] = Set()) = {
+  fail Held(Seat(2, no: 7), until: until, names: names.sort());
+}
+
+@on(cli("say"))
+rule say(words: Text) = {
+  fail Said(words);
+}
+
+@on(cli("share"))
+rule share(cents: Int, among: Int) = {
+  fail Shared(cents, among: among);
+}
+
+@on(cli("enter"))
+rule enter() = {
+  fail Shut;
+}
+
+@on(cli("hush"))
+rule hush() = {
+  fail Silent;
+}
+
+@on(cli("book"))
+rule book(@pii name: Text) = {
+  fail Booked(3, name: name);
+}
+
+test it_is_said_why = {
+  leave(2) -> fail NotPaid(2);
+  buy(5EUR, near: Some(3)) -> fail Short(5EUR, near: Some(3), size: Of(3));
+  sit(date"2026-12-25", names: Set("b", "a"))
+    -> fail Held(Seat(2, no: 7), until: date"2026-12-25", names: ["a", "b"]);
+  assert Held.cause(Seat(2, no: 7), until: date"2026-12-25", names: ["a"])
+    == "row 2, seat 7 until 2026-12-25, first by a";
+  share(7, among: 0) -> fail Shared(7, among: 0);
+  enter() -> fail Shut;
+  hush() -> fail Silent;
+  book("ana") -> fail Booked(3, name: "ana");
+}
+
+@why("refusals as one static binary")
+@target(rust)
+@bin("refusals")
+@store(file(".refusals.json"))
+app RefusalsRust(rules: [pay, leave, buy, fill, sit, say, share, enter, hush, book]);
+
+@why("refusals as a Bun program")
+@target(bun)
+@bin("refusals")
+@store(file(".refusals.json"))
+app RefusalsBun(rules: [pay, leave, buy, fill, sit, say, share, enter, hush, book]);
+
+@why("refusals as a Ruby program")
+@target(ruby)
+@bin("refusals")
+@store(file(".refusals.json"))
+app RefusalsRuby(rules: [pay, leave, buy, fill, sit, say, share, enter, hush, book]);
+
+@why("refusals as one static binary")
+@target(cpp)
+@bin("refusals")
+@store(file(".refusals.json"))
+app RefusalsCpp(rules: [pay, leave, buy, fill, sit, say, share, enter, hush, book]);

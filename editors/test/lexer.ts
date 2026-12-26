@@ -28,6 +28,9 @@ const quoted = [...grammar.replace(/^\/\/.*$/gm, "").matchAll(/"([^"\s]+)"/g)].m
 
 export const KEYWORDS = new Set(quoted.filter((q) => /^[a-z]+$/.test(q)));
 
+/** The keywords that are values: they have the colour of a constant, and to the tree-sitter grammar they are names. */
+export const VALUES = ["true", "false"];
+
 const SYMBOLS = [...new Set(quoted.filter((q) => !KEYWORDS.has(q)))].sort((a, b) => b.length - a.length);
 
 function next(text: string, start: number): Lexeme {

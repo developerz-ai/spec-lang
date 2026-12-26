@@ -1,0 +1,23 @@
+[
+  {
+    "name": "a number that nobody has is taken by giving it back",
+    "file": "contract.slg",
+    "from": "b.words[w] band (1u64 shl (i mod 64)).invert();",
+    "to": "b.words[w] bxor (1u64 shl (i mod 64));",
+    "checks": ["main.a_bit_for_each_number"]
+  },
+  {
+    "name": "the writer's end counts on and on",
+    "file": "contract.slg",
+    "from": "u32((tail + 1) mod (2 * n))",
+    "to": "u32(tail + 1)",
+    "checks": ["main.both_ends_go_round"]
+  },
+  {
+    "name": "a full ring takes one more",
+    "file": "contract.slg",
+    "from": "    if (tail - head) mod (2 * n) == n { fail Full; }\n",
+    "to": "",
+    "checks": ["main.first_in_first_out"]
+  }
+]

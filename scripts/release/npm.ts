@@ -1,7 +1,8 @@
-// The packages for npm out of the files of a release: `spec-lang`, and the binary of each machine as a package of its own that
-// the first one depends on optionally, so that a machine gets one. No package runs anything when it is installed.
+// The packages for npm out of the files of a release: a starter, and the binary of each machine as a package of its own that the
+// starter depends on optionally, so that a machine gets one. No package runs anything when it is installed.
 // Usage: bun scripts/release/npm.ts <dir with the files of the release> <dir for the packages>
-import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+//        bun scripts/release/npm.ts --names    what npm calls them, the starter last
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { archive, binary, PLATFORMS, type Platform } from "./platforms.ts";
@@ -17,7 +18,9 @@ const COMMON = {
   bugs: "https://github.com/developerz-ai/spec-lang/issues",
 };
 
-export const nameOf = ({ os, cpu }: Platform): string => `@spec-lang/${os}-${cpu[0]}`;
+/** What npm calls the starter, and the others after it. `spec-lang` alone it would not take: there is a `speclang` (docs/decisions/005-names.md). */
+export const NAME = "@developerz.ai/spec-lang";
+export const nameOf = ({ os, cpu }: Platform): string => `${NAME}-${os}-${cpu[0]}`;
 
 /** Writes one package below `out`, and packs it there as npm would. */
 async function pack(out: string, manifest: { name: string }, files: (dir: string) => void | Promise<void>): Promise<void> {
@@ -50,7 +53,7 @@ export async function packages(release: string, out: string): Promise<void> {
     });
   }
   const manifest = {
-    name: "spec-lang",
+    name: NAME,
     description: "A programming language for AI authors: logic and tests run at once, the compiler prints the software.",
     keywords: ["language", "compiler", "ai", "agents", "specification", "testing"],
     ...common,
@@ -60,7 +63,8 @@ export async function packages(release: string, out: string): Promise<void> {
     optionalDependencies: Object.fromEntries(PLATFORMS.map((p) => [nameOf(p), common.version])),
   };
   await pack(out, manifest, (dir) => {
-    for (const file of ["spec-lang.cjs", "README.md"]) copyFileSync(join(HERE, file), join(dir, file));
+    copyFileSync(join(HERE, "spec-lang.cjs"), join(dir, "spec-lang.cjs"));
+    writeFileSync(join(dir, "README.md"), readFileSync(join(HERE, "README.md"), "utf8").replaceAll("<name>", NAME));
     chmodSync(join(dir, "spec-lang.cjs"), 0o755);
   });
   rmSync(join(out, "unpacked"), { recursive: true });
@@ -68,6 +72,10 @@ export async function packages(release: string, out: string): Promise<void> {
 
 if (import.meta.main) {
   const [release, out] = process.argv.slice(2);
+  if (release === "--names") {
+    console.log([...PLATFORMS.map(nameOf), NAME].join("\n"));
+    process.exit(0);
+  }
   if (!release || !out) {
     console.error("usage: bun scripts/release/npm.ts <dir with the files of the release> <dir for the packages>");
     process.exit(2);

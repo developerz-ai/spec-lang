@@ -54,7 +54,7 @@ const KNOWN: { legs: RegExp; files: string[]; why: string }[] = [
     why: "it finds its two programs by name among all, whose marks are read for it, and judges no other",
   },
   {
-    legs: /^site$/,
+    legs: /^site(-lint)?$/,
     files: ["scripts/gate/{legs,crates}.ts", "scripts/lib/pocs.ts", "scripts/corpus/refused.ts"],
     why: "the compiler follows types to them, and scripts-lint asks them",
   },

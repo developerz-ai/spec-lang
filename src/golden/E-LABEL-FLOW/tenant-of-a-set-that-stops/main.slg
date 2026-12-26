@@ -1,0 +1,18 @@
+// What says whose rows the caller may have is asked of each row here. Where it gives no answer the call is refused, so
+// that it was refused says that there is a row. Asked before the rows it says nothing of them.
+type Crew(all: Set[Text]);
+state crews: Map[Text, Crew];
+
+fn owners(by: Text) -> Set[Text] = crews[by].all;
+
+@tenant(owner, of: owners)
+type Order(owner: Text, paid: Bool = false);
+
+state orders: Map[Int, Order];
+
+fn seen(by: Text) -> List[Order] = orders.values.filter(it.owner in owners(by)); //~ E-LABEL-FLOW
+
+fn seen_before(by: Text) -> List[Order] = {
+  let found = owners(by);
+  return orders.values.filter(it.owner in found);
+}

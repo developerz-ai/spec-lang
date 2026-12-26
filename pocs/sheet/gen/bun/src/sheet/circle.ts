@@ -11,7 +11,7 @@ export function through(start: cell.Cell, reads: rt.OrdMap<cell.Cell, rt.OrdSet<
   let met: rt.OrdSet<cell.Cell> = rt.OrdSet.empty(cell.Cell);
   while (ways.length > 0) {
     rt.turn();
-    let longer: readonly (readonly cell.Cell[])[] = [];
+    const longer: (readonly cell.Cell[])[] = [];
     for (const way of ways) {
       for (const to of rt
         .someOrElse(
@@ -24,7 +24,7 @@ export function through(start: cell.Cell, reads: rt.OrdMap<cell.Cell, rt.OrdSet<
         }
         if (!met.has(to)) {
           met = met.insert(to);
-          longer = [...longer, [...way, to]];
+          longer.push([...way, to]);
         }
       }
     }

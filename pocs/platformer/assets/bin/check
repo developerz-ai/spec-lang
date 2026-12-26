@@ -4,6 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# shellcheck source=scripts/lib/asked.sh
+source ../../../scripts/lib/asked.sh
+
 step() { printf '\n\033[1m▸ %s\033[0m\n' "$*"; }
 
 work="$(mktemp -d)"
@@ -20,6 +23,7 @@ for glb in "$work"/out/*.glb out/*.glb; do
   name="$(basename "$glb")"
   cmp "$work/out/$name" "out/$name" || { echo "out/$name is stale or unbuilt: run bin/build" >&2; exit 1; }
 done
+asked "$(find out -name '*.glb' | wc -l)" "models that are made anew"
 
 step "assets: load and render in raylib, twice"
 bin/view "$work/a.png" 320 180 side | tee "$work/a.txt"

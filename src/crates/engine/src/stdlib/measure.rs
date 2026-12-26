@@ -3,7 +3,7 @@
 use super::Args;
 use super::bytes::bytes_of;
 use crate::error::{Halt, Halted};
-use crate::eval::{decimal, exact, runtime, with_unit};
+use crate::eval::{decimal, exact, runtime, too_large, with_unit};
 use crate::interp::Interp;
 use crate::value::{Dec, Value};
 use spec_lang_diag::Diag;
@@ -136,7 +136,7 @@ impl Interp<'_> {
             return Err(Diag::error("E-CLAIM", span, "a negative number of parts").into());
         }
         if n > 10_000_000 {
-            return Err(runtime(span, "more than ten million parts"));
+            return Err(too_large(span, "more than ten million parts"));
         }
         self.pays_for(u64::try_from(n).unwrap_or(u64::MAX), span)?;
         let units = exact(x.exactly(scale), span)?;

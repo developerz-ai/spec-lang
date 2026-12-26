@@ -17,7 +17,8 @@
 
 namespace lib::http {
 
-inline constexpr std::string_view kServe = "serve [--host <address>] [--port <number>]";
+inline constexpr std::string_view kServe =
+    "serve [--host <address>] [--port <number>]  answers requests, at 127.0.0.1:8080 if it is not told where";
 
 cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view>& args);
 

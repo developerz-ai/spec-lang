@@ -6,11 +6,14 @@ use super::follows::Follows;
 use super::policy::Timers;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
-use crate::value::Value;
+use crate::value::{Event, Value};
 use crate::world::{FlowPlace, Run, RunKey};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{EngineOp, ModuleId, RuleId, RuleKind, Timer};
 use spec_lang_syntax::Span;
+
+const NEXT: &str = "a timer is due next at one time, whenever before it is asked: count from the beginning of time and not \
+                    from `after`, as `every` does, `(after.div(d, floor) + 1) * d`";
 use std::rc::Rc;
 
 /// Something that happens by itself, and when.
@@ -180,7 +183,25 @@ impl<'p> Interp<'p> {
         Ok(at)
     }
 
+    /// A moment before it is due it is still due then: a `fn` that counts from when it is asked would ring at another time
+    /// wherever it is asked again. Core's own count from the beginning of time.
     fn first_after(&mut self, timer: &'p Timer, after: i128) -> Halted<i128> {
+        let at = self.asked_after(timer, after)?;
+        let next = &self.prog.func(timer.next).info;
+        if self.prog.is_core(next) {
+            return Ok(at);
+        }
+        let again = self.asked_after(timer, at - 1)?;
+        if again == at {
+            return Ok(at);
+        }
+        let [at, after, again, late] =
+            [at, after, again, at - 1].map(|t| crate::display::show(self.prog, &Value::Time(t)));
+        let what = format!("`{}` gave {at} as the next time after {after}, and {again} after {late}", next.name);
+        Err(Diag::error("E-CLAIM-NEXT", next.name_span, what).with_note(NEXT).into())
+    }
+
+    fn asked_after(&mut self, timer: &'p Timer, after: i128) -> Halted<i128> {
         let mut args = vec![Some(Value::Time(after))];
         for a in &timer.args {
             args.push(Some(self.eval_closed(a)?));
@@ -222,6 +243,7 @@ impl<'p> Interp<'p> {
         }
         let noted = self.machine.log.as_ref().map(Vec::len);
         let under_way = self.under_way();
+        self.begins(|| Event::call(rule, Vec::new()));
         self.rings(rule, |it| it.call_by_itself(rule, vec![None; it.prog.rule(rule).params.len()]))?;
         // A timer that finds nothing to do is no step: five minutes of `every(1s)` would be 300 of nothing. One whose rule
         // changes no state and makes something else run has done something.
@@ -232,6 +254,7 @@ impl<'p> Interp<'p> {
             && log.last().is_some_and(StepRecord::is_nothing)
         {
             log.pop();
+            self.machine.kept.drops_last();
         }
         Ok(true)
     }

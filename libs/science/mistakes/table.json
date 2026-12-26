@@ -1,0 +1,107 @@
+[
+  {
+    "name": "the second slope is taken at the start",
+    "file": "contract.slg",
+    "from": "slope(along(s, first, whole / 2))",
+    "to": "slope(s)",
+    "checks": ["steps.energy_of_a_step", "steps.a_printed_table"]
+  },
+  {
+    "name": "the third slope goes along the first",
+    "file": "contract.slg",
+    "from": "slope(along(s, half, whole / 2))",
+    "to": "slope(along(s, first, whole / 2))",
+    "checks": ["steps.energy_of_a_step", "steps.a_printed_table"]
+  },
+  {
+    "name": "the last slope is taken half way",
+    "file": "contract.slg",
+    "from": "slope(along(s, again, whole))",
+    "to": "slope(along(s, again, whole / 2))",
+    "checks": ["steps.energy_of_a_step", "steps.a_printed_table"]
+  },
+  {
+    "name": "the first slope weighs twice as much",
+    "file": "contract.slg",
+    "from": "along(s, first, whole / 6)",
+    "to": "along(s, first, whole / 3)",
+    "checks": ["steps.energy_of_a_step", "steps.a_printed_table"]
+  },
+  {
+    "name": "the second slope weighs half as much",
+    "file": "contract.slg",
+    "from": "half, whole / 3)",
+    "to": "half, whole / 6)",
+    "checks": ["steps.energy_of_a_step", "steps.a_printed_table"]
+  },
+  {
+    "name": "the last slope weighs twice as much",
+    "file": "contract.slg",
+    "from": "last, whole / 6)",
+    "to": "last, whole / 3)",
+    "checks": ["steps.energy_of_a_step", "steps.a_printed_table"]
+  },
+  {
+    "name": "a drift, a kick and a drift",
+    "file": "contract.slg",
+    "from": "kick(drift(kick(s, whole / 2), whole), whole / 2)",
+    "to": "drift(kick(drift(s, whole / 2), whole), whole / 2)",
+    "checks": ["steps.kept_for_ever"]
+  },
+  {
+    "name": "the second kick is a whole one",
+    "file": "contract.slg",
+    "from": "whole), whole / 2)",
+    "to": "whole), whole)",
+    "checks": ["steps.kept_for_ever", "steps.and_back"]
+  },
+  {
+    "name": "the step that ends with the span is left out",
+    "file": "contract.slg",
+    "from": "while gone <= span",
+    "to": "while gone < span",
+    "checks": ["steps.each_step_of_a_run"]
+  },
+  {
+    "name": "a step more than the span has",
+    "file": "contract.slg",
+    "from": "var gone = step.abs();",
+    "to": "var gone = 0s;",
+    "checks": ["steps.each_step_of_a_run"]
+  },
+  {
+    "name": "one term of the sine is another",
+    "file": "contract.slg",
+    "from": "72, 42, 20, 6]",
+    "to": "72, 42, 20, 7]",
+    "checks": ["waves.as_the_series", "waves.on_the_circle"]
+  },
+  {
+    "name": "one term of the cosine is missing",
+    "file": "contract.slg",
+    "from": "90, 56, 30, 12, 2]",
+    "to": "90, 56, 12, 2]",
+    "checks": ["waves.as_the_series", "waves.on_the_circle"]
+  },
+  {
+    "name": "half a turn on the sine has the same sign",
+    "file": "contract.slg",
+    "from": "2 => left * missing(z, of: SINE) - left;",
+    "to": "2 => left - left * missing(z, of: SINE);",
+    "checks": ["waves.as_the_series"]
+  },
+  {
+    "name": "a turn is taken off to fewer digits",
+    "file": "contract.slg",
+    "from": " - n * MIDDLE",
+    "to": "",
+    "checks": ["waves.as_the_series"]
+  },
+  {
+    "name": "quarters of a turn are counted down, not to the nearest",
+    "file": "contract.slg",
+    "from": "(x / QUARTER).round(half_even)",
+    "to": "(x / QUARTER).round(floor)",
+    "checks": ["waves.odd_and_even", "waves.on_the_circle", "waves.as_the_series"]
+  }
+]

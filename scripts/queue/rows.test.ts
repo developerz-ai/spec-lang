@@ -72,6 +72,15 @@ describe("two sides of a table", () => {
     expect(merge([x, span], [x, "| `a | b` | 8 |"], [x, "| `a | b` | 9 |"])).toBe(1);
   });
 
+  it("of llms.txt that renew the size of one page have the larger, and what one of them says anew", () => {
+    const page = (size: number, says = "all of it"): string => `- [Tools](src/README.md): ${says} (${size} kB)`;
+    const llms = (...sides: [string[], string[], string[]]) => merge(...sides, "llms.txt");
+    expect(llms([page(154)], [page(160)], [page(207)])).toEqual([page(207)]);
+    expect(llms([page(154)], [page(207)], [page(160, "more")])).toEqual([page(207, "more")]);
+    expect(llms([page(154)], [page(160, "less")], [page(160, "more")])).toBe(1);
+    expect(llms([page(154)], [], [page(160)])).toBe(1);
+  });
+
   it("stay a conflict when a line is no row, or a name stands twice", () => {
     expect(merge([x], [x, "text"], [x, b])).toBe(1);
     expect(merge([x], [x, a, a], [x, b])).toBe(1);

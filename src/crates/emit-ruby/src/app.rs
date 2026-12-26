@@ -8,7 +8,8 @@ use crate::{answers, code};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_emit::library::{Runtime, Runtimes};
 use spec_lang_emit::model::{AppModel, ErrorShape, Site, TaskShape, TypeIndex, Waits};
-use spec_lang_lir::{Manifest, OutFile};
+use spec_lang_emit::{Wanted, gate};
+use spec_lang_lir::OutFile;
 use std::borrow::Cow;
 
 /// The language's folder under a library's `real/`.
@@ -35,18 +36,21 @@ pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>
     let waiting =
         model.waits.as_ref().map(|w| waiting(g, &runtimes.runner, &model, w)).transpose().map_err(|d| vec![d])?;
     let answers = model.answers.as_ref().map(|a| answers::constant(g, &model, a)).transpose().map_err(|d| vec![d])?;
+    let sentences = (!model.sentences.is_empty()).then(|| answers::sentences(g, &model));
 
     let mut project = project::base(g).map_err(|d| vec![d])?;
     for r in used {
         let files = runtimes.files(lir, r, "", &model);
         project.extend(files.map_err(|d| vec![d])?);
     }
-    project.text("lib/app.rb", glue(app, &libraries, waiting, answers, &generated));
+    project.text("lib/app.rb", glue(&model, &runtimes, &libraries, waiting, sentences, answers, &generated));
     project.script(&exe, executable(&generated));
     project.text("Gemfile", gemfile(&packages, &generated));
     project.text(".gitignore", "/.bundle/\n/vendor/\n");
     project.script("bin/build", build(&exe, !packages.is_empty(), &generated));
-    project.script("bin/check", check(!packages.is_empty(), &generated));
+    let tests: Vec<String> =
+        project.files().map(|f| &f.path).filter(|path| path.ends_with("_test.rb")).cloned().collect();
+    project.script("bin/check", check(!packages.is_empty(), &generated, &gate::starts(&runtimes, &exe), &tests));
     project::finish(project)
 }
 
@@ -126,9 +130,11 @@ fn hash(pairs: &[String]) -> String {
 }
 
 fn glue(
-    app: &Manifest,
+    app: &AppModel,
+    runtimes: &Runtimes,
     libraries: &[Library<'_>],
     waiting: Option<Waiting>,
+    sentences: Option<String>,
     answers: Option<String>,
     generated: &str,
 ) -> String {
@@ -144,6 +150,11 @@ fn glue(
             main = "LIBRARIES.first::Waits";
         }
     }
+    if let Some(sentences) = sentences {
+        let says = "  # What the program has for whoever is refused, by the name of the error: made of its data.";
+        told.push_str(&format!("{says}\n{}\n", code::indent_lines(&[sentences])));
+        given.push_str("sentences: SENTENCES, ");
+    }
     if let Some(answers) = answers {
         let says =
             "  # What whoever asks from outside is told: errors with their status and data, and schemas in JSON.";
@@ -151,10 +162,25 @@ fn glue(
         given.push_str("answers: ANSWERS, ");
     }
     format!(
-        "{HEADER}\n{generated}\n\nrequire_relative \"program\"\n{requires}\n# The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it\n# (a handler's real operations, the calls of `foreign` declarations).\nmodule App\n  MANIFEST = PROGRAM.apps.fetch({})\n  LIBRARIES = [{}].freeze\n{told}\n  # Runs one command line; gives the exit code.\n  def self.run(argv, stdin: $stdin, out: $stdout, err: $stderr, env: ENV)\n    {main}.run(PROGRAM, MANIFEST, argv, {given}stdin:, out:, err:, env:, libraries: LIBRARIES.drop(1))\n  end\nend\n",
+        "{HEADER}\n{generated}\n\nrequire_relative \"program\"\n{requires}\n# The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it\n# (a handler's real operations, the calls of `foreign` declarations).\nmodule App\n  MANIFEST = PROGRAM.apps.fetch({}).with(executable: {}, variables: {}{})\n  LIBRARIES = [{}].freeze\n{told}\n  # Runs one command line; gives the exit code.\n  def self.run(argv, stdin: $stdin, out: $stdout, err: $stderr, env: ENV)\n    {main}.run(PROGRAM, MANIFEST, argv, {given}stdin:, out:, err:, env:, libraries: LIBRARIES.drop(1))\n  end\nend\n",
         code::string(&app.name),
+        code::string(&runtimes.executable),
+        code::string(&runtimes.variables()),
+        wanted(&app.wanted),
         modules.join(", ")
     )
+}
+
+/// `, wanted: { "m.fill" => { "price" => "Price, such as 2.50EUR" } }`, where somebody calls by words.
+fn wanted(of: &Wanted) -> String {
+    let words = |of: &[(String, String)]| {
+        of.iter().map(|(name, w)| format!("{} => {}", code::string(name), code::string(w))).collect::<Vec<_>>()
+    };
+    let calls: Vec<String> = of
+        .iter()
+        .map(|(rule, of)| format!("{} => {}", code::string(rule), code::list("", "{", &words(of), "}")))
+        .collect();
+    if calls.is_empty() { String::new() } else { format!(", wanted: {}", code::list("", "{", &calls, "}")) }
 }
 
 fn executable(generated: &str) -> String {
@@ -171,7 +197,7 @@ fn gemfile(gems: &[(&str, &str)], generated: &str) -> String {
             out.push_str(&format!("gem {}, {}\n", code::string(name), code::string(version)));
         }
     }
-    out.push_str("\n# Tests only.\ngroup :development do\n  gem \"minitest\", \"6.0.0\"\nend\n");
+    out.push_str("\n# Tests only.\ngroup :development do\n  gem \"minitest\", \"6.0.0\"\n  # What minitest brings along.\n  gem \"prism\", \"1.9.0\"\nend\n");
     out
 }
 
@@ -193,9 +219,18 @@ fn build(exe: &str, gems: bool, generated: &str) -> String {
     )
 }
 
-fn check(gems: bool, generated: &str) -> String {
+fn check(gems: bool, generated: &str, starts: &str, tests: &[String]) -> String {
     let path = if gems { "bundle config set --local path vendor/bundle >/dev/null\n" } else { "" };
+    let checks = gate::CHECKS;
+    let of_runtimes = if tests.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n# The runtimes' own tests. Those that draw need a window: a virtual X server when one can be started, and\n# -noreset, or it starts anew when its last client leaves and a window opened just then finds none.\nxvfb=()\nif [ -z \"${{DISPLAY:-}}\" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"); fi\n${{xvfb[@]+\"${{xvfb[@]}}\"}} bundle exec ruby -w -Ilib -Itest -e 'ARGV.dup.each {{ |file| require File.expand_path(file) }}' \\\n  {} 2>&1 | tee \"$log\"\nif grep -q 'warning:' \"$log\"; then\n  echo \"the tests ran with warnings\" >&2\n  exit 1\nfi\n",
+            tests.join(" \\\n  ")
+        )
+    };
     format!(
-        "#!/usr/bin/env bash\n{generated}\n# The whole gate: `ruby -w` on every file, build, the program's own checks, the runtimes' tests. Any warning fails it.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\n\n{path}bundle check >/dev/null || bundle install --quiet\n\n{PARSES} < <(find Gemfile bin/test exe lib test -type f | sort)\n\nbin/build\n\nlog=$(mktemp)\ntrap 'rm -f \"$log\"' EXIT\n\n# Every check of the program, as `spec-lang test` names and judges it: none may fail.\nruby -w bin/test 2>&1 | tee \"$log\" | grep -v '\"status\": \"pass\"' || true\nif grep -q -e '\"status\": \"fail\"' -e 'warning:' \"$log\" || ! grep -q '\"status\"' \"$log\"; then\n  echo \"the program's checks did not all pass\" >&2\n  exit 1\nfi\necho \"$(grep -c '\"status\": \"pass\"' \"$log\") checks pass, $(grep -c '\"status\": \"blocked\"' \"$log\" || true) blocked\"\n\n# The runtimes' own tests. Those that draw need a window: a virtual X server when one can be started, and\n# -noreset, or it starts anew when its last client leaves and a window opened just then finds none.\nxvfb=()\nif [ -z \"${{DISPLAY:-}}\" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"); fi\n\"${{xvfb[@]}}\" bundle exec ruby -w -Ilib -Itest -e 'Dir[\"test/**/*_test.rb\"].sort.each {{ |file| require File.expand_path(file) }}' 2>&1 | tee \"$log\"\nif grep -q 'warning:' \"$log\"; then\n  echo \"the tests ran with warnings\" >&2\n  exit 1\nfi\n"
+        "#!/usr/bin/env bash\n{generated}\n# The whole gate: `ruby -w` on every file, build, the program's own checks, the runtimes' tests. Any warning fails it.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\n\n{path}bundle check >/dev/null || bundle install --quiet\n\n{PARSES} < <(find Gemfile bin/test exe lib test -type f | sort)\n\nbin/build\n{starts}\nexport RUBYOPT=-w\n{checks}unset RUBYOPT\nif grep -q 'warning:' \"$log\"; then\n  echo \"the checks ran with warnings\" >&2\n  exit 1\nfi\n{of_runtimes}"
     )
 }

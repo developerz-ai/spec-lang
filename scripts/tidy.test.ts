@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "./lib/files.ts";
-import { tidy } from "./tidy.ts";
+import { tidy, tidyTmp } from "./tidy.ts";
 
 const target = mkdtempSync(join(tmpdir(), "tidy-"));
 afterAll(() => rmSync(target, { recursive: true }));
@@ -101,6 +101,26 @@ describe("bin/tidy", () => {
     return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
   };
 
+  const ground = join(home, "tmp/queue/ground");
+  /** Two of one product, of which the first is old; both. */
+  const oldUnits = (root: string): string[] =>
+    ["old", "new"].map((name, i) => {
+      const lib = write(join(root, `src/target/debug/build/spec-lang-ir/${name}/lib.rlib`));
+      const at = new Date(Date.now() - (400 - i * 100) * 60_000);
+      utimesSync(lib, at, at);
+      return lib;
+    });
+
+  it("says of each folder what it has freed there, and looks at nothing else", () => {
+    for (const file of ["scripts/tidy.ts", "scripts/lib"]) cpSync(join(ROOT, file), join(home, file), { recursive: true });
+    write(".gitignore", "tmp/\ntarget/\nnode_modules/\ndist/\n.env\ncache/\n");
+    Bun.spawnSync(["git", "init", "-q", home]);
+    const [old = "", last = ""] = oldUnits("");
+    const said = "  0.01 GB  freed in src/target\n0.01 GB freed; bin/tidy --all --dry-run says what else can be built again\n";
+    expect([run().out, existsSync(old), existsSync(last)]).toEqual([said, false, true]);
+    rmSync(join(home, "src/target"), { recursive: true });
+  });
+
   it("says what is held, and with --all frees what was built and nothing else", () => {
     for (const file of ["scripts/tidy.ts", "scripts/lib"]) cpSync(join(ROOT, file), join(home, file), { recursive: true });
     write(".gitignore", "tmp/\ntarget/\nnode_modules/\ndist/\n.env\ncache/\n");
@@ -122,6 +142,68 @@ describe("bin/tidy", () => {
     expect([built.filter((p) => existsSync(p)), own.filter((p) => !existsSync(p))]).toEqual([[], []]);
   });
 
+  it("frees the whole project, also when it is called in one of its worktrees", () => {
+    const git = (...args: string[]) =>
+      expect(Bun.spawnSync(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", ...args], { cwd: home }).exitCode).toBe(0);
+    git("add", "scripts", ".gitignore");
+    git("commit", "-qm", "start");
+    for (const name of ["a", "b"]) git("worktree", "add", "-q", "--detach", `.claude/worktrees/${name}`);
+    const olds = ["", ".claude/worktrees/a", ".claude/worktrees/b"].map((root) => oldUnits(root)[0] ?? "");
+    const there = join(home, ".claude/worktrees/a");
+    const r = Bun.spawnSync(["bun", join(there, "scripts/tidy.ts")], {
+      cwd: there,
+      env: { ...process.env, SPEC_LANG_CACHE: join(home, "cache") },
+    });
+    const said = ["src/target", ".claude/worktrees/a/src/target", ".claude/worktrees/b/src/target"].map(
+      (at) => `  0.01 GB  freed in ${at}\n`,
+    );
+    expect([r.stdout.toString(), olds.filter((old) => existsSync(old))]).toEqual([expect.stringContaining(said.join("")), []]);
+    for (const name of ["a", "b"]) git("worktree", "remove", "--force", `.claude/worktrees/${name}`);
+    rmSync(join(home, "src/target"), { recursive: true });
+  });
+
+  it("goes behind a landing that waits, and has the lock of the queue for its folder alone", async () => {
+    write("tmp/queue/ground/.gitignore", "target/\n");
+    Bun.spawnSync(["git", "init", "-q", ground]);
+    const [old = ""] = oldUnits("tmp/queue/ground");
+    const [own = ""] = oldUnits("");
+    write("tmp/queue/tickets/a.json", "{}");
+    const { out } = run();
+    expect([out.includes("left as it is: tmp/queue/ground, where a landing is checked"), existsSync(old), existsSync(own)]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    rmSync(join(home, "tmp/queue/tickets/a.json"));
+
+    // One that hangs, as on a disk that does not answer: the queue goes on.
+    write("bin/du", `#!/bin/sh\necho $$ > ${home}/hangs\nexec sleep 60\n`);
+    Bun.spawnSync(["chmod", "+x", join(home, "bin/du")]);
+    const hung = Bun.spawn(["bun", join(home, "scripts/tidy.ts"), "--all"], {
+      cwd: home,
+      env: { ...process.env, SPEC_LANG_CACHE: join(home, "cache"), PATH: `${home}/bin:${process.env.PATH}` },
+      stdout: "ignore",
+    });
+    for (const end = Date.now() + 20_000; !existsSync(join(home, "hangs")) && Date.now() < end; ) await Bun.sleep(20);
+    expect([existsSync(join(home, "hangs")), existsSync(join(home, "tmp/queue/lock"))]).toEqual([true, false]);
+    process.kill(Number(readFileSync(join(home, "hangs"), "utf8")));
+    hung.kill();
+    await hung.exited;
+    rmSync(join(home, "bin"), { recursive: true });
+    expect([run().out.includes("freed in tmp/queue/ground/src/target"), existsSync(old)]).toEqual([true, false]);
+    for (const dir of [join(home, "src/target"), join(ground, "src/target")]) rmSync(dir, { recursive: true, force: true });
+  }, 60_000);
+
+  it("ends before the next folder when it is told to", () => {
+    const units = oldUnits("tmp/own");
+    expect([tidy(join(home, "tmp/own/src/target"), { goesOn: () => false }), units.every((u) => existsSync(u))]).toEqual([
+      { freed: 0, busy: [] },
+      true,
+    ]);
+    expect(tidy(join(home, "tmp/own/src/target")).freed).toBeGreaterThan(5e6);
+    rmSync(join(home, "tmp/own"), { recursive: true });
+  });
+
   it("leaves the folder where a landing is checked", async () => {
     const lib = write("tmp/queue/ground/src/target/debug/build/syn/a/lib.rlib");
     write("tmp/queue/ground/.gitignore", "target/\n");
@@ -129,9 +211,49 @@ describe("bin/tidy", () => {
     const code = `await (await import(${JSON.stringify(join(ROOT, "scripts/lib/lock.ts"))})).tryLock(process.argv[1]); console.log("held"); await Bun.sleep(1e6)`;
     const landing = Bun.spawn(["bun", "-e", code, join(home, "tmp/queue/lock")], { stdout: "pipe" });
     await landing.stdout.getReader().read();
-    expect([run("--all").out.includes("a landing is checked in tmp/queue/ground"), existsSync(lib)]).toEqual([true, true]);
+    expect([run("--all").out.includes("left as it is: tmp/queue/ground, where a landing is checked"), existsSync(lib)]).toEqual([
+      true,
+      true,
+    ]);
     landing.kill();
     await landing.exited;
     expect([run("--all").out.includes("0.01 GB freed"), existsSync(lib)]).toEqual([true, false]);
+  });
+});
+
+describe("the tmp/ of a worktree", () => {
+  const root = join(target, "worktree");
+  const write = (path: string, minutesAgo: number): string => {
+    const file = join(root, "tmp", path);
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, "x".repeat(5000));
+    const at = new Date(Date.now() - minutesAgo * 60_000);
+    utimesSync(file, at, at);
+    return file;
+  };
+
+  it("loses what judges printed and built and have not used since, a language at a time, and keeps what they know", () => {
+    const old = [write("corpus/apps/cpp/app-a/build/a", 300), write("strangers/ruby/a.rb", 300)];
+    const kept = [
+      write("corpus/apps/rust/app-a/main.rs", 300), // of a build with the next
+      write("corpus/apps/rust/app-b/main.rs", 5),
+      write("corpus/results/ts/a.jsonl", 9000),
+      write("notes.md", 9000),
+    ];
+    expect(tidyTmp(root, { dryRun: true })).toBeGreaterThanOrEqual(10_000);
+    expect([...old, ...kept].filter((p) => !existsSync(p))).toEqual([]);
+    tidyTmp(root);
+    expect([old.filter((p) => existsSync(p)), kept.filter((p) => !existsSync(p))]).toEqual([[], []]);
+  });
+
+  it("keeps the newest toolchain however old, and each that a run may have begun with", () => {
+    const old = write("toolchain/a/spec-lang", 500);
+    const kept = [write("toolchain/b/spec-lang", 200), write("toolchain/c/spec-lang", 100)];
+    tidyTmp(root, { minutes: 1 });
+    expect([existsSync(old), ...kept.map((p) => existsSync(p))]).toEqual([false, true, true]);
+    const alone = join(target, "alone");
+    mkdirSync(join(alone, "tmp/toolchain/a"), { recursive: true });
+    expect(tidyTmp(alone)).toBe(0);
+    expect(existsSync(join(alone, "tmp/toolchain/a"))).toBe(true);
   });
 });

@@ -65,22 +65,21 @@ const rt::meta::Type& type_list_dead();                   // rt::List<slg_progra
 const rt::meta::Type& type_dead();                        // slg_program::kernel::Dead
 const rt::meta::Type& type_map_int_http_call_run();       // rt::Map<rt::Int, slg_program::kernel::HttpCallRun>
 const rt::meta::Type& type_http_call_run();               // slg_program::kernel::HttpCallRun
-const rt::meta::Type&
-type_tuple_url_method_text_map_text_text_option_token_map_text_token_option_text_bool();  // std::tuple<rt::Url, slg_program::http::Method, rt::Text, rt::Map<rt::Text, rt::Text>, rt::Option<rt::Token>, rt::Map<rt::Text, rt::Token>, rt::Option<rt::Text>, bool>
-const rt::meta::Type& type_url();                                                         // rt::Url
-const rt::meta::Type& type_method();                                                      // slg_program::http::Method
-const rt::meta::Type& type_map_text_text();                                               // rt::Map<rt::Text, rt::Text>
-const rt::meta::Type& type_option_token();                                                // rt::Option<rt::Token>
-const rt::meta::Type& type_token();                                                       // rt::Token
-const rt::meta::Type& type_map_text_token();  // rt::Map<rt::Text, rt::Token>
-const rt::meta::Type& type_option_text();     // rt::Option<rt::Text>
-const rt::meta::Type& type_bool();            // bool
-const rt::meta::Type& type_option_time();     // rt::Option<rt::Time>
-const rt::meta::Type& type_unchecked();       // rt::Map<rt::List<rt::Int>, slg_program::kernel::Entry>
-const rt::meta::Type& type_http_call_end();   // slg_program::kernel::HttpCallEnd
-const rt::meta::Type& type_reply();           // slg_program::http::Reply
-const rt::meta::Type& type_status_2();        // slg_program::http::Status
-const rt::meta::Type& type_list_time();       // rt::List<rt::Time>
+const rt::meta::Type& type_http_call_args();              // slg_program::kernel::HttpCallArgs
+const rt::meta::Type& type_url();                         // rt::Url
+const rt::meta::Type& type_method();                      // slg_program::http::Method
+const rt::meta::Type& type_map_text_text();               // rt::Map<rt::Text, rt::Text>
+const rt::meta::Type& type_option_token();                // rt::Option<rt::Token>
+const rt::meta::Type& type_token();                       // rt::Token
+const rt::meta::Type& type_map_text_token();              // rt::Map<rt::Text, rt::Token>
+const rt::meta::Type& type_option_text();                 // rt::Option<rt::Text>
+const rt::meta::Type& type_bool();                        // bool
+const rt::meta::Type& type_option_time();                 // rt::Option<rt::Time>
+const rt::meta::Type& type_unchecked();                   // rt::Map<rt::List<rt::Int>, slg_program::kernel::Entry>
+const rt::meta::Type& type_http_call_end();               // slg_program::kernel::HttpCallEnd
+const rt::meta::Type& type_reply();                       // slg_program::http::Reply
+const rt::meta::Type& type_status_2();                    // slg_program::http::Status
+const rt::meta::Type& type_map_text_time();               // rt::Map<rt::Text, rt::Time>
 
 const rt::meta::Journal& journal() {
   static const rt::meta::Journal journal{.sites = {}, .errors = {}};
@@ -494,29 +493,33 @@ const rt::meta::Type& type_map_int_http_call_run() {
 }
 
 const rt::meta::Type& type_http_call_run() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Record,
-      .name = "HttpCallRun",
-      .wanted = "HttpCallRun",
-      .fields = {{"number", &type_int},
-                 {"key", &type_int},
-                 {"args", &type_tuple_url_method_text_map_text_text_option_token_map_text_token_option_text_bool},
-                 {"attempt", &type_int},
-                 {"tries", &type_int},
-                 {"began", &type_option_time},
-                 {"sleeps", &type_option_time},
-                 {"journal", &type_unchecked},
-                 {"end", &type_http_call_end}}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
+                                   .name = "HttpCallRun",
+                                   .wanted = "HttpCallRun",
+                                   .fields = {{"number", &type_int},
+                                              {"key", &type_int},
+                                              {"args", &type_http_call_args},
+                                              {"attempt", &type_int},
+                                              {"tries", &type_int},
+                                              {"began", &type_option_time},
+                                              {"sleeps", &type_option_time},
+                                              {"journal", &type_unchecked},
+                                              {"end", &type_http_call_end}}};
   return type;
 }
 
-const rt::meta::Type& type_tuple_url_method_text_map_text_text_option_token_map_text_token_option_text_bool() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Tuple,
-      .wanted =
-          "(Url, Get | Post | Put | Patch | Delete, Text, Map[Text, Text], Option[Token], Map[Text, Token], Option[Text], Bool)",
-      .args = {&type_url, &type_method, &type_text, &type_map_text_text, &type_option_token, &type_map_text_token,
-               &type_option_text, &type_bool}};
+const rt::meta::Type& type_http_call_args() {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
+                                   .name = "HttpCallArgs",
+                                   .wanted = "HttpCallArgs",
+                                   .fields = {{"url", &type_url},
+                                              {"method", &type_method},
+                                              {"body", &type_text},
+                                              {"headers", &type_map_text_text},
+                                              {"bearer", &type_option_token},
+                                              {"keys", &type_map_text_token},
+                                              {"sign", &type_option_text},
+                                              {"inside", &type_bool}}};
   return type;
 }
 
@@ -611,8 +614,9 @@ const rt::meta::Type& type_status_2() {
   return type;
 }
 
-const rt::meta::Type& type_list_time() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::List, .wanted = "List[Time]", .args = {&type_time}};
+const rt::meta::Type& type_map_text_time() {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Map, .wanted = "Map[Text, Time]", .args = {&type_text, &type_time}};
   return type;
 }
 
@@ -626,6 +630,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {};
 const rt::meta::App& app() {
   static const rt::meta::App app{
 .name = "ShopCpp",
+.executable = "shop",
+.variables = "SHOP",
 .qualified = "apps.cpp.ShopCpp",
 .module = "apps.cpp",
 .target = "cpp",
@@ -711,7 +717,12 @@ return to_data(slg_program::shop::who(ctx, rt::from<rt::Text>(args.at(0).value()
 }},
 },
 .states = {{"shop.Order", "Order", &type_map_id_order_order}, {"shop.goods", "goods", &type_map_sku_good}, {"shop.cards", "cards", &type_map_id_user_decimal_2_with_unit_where3}, {"shop.payments", "payments", &type_list_payment}, {"shop.keys", "keys", &type_map_text_id_user}},
-.hidden = {true, {{"shop.pay", {"reply"}}, {"shop.place", {"note", "reply"}}, {"shop.remark", {"note"}}}},
+.hidden = {true, {{"shop.mine", {"reply"}}, {"shop.order", {"reply"}}, {"shop.pay", {"reply"}}, {"shop.place", {"note", "reply"}}, {"shop.remark", {"note"}}, {"shop.who", {"reply"}}}},
+.wanted = {{"shop.invite", {{"money", "Money[EUR], such as 2.50EUR"}}}, {"shop.supply", {{"sku", "Sku"}, {"name", "Text[1..=80]"}, {"price", "Money[EUR], such as 2.50EUR"}, {"count", "Int: 1 to 1000"}}}},
+.sentence = [](const rt::Failure& failure) -> rt::Text {
+if (failure.name == "Declined") return slg_program::shop::Declined_cause(failure.data.at(0).as<rt::Quantity<rt::Decimal<2>, "EUR">>());
+return {};
+},
 .world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.Order), to_data(ctx.world.goods), to_data(ctx.world.cards), to_data(ctx.world.payments), to_data(ctx.world.keys)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.Order);
@@ -737,7 +748,7 @@ return false;
 return true;
 },
 .answers = rt::meta::Answers{
-.errors = {{"Declined", 402, {{"missing", &type_decimal_2_with_unit}}, "{\"type\":\"object\",\"properties\":{\"missing\":{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\"}},\"required\":[\"missing\"],\"additionalProperties\":false}", []([[maybe_unused]] const rt::Failure& failure) -> std::vector<rt::Data> { return {to_data(failure.data.at(0).as<rt::Quantity<rt::Decimal<2>, "EUR">>())}; }}, {"Short", std::nullopt, {{"sku", &type_sku}, {"left", &type_int}}, "{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":20},\"left\":{\"type\":\"integer\"}},\"required\":[\"sku\",\"left\"],\"additionalProperties\":false}", []([[maybe_unused]] const rt::Failure& failure) -> std::vector<rt::Data> { return {to_data(failure.data.at(0).as<slg_program::shop::Sku>()), to_data(failure.data.at(1).as<rt::Int>())}; }}},
+.errors = {{"Declined", 402, {{"missing", &type_decimal_2_with_unit}}, "{\"type\":\"object\",\"properties\":{\"missing\":{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\"}},\"required\":[\"missing\"],\"additionalProperties\":false}", true, []([[maybe_unused]] const rt::Failure& failure) -> std::vector<rt::Data> { return {to_data(failure.data.at(0).as<rt::Quantity<rt::Decimal<2>, "EUR">>())}; }}, {"Short", std::nullopt, {{"sku", &type_sku}, {"left", &type_int}}, "{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":20},\"left\":{\"type\":\"integer\"}},\"required\":[\"sku\",\"left\"],\"additionalProperties\":false}", false, []([[maybe_unused]] const rt::Failure& failure) -> std::vector<rt::Data> { return {to_data(failure.data.at(0).as<slg_program::shop::Sku>()), to_data(failure.data.at(1).as<rt::Int>())}; }}},
 .calls = {{"shop.cancel", {"Closed", "IllegalMove", "Missing", "NotFound"}, {"{\"type\":\"integer\"}", "{\"type\":\"integer\"}"}, "{\"type\":\"null\"}"}, {"shop.card", {"Missing"}, {"{\"type\":\"integer\"}"}, "{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\"}"}, {"shop.expire", {"IllegalMove", "Missing"}, {}, "{\"type\":\"null\"}"}, {"shop.invite", {}, {"{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\",\"description\":\"self >= 0EUR\"}"}, "{\"type\":\"integer\"}"}, {"shop.mine", {}, {"{\"type\":\"integer\"}", "{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Status\"},\"uniqueItems\":true}"}, "{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Order\"}}"}, {"shop.order", {"Missing", "NotFound"}, {"{\"type\":\"integer\"}", "{\"type\":\"integer\"}"}, "{\"$ref\":\"#/components/schemas/Order\"}"}, {"shop.pay", {"Closed", "Declined", "IllegalMove", "Missing", "NotFound"}, {"{\"type\":\"integer\"}", "{\"type\":\"integer\"}"}, "{\"$ref\":\"#/components/schemas/Order\"}"}, {"shop.place", {"IllegalMove", "Missing", "NoSuchGood", "Short", "Twice"}, {"{\"type\":\"integer\"}", "{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Line\"},\"description\":\"1 <= self.size <= 10\"}", "{\"anyOf\":[{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},{\"type\":\"null\"}]}"}, "{\"$ref\":\"#/components/schemas/Order\"}"}, {"shop.remark", {"Missing", "NotFound"}, {"{\"type\":\"integer\"}", "{\"type\":\"integer\"}", "{\"anyOf\":[{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},{\"type\":\"null\"}]}"}, "{\"type\":\"null\"}"}, {"shop.shelf", {}, {"{\"anyOf\":[{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\"},{\"type\":\"null\"}]}"}, "{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Good\"}}"}, {"shop.supply", {}, {"{\"type\":\"string\",\"minLength\":1,\"maxLength\":20}", "{\"type\":\"string\",\"minLength\":1,\"maxLength\":80}", "{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\",\"description\":\"self > 0EUR\"}", "{\"type\":\"integer\",\"minimum\":1,\"maximum\":1000}"}, "{\"type\":\"null\"}"}, {"shop.who", {}, {"{\"type\":\"string\"}"}, "{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]}"}},
 .schemas = "{\"Line\":{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":20},\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":99}},\"required\":[\"sku\",\"count\"],\"additionalProperties\":false},\"Order\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"},\"owner\":{\"type\":\"integer\"},\"lines\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Line\"}},\"total\":{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\"},\"until\":{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+$\",\"description\":\"a time in nanoseconds\"},\"status\":{\"$ref\":\"#/components/schemas/Status\"},\"note\":{\"anyOf\":[{\"type\":\"string\",\"minLength\":1,\"maxLength\":200},{\"type\":\"null\"}]}},\"required\":[\"id\",\"owner\",\"lines\",\"total\",\"until\",\"status\"],\"additionalProperties\":false},\"Status\":{\"type\":\"string\",\"enum\":[\"Open\",\"Paid\",\"Cancelled\",\"Expired\"]},\"Good\":{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":20},\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":80},\"price\":{\"type\":\"string\",\"pattern\":\"^-\?[0-9]+\\\\.[0-9]{2}EUR$\",\"description\":\"self > 0EUR\"},\"stock\":{\"type\":\"integer\",\"description\":\"self >= 0\"}},\"required\":[\"sku\",\"name\",\"price\",\"stock\"],\"additionalProperties\":false}}"},
 };
@@ -749,13 +760,13 @@ const rt::meta::Waits& waits() {
       .live = [](Machine& ctx) -> rt::Waiting& { return ctx; },
       .settle = [](Machine& ctx) { ctx.stand(ctx.world); },
       .falls = true,
-      .tasks = {{"http.call", "f631c35e9359d17e", "http_call_runs", program::rule::http_call}},
+      .tasks = {{"http.call", "62b16581c263ee65", "http_call_runs", program::rule::http_call}},
       .states = {{"kernel.now", "now", &type_time},
                  {"kernel.counters", "counters", &type_counters},
                  {"kernel.queue", "queue", &type_list_queued},
                  {"kernel.dead", "dead", &type_list_dead},
                  {"kernel.http_call_runs", "http_call_runs", &type_map_int_http_call_run},
-                 {"kernel.due_next", "due_next", &type_list_time}},
+                 {"kernel.due_next", "due_next", &type_map_text_time}},
       .kernel =
           []([[maybe_unused]] const Machine& ctx) {
     return rt::Data::fields(
@@ -770,6 +781,7 @@ const rt::meta::Waits& waits() {
     from_data(data.values().at(3), ctx.kernel.dead);
     from_data(data.values().at(4), ctx.kernel.http_call_runs);
     from_data(data.values().at(5), ctx.kernel.due_next);
+    slg_program::kernel::index(ctx);
   },
   };
   return waits;

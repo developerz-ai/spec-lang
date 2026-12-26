@@ -35,6 +35,9 @@ rt::Text show(const Entry& value) {
   if (const auto* v = std::get_if<Entry::Site2>(&value.alt)) {
     return rt::Shown("Site2").field("gave", v->gave).done();
   }
+  if (const auto* v = std::get_if<Entry::Site3>(&value.alt)) {
+    return rt::Shown("Site3").field("gave", v->gave).done();
+  }
   if (const auto* v = std::get_if<Entry::Since>(&value.alt)) {
     return rt::Shown("Since").field("at", v->at).done();
   }
@@ -51,6 +54,16 @@ rt::Text show(const Dead& value) {
       .done();
 }
 
+rt::Text show(const Turn& value) {
+  if (const auto* v = std::get_if<Turn::Asked>(&value.alt)) {
+    return rt::Shown("Asked").field("number", v->number).done();
+  }
+  if (const auto* v = std::get_if<Turn::RunHttpCall>(&value.alt)) {
+    return rt::Shown("RunHttpCall").field("number", v->number).field("key", v->key).done();
+  }
+  return "?";
+}
+
 rt::Text show(const HttpCallEnd& value) {
   if ([[maybe_unused]] const auto* v = std::get_if<HttpCallEnd::Live>(&value.alt)) {
     return "Live";
@@ -62,6 +75,19 @@ rt::Text show(const HttpCallEnd& value) {
     return "Failed";
   }
   return "?";
+}
+
+rt::Text show(const HttpCallArgs& value) {
+  return rt::Shown("HttpCallArgs")
+      .field("url", value.url)
+      .field("method", value.method)
+      .field("body", value.body)
+      .field("headers", value.headers)
+      .field("bearer", value.bearer)
+      .field("keys", value.keys)
+      .field("sign", value.sign)
+      .field("inside", value.inside)
+      .done();
 }
 
 rt::Text show(const HttpCallRun& value) {
@@ -87,16 +113,6 @@ rt::Text show(const HttpCallStarted& value) {
   }
   if (const auto* v = std::get_if<HttpCallStarted::Known>(&value.alt)) {
     return rt::Shown("Known").field("reply", v->reply).done();
-  }
-  return "?";
-}
-
-rt::Text show(const Turn& value) {
-  if (const auto* v = std::get_if<Turn::Asked>(&value.alt)) {
-    return rt::Shown("Asked").field("at", v->at).done();
-  }
-  if (const auto* v = std::get_if<Turn::RunHttpCall>(&value.alt)) {
-    return rt::Shown("RunHttpCall").field("number", v->number).field("key", v->key).done();
   }
   return "?";
 }
@@ -163,9 +179,39 @@ rt::Map<rt::Id, rt::Int> shop_order_life_tags1(const slg_program::shop::Order& v
 
 // fn kernel.ready
 rt::List<slg_program::kernel::Turn> ready(program::Machine& ctx) {
-  rt::List<slg_program::kernel::Turn> first = rt::List<slg_program::kernel::Turn>{};
-  rt::List<slg_program::kernel::Turn> live = rt::List<slg_program::kernel::Turn>{};
-  for (const auto& run : rt::values(ctx.kernel.http_call_runs)) {
+  return rt::values(ctx.kernel.awake);
+}
+
+// fn kernel.who
+rt::Text who(const slg_program::kernel::Turn& turn) {
+  if (std::holds_alternative<slg_program::kernel::Turn::Asked>(turn.alt)) {
+    [[maybe_unused]] const auto number0 = std::get<slg_program::kernel::Turn::Asked>(turn.alt).number;
+    return ""s;
+  }
+  if (std::holds_alternative<slg_program::kernel::Turn::RunHttpCall>(turn.alt)) {
+    [[maybe_unused]] const auto number1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).number;
+    [[maybe_unused]] const auto key1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).key;
+    return "http.call"s;
+  }
+  rt::no_arm();
+}
+
+// fn kernel.unfinished
+rt::Int unfinished(program::Machine& ctx) {
+  return rt::sum(rt::List<rt::Int>{rt::size(ctx.kernel.queue), rt::size(ctx.kernel.http_call_runs)});
+}
+
+// fn kernel.due
+rt::List<slg_program::kernel::Due> due(program::Machine& ctx) {
+  return rt::sort(rt::List<slg_program::kernel::Due>{slg_program::kernel::Due{
+      .at = rt::at(ctx.kernel.due_next, "shop.expire every(1min)"s), .what = slg_program::kernel::What::Timer0}});
+}
+
+// rule kernel.http_call_indexed
+void http_call_indexed(program::Machine& ctx, rt::Int key) {
+  const auto subject = rt::get(ctx.kernel.http_call_runs, key);
+  if (subject.has_value()) {
+    const auto run = *subject;
     if ([&]() -> bool {
       if (std::holds_alternative<slg_program::kernel::HttpCallEnd::Live>(run.end.alt)) {
         return true;
@@ -188,49 +234,18 @@ rt::List<slg_program::kernel::Turn> ready(program::Machine& ctx) {
       }
       rt::no_arm();
     }()) {
-      rt::push(live,
-               slg_program::kernel::Turn{slg_program::kernel::Turn::RunHttpCall{.number = run.number, .key = run.key}});
+      ctx.put(ctx.kernel.awake, run.number,
+              slg_program::kernel::Turn{slg_program::kernel::Turn::RunHttpCall{.number = run.number, .key = key}});
+    } else {
+      ctx.erase(ctx.kernel.awake, run.number);
     }
+    return;
   }
-  return rt::concat(first, rt::sort_by(live, [&](const slg_program::kernel::Turn& turn) -> rt::Int {
-    if (std::holds_alternative<slg_program::kernel::Turn::Asked>(turn.alt)) {
-      const auto at0 = std::get<slg_program::kernel::Turn::Asked>(turn.alt).at;
-      return at0;
-    }
-    if (std::holds_alternative<slg_program::kernel::Turn::RunHttpCall>(turn.alt)) {
-      const auto number1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).number;
-      [[maybe_unused]] const auto key1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).key;
-      return number1;
-    }
-    rt::no_arm();
-  }));
-}
-
-// fn kernel.who
-rt::Text who(const slg_program::kernel::Turn& turn) {
-  if (std::holds_alternative<slg_program::kernel::Turn::Asked>(turn.alt)) {
-    [[maybe_unused]] const auto at0 = std::get<slg_program::kernel::Turn::Asked>(turn.alt).at;
-    return ""s;
-  }
-  if (std::holds_alternative<slg_program::kernel::Turn::RunHttpCall>(turn.alt)) {
-    [[maybe_unused]] const auto number1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).number;
-    [[maybe_unused]] const auto key1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).key;
-    return "http.call"s;
+  if (!subject.has_value()) {
+    ctx.erase(ctx.kernel.awake, key);
+    return;
   }
   rt::no_arm();
-}
-
-// fn kernel.unfinished
-rt::Int unfinished(program::Machine& ctx) {
-  rt::Int count = rt::size(ctx.kernel.queue);
-  count = count + rt::size(ctx.kernel.http_call_runs);
-  return count;
-}
-
-// fn kernel.due
-rt::List<slg_program::kernel::Due> due(program::Machine& ctx) {
-  return rt::sort(rt::List<slg_program::kernel::Due>{
-      slg_program::kernel::Due{.at = rt::at(ctx.kernel.due_next, 0_i), .what = slg_program::kernel::What::Timer0}});
 }
 
 // rule kernel.http_call_start
@@ -247,16 +262,21 @@ slg_program::kernel::HttpCallStarted http_call_start(program::Machine& ctx, cons
           slg_program::kernel::HttpCallRun{
               .number = ctx.kernel.counters.starts,
               .key = run_key,
-              .args =
-                  std::tuple<rt::Url, slg_program::http::Method, rt::Text, rt::Map<rt::Text, rt::Text>,
-                             rt::Option<rt::Token>, rt::Map<rt::Text, rt::Token>, rt::Option<rt::Text>, bool>{
-                      url, method, body, headers, bearer, keys, sign, inside},
+              .args = slg_program::kernel::HttpCallArgs{.url = url,
+                                                        .method = method,
+                                                        .body = body,
+                                                        .headers = headers,
+                                                        .bearer = bearer,
+                                                        .keys = keys,
+                                                        .sign = sign,
+                                                        .inside = inside},
               .attempt = 1_i,
               .tries = 1_i,
               .began = {},
               .sleeps = {},
               .journal = {},
               .end = slg_program::kernel::HttpCallEnd{slg_program::kernel::HttpCallEnd::Live{}}});
+  slg_program::kernel::http_call_indexed(ctx, run_key);
   ctx.assign(rt::Place{ctx.kernel.counters, [](auto& state) -> decltype(auto) { return (state.starts); }},
              ctx.kernel.counters.starts + 1_i);
   return slg_program::kernel::HttpCallStarted{slg_program::kernel::HttpCallStarted::Began{.key = run_key}};
@@ -271,9 +291,11 @@ void http_call_began(program::Machine& ctx, rt::Int key) {
 
 // rule kernel.http_call_wake
 void http_call_wake(program::Machine& ctx, rt::Int key) {
+  const auto rule = ctx.atomic();
   ctx.assign(rt::Place{ctx.kernel.http_call_runs,
                        [key = key](auto& state) -> decltype(auto) { return (rt::slot(state, key).sleeps); }},
              rt::Option<rt::Time>{});
+  slg_program::kernel::http_call_indexed(ctx, key);
 }
 
 // rule kernel.http_call_note
@@ -286,12 +308,15 @@ void http_call_note(program::Machine& ctx, rt::Int key, const rt::List<rt::Int>&
 
 // rule kernel.http_call_well
 void http_call_well(program::Machine& ctx, rt::Int key, [[maybe_unused]] const slg_program::http::Reply& reply) {
+  const auto rule = ctx.atomic();
   ctx.erase(ctx.kernel.http_call_runs, key);
+  slg_program::kernel::http_call_indexed(ctx, key);
 }
 
 // rule kernel.http_call_failed
 bool http_call_failed(program::Machine& ctx, rt::Int key, [[maybe_unused]] const rt::Text& error, const rt::Text& shown,
                       bool direct) {
+  const auto rule = ctx.atomic();
   const auto run = rt::at(ctx.kernel.http_call_runs, key);
   if (!direct) {
     [[maybe_unused]] const auto clause = -1_i;
@@ -307,7 +332,30 @@ bool http_call_failed(program::Machine& ctx, rt::Int key, [[maybe_unused]] const
                 .task = "http.call"s, .key = text, .attempt = run.attempt, .error = shown, .at = ctx.kernel.now}}));
   }
   ctx.erase(ctx.kernel.http_call_runs, key);
+  slg_program::kernel::http_call_indexed(ctx, key);
   return true;
+}
+
+// rule kernel.index
+void index(program::Machine& ctx) {
+  const auto rule = ctx.atomic();
+  {
+    ctx.assign(ctx.kernel.awake, rt::Map<rt::Int, slg_program::kernel::Turn>{});
+    for (const auto& run : rt::values(ctx.kernel.http_call_runs)) {
+      slg_program::kernel::http_call_indexed(ctx, run.key);
+    }
+  }
+  ctx.assign(ctx.kernel.due_next, rt::Map<rt::Text, rt::Time>{{"shop.expire every(1min)"s, [&]() -> rt::Time {
+    const auto subject = rt::get(ctx.kernel.due_next, "shop.expire every(1min)"s);
+    if (subject.has_value()) {
+      const auto kept = *subject;
+      return kept;
+    }
+    if (!subject.has_value()) {
+      return slg_program::kernel::next_every(ctx.kernel.now, 1_min);
+    }
+    rt::no_arm();
+  }()}});
 }
 
 // rule kernel.shop_order_life_moved
@@ -346,45 +394,31 @@ void shop_order_life_changed([[maybe_unused]] program::Machine& ctx, const rt::M
 
 // rule kernel.fired0
 void fired0(program::Machine& ctx) {
-  ctx.assign(
-      rt::Place{ctx.kernel.due_next, [key = 0_i](auto& state) -> decltype(auto) { return (rt::slot(state, key)); }},
-      slg_program::kernel::next_every(rt::at(ctx.kernel.due_next, 0_i), 1_min));
+  ctx.put(ctx.kernel.due_next, "shop.expire every(1min)"s,
+          slg_program::kernel::next_every(rt::at(ctx.kernel.due_next, "shop.expire every(1min)"s), 1_min));
 }
 
 // rule kernel.set
 void set(program::Machine& ctx, rt::Time to) {
   const auto rule = ctx.atomic();
   ctx.assign(ctx.kernel.now, to);
-  ctx.assign(ctx.kernel.due_next, rt::List<rt::Time>{slg_program::kernel::next_every(to, 1_min)});
+  ctx.assign(ctx.kernel.due_next,
+             rt::Map<rt::Text, rt::Time>{{"shop.expire every(1min)"s, slg_program::kernel::next_every(to, 1_min)}});
 }
 
 // rule kernel.take
-slg_program::kernel::Queued take(program::Machine& ctx, rt::Int at) {
-  const auto taken = rt::at(ctx.kernel.queue, at);
-  ctx.remove_at(ctx.kernel.queue, at);
+slg_program::kernel::Queued take(program::Machine& ctx, rt::Int number) {
+  const auto from = number;
+  const auto taken = rt::at(ctx.kernel.queue, from);
+  ctx.remove_at(ctx.kernel.queue, from);
   return taken;
 }
 
 // rule kernel.forget
 void forget(program::Machine& ctx) {
   ctx.assign(ctx.kernel.queue, rt::List<slg_program::kernel::Queued>{});
-  for (const auto& run : rt::values(ctx.kernel.http_call_runs)) {
-    if ([&]() -> bool {
-      if (std::holds_alternative<slg_program::kernel::HttpCallEnd::Live>(run.end.alt)) {
-        return true;
-      }
-      if (std::holds_alternative<slg_program::kernel::HttpCallEnd::Well>(run.end.alt)) {
-        [[maybe_unused]] const auto reply1 = std::get<slg_program::kernel::HttpCallEnd::Well>(run.end.alt).reply;
-        return false;
-      }
-      if (std::holds_alternative<slg_program::kernel::HttpCallEnd::Failed>(run.end.alt)) {
-        return false;
-      }
-      rt::no_arm();
-    }()) {
-      ctx.erase(ctx.kernel.http_call_runs, run.key);
-    }
-  }
+  ctx.assign(ctx.kernel.awake, rt::Map<rt::Int, slg_program::kernel::Turn>{});
+  ctx.assign(ctx.kernel.http_call_runs, rt::Map<rt::Int, slg_program::kernel::HttpCallRun>{});
 }
 
 }  // namespace slg_program::kernel

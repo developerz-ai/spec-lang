@@ -17,9 +17,11 @@
 //!
 //! It never says that two declarations do the same. It says how many runs saw no difference.
 
+mod alike;
 mod answer;
 mod ask;
 mod carry;
+mod limits;
 mod look;
 mod one;
 mod pair;
@@ -30,23 +32,28 @@ mod smaller;
 mod tell;
 mod values;
 
+pub use alike::Guess;
+pub(crate) use alike::alike;
 pub(crate) use answer::{Answer, Called, Left, Place};
+pub(crate) use carry::recalled;
 pub(crate) use one::{Parted, parting};
 pub(crate) use pair::Pairs;
 pub use pair::Which;
+pub(crate) use promises::{Done, wider};
 pub use retell::Retold;
 pub use sides::{NoSides, Sides, sides};
 pub(crate) use tell::{code, plain};
 
 use crate::Loaded;
-use crate::gave::Kind;
+use crate::gave::{Kind, breaks_off, lets_in, shuts_out};
 use crate::pin::Pinned;
 use crate::test::Trial;
 use ask::{Duo, params_of};
+use limits::{Limits, limits, of_one, of_types, probes};
 use look::{Found, Looked, SHOWN, callable, look, study, trace};
 use smaller::smallest;
 use spec_lang_diag::Diag;
-use spec_lang_engine::display::{show, show_as, show_state};
+use spec_lang_engine::display::{show, show_as, show_state, show_ty};
 use spec_lang_ident::DeclEntry;
 use spec_lang_ir::*;
 use spec_lang_testing::Config;
@@ -62,12 +69,14 @@ pub struct Difference {
     pub changed: Vec<Compared>,
     /// Those that say what they said and answer differently all the same, for something they lean on.
     pub through: Vec<Compared>,
-    /// How many others lean on something that changed, and showed no difference.
-    pub leaning: usize,
+    /// The others that lean on something that changed: they showed no difference.
+    pub leaning: Vec<Compared>,
     /// Name before, name now.
     pub renamed: Vec<(String, String)>,
     pub new: Vec<Named>,
     pub gone: Vec<Named>,
+    /// What changed and something that leans on it was asked: so it was compared, also where nobody can ask it by itself.
+    pub asked: BTreeSet<String>,
     /// Of whole programs: how many traces of how many calls ran on both.
     pub traces: (u32, u32),
     pub seed: u64,
@@ -99,6 +108,12 @@ pub struct Compared {
     /// `foreign` body.
     pub silent: u32,
     pub why: Option<String>,
+    /// What is written otherwise and has no value that could be compared: the default of a field or a parameter.
+    pub unknown: Vec<String>,
+    /// The limits that only one of the two texts has: a run that comes there is seldom drawn.
+    pub(crate) limits: Vec<i128>,
+    /// They part by a state or a field that only one of the two has, and nobody is let in or refused by it.
+    pub(crate) beyond: bool,
 }
 
 /// Something both programs were asked, and answered differently.
@@ -125,9 +140,9 @@ pub struct Witness {
     /// What of the world, and of what was sent, is different after it.
     pub differs: Vec<(String, String, String)>,
     /// What each program answers as a test of its own.
-    pinned: [Option<Pinned>; 2],
+    pub(crate) pinned: [Option<Pinned>; 2],
     /// The kinds of the two answers, where a refusal says something of what is guaranteed.
-    kinds: Option<[Kind; 2]>,
+    pub(crate) kinds: Option<[Kind; 2]>,
     /// After [`Difference::retell`].
     pub story: Option<Retold>,
 }
@@ -142,18 +157,21 @@ pub(crate) enum Turn {
 }
 
 impl Witness {
+    /// Whether it had an answer, and comes to a body now that nobody here can run.
+    pub(crate) fn breaks_off(&self) -> bool {
+        self.kinds.as_ref().is_some_and(breaks_off)
+    }
+
+    /// Whether who was refused gets no further than the types now.
+    pub(crate) fn is_not_taken(&self) -> bool {
+        self.kinds.as_ref().is_some_and(|[old, new]| old.refuses() && *new == Kind::NotTaken)
+    }
+
     pub(crate) fn turn(&self) -> Option<Turn> {
-        let passes = |k: &Kind| matches!(k, Kind::Ok | Kind::Says(true));
-        // A broken `@pre` or `@post` is an error, for nobody handles it; it refuses what it stops all the same.
-        let refuses = |k: &Kind| match k {
-            Kind::Refused(_) | Kind::NotTaken | Kind::Says(false) => true,
-            Kind::Stopped(code) => code.starts_with("E-CLAIM"),
-            Kind::Ok | Kind::Says(true) | Kind::NoEnd => false,
-        };
-        let [old, new] = self.kinds.as_ref()?;
+        let kinds = self.kinds.as_ref()?;
         match () {
-            () if refuses(old) && passes(new) => Some(Turn::LetsIn),
-            () if passes(old) && refuses(new) => Some(Turn::ShutsOut),
+            () if lets_in(kinds) => Some(Turn::LetsIn),
+            () if shuts_out(kinds) => Some(Turn::ShutsOut),
             () => None,
         }
     }
@@ -178,24 +196,51 @@ pub fn diff(
     only: &[DeclRef],
     config: Config,
 ) -> Result<Difference, Diag> {
+    let pairs = Pairs::guessing([&old.program.prog, &new.program.prog], old.index(), new.index());
+    between(&pairs, [old, new], only, config)
+}
+
+/// The same of what only checks use. It is asked in any world, also in one that the laws rule out: to find those is what
+/// it is there for.
+pub(crate) fn diff_in_any_world(
+    old: &Loaded<Checked>,
+    new: &Loaded<Checked>,
+    only: &[DeclRef],
+    config: Config,
+) -> Result<Difference, Diag> {
+    let pairs = Pairs::guessing([&old.program.prog, &new.program.prog], old.index(), new.index());
+    between(&pairs.in_any_world(), [old, new], only, config)
+}
+
+fn between(
+    pairs: &Pairs<'_>,
+    [old, new]: [&Loaded<Checked>; 2],
+    only: &[DeclRef],
+    config: Config,
+) -> Result<Difference, Diag> {
     let checked = [&old.program, &new.program];
-    let pairs = Pairs::of([&old.program.prog, &new.program.prog], old.index(), new.index());
     // Whoever cannot begin has no answer to anything.
     let config = Config { digests: false, verdict_only: true, ..config };
     let alone = Config { jobs: 1, ..config };
-    Duo::of(&pairs, checked, alone)?;
+    Duo::of(pairs, checked, alone)?;
     let is_asked = |d: &DeclRef| only.is_empty() || only.contains(d);
-    let items = items(&pairs, &is_asked);
+    let items = items(pairs, &is_asked);
     let compared = Trial::each(&items, config.jobs, |item| {
-        let duo = Duo::of(&pairs, checked, alone);
+        let duo = Duo::of(pairs, checked, alone);
         duo.map_or_else(
-            |d| Compared::not(named(&pairs, Which::New, item.entry), d.message),
+            |d| Compared::not(named(pairs, Which::New, item.entry), d.message),
             |mut duo| compare(&mut duo, item, alone),
         )
     });
     let mut out = Difference { seed: config.seed, ..Difference::default() };
     let mut leaning = Vec::new();
-    for (item, compared) in items.iter().zip(compared) {
+    for (item, mut compared) in items.iter().zip(compared) {
+        let then = pairs.guessed.iter().find(|g| g.now == item.entry.name);
+        if compared.was_asked() || !compared.witnesses.is_empty() {
+            let was = pairs.indexes[0].get(item.refs[0]);
+            out.asked.extend(was.into_iter().flat_map(|was| leans_on(pairs, was, item.entry)));
+        }
+        compared.shape.splice(..0, then.map(|g| format!("it is taken to be `{}` under another name", g.then)));
         if item.changed { &mut out.changed } else { &mut leaning }.push(compared);
     }
     if !items.is_empty() {
@@ -208,7 +253,7 @@ pub fn diff(
         }
         // Where a witness begins at the beginning, another run says no more.
         let is_wanted = |d| place(d).and_then(|i| of.get(i)).is_some_and(|c| c.witnesses.iter().all(|w| w.drawn));
-        for (d, w) in runs(&pairs, checked, &items, &is_wanted, config) {
+        for (d, w) in runs(pairs, checked, &items, &is_wanted, config) {
             if let Some(there) = place(d).and_then(|i| of.get_mut(i)) {
                 there.witnesses.retain(|x| (&x.old, &x.new) != (&w.old, &w.new));
                 there.witnesses.insert(0, w);
@@ -217,11 +262,11 @@ pub fn diff(
         }
     }
     let (told, rest): (Vec<Compared>, Vec<Compared>) = leaning.into_iter().partition(|c| !c.witnesses.is_empty());
-    (out.through, out.leaning) = (told, rest.len());
+    (out.through, out.leaning) = (told, rest);
     let entries = |w: Which| pairs.indexes[w.i()].decls.iter();
     let alone = |w: Which| {
         let only_here = entries(w).filter(|e| pairs.there(w, e.r).is_none() && (w == Which::Old || is_asked(&e.r)));
-        only_here.map(|e| named(&pairs, w, e)).collect::<Vec<_>>()
+        only_here.map(|e| named(pairs, w, e)).collect::<Vec<_>>()
     };
     (out.gone, out.new) = (alone(Which::Old), alone(Which::New));
     out.renamed = entries(Which::New)
@@ -238,7 +283,8 @@ pub(crate) fn named(pairs: &Pairs<'_>, which: Which, e: &DeclEntry) -> Named {
     Named { decl: e.name.clone(), kind: kind.to_string(), at: p.location(p.info(e.r).span).to_string() }
 }
 
-/// What to look at: all that is written differently, and every `fn` and rule that leans on it. What a use of a kind
+/// What to look at: all that is written differently, every `fn` and rule that leans on it, and every type and state that
+/// claims something by it. What a use of a kind
 /// stands for is written nowhere but in the use, so each part of it leans on that.
 fn items<'a>(pairs: &'a Pairs<'_>, is_asked: &dyn Fn(&DeclRef) -> bool) -> Vec<Item<'a>> {
     let [old, new] = &pairs.indexes;
@@ -253,6 +299,7 @@ fn items<'a>(pairs: &'a Pairs<'_>, is_asked: &dyn Fn(&DeclRef) -> bool) -> Vec<I
         let through = match (of, entry.r) {
             (Some(of), _) => vec![format!("{}.{}", p.module(of.module).name, of.name)],
             (None, DeclRef::Fn(_) | DeclRef::Rule(_)) if !changed => leans_on(pairs, was, entry),
+            (None, DeclRef::Type(_) | DeclRef::State(_)) if !changed => claims_by(pairs, [was.r, entry.r]),
             _ => Vec::new(),
         };
         if changed || !through.is_empty() {
@@ -261,6 +308,26 @@ fn items<'a>(pairs: &'a Pairs<'_>, is_asked: &dyn Fn(&DeclRef) -> bool) -> Vec<I
         }
     }
     out
+}
+
+/// The names of the `fn`s and constants that a type or a state names, for what it claims of its values, and that are not
+/// alike. A type in it answers for itself.
+fn claims_by(pairs: &Pairs<'_>, refs: [DeclRef; 2]) -> Vec<String> {
+    let of = |which: Which| {
+        let (p, mut open, mut seen) = (pairs.program(which), vec![refs[which.i()]], BTreeSet::new());
+        while let Some(d) = open.pop() {
+            let named = refs::refs_of(p, d).into_iter().filter_map(|r| match r.to {
+                refs::Target::Decl(to @ (DeclRef::Fn(_) | DeclRef::Const(_))) => Some(to),
+                _ => None,
+            });
+            open.extend(named.filter(|to| seen.insert(*to)));
+        }
+        let entries = seen.into_iter().filter_map(|d| pairs.index(which).get(d));
+        entries.map(|e| (e.id.as_str(), e)).collect::<BTreeMap<_, _>>()
+    };
+    let [old, new] = Which::BOTH.map(of);
+    let differ = new.iter().filter(|(id, e)| old.get(*id).map(|was| was.runs) != Some(e.runs));
+    differ.map(|(_, e)| e.name.clone()).collect()
 }
 
 /// The names of what two declarations lean on, but themselves, that is not alike.
@@ -276,7 +343,18 @@ fn leans_on(pairs: &Pairs<'_>, was: &DeclEntry, now: &DeclEntry) -> Vec<String> 
 impl Compared {
     fn new(is: Named) -> Compared {
         let (through, shape, witnesses) = (Vec::new(), Vec::new(), Vec::new());
-        Compared { is, through, shape, witnesses, runs: 0, silent: 0, why: None }
+        Compared {
+            is,
+            through,
+            shape,
+            witnesses,
+            runs: 0,
+            silent: 0,
+            why: None,
+            unknown: Vec::new(),
+            limits: Vec::new(),
+            beyond: false,
+        }
     }
 
     /// One that nobody can ask anything.
@@ -291,6 +369,48 @@ impl Compared {
 }
 
 fn compare(duo: &mut Duo<'_>, item: &Item<'_>, config: Config) -> Compared {
+    let mut compared = answers(duo, item, config);
+    if item.changed && !item.cases_only {
+        let (differ, unknown) = defaults(duo, item.refs);
+        compared.witnesses.extend(differ);
+        compared.unknown = unknown;
+    }
+    if !item.cases_only {
+        compared.limits.extend(of_one(&limits(duo, item.refs)));
+    }
+    compared
+}
+
+/// What a field or a parameter is that nobody gives, where that is another value now; and those of which nobody can tell.
+fn defaults(duo: &Duo<'_>, refs: [DeclRef; 2]) -> (Vec<Witness>, Vec<String>) {
+    let [(parts, was), (parts_now, now)] = [0, 1].map(|i| givens(duo.pairs.programs[i], refs[i]));
+    let value = |w: Which, e: &Expr| duo.interp(w).ok()?.eval_closed(e).ok();
+    let (mut differ, mut unknown) = (Vec::new(), Vec::new());
+    for (i, j) in pair::matched(&parts, &parts_now) {
+        let (Some(a), Some(b)) = (was[i], now[j]) else { continue };
+        let name = parts_now[j].name;
+        match there(duo, refs, &[value(Which::Old, a), value(Which::New, b)], &format!("without `{name}`")) {
+            Ok(witnesses) => differ.extend(witnesses),
+            Err(_)
+                if duo.pairs.program(Which::Old).snippet(a.span) == duo.pairs.program(Which::New).snippet(b.span) => {}
+            Err(_) => unknown.push(format!("the default of `{name}`")),
+        }
+    }
+    (differ, unknown)
+}
+
+/// The fields of a record or the parameters, and what each is when nobody gives it.
+fn givens(p: &Program, d: DeclRef) -> (Vec<pair::Part<'_>>, Vec<Option<&Expr>>) {
+    if let DeclRef::Type(t) = d
+        && let TypeDef::Record(all) = &p.ty(t).def
+    {
+        return (pair::fields(p, all), all.iter().map(|f| f.default.as_ref()).collect());
+    }
+    let all: Vec<&Param> = params_of(p, d).into_iter().flatten().collect();
+    (pair::params(p, &all), all.iter().map(|x| x.default.as_ref()).collect())
+}
+
+fn answers(duo: &mut Duo<'_>, item: &Item<'_>, config: Config) -> Compared {
     let is = named(duo.pairs, Which::New, item.entry);
     let [p, q] = duo.pairs.programs;
     let compared = match (item.refs[0], item.refs[1]) {
@@ -300,11 +420,15 @@ fn compare(duo: &mut Duo<'_>, item: &Item<'_>, config: Config) -> Compared {
         }
         (DeclRef::Fn(_) | DeclRef::Rule(_) | DeclRef::Law(_), _) => asked(duo, item, is, config),
         (DeclRef::Type(a), DeclRef::Type(b)) => {
+            study(duo, [&item.refs[..1], &item.refs[1..]]);
             if !(p.ty(a).generics.is_empty() && q.ty(b).generics.is_empty()) {
                 return Compared::not(is, "it has type parameters, so it has no values of its own");
             }
             let types = [Ty::Named(a, Vec::new()), Ty::Named(b, Vec::new())];
-            Compared { shape: duo.shapes.said(a, b), ..taken(duo, types.each_ref(), is, item.entry.r, config) }
+            Compared {
+                shape: duo.shapes.said(a, b),
+                ..taken(duo, types.each_ref(), &limits(duo, item.refs), is, item.refs, config)
+            }
         }
         (DeclRef::Const(a), DeclRef::Const(b)) => {
             let of = |w: Which, e: &Expr| duo.interp(w).ok()?.eval_closed(e).ok();
@@ -322,8 +446,9 @@ fn compare(duo: &mut Duo<'_>, item: &Item<'_>, config: Config) -> Compared {
                 &[at_first(Which::Old, a), at_first(Which::New, b)],
                 "begins as ",
             );
+            study(duo, [&item.refs[..1], &item.refs[1..]]);
             let (a, b) = (p.state(a), q.state(b));
-            let mut compared = taken(duo, [&a.ty, &b.ty], is, item.entry.r, config);
+            let mut compared = taken(duo, [&a.ty, &b.ty], &of_types(duo, [&a.ty, &b.ty]), is, item.refs, config);
             compared.runs += 1;
             compared.witnesses.splice(0..0, begins.unwrap_or_default());
             compared
@@ -357,9 +482,32 @@ fn asked(duo: &mut Duo<'_>, item: &Item<'_>, is: Named, config: Config) -> Compa
     if generic || generic_now {
         return Compared { shape, ..Compared::not(is, "it has type parameters: nobody says of which types") };
     }
-    let Looked { found, runs, silent, why } = look(duo, item.refs, &item.entry.id, SHOWN, config);
-    let witnesses = found.iter().map(|f| witness(duo, f)).collect();
-    Compared { shape, witnesses, runs, silent, why, ..Compared::new(is) }
+    let Looked { found, runs, silent, why, beyond } = look(duo, item.refs, &item.entry.id, SHOWN, config);
+    let mut out = Compared { shape, runs, silent, why, beyond, ..Compared::new(is) };
+    out.witnesses = found.iter().map(|f| witness(duo, f)).collect();
+    allowed(duo, item, &mut out, config);
+    out
+}
+
+/// What a parameter whose type is another one takes now and did not, or the other way round, where no call has shown it.
+fn allowed(duo: &Duo<'_>, item: &Item<'_>, out: &mut Compared, config: Config) {
+    let [p, q] = duo.pairs.programs;
+    let params = [params_of(p, item.refs[0]), params_of(q, item.refs[1])].map(Option::unwrap_or_default);
+    let [old, new] = [(p, params[0]), (q, params[1])].map(|(p, all)| pair::params(p, &all.iter().collect::<Vec<_>>()));
+    for (i, j) in pair::matched(&old, &new).into_iter().filter(|(i, j)| old[*i].ty != new[*j].ty) {
+        let types = [&params[0][i].ty, &params[1][j].ty];
+        let limits = of_types(duo, types);
+        let found = taken(duo, types, &limits, out.is.clone(), item.refs, config);
+        let turned: Vec<Witness> = found.witnesses.into_iter().filter(|w| w.turn().is_some()).collect();
+        if turned.is_empty() {
+            out.limits.extend(of_one(&limits));
+        }
+        for w in turned {
+            if !out.witnesses.iter().any(|x| x.turn() == w.turn()) {
+                out.witnesses.push(Witness { asks: format!("`{}` as {}", new[j].name, w.asks), ..w });
+            }
+        }
+    }
 }
 
 fn params_said(p: &Program, old: &[Param], q: &Program, new: &[Param]) -> Vec<String> {
@@ -367,25 +515,66 @@ fn params_said(p: &Program, old: &[Param], q: &Program, new: &[Param]) -> Vec<St
     carry::said("parameter", &pair::params(p, &old), &pair::params(q, &new))
 }
 
-/// The parameters of a `fn` or a rule that have another type now, in words. One whose type is only called otherwise has
-/// the same.
-pub(crate) fn retyped(pairs: &Pairs<'_>, [a, b]: [DeclRef; 2]) -> Vec<String> {
-    let entries = [pairs.index(Which::Old).get(a), pairs.index(Which::New).get(b)];
-    let [Some(was), Some(now)] = entries else { return Vec::new() };
-    match (params_of(pairs.program(Which::Old), a), params_of(pairs.program(Which::New), b)) {
-        (Some(x), Some(y)) if was.iface != now.iface => {
-            let (x, y): (Vec<&Param>, Vec<&Param>) = (x.iter().collect(), y.iter().collect());
-            let (x, y) = (pair::params(pairs.program(Which::Old), &x), pair::params(pairs.program(Which::New), &y));
-            carry::retyped("parameter", &x, &y, &pair::matched(&x, &y))
-        }
-        _ => Vec::new(),
+/// The result of a `fn` or a rule that has another type now, in words, where the one it had promised something of it.
+pub(crate) fn promised_less(pairs: &Pairs<'_>, [a, b]: [DeclRef; 2]) -> Option<String> {
+    let [p, q] = pairs.programs;
+    let result = |p: &Program, d: DeclRef| match d {
+        DeclRef::Fn(f) => p.func(f).result.clone(),
+        DeclRef::Rule(r) => p.rule(r).result.clone(),
+        _ => None,
+    };
+    // One whose type is only called otherwise promises the same.
+    let [was, now] = [pairs.index(Which::Old).get(a)?, pairs.index(Which::New).get(b)?];
+    let promised = result(p, a).filter(|ty| was.iface != now.iface && is_refined(p, ty)).map(|ty| show_ty(p, &ty))?;
+    let now = result(q, b).map_or("of no type that is said".into(), |ty| show_ty(q, &ty));
+    (promised != now).then(|| format!("its result is {now}, it was {promised}"))
+}
+
+/// A field, `Cash.cents`, or a parameter.
+pub(crate) struct Slot {
+    pub(crate) name: String,
+    /// `@pii`.
+    pub(crate) labels: Vec<String>,
+}
+
+/// The fields of a type, those of its variants too, or the parameters.
+pub(crate) fn slots(p: &Program, d: DeclRef) -> Vec<Slot> {
+    let slot = |name: String, labels: &[Label]| {
+        let label = |label: &Label| match label {
+            Label::Pii => "@pii".to_string(),
+            Label::Secret => "@secret".to_string(),
+            Label::Readers(all) => {
+                let all: Vec<&str> = all.iter().map(|grant| p.snippet(grant.span)).collect();
+                format!("@access({})", all.join(", "))
+            }
+        };
+        Slot { name, labels: labels.iter().map(label).collect() }
+    };
+    let fields = |of: &str, all: &[Field]| -> Vec<Slot> {
+        all.iter().map(|x| slot(format!("{of}{}", x.name), &x.labels)).collect()
+    };
+    match d {
+        DeclRef::Type(t) => match &p.ty(t).def {
+            TypeDef::Record(all) => fields("", all),
+            TypeDef::Sum(all) => all.iter().flat_map(|v| fields(&format!("{}.", v.name), &v.fields)).collect(),
+            TypeDef::Alias(_) | TypeDef::Rules(_) => Vec::new(),
+        },
+        _ => params_of(p, d).into_iter().flatten().map(|x| slot(x.name.to_string(), &x.labels)).collect(),
     }
 }
 
 /// A type, or what a state may hold.
-fn taken(duo: &Duo<'_>, types: [&Ty; 2], is: Named, d: DeclRef, config: Config) -> Compared {
-    let DeclInfo { name_span: at, labels: on, .. } = duo.pairs.program(Which::New).info(d);
-    let values::Taken { only, runs, why } = values::taken(duo, types, &is.decl, *at, config);
+fn taken(
+    duo: &Duo<'_>,
+    types: [&Ty; 2],
+    limits: &[Limits; 2],
+    is: Named,
+    refs: [DeclRef; 2],
+    config: Config,
+) -> Compared {
+    let DeclInfo { name_span: at, labels: on, .. } = duo.pairs.program(Which::New).info(refs[1]);
+    let probes = probes(duo, refs, limits);
+    let values::Taken { only, runs, why } = values::taken(duo, types, &probes, &is.decl, *at, config);
     let witness = |x: &values::Only| {
         let not = x.why.as_ref().map_or_else(|| "not allowed".to_string(), |why| format!("not allowed: {why}"));
         let (old, new) = if x.side == Which::Old { ("allowed".into(), not) } else { (not, "allowed".into()) };

@@ -15,7 +15,9 @@
 
 mod flows;
 mod given;
+mod index;
 mod kernel;
+mod lanes;
 mod make;
 mod replay;
 mod rows;
@@ -23,6 +25,7 @@ mod runs;
 mod steps;
 mod waits;
 
+use crate::eval::{Env, Machine, show::show};
 use crate::node::*;
 use crate::program::*;
 use crate::rewrite::{self, Rewrite, inside, statements};
@@ -40,6 +43,8 @@ pub struct Tick {
     pub rule: RuleId,
     pub next: FnId,
     pub args: Vec<Expr>,
+    /// Its trigger, `every`.
+    pub word: String,
     /// [`crate::program::Timer::timeless`].
     pub timeless: bool,
 }
@@ -48,6 +53,7 @@ pub struct Tick {
 /// program has an app, whose tasks may wait for a call to the outside.
 pub fn expand(lir: &mut Lir, ticks: Vec<Tick>, has_app: bool) -> Result<(), Vec<Diag>> {
     let waits = waits(lir, &ticks);
+    let names = called(lir, &ticks).map_err(|d| vec![d])?;
     let asks = !lir.flows.is_empty() || !lir.rows.is_empty() || lir.rules.iter().any(|r| r.replay.is_some());
     if !waits && !asks && !given::is_joined(lir) {
         return Ok(());
@@ -83,9 +89,13 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>, has_app: bool) -> Result<(), Vec<
     let tasks: Vec<RuleId> =
         (0..).map(RuleId).zip(&m.lir.rules).filter(|(_, r)| is_started(r)).map(|(id, _)| id).collect();
     let facts = runs::facts(&mut m, at);
-    let shared = runs::Shared { queue: &queue, dead: &dead, entry, waits, waited, facts };
-    let mut runs: Vec<runs::Runs> = tasks.into_iter().map(|t| runs::make(&mut m, t, &shared)).collect();
+    let turn = kernel::turn(&mut m, at, &tasks);
+    // Where no task has runs none may go on, and a state for it would be a part of every store.
+    let awake = (!tasks.is_empty()).then(|| index::Awake::make(&mut m, at, turn.clone()));
+    let shared = runs::Shared { queue: &queue, awake: awake.as_ref(), dead: &dead, entry, waits, waited, facts };
+    let mut runs: Vec<runs::Runs> = tasks.into_iter().zip(1..).map(|t| runs::make(&mut m, t, &shared)).collect();
     waits::make(&mut m, &shared, &sites.awaits, &mut runs);
+    let index = index::index(&mut m, at, &shared, &runs);
     let entry = shared.entry.id;
     let mut places = flows::make(&mut m, Some(&clock))?;
     flows::guard_writes(&mut m, &mut places);
@@ -95,7 +105,8 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>, has_app: bool) -> Result<(), Vec<
     let mut calls = Calls { emits, starts, clock, dead };
     rewrite::program(m.lir, &mut calls);
     let expired: Vec<_> = places.iter().filter_map(|p| Some((p.flow, p.expire?))).collect();
-    let kernel = Kernel { sites: sites.at, ..kernel::make(&mut m, at, &queue, runs, &places, ticks, entry) };
+    let made = kernel::make(&mut m, at, &queue, (runs, awake.as_ref(), &turn), &places, (ticks, names, index), entry);
+    let kernel = Kernel { sites: sites.at, ..made };
     for r in m.lir.rules.iter_mut().filter(|r| r.kind == RuleKind::Task) {
         (r.replay, r.task) = (None, None);
     }
@@ -105,6 +116,25 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>, has_app: bool) -> Result<(), Vec<
     let Lir { laws, rules, .. } = lir;
     laws.iter_mut().for_each(|l| trace_steps(l, rules, &expired, crash));
     Ok(())
+}
+
+/// What a store calls each timer: `remind.ring every(1s)`, its rule and its trigger with the value of each argument, so a
+/// constant and its value are one, and another value is another timer. Of several that are alike in all that, the second is
+/// `remind.ring every(1s) 2`.
+fn called(lir: &Lir, ticks: &[Tick]) -> Result<Vec<String>, Diag> {
+    let mut m = Machine::nowhere(lir);
+    let mut names: Vec<String> = Vec::new();
+    for t in ticks {
+        let info = &lir.rule(t.rule).info;
+        let args: Result<Vec<String>, _> =
+            t.args.iter().map(|a| m.eval(&mut Env::default(), a).map(|v| show(lir, &v))).collect();
+        let args = args.map_err(|_| Diag::unsupported(info.span, format!("`{}` of what has no value", t.word)))?;
+        let name = format!("{} {}({})", info.qualified, t.word, args.join(", "));
+        let alike = |n: &&String| **n == name || n.strip_prefix(&name).is_some_and(|rest| rest.starts_with(' '));
+        let before = names.iter().filter(alike).count();
+        names.push(if before == 0 { name } else { format!("{name} {}", before + 1) });
+    }
+    Ok(names)
 }
 
 /// Whether something of the program waits, falls due, reads the clock or takes from chance, or a law speaks of a crash.

@@ -8,9 +8,5 @@ lint    ok       0 warnings
           |
         9 |   there(1) -> (); //~ E-RUNTIME
           |   ^^^^^^^^^^^^^^^
-mends
-  main.they_go_on
-    --> <dir>/main.slg:9:3-9:18
-     = no small change mends it: 8 were tried
 test    failure  seed 0
 1 check: 0 passed, 1 failed, 0 blocked

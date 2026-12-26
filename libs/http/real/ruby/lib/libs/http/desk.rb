@@ -17,9 +17,10 @@ module Libs
       attr_accessor :answer
       attr_reader :since
 
-      def initialize(routes, errors, found, asked, head, query, body)
+      def initialize(routes, errors, sentences, found, asked, head, query, body)
         @routes = routes
         @errors = errors
+        @sentences = sentences
         @route = found.route
         @words = found.words
         @asked = asked
@@ -37,7 +38,7 @@ module Libs
       rescue Refused => e
         @answer = e.answer
       rescue Spec::Failure => e
-        @answer = Answers.refused(e, @errors)
+        @answer = Answers.refused(e, @errors, Cli.sentence(@sentences, e))
       end
 
       def stopped(code)
@@ -73,8 +74,10 @@ module Libs
         raise Refused, unknown if found.equal?(Spec::NONE)
 
         type = maybe ? Cli::Types.base(by.type).of : by.type
-        # An id says nothing of whoever has it; any other value may be one that nobody writes down.
-        @asked.by = Answers.json(type, found.value) if Cli::Types.base(type).kind == :id
+        # An id says nothing of whoever has it, where no label says otherwise; any other value may be one that nobody writes
+        # down.
+        is_shown = Cli::Types.base(type).kind == :id && !@route.hides_caller
+        @asked.by = Answers.json(type, found.value) if is_shown
         maybe ? found : found.value
       end
 

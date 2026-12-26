@@ -60,13 +60,13 @@ export function step(p: Person, verb: string, rest: readonly string[], people: r
 /** fn play (together/story.slg:47): what was read, each time somebody read */
 export function play(story2: string): readonly string[] {
   let people: rt.OrdMap<bigint, Person> = rt.OrdMap.empty<bigint, Person>(rt.int);
-  let read: readonly string[] = [];
+  const read: string[] = [];
   for (const line of rt.split(story2, "\n")) {
     if (line !== "") {
       const words = rt.split(line, " ");
       const who = wire.counted(rt.at(words, 0n));
       if (rt.at(words, 1n) === "reads") {
-        read = [...read, wire.onOneLine(shared.text(people.at(who).desk.text))];
+        read.push(wire.onOneLine(shared.text(people.at(who).desk.text)));
       } else {
         const p = rt.someOr(people.get(who), () => Person.make([desk.Desk.make([who])]));
         const value: Person = step(p, rt.at(words, 1n), rt.drop(words, 2n), people);

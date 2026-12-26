@@ -65,6 +65,16 @@ std::string directory_of(const std::string& path) {
   return slash == 0 ? "/" : path.substr(0, slash);
 }
 
+// Until the bytes are on the disk. On macOS `fsync(2)` leaves them in a memory of the disk, and only `F_FULLFSYNC` asks for
+// more; a file system that does not know that, as a network share, has `fsync` alone.
+bool flush(int fd) {
+#ifdef __APPLE__
+  if (::fcntl(fd, F_FULLFSYNC) != -1) return true;
+  if (errno != ENOTSUP) return false;
+#endif
+  return ::fsync(fd) == 0;
+}
+
 // Removes the temporary file unless the rename consumed it.
 class TmpFile {
  public:
@@ -200,21 +210,23 @@ std::expected<void, StoreError> replace_atomically(const std::string& path, std:
   // Declared first, so it ends last: after the temporary file is renamed or removed on every path.
   const SignalsHeld held;
   TmpFile tmp(path + "." + std::to_string(::getpid()) + ".tmp");
+  // Before anything is changed. One that its owner may write and not list cannot be flushed, and takes the store all the
+  // same; whatever else keeps it shut, as when no more files may be open, keeps the store as it is.
+  const UniqueFd folder(::open(directory_of(path).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+  if (!folder && errno != EACCES) return std::unexpected(StoreError::Unwritable);
   // Nobody but its owner may open it. One that a killed process has left could be open to others: this is a new one.
   ::unlink(tmp.path().c_str());
   UniqueFd fd(::open(tmp.path().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600));
-  if (!fd || !write_all(fd.get(), bytes) || ::fsync(fd.get()) != 0 || !fd.close()) {
+  if (!fd || !write_all(fd.get(), bytes) || !flush(fd.get()) || !fd.close()) {
     return std::unexpected(StoreError::Unwritable);
   }
   if (::rename(tmp.path().c_str(), path.c_str()) != 0) {
     return std::unexpected(StoreError::Unwritable);
   }
   tmp.mark_renamed();
-  // Make the rename itself durable. EINVAL: the file system cannot sync a directory.
-  UniqueFd dir(::open(directory_of(path).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-  if (!dir || (::fsync(dir.get()) != 0 && errno != EINVAL)) {
-    return std::unexpected(StoreError::Unwritable);
-  }
+  // So that the new name outlives a power cut too. The store is the new one for everybody by now, so a folder that cannot be
+  // flushed is no write that failed.
+  if (folder) (void)flush(folder.get());
   return {};
 }
 

@@ -1,0 +1,10 @@
+// `0..=10` says it already, so no run could ever break the law.
+state stamps: 0..=10 = 0;
+
+@guard(stamps < 10 else Full)
+rule stamp() = {
+  stamps = stamps + 1;
+}
+
+law never_below_nothing(t: Trace[stamp]) =
+  t.states.all(s => s.stamps >= 0); //~ E-VACUOUS

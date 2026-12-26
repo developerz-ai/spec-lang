@@ -242,6 +242,7 @@ export function given(
   args: readonly sheetFormula.Expr[],
   sight: rt.OrdMap<cell.Cell, value.Value>,
 ): readonly value.Value[] {
+  rt.turn();
   return args.flatMap((arg: sheetFormula.Expr) => {
     if (arg.kind === "Many") {
       const area = arg.area;
@@ -275,6 +276,7 @@ export function numberIn(v: value.Value): readonly number_.Number_[] {
 
 /** fn numbers (sheet/calc.slg:168): the first error of what is given is the answer */
 export function numbers(args: readonly sheetFormula.Expr[], sight: rt.OrdMap<cell.Cell, value.Value>): Given {
+  rt.turn();
   const found = given(args, sight);
   const subject = rt.find(found, (it: value.Value) => it.kind === "Bad");
   if (subject.kind === "Some") {
@@ -359,6 +361,7 @@ export function rounded(a: value.Value, b: value.Value): value.Value {
 
 /** fn chosen (sheet/calc.slg:209): only the branch taken is worked out, so `IF(B1=0,0,A1/B1)` never divides by zero */
 export function chosen(args: readonly sheetFormula.Expr[], sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
+  rt.turn();
   const subject = asFlag(answer(rt.at(args, 0n), sight));
   if (subject.kind === "Flag" && subject.is) {
     return rt.check(value.Value, answer(rt.at(args, 1n), sight));
@@ -379,6 +382,7 @@ export function called(
   args: readonly sheetFormula.Expr[],
   sight: rt.OrdMap<cell.Cell, value.Value>,
 ): value.Value {
+  rt.turn();
   switch (f.kind) {
     case "Sum": {
       const subject = numbers(args, sight);
@@ -433,6 +437,7 @@ export function called(
 
 /** fn answer (sheet/calc.slg:241): a block of cells where one value is wanted has no answer: which of them would it be? */
 export function answer(e: sheetFormula.Expr, sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
+  rt.turn();
   switch (e.kind) {
     case "Amount": {
       const n = e.is;

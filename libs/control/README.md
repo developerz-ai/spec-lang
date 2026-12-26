@@ -51,6 +51,8 @@ At each sample the controller is asked once, `act` puts its answer on the plant,
 
 A memory that is lost, a controller that sees the plant a period late or whose answer comes a period late, a sample too many, a wrong time of a sample and a `sample` that keeps nothing are each found by at least one of them.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - No platform calls `sample`: there is no runtime for any. A controller has one memory in a program, so two motors under one controller want a `Map` of memories and a rule of their own.

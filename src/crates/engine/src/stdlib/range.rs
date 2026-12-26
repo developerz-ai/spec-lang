@@ -17,7 +17,7 @@ impl Interp<'_> {
                 }
                 _ => return Err(Halt::unsupported(span, "the size of a range that is not of Int")),
             },
-            "list" => Some(Value::list(self.all_items(v.clone(), span)?)),
+            "list" => Some(Value::List(self.all_items(v.clone(), span)?)),
             _ => None,
         })
     }

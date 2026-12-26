@@ -2,6 +2,8 @@
 
 What `use <name>;` loads when no module of the project has that name ([decision 008](../docs/decisions/008-libraries-ship-their-spec.md), [009](../docs/decisions/009-one-compiler-any-language.md)). The toolchain knows no library by name but `core`, which is part of it: everything below is read from these files.
 
+`cli` is the one that [1.x promises](../docs/STABILITY.md) to keep as it is. Every other may change in a minor version, `game` and `http` too, and the changelog says what to change.
+
 | Library | Adds |
 |---|---|
 | [`core`](core/README.md) | what every program has without a `use`: the members of the built-in types, `clock`, `random`, `tasks` and the faults a test can set |
@@ -11,7 +13,7 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`infra`](infra/README.md) | the kinds `database`, with backups that a drill reads back, `service` and `network`; a cloud and a cluster that can go wrong |
 | [`jobs`](jobs/README.md) | triggers of the calendar, `daily` and `cron`; what a task asks of its run, `run.attempt`, `run.due` and `run.key` |
 | [`ml`](ml/README.md) | the kind `dataset`, with `@split`: rows to learn from and rows to judge on that share no key; `accuracy`, the effect `gpu` |
-| [`vocab`](vocab/README.md) | what the template of a kind is written with: `given`, `path`, `raised`, `@when` |
+| [`vocab`](vocab/README.md) | what the template of a kind is written with: `given`, `path`, `raised`, `@when`; and what says by which parameter a call is known when it is asked twice: `@known_by`, `@only_asks` |
 | [`control`](control/README.md) | the kind `controller` with `@period`, and the run of a plant under one: `control.simulate` |
 | [`science`](science/README.md) | what moves by a law of motion: `science.solve` with a step of `verlet` or `rk4`, and `sin` and `cos` |
 | [`fs`](fs/README.md) | the files of whoever runs the program: handler `fs`, pretends `Files` `Locked` |
@@ -37,7 +39,9 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | `real/` | one runtime per language, over the app manifest ([`real/README.md`](cli/real/README.md)) | by a build |
 | `README.md` | what it adds, ending with Limits | people and agents |
 
-A library has a `vocab.slg` or a `contract.slg`; the rest where it needs it. `spec-lang explain <name>` and `spec-lang explain <word>` answer from these files: the first comment says what the library is for, each `@why` what a word means, and `tests/` shows a program that uses it. A program needs no library to add words: a module of it declares kinds, notes, triggers, handlers and pretends the same way, in any file, and `use that.module;` gives them to another.
+A program can call each operation of a handler by its name. One that has to stand behind a check takes a type which only that check makes and which is not `pub`: `http.answer` takes a `Permitted`, and no program can name one ([`http/contract.slg`](http/contract.slg)).
+
+A library has a `vocab.slg` or a `contract.slg`; the rest where it needs it. `spec-lang explain <name>` and `spec-lang explain <word>` answer from these files: the first comment says what the library is for, each `@why` what a word means, and `tests/` shows a program that uses it: `tests/call.slg` for the word `http.call`, and for the library `http`, where it has at most 50 lines; else the smallest one there is. A program needs no library to add words: a module of it declares kinds, notes, triggers, handlers and pretends the same way, in any file, and `use that.module;` gives them to another.
 
 ## What an app shape asks for
 
@@ -61,4 +65,4 @@ Nothing else is ever read: no install step, no code runs at load.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.
 - `@exposed` in an app shape is refused (`E-UNSUPPORTED`). So is a layout that is no device.
 - An app that names a use of a kind which is neither a rule nor a `fn` runs on the engine alone: the LIR and the printers refuse it.
-- A trigger that falls due by itself (`note daily(at: Time) = next_daily;`) takes times, numbers and values of a claimed type; a choice, as a day of the week, is refused.
+- A trigger that falls due by itself (`note daily(at: Time) = next_daily;`) takes times, numbers and values of a claimed type; a choice, as a day of the week, is refused. Its `fn` counts from the beginning of time and not from the time it is given (`E-CLAIM-NEXT`); a test finds one that does not where it lets the time pass, and a printed app does not ask twice.

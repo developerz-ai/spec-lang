@@ -1,0 +1,121 @@
+// world-runs pins: a run costs the same however many came before it. A thousand runs that wait for each other end within the
+// steps of one check, on every side; so do three hundred that sleep among a thousand that have ended,
+// and two thousand that begin at once. A delivery costs the same however many wait beside it.
+// What came is counted and added up: a trace keeps a world for each step, and a map of all that came would be in each.
+
+type Many = 0..=2000;
+type Key = -2000..=2000;
+
+state came: Int = 0;
+state sum: Int = 0;
+state open: Bool = false;
+state heard: Int = 0;
+state last: Int = 0;
+
+event rang(n: Many);
+event struck(n: Many);
+
+rule count(n: Key) = {
+  came = came + 1;
+  sum = sum + n;
+}
+
+rule enter(n: Key) = {
+  if not open { fail Closed; }
+  count(n);
+}
+
+rule open_up() = {
+  open = true;
+}
+
+@idempotent(n)
+task down(n: Many) = {
+  if n > 0 { across(n - 1); }
+  count(n);
+}
+
+@idempotent(n)
+task across(n: Key) = {
+  if n > 0 { down(n - 1); }
+  count(n);
+}
+
+@idempotent(n)
+@assume("a door that let somebody in is not knocked at again")
+@retry(3, backoff: 10s)
+task knock(n: Many) = {
+  enter(n);
+}
+
+// Both wait for the run that the other may have started.
+task pair(n: Many) = {
+  all(left: across(n), right: across(n));
+}
+
+@on(rang)
+@on(struck)
+rule hear(n: Many) = {
+  heard = heard + n;
+}
+
+@on(rang)
+rule tick(n: Many) = {
+  last = n;
+}
+
+// Two lanes that take turns, and a third behind them all.
+rule ring(n: Many) = {
+  for i in 0..<n { rang.emit(i); }
+  for i in 0..<n { struck.emit(i); }
+}
+
+rule crowd(n: Many) = {
+  for i in 0..<n { across.start(0 - i); }
+}
+
+test all_begin_at_once = {
+  crowd(2000);
+  assert came == 2000;
+  assert sum == -1999000;
+}
+
+test all_ring_at_once = {
+  ring(1000);
+  assert heard == 999000;
+  assert last == 999;
+}
+
+test each_waits_for_the_next = {
+  down(1000) -> ();
+  assert came == 1001;
+  assert sum == 500500;
+}
+
+test those_that_ended_are_not_looked_at_again = {
+  for n in 0..<1000 { across.start(0 - n); }
+  assert came == 1000;
+  for n in 1..=300 { knock.start(n); }
+  open_up();
+  clock.advance(10s);
+  assert came == 1300;
+  for n in 1..=300 { knock.start(n); }
+  assert came == 1300;
+}
+
+test two_wait_for_one = {
+  pair(4) -> ();
+  assert came == 5;
+  assert sum == 10;
+}
+
+test a_key_that_failed_begins_again = {
+  knock.start(1);
+  tasks.drain();
+  assert tasks.dead.size == 1;
+  assert tasks.dead[0].attempt == 3;
+  open_up();
+  knock.start(1);
+  assert tasks.dead.size == 0;
+  assert came == 1;
+}

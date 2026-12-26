@@ -1,0 +1,6 @@
+// Each calls the other with a larger number. `from` calls one of them and is no part of the ring.
+fn from(n: Int) -> Int = pong(n);
+fn ping(n: Int) -> Int = pong(n + 1); //~ E-RUNTIME
+fn pong(n: Int) -> Int = ping(n + 1);
+
+test it_ends = { assert from(1) == 0; }

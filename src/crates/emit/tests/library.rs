@@ -5,7 +5,8 @@
 mod support;
 
 use spec_lang_diag::Diag;
-use spec_lang_emit::library::{Forgets, Runtimes, forgets};
+use spec_lang_emit::gate;
+use spec_lang_emit::library::{Forgets, Manual, Runtimes};
 use spec_lang_emit::model::{AppModel, Journal, Needs, Waits};
 use spec_lang_emit::project::location;
 use support::{Program, SHELL, directory, program};
@@ -56,6 +57,17 @@ fn a_runtime_is_copied_without_what_is_the_directorys_own() {
     assert_eq!(paths(""), ["deep/runtime.conf", "main.x"]);
 }
 
+#[test]
+fn a_gate_starts_what_is_built_by_the_arguments_that_its_library_names() {
+    let starts = |test: &str, conf: &str| {
+        let p = shell_app(test, conf, &format!("rule go() = {{ }}\n{APP}"));
+        gate::starts(&of(&p).unwrap(), "dist/tally")
+    };
+    let said = starts("starts", "executable = bin.name\nstarts = --help\n");
+    assert!(said.contains("\ndist/tally --help >/dev/null || {") && said.contains("ends with $?"), "{said}");
+    assert_eq!(starts("starts-not", "executable = bin.name\n"), "");
+}
+
 /// The app's model, as if something waited in it.
 fn waiting(p: &Program, falls: bool) -> AppModel {
     let mut model = AppModel::of(&p.lir, &p.facts, p.app()).unwrap();
@@ -92,6 +104,88 @@ rule go(p: P, way: Way, xs: List[Int], maybe: Option[Int], several: Set[P] = Set
     assert_eq!(refused.len(), names.len(), "{refused:?}");
     for (r, name) in refused.iter().zip(names) {
         assert!(r.starts_with(&format!("m.go: unsupported: the parameter `{name}` of a command, a ")), "{r}");
+    }
+    let inner = "type P(x: Int);
+@on(cmd(\"a\"))
+rule inner(p: P) = { }
+@on(cmd(\"b\"))
+rule part(share: Float) = { }
+@on(cmd(\"a\"))
+rule go() = { inner(P(1)); part(0.5); }\n";
+    assert_eq!(refusals("inner", inner), [""; 0], "the app does not name it: it is no command");
+}
+
+/// The one command of an app, which the rule `go` is.
+fn command(test: &str, types: &str, params: &str) -> Program {
+    let body = format!("{types}@on(cmd(\"a\"))\nrule go({params}) = {{ }}\n{APP}");
+    shell_app(test, "executable = bin.name\ncommands = cmd\n", &body)
+}
+
+#[test]
+fn what_a_shell_cannot_say_has_a_way_out() {
+    let types = "type P(x: Int, on: Date);\ntype Way = To(x: Int) | Away;\n";
+    for (param, way) in [
+        ("p: P", "a parameter for each part has a word: `x: Int, on: Date`"),
+        (
+            "ps: List[P]",
+            "a rule that takes one of them is a call for each, with a parameter for each part: `x: Int, on: Date`",
+        ),
+        ("xs: List[Int]", "a rule that takes one of them is a call for each"),
+        ("way: Way", "a rule for each variant, with a parameter for each part of it, has words"),
+        ("maybe: Option[Int]", "with a default it is a flag: `maybe: Option[Int] = none`"),
+        ("all: Set[Int]", "with a default it is a flag: `all: Set[Int] = Set()`"),
+    ] {
+        let p = command("way-out", types, param);
+        let refused = of(&p).unwrap().model(&p.lir, &p.facts, p.app()).expect_err(param);
+        assert_eq!(refused.iter().map(|d| d.notes.as_slice()).collect::<Vec<_>>(), [[way]], "{param}");
+    }
+}
+
+#[test]
+fn a_wrong_word_is_told_what_a_right_one_looks_like() {
+    let types = "type Price = Money[EUR] where self > 0.00EUR;
+type Dear = Price where self > 10.00EUR;
+type No = Int where self >= 1;
+type Low = Int where self < 0;
+type Odd = 1..=100 where self != 7;
+type Never = Int where self * 0 == 1 and self > 10_000_000_000;
+type Tag = Text where self.matches(re\"[a-z]+\");
+type Late = Time where self > 1h;
+type Summer = Date where self.month == 7;
+type Who = Ana | Bo | ANA | Cy | Dee | Eve | Fay;
+type Few = Who where self != Bo and self != Cy;
+type P(x: Int);\n";
+    for (param, wanted) in [
+        ("x: Price", "Price, such as 2.50EUR"),
+        ("x: Dear", "Dear, such as 20.00EUR"),
+        ("x: Money[JPY]", "Money[JPY], such as 20JPY"),
+        ("x: Decimal[1]", "Decimal[1], such as 2.5"),
+        ("x: Int", "Int, such as 7"),
+        ("x: No", "No, such as 7"),
+        ("x: Low", "Low, such as -1"),
+        ("x: 1..=20", "Int: 1 to 20"),
+        ("x: 0..<20", "Int: 0 to 19"),
+        ("x: Odd", "Odd, such as 1"),
+        ("x: Never", "Never"),
+        ("x: u8", "u8: 0 to 255"),
+        ("x: Id[P]", "Id[P], such as 7"),
+        ("x: Time", "Time, such as 90s"),
+        ("x: Late", "Late, such as 1d"),
+        ("x: Date", "Date, such as 2026-12-23"),
+        ("x: Summer", "Summer"),
+        ("x: Url", "Url, such as https://a.example/"),
+        ("x: Bool", "Bool: true, false"),
+        ("x: Text", "Text"),
+        ("x: Text[1..=40]", "Text[1..=40]"),
+        ("x: Tag", "Tag"),
+        ("x: Who", "Who: Ana, bo, ANA, cy, dee and 2 more"),
+        ("x: Few", "Few: Ana, ANA, dee, eve, fay"),
+        ("x: Option[Price] = none", "Price, such as 2.50EUR"),
+        ("x: Set[Few] = Set()", "Few: Ana, ANA, dee, eve, fay"),
+    ] {
+        let p = command("wanted", types, param);
+        let model = of(&p).unwrap().model(&p.lir, &p.facts, p.app()).unwrap_or_else(|ds| panic!("{param}: {ds:?}"));
+        assert_eq!(model.wanted, [("m.go".to_string(), vec![("x".to_string(), wanted.to_string())])], "{param}");
     }
 }
 
@@ -170,7 +264,7 @@ fn an_app_without_its_note_forgets_what_it_writes() {
 rule beside() = { seen = 1; }\nrule go() = { one(); }\n";
         program(libs, &[("m", &format!("{body}{note}{APP}"))])
     };
-    let asked = |p: &Program| forgets(&p.lir, p.app(), "lang");
+    let asked = |p: &Program| Manual::of(&p.lir, p.app(), "lang").forgets;
     let keeps = "keeps = held(\"{bin}.json\")\n";
     let gone = Forgets { states: vec!["m.n".into()], kept_by: "@held(\"tally.json\")".into() };
     assert_eq!(asked(&app("forgets", keeps, "")), Some(gone));
@@ -286,12 +380,20 @@ fn a_word_of_the_programs_own_has_no_runtime() {
 }
 
 #[test]
-fn an_executable_is_a_plain_file_name() {
-    for (name, fine) in
-        [("a-b_2.x", true), ("../up", false), ("..", false), ("-rf", false), ("", false), ("a b", false)]
+fn an_executable_is_a_plain_file_name_and_its_variables_can_be_set_in_a_shell() {
+    let named = |note: &str| {
+        let body = format!("@on(cmd(\"go\"))\nrule go() = {{ }}\n{note}app Tally2Marks(rules: [go]);");
+        of(&shell_app("executable", "executable = bin.name", &body)).map(|r| (r.executable.clone(), r.variables()))
+    };
+    for (name, variables) in
+        [("a-b_2.x", "A_B_2_X"), ("7-up", "_7_UP"), ("7", "_7"), ("_", "_"), ("self", "SELF"), ("Todo.app", "TODO_APP")]
     {
-        let body = format!("rule go() = {{ }}\n@bin(\"{name}\")\napp Tally(rules: [go]);");
-        let p = shell_app("executable", "executable = bin.name", &body);
-        assert_eq!(of(&p).is_ok(), fine, "{name:?}");
+        let got = named(&format!("@bin(\"{name}\")\n")).unwrap();
+        assert_eq!(got, (name.to_string(), variables.to_string()));
+    }
+    let got = named("").unwrap();
+    assert_eq!(got, ("tally2-marks".to_string(), "TALLY2_MARKS".to_string()), "no `bin` note: the app's name");
+    for name in ["../up", "..", ".a", "-rf", "", "a b", "é"] {
+        assert!(named(&format!("@bin(\"{name}\")\n")).is_err(), "{name:?}");
     }
 }

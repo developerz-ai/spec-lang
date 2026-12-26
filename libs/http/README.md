@@ -55,7 +55,7 @@ $ curl -H 'Authorization: Bearer k1' http://127.0.0.1:8080/seats
 | `@on(http.post("/seats/{no}"))`, `put`, `patch`, `delete` | on a `rule`: what a request to that path does |
 | `{no}` in a path | the parameter `no`, whose value stands there |
 | `@on(http.bearer())`, `http.cookie("session")`, `http.header("x-key")` | on a `fn`: [who is asking](#who-asks) |
-| `queries:`, `callers:` of an app | the `fn`s it answers questions with, and those that say who asks |
+| `rules:`, `queries:`, `callers:` of an app | the rules somebody may ask for, the `fn`s it answers questions with, and those that say who asks. What it leaves out has no path, also where one that it names calls it |
 | `http.Path` | a path begins with a slash and has letters, digits, `.`, `_`, `~`, `-` and names in braces between its slashes, or the program is refused |
 | `@bin`, `@store` | those of [`cli`](../cli/README.md): the executable, and the file of the states |
 
@@ -73,7 +73,7 @@ Only what the app names is served. A declaration with a parameter `by` says who 
 Each value is checked by the type of its parameter, claims included, before anything runs.
 
 - **In a body** a value is what [the store](../cli/real/README.md#the-store) writes for its type: one table for the file, the log and the net.
-- **In a path or a query string** it is that same text without the quotes: `7`, `true`, `lamp`, `2026-12-23`, `19.99USD`, `Open`. A `List` or a `Set` stands once for each item, `?tag=a&tag=b`, and is empty where it is missing. A type that JSON writes as an object or a nested list has no such form: `spec-lang build` refuses the rule, `E-UNSUPPORTED` at its line.
+- **In a path or a query string** it is that same text without the quotes: `7`, `true`, `lamp`, `2026-12-23`, `19.99USD`, `Open`, a variant as the program writes it, where [a shell](../cli/README.md#what-a-user-writes) takes `open` too. A `List` or a `Set` stands once for each item, `?tag=a&tag=b`, and is empty where it is missing. A type that JSON writes as an object or a nested list has no such form: `spec-lang build` refuses the rule, `E-UNSUPPORTED` at its line.
 - **Left out** may be a parameter with a default, which it then has, and an `Option`, which is then `none`. Anything else that is missing, and any name that is no parameter, is an error.
 
 What is wrong is told by its name, the first thing first:
@@ -87,13 +87,78 @@ $ curl --json '{"no": 41}' http://127.0.0.1:8080/hold
 
 It names the place, `lines[2].sku`, and the type. It never repeats the value that was sent.
 
+## What hangs on the time
+
+A `fn` reads no clock, and a parameter for the time would be said by whoever asks: `GET /late?at=0`. So a rule on a timer keeps what the time has changed, and the `fn` reads that:
+
+```slg
+use http;
+
+type Loan(book: Text, due: Time);
+
+state loans: Map[Int, Loan];
+state late: Set[Int];
+
+@why("a book, for an hour")
+@on(http.post("/loans/{no}"))
+@access(true)
+@uses(loans[no].write, clock.read)
+pub rule lend(no: Int, book: Text) = {
+  loans[no] = Loan(book, due: now() + 1h);
+}
+
+@why("which loans are over, looked up every minute")
+@on(every(1min))
+@uses(late.write, loans.read, clock.read)
+rule look() = {
+  late = Set();
+  for loan in loans.entries.filter(it.value.due < now()) { late.insert(loan.key); }
+}
+
+@why("the books that somebody waits for")
+@on(http.get("/late"))
+@access(true)
+pub fn overdue() -> List[Text] = loans.entries.filter(it.key in late).map(it.value.book);
+
+test a_loan_is_late_a_minute_after_it_was_due = {
+  lend(7, book: "Emma");
+  clock.advance(1h);
+  assert overdue() == [];
+  clock.advance(1min);
+  assert overdue() == ["Emma"];
+}
+```
+
+What is told is as old as the timer lets it be, here a minute. Where that is too much, a rule with a path looks at the clock itself: what it does by `now()` is never later than the call.
+
 ## What an answer is
 
 | The call gave | Status | Body |
 |---|---|---|
 | a value | 200 | its JSON, by the table of the store. An `Int` beyond 2^53, which no store takes, has all its digits here |
 | `()` | 204 | none |
-| a refusal | by [the next table](#which-refusal-is-which-status) | `{"error":"Taken"}`, and the data of the error by its names: `{"error":"Taken","data":{"seat":3}}` |
+| a refusal | by [the next table](#which-refusal-is-which-status) | `{"error":"Taken"}`, the data of the error by its names, and the sentence of an `error` of [`errors`](../errors/README.md): `{"error":"Taken","data":{"seat":3},"why":"seat 3 is taken"}` |
+
+**What an error says goes to whoever is refused.** Its data goes out whole, a `@pii` field too: the label there is the program's word that the caller may see it. A `@secret` in it, and any label in the sentence, are refused (`E-LABEL-FLOW`). A sentence that stops, or is empty, is left out, and the answer is the same without it: so the document does not promise a `why`.
+
+**A value goes out whole too**, with every `@secret` and `@pii` in it, for it goes to whoever asked, and a rule that makes a key has to hand it out once. Whoever does not want that returns a type without them:
+
+```slg
+type User(name: Text, @pii mail: Text, @secret key: Text);
+
+type Shown(name: Text);
+
+state users: Map[Id[User], User];
+
+@access(by in users)
+pub fn me(by: Id[User]) -> Shown = Shown(users[by].name);
+
+@given(users -> Map(Id(1) -> User("Ann", mail: "ann@x.example", key: "k1")))
+test only_the_name_goes_out = {
+  me(Id(1)) -> Shown("Ann");
+  me(Id(2)) -> fail NotFound;
+}
+```
 
 Every body is `application/json` with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. A value goes into a body only, never into a header or a status line.
 
@@ -156,7 +221,7 @@ A browser speaks for its user whoever wrote the page: it sends a cookie along, a
 `<bin> serve [--host <address>] [--port <number>]` stays until SIGINT or SIGTERM. It listens on `127.0.0.1:8080` when it is not told otherwise: whoever wants it to be reached from another machine says so, `--host 0.0.0.0`, and puts something with TLS before it. Port 0 is one that is free. The first line on standard error says where it listens. The other commands of the app, by `cli`, work beside it on the same store.
 
 - **An answer is kept.** A call is in the file before its answer leaves. A kill loses no answered request; one without an answer was done whole or not at all.
-- **One writer.** Calls run one after the other, on the world as the last one left it, whichever process that was. Those that wait together are written together, and each has its own answer: a refusal undoes itself alone.
+- **One writer.** Calls run one after the other, on the world as the last one left it, whichever process that was. Those that wait together, 256 at most, are done in one write, and each has its own answer: a refusal undoes itself alone. So 64 callers at once had 10 to 20 times as many calls written in a second as one alone: 2,260 for 115 in Rust, 1,139 for 79 in TypeScript, 2,158 for 108 in C++, 771 for 76 in Ruby (a small store, 3 s of each on 2026-12-25, on Linux and a busy machine).
 - **A question waits for no write.** It sees the world after some call, never half of one.
 - **A store that takes no write** for a while, as on a full disk, is a 503 to whoever asks for one, and ends nobody.
 - **What waits goes on**: timers, deadlines, events, and tasks with their calls to the outside, as in [`serve` of `cli`](../cli/real/README.md#what-waits). It has the same place as that one: a second server on the store waits for it before it listens.
@@ -170,7 +235,7 @@ A line of JSON for each request on standard error:
 {"at":"2026-12-23T21:58:45.012Z","method":"POST","path":"/seats/{no}","call":"seats.take","by":7,"status":409,"error":"Taken","ms":0.8}
 ```
 
-The path is the one that the program wrote, not the one that was sent, and no value of a request is in it but `by`. So nothing under `@pii` or `@secret` can be; a `by` with such a label is left out too.
+The path is the one that the program wrote, not the one that was sent, and no value of a request is in it but `by`. So nothing under `@pii` or `@secret` can be, for a `by` with such a label is left out. `by` is written also where it was found through a `@secret` table; give `by` a label and it stays out.
 
 ## What a client reads
 
@@ -188,7 +253,8 @@ state open: Set[Id[Order]];
 @retry(3, backoff: 1min, on: Unreachable)
 @idempotent(order)
 task tell(order: Id[Order]) = {
-  let reply = http.call(SHOP, body: "{order}", headers: Map("key" -> "{order}"));
+  let reply =
+    http.call(SHOP, body: order.text, headers: Map("Idempotency-Key" -> "order-{order.text}"));
   if not reply.ok() { fail Unreachable; }
   told(order);
 }
@@ -204,7 +270,7 @@ test it_is_told_once_the_shop_is_there_again = {
   assert open == Set(Id(1)) and http.calls.size == 2;
   http.reply(200);
   tasks.drain();
-  assert open == Set() and http.calls.all(it.headers["key"] == "Id(1)");
+  assert open == Set() and http.calls.all(it.headers["Idempotency-Key"] == "order-1");
 }
 ```
 
@@ -214,19 +280,21 @@ test it_is_told_once_the_shop_is_there_again = {
 | `reply.ok()` | the status is one of 200 to 299 |
 | `sign: Some(secret)` | the receiver can tell who sent it: in a test `call.verifies(secret)` |
 | `http.is_public(host)` | whether everybody reaches this host, as far as its spelling says: not this machine, not what stands inside a network. For an address that somebody else gave. Public is only what is written in one of three ways, in any case: a name of letters, digits and `-` whose last label is none that IANA or a network keeps (`localhost`, `internal`, `lan`); four numbers without a zero before them; an IPv6 address in its `[ ]`. An address must also lie outside of what [IANA](https://www.iana.org/assignments/iana-ipv4-special-registry) lists as special, and one of IPv6 inside of what it has [given out](https://www.iana.org/assignments/ipv6-unicast-address-assignments). All else is refused, for others read more: `0x7f.1`, `127.1` and `[::ffff:7f00:1]` are 127.0.0.1 to a resolver |
-| `http.reply(503, body: "..")` | in a test: what is answered from here on. Until then it is 200 |
-| `http.calls` | in a test: every request that came there, in order, whether or not its answer was heard |
+| `http.reply(503, body: "..")` | in a test: what is answered from here on, in the tests and laws that start there too. Until then it is 200, so a law without it never sees a refusal: `@given(http.reply(503))` |
+| `http.calls` | in a test: every request that came there in this test, in order, whether or not its answer was heard; none of those of a test it starts from |
 | `net.drop(1)`, `net.drop(1, leg: request)` | in a test: the next answer is lost, or the next request |
 
 ### How a call leaves
 
 In an app `http.call` is one HTTP/1.1 request on a connection of its own, the same bytes in every language. `cli` says [when it leaves and what a kill repeats](../cli/real/README.md#what-waits). The exchange is `http.answer`: `http.send` is over at once and nothing leaves by it, so whoever is killed between the two has asked nobody. A request that may not leave comes to `http.refuse` in place of `http.send`, which says why and fails.
 
+**Nothing leaves around the check.** What `http.send` and `http.answer` take only this library can make, and does so of a request that may leave: a program that calls them itself is refused (`E-TYPE-MISMATCH`, `E-NAME-PRIVATE`). The runtime of each language asks the same of every request once more, before it looks a name up and before a proxy hears of it.
+
 | Parameter | What leaves |
 |---|---|
 | `url` | `https://` or `http://`; the path and the query as the `Url` has them, never its fragment |
 | `method: Post` | `Get`, `Post`, `Put`, `Patch` or `Delete` |
-| `body: ""` | its UTF-8 bytes with `Content-Length`; none with `Get` |
+| `body: ""` | its UTF-8 bytes with `Content-Length`; none with `Get`. Whoever is told an `Id` wants its number: that is `order.text`, `7`, where `"{order}"` sends `Id(7)` |
 | `headers: Map()` | each as it is written. Without a `content-type` there is `text/plain; charset=utf-8` where there is a body, without a `user-agent` there is `spec-lang` |
 | `@secret bearer: none` | `Authorization: Bearer <token>` |
 | `@secret keys: Map()` | headers too, for a key that somebody wants in `x-api-key`: each a name and a `Token` |
@@ -235,11 +303,22 @@ In an app `http.call` is one HTTP/1.1 request on a connection of its own, the sa
 
 **The same call is known by its key.** Every method but `Get` has an `Idempotency-Key`, 32 hex digits that are the same each time this step of this run is asked again, after a kill or by `@retry`, and never those of another step, run or store: the first half of the SHA-256 of `<the store's number>/<task>/<the run's key>/<step>`, so that whoever reads them learns nothing of the run. `webhook-id` is the same. A program that writes `idempotency-key` into `headers` has its own in both places.
 
+A key is worth something only where the next try has the same one, so `spec-lang test` refuses a task with `@retry` or `@idempotent` where it cannot tell that (`E-OPEN`):
+
+| The program | Then |
+|---|---|
+| makes a key in the try, of `random.token()`, `now()`, `run.attempt`, an answer, or a state that any rule writes | each try may be another call to whoever is asked. Make it of the arguments: `"shop-charge-{order}"` |
+| gives none, and a step before the call, or which pass of a loop it is, hangs on such a thing | the step may have another number, and so another key, or that of another call. Give it a key of its own, or let a rule with the key of the task decide and return it |
+| gives none, and asks with something that is chosen, `due.first` or `random.token()`, or that a step of the task moves on, `parts[order] + 1` | the number of the step is the same, and what is asked for another. Whoever is asked answers for the first. Let a rule with the key of the task choose it and return it, for that reply is kept, or give the call a key that names it |
+| asks once more where the first call had no good answer, `call else call` | two calls, two keys. Give both the same one, or leave the asking again to `@retry` |
+
+A key of your own is your promise: the same for the same thing in each try, and another for any other thing. So it names your app, the call and all that makes the run this one, the month too where a member is charged each month, and in a loop the item and never its place. **Where money moves, give one**: the number of the step is another where an update of the app has put one more step before the call, and a run that goes on then asks again. The key is `Idempotency-Key`, in any letters. Whoever knows its calls by another header, `PayPal-Request-Id`, gets that of the app beside it, and `@assume` on the task says why that is right. A `Get` has no key and needs none. What is asked with may change under a steady key, a body with `now()` in it: then whoever is asked decides, and some refuse it.
+
 **A reply** is a status and a body, whatever the status: a 503 is one, and so is a 302, for no redirect is ever followed. Nothing else of it is told. **Every other end is `Unreachable`**, never a hang and never half a reply; it may have been done all the same. Why is said on standard error in one of these words:
 
 | Word | When |
 |---|---|
-| `request` | it is none that may leave, and nothing did: a scheme that is neither of the two, a `Get` with a body, a header of the list below, a name in both `headers` and `keys`, a `bearer` or a key that is no token for a header, a `bearer` or `keys` over `http://` without `inside`. The same in a test |
+| `request` | it is none that may leave, and nothing did: a scheme that is neither of the two, a `Get` with a body, a header of the list below, a name in both `headers` and `keys`, a `bearer` or `keys` over `http://` without `inside`. The same in a test. And a `bearer` or a key that is no token for a header, which only the runtime can see |
 | `inside` | without `inside: true` the host is none that everybody reaches, as it is written or at any address that it has. As it is written, the same in a test |
 | `address` | the name has no address |
 | `connect` | nobody takes the connection, or it was not there, TLS and all, within 10 s |
@@ -255,20 +334,23 @@ In an app `http.call` is one HTTP/1.1 request on a connection of its own, the sa
 ```
 
 - **Headers.** A name has letters, digits and ``!#$%&'*+-.^_`|~``, a value printable ASCII, and spaces and tabs inside it. In `headers` and `keys` stand none of the runtime's (`host`, `connection`, `content-length`, `transfer-encoding`, `accept-encoding`, `expect`, `te`, `trailer`, `upgrade`, `proxy-authorization`, `webhook-id`, `webhook-timestamp`, `webhook-signature`), and in `headers` neither `authorization` nor `cookie`: those are secrets, and `bearer` and `keys` have the label.
-- **No secret is written down.** The line above has the scheme, the host and the port, no path and no query, for some addresses are secrets; the task, and the key that the other machine was given, not the run's own, which can be anything; no header, no body, no answer. What a library of the language raises is said by its type or its place, never with its message, which can have any of these. An app with a task has no `<BIN>_LOG`, so `retrace` reads nothing of a call. The store has the whole call while it is out, with `bearer`, `keys` and `sign`, as it has the states that they came from: [its file](../cli/real/README.md#the-store) is readable by its owner alone.
+- **No secret is written down.** The line above has the scheme, the host and the port, no path and no query, for some addresses are secrets; the task, and the key that the other machine was given, not the run's own, which can be anything; no header, no body, no answer. What a library of the language raises is said by its type or its place, never with its message, which can have any of these. An app with a server or a task has no [`<BIN>_LOG`](../cli/README.md#a-log-of-its-calls), so `retrace` reads nothing of a call. The store has the whole call while it is out, with `bearer`, `keys` and `sign`, as it has the states that they came from: [its file](../cli/real/README.md#the-store) is readable by its owner alone.
 - **Certificates** are verified, with the name of the host among the names that they are for, by TLS 1.2 or later. No parameter, variable or file turns that off. The roots are those of the system; the variable `SSL_CERT_FILE` names a file with others in their place.
 - **Who owns a name cannot lead it inside.** It is looked up once, `is_public` is asked of the addresses it has, and the connection goes to one that was asked, not to the name a second time.
 - **A proxy** is taken from the environment alone: `https_proxy` or `HTTPS_PROXY` for `https://`, `http_proxy` for `http://`, and `no_proxy` or `NO_PROXY`, hosts with commas between them, each with all below it, or `*`. An `https://` call goes through it as a tunnel, so it sees neither a path nor a header. It looks the name up, so `is_public` is asked of the spelling alone, and where the name leads is the proxy's to say.
-- **Only an app that reaches `http.call` carries a client.** TypeScript and Ruby have all they need. Rust takes `rustls`, `aws-lc-rs` and `rustls-native-certs` with what these need, at the versions of its `Cargo.lock`, and builds them with a C compiler and nothing else beside Cargo. C++ links the libcurl of the system, 7.85 or newer, which makes the connection; without it the build ends, and names the package to install. What is said on the connection is read by the same rules everywhere, by code of this library.
+- **Only an app that reaches `http.call` carries a client.** TypeScript and Ruby have all they need. Rust takes `rustls`, `aws-lc-rs` and `rustls-native-certs` with what these need, at the versions of its `Cargo.lock` and no others, for a lock that is not right ends the build, and builds them with a C compiler and nothing else beside Cargo. C++ links the libcurl of the system, 7.85 or newer, which makes the connection; without it the build ends, and names the package to install. What is said on the connection is read by the same rules everywhere, by code of this library.
 
 [`src/bin/strangers`](../../scripts/strangers/README.md) plays such an app in every language against machines that answer as they like.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
+- Nothing says of a reply that it has a `@secret` or a `@pii` in it, neither `spec-lang test` nor the document.
 - Strangers attack what listens, and three things are left to a proxy in front of it. It speaks no TLS: a key goes over the wire as it is. It counts nobody's requests, so whoever wants can ask, and guess keys, as fast as it answers. It does not know who is behind a proxy: `X-Forwarded-For` is a header like any other, and no line of the log has an address.
 - A body is held as it came until its call is made, and read then, one at a time, so 1,024 requests of 1 MiB take more than 1 GiB, and as much again where each answer is as long; a proxy that takes less can keep them away. Measured on 2026-12-25 on Linux, x86-64, on a busy machine, one run of each: 1,000 connections send a body of 1 MiB but for its last byte, with its length, in one chunk or in 1,024, and the process has at most 1,061 MiB in Rust, 1,283 in C++, 1,423 in TypeScript and 1,388 in Ruby. In Ruby not every body had come within its 10 s, so all of them may take more there.
-- No check plays a reader that takes an answer slowly, for it takes half a minute. Tried on 2026-12-25 on Linux: 12 MB, taken at 400 kB a second, came whole in 31 s from the server of each language, and 5.4 MB came whole at 20 kB a second. At 10 kB a second that was cut in TypeScript and Ruby, and at 5 kB in all four, for the system says only now and then that there is room.
-- TypeScript is served by Bun, which reads HTTP before this library does, and some of it otherwise than the three others. It takes more than 100 headers when they have one name, extensions and trailers of a chunk, and a byte in a path that is no UTF-8, for which the program is given U+FFFD. It refuses an empty line before a request. What Bun refuses itself has a status and no more, no `Cache-Control` either. It holds an answer for whoever takes nothing of it: a proxy ends that. While it ends and another process has the store, for up to 30 s, whoever comes waits in line and is not refused.
+- A reader that takes an answer slowly and a thousand bodies that are held are played once a week (`src/bin/strangers --long`), not for each change, for they take minutes: 12 MB at 400 kB a second have to come whole, and 1,000 bodies of 1 MiB to take less than 1,700 MiB. Tried by hand on 2026-12-25 on Linux: 12 MB, taken at 400 kB a second, came whole in 31 s from the server of each language, and 5.4 MB came whole at 20 kB a second. At 10 kB a second that was cut in TypeScript and Ruby, and at 5 kB in all four, for the system says only now and then that there is room.
+- TypeScript is served by Bun, which reads HTTP before this library does, and some of it otherwise than the three others. It takes more than 100 headers when they have one name, extensions and trailers of a chunk, and a byte in a path that is no UTF-8, for which the program is given U+FFFD. It refuses an empty line before a request. What Bun refuses itself has a status and no more, no `Cache-Control` either. It holds an answer for whoever takes nothing of it: a proxy ends that.
 - A secret is in the memory of the process while it is used, and a dump of that memory has it: whoever runs an app where dumps are kept turns them off, `ulimit -c 0`.
 - Every file that an app makes, the store, its locks and the log of its calls, is its owner's alone, whatever the umask is. A lock or a log that was there before keeps its mode.
 - A certificate with no names in it whose common name is the host is taken by TypeScript and C++, and not by Rust and Ruby. Whether one of an authority may stand for a host, and which keys and signatures are strong enough, is for the TLS of each to say. Where `SSL_CERT_FILE` is not set, Rust reads the folder that `SSL_CERT_DIR` names, and the others do not.
@@ -276,6 +358,7 @@ In an app `http.call` is one HTTP/1.1 request on a connection of its own, the sa
 - HTTP/1.1 without compression, files, streams and websockets. An answer is whole and in memory.
 - `@page(20)` of a `query` changes nothing here: the answer has all of it.
 - No rule sets a header, so none sets a cookie: whoever signs somebody in does it before this server.
+- A program that has `use http;` has it in each of its apps: one that names nothing with a path has the commands `serve` and `openapi` all the same, and answers 404.
 - It answers whatever `Host` a request names, so a page can give its own name the address `127.0.0.1` and read what a `get` without a `by` tells everybody.
 - A key is looked for as any key of a `Map`, in a time that depends on it. Keys of `random.token()` have 128 bits; a word that somebody chose is no key.
 - The trigger is the runtime's: `spec-lang test` calls the rule, as it calls any other, and sends no request.
@@ -284,6 +367,7 @@ In an app `http.call` is one HTTP/1.1 request on a connection of its own, the sa
 - Whether a certificate was revoked is not asked.
 - Nobody here takes a signed request: a program that is sent one gets no `verifies` for it, and none of its headers.
 - In a test every other machine says the same.
+- No program can look into a token, so in a test one with a line in it, or an empty one, is taken; an app says `request`.
 - A call is two steps, the request and its answer, so a law whose tasks call out is asked of the loss of either.
 - `is_public` looks at the host as it is written and asks no DNS, so in a rule it says nothing of where a public name leads; an app asks again of the address that it connects to. Behind a proxy the name is the proxy's to look up. A name that only a network of one's own knows, `db.prod`, and machines of one's own that have public addresses, count as public.
 - It refuses what some could reach: `a.example.` with its dot, a name with `_` or with letters outside of ASCII (their `xn--` form is taken), an IPv6 address without its brackets or with an IPv4 one at its end, and what IANA gives out of IPv6 after 2026-12-24, until it stands in [`contract.slg`](contract.slg).

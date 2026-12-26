@@ -32,6 +32,10 @@ impl<'p> Code<'_, 'p> {
                     Ok(number) => return Ok(number),
                     Err(value) => value,
                 };
+                if matches!(value.ty, LTy::Id(_)) && name == "text" {
+                    let number = Expr::new(ExprKind::Cast(Box::new(value)), LTy::Int, span);
+                    return Ok(Expr::new(ExprKind::Interp(vec![Part::Show(number)]), ty, span));
+                }
                 let is_array = matches!(value.ty, LTy::Array(..));
                 let value = if is_array { items(value) } else { value };
                 if is_array && name == "list" {

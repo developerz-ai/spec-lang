@@ -3,6 +3,7 @@
 #ifndef LIB_CLI_LOG_HPP
 #define LIB_CLI_LOG_HPP
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -21,6 +22,8 @@ struct Logged {
   // The store it read, and the one that took its place.
   std::optional<std::string> read = {};
   std::optional<std::string> wrote = {};
+  // The bytes of the world that a missing store is; nothing when it does not fit into one, and then none is ever written.
+  std::function<std::optional<std::string>()> initial = {};
 };
 
 // Where `<BIN>_LOG` says that the calls go.

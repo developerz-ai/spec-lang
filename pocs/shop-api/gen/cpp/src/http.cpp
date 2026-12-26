@@ -54,6 +54,14 @@ bool valid(const Call& value) {
   return (!value.signed_.has_value() || slg_program::http::valid_secret((*value.signed_)));
 }
 
+rt::Text show(const Permitted& value) {
+  return rt::Shown("Permitted").field("call", value.call).done();
+}
+
+bool valid(const Permitted& value) {
+  return valid(value.call);
+}
+
 bool valid_status(const Status& value) {
   return (value >= 100_i && value <= 599_i);
 }
@@ -99,14 +107,14 @@ const rt::List<slg_program::http::Net>& KEPT_6() {
 }
 
 // whether it was signed with this secret, which is all that whoever gets it can find out
-// fn http.Call.verifies (http/contract.slg:30)
+// fn http.Call.verifies (http/contract.slg:32)
 bool Call_verifies(const slg_program::http::Call& c, const slg_program::http::Secret& with) {
   rt::claim(valid(c), "argument `c`");
   rt::claim(slg_program::http::valid_secret(with), "argument `with`");
   return c.signed_ == rt::some(with);
 }
 
-// fn http.Reply.ok (http/contract.slg:38)
+// fn http.Reply.ok (http/contract.slg:43)
 bool Reply_ok(const slg_program::http::Reply& r) {
   rt::claim(valid(r), "argument `r`");
   return [&]() -> bool {
@@ -118,23 +126,22 @@ bool Reply_ok(const slg_program::http::Reply& r) {
   }();
 }
 
-// whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be
-// fn http.permit (http/contract.slg:76)
-void permit(const slg_program::http::Call& c) {
+// whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be. Every runtime (real/) asks the same once more before a byte leaves
+// fn http.permit (http/contract.slg:80)
+slg_program::http::Permitted permit(const slg_program::http::Call& c) {
   const auto is_plain = rt::scheme(c.url) == "http"s;
-  const auto names = rt::concat(rt::map(rt::keys(c.headers), [&](const rt::Text& it) { return rt::lower(it); }),
-                                rt::map(rt::keys(c.keys), [&](const rt::Text& it) { return rt::lower(it); }));
-  if (((((((!(rt::scheme(c.url) == "https"s || is_plain) ||
-            rt::contains(rt::at(rt::split(c.url.text, "/"s), 2_i), "@"s)) ||
-           (c.method == slg_program::http::Method::Get && c.body != ""s)) ||
-          rt::any(names,
-                  [&](const rt::Text& it) {
-    return !slg_program::http::HEADER.matches(it) || rt::contains(slg_program::http::OWN, it);
-  })) || rt::size(rt::distinct(names)) < rt::size(names)) ||
-        rt::any(rt::keys(c.headers),
-                [&](const rt::Text& it) {
-    return rt::contains(rt::List<rt::Text>{"authorization"s, "cookie"s}, rt::lower(it));
-  })) ||
+  const auto given = rt::concat(rt::keys(c.headers), rt::keys(c.keys));
+  const auto names = rt::map(given, [&](const rt::Text& it) { return rt::lower(it); });
+  if ((((((((!(rt::scheme(c.url) == "https"s || is_plain) ||
+             rt::contains(rt::at(rt::split(c.url.text, "/"s), 2_i), "@"s)) ||
+            (c.method == slg_program::http::Method::Get && c.body != ""s)) ||
+           rt::any(given, [&](const rt::Text& it) { return !slg_program::http::HEADER.matches(it); })) ||
+          rt::any(names, [&](const rt::Text& it) { return rt::contains(slg_program::http::OWN, it); })) ||
+         rt::size(rt::distinct(names)) < rt::size(names)) ||
+        rt::any(
+            rt::keys(c.headers),
+            [&](const rt::Text&
+                    it) { return rt::contains(rt::List<rt::Text>{"authorization"s, "cookie"s}, rt::lower(it)); })) ||
        rt::any(rt::values(c.headers), [&](const rt::Text& it) { return !slg_program::http::VALUE.matches(it); })) ||
       (is_plain && !c.inside && (c.bearer != rt::Option<rt::Token>{} || c.keys != rt::Map<rt::Text, rt::Token>{}))) {
     rt::fail("NotSendable");
@@ -142,10 +149,11 @@ void permit(const slg_program::http::Call& c) {
   if (!c.inside && !slg_program::http::is_public(rt::host(c.url))) {
     rt::fail("Unreachable");
   }
+  return rt::checked(slg_program::http::Permitted{.call = c});
 }
 
 // whether everybody reaches this host, as far as its spelling says. Who calls where somebody else says must not be led to their own machine, or to what stands beside it. Public is only what is written in one of three ways, for a resolver reads more: `0x7f.1` is 127.0.0.1 to it. A name that is public can lead inside all the same: whoever connects asks that of the address
-// fn http.is_public (http/contract.slg:116)
+// fn http.is_public (http/contract.slg:124)
 bool is_public(const rt::Text& host) {
   if (slg_program::http::ADDRESS_4.matches(host)) {
     return !rt::any(slg_program::http::KEPT_4(), [&](const slg_program::http::Net& it) {
@@ -172,7 +180,7 @@ bool is_public(const rt::Text& host) {
          !rt::contains(slg_program::http::KEPT_NAMES, rt::last(labels));
 }
 
-// fn http.Net.holds (http/contract.slg:172)
+// fn http.Net.holds (http/contract.slg:180)
 bool Net_holds(const slg_program::http::Net& n, rt::Int address) {
   return [&]() -> bool {
     const auto left = n.first;
@@ -185,7 +193,7 @@ bool Net_holds(const slg_program::http::Net& n, rt::Int address) {
 }
 
 // one as the registries write it, `10.0.0.0/8`; `size` is how many bits an address has here
-// fn http.net (http/contract.slg:175)
+// fn http.net (http/contract.slg:183)
 slg_program::http::Net net(const rt::Text& t, rt::Int size) {
   const auto parts = rt::split(t, "/"s);
   const auto first = size == 32_i ? slg_program::http::read_4(rt::at(parts, 0_i)) : rt::unwrap_or([&] {
@@ -195,7 +203,7 @@ slg_program::http::Net net(const rt::Text& t, rt::Int size) {
       .first = first, .last = first + rt::pow(2_i, size - slg_program::http::number(rt::at(parts, 1_i), 10_i)) - 1_i};
 }
 
-// fn http.read_4 (http/contract.slg:182)
+// fn http.read_4 (http/contract.slg:190)
 rt::Int read_4(const rt::Text& t) {
   return rt::fold(rt::split(t, "."s), 0_i, [&](rt::Int all, const rt::Text& part) {
     return all * 256_i + slg_program::http::number(part, 10_i);
@@ -203,7 +211,7 @@ rt::Int read_4(const rt::Text& t) {
 }
 
 // the first half of an IPv6 address; `none` is what is not one
-// fn http.read_6 (http/contract.slg:184)
+// fn http.read_6 (http/contract.slg:192)
 rt::Option<rt::Int> read_6(const rt::Text& t) {
   const auto halves = rt::split(t, "::"s);
   const auto first = slg_program::http::groups(rt::at(halves, 0_i));
@@ -221,12 +229,12 @@ rt::Option<rt::Int> read_6(const rt::Text& t) {
   }));
 }
 
-// fn http.groups (http/contract.slg:196)
+// fn http.groups (http/contract.slg:204)
 rt::List<rt::Text> groups(const rt::Text& t) {
   return t == ""s ? rt::List<rt::Text>{} : rt::split(t, ":"s);
 }
 
-// fn http.number (http/contract.slg:202)
+// fn http.number (http/contract.slg:210)
 rt::Int number(const rt::Text& t, rt::Int base) {
   return rt::fold(rt::map(rt::list(rt::Range{0_i, rt::size(t), false}),
                           [&](rt::Int at) {
@@ -238,7 +246,7 @@ rt::Int number(const rt::Text& t, rt::Int base) {
 }
 
 // a new one, which nobody can guess
-// rule http.secret (http/contract.slg:12)
+// rule http.secret (http/contract.slg:14)
 slg_program::http::Secret secret(program::Machine& ctx) {
   const auto rule = ctx.atomic();
   const auto result = [&]() -> rt::Text {
@@ -249,7 +257,7 @@ slg_program::http::Secret secret(program::Machine& ctx) {
 }
 
 // asks another machine and waits for its answer: a 503 is one, and none is `Unreachable`
-// task http.call (http/contract.slg:41)
+// task http.call (http/contract.slg:46)
 slg_program::http::Reply call(program::Machine& ctx, const rt::Url& url, slg_program::http::Method method,
                               const rt::Text& body, const rt::Map<rt::Text, rt::Text>& headers,
                               const rt::Option<rt::Token>& bearer, const rt::Map<rt::Text, rt::Token>& keys,
@@ -264,34 +272,36 @@ slg_program::http::Reply call(program::Machine& ctx, const rt::Url& url, slg_pro
                                                              .keys = keys,
                                                              .signed_ = sign,
                                                              .inside = inside});
-    const auto refused = [&]() -> rt::Option<slg_program::http::Refused> {
-      const auto subject = rt::try_call([&]() -> rt::Unit { return (slg_program::http::permit(request), rt::unit); });
-      if (subject.ok()) {
-        return rt::Option<slg_program::http::Refused>{};
-      }
-      if (!subject.ok() && subject.failure().name == "Unreachable") {
-        return rt::some(slg_program::http::Refused::Inside);
-      }
-      if (!subject.ok()) {
-        return rt::some(slg_program::http::Refused::Malformed);
-      }
-      rt::no_arm();
-    }();
-    if (refused.has_value()) {
-      const auto why = *refused;
-      rt::ask<0>(ctx, "http.refuse", "Unreachable",
-                 [&] { return std::vector<rt::Dyn>{rt::Dyn{request}, rt::Dyn{why}}; }, [&]() -> rt::Unit {
-        return (ctx.send("Unreachable", [&] { ctx.use(ctx.http).refuse(request, why); }), rt::unit);
-      });
-    } else if (!refused.has_value()) {
-      rt::ask<1>(ctx, "http.send", "Unreachable", [&] {
-        return std::vector<rt::Dyn>{rt::Dyn{request}};
-      }, [&]() -> rt::Unit { return (ctx.send("Unreachable", [&] { ctx.use(ctx.http).send(request); }), rt::unit); });
+    const auto subject = rt::try_call([&] { return slg_program::http::permit(request); });
+    if (subject.ok()) {
+      const auto permitted = subject.value();
+      rt::ask<0>(ctx, "http.send", "Unreachable", [&] {
+        return std::vector<rt::Dyn>{rt::Dyn{permitted}};
+      }, [&]() -> rt::Unit { return (ctx.send("Unreachable", [&] { ctx.use(ctx.http).send(permitted); }), rt::unit); });
+      return rt::ask<1>(ctx, "http.answer", "Unreachable", [&] { return std::vector<rt::Dyn>{rt::Dyn{permitted}}; },
+                        [&] { return ctx.send("Unreachable", [&] { return ctx.use(ctx.http).answer(permitted); }); });
+    } else if (!subject.ok() && subject.failure().name == "Unreachable") {
+      [&] {
+        const auto kept1 = slg_program::http::Refused::Inside;
+        rt::ask<2>(ctx, "http.refuse", "Unreachable",
+                   [&] { return std::vector<rt::Dyn>{rt::Dyn{request}, rt::Dyn{kept1}}; }, [&]() -> rt::Unit {
+          return (ctx.send("Unreachable", [&] { ctx.use(ctx.http).refuse(request, kept1); }), rt::unit);
+        });
+        return;
+      }();
+    } else if (!subject.ok()) {
+      [&] {
+        const auto kept2 = slg_program::http::Refused::Malformed;
+        rt::ask<3>(ctx, "http.refuse", "Unreachable",
+                   [&] { return std::vector<rt::Dyn>{rt::Dyn{request}, rt::Dyn{kept2}}; }, [&]() -> rt::Unit {
+          return (ctx.send("Unreachable", [&] { ctx.use(ctx.http).refuse(request, kept2); }), rt::unit);
+        });
+        return;
+      }();
     } else {
       rt::no_arm();
     }
-    return rt::ask<2>(ctx, "http.answer", "Unreachable", [&] { return std::vector<rt::Dyn>{rt::Dyn{request}}; },
-                      [&] { return ctx.send("Unreachable", [&] { return ctx.use(ctx.http).answer(request); }); });
+    rt::fail("Unreachable");
   }();
   rt::claim(valid(result), "the result");
   return result;

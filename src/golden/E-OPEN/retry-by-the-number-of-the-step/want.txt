@@ -1,0 +1,32 @@
+parse   ok       2 files
+check   error    3 errors
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(order)` is not done in each try
+    --> <dir>/main.slg:22:3-22:35  in main.marks_once
+     |
+  22 |   http.call(BANK, body: "{order}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `asked` is read before `marks_once` is started, and what it says given to it
+     = `mark` may change `asked` in between (<dir>/main.slg:21:20)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `marks_once` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `marks_once` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `open` may be another then
+    --> <dir>/main.slg:29:5-29:37  in main.each_open
+     |
+  29 |     http.call(BANK, body: "{order}"); //~ E-OPEN
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: a task for each item in place of `each_open`: a rule starts it, and gives it what names the item
+     = `close` may change `open` in between (<dir>/main.slg:28:16)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `each_open` names without `@idempotent(..)`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `each_open` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `http.call(PEOPLE, body: "{order}")` is not done in each try
+    --> <dir>/main.slg:39:3-39:35  in main.customer_first
+     |
+  39 |   http.call(BANK, body: "{order}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `customer_first` is started, or in the rule that is the step
+     = `http.call(PEOPLE, method: http.Get)` may be answered otherwise (<dir>/main.slg:37:15)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `customer_first` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `customer_first` says so, and every report lists it

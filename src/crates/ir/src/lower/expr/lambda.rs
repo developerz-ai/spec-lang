@@ -35,14 +35,11 @@ impl Lowerer {
                 "`it` inside an argument that already has `it`: name one with `x => ...`",
             ));
         }
-        let (body, old) = cx.in_lambda(|cx| {
-            cx.push_implicit("it", e.span);
-            self.lower_expr(cx, e)
-        });
+        let ((it, body), old) = cx.in_lambda(|cx| (cx.push_implicit("it", e.span), self.lower_expr(cx, e)));
         let body = body?;
         self.nothing_old(cx, &old)?;
         let id = self.push_lambda(Lambda {
-            params: vec!["it".into()],
+            params: vec![it],
             body: LambdaBody::Expr(body),
             module: cx.module,
             head: e.span,
@@ -127,7 +124,7 @@ impl Lowerer {
     pub(super) fn mentions_it(&self, e: &ast::Expr) -> bool {
         match &e.kind {
             AK::Name(n) => n == "it",
-            AK::Lambda(..) | AK::Num(_) | AK::Hole(_) => false,
+            AK::Lambda(..) | AK::Num(_) | AK::Bool(_) | AK::Hole(_) => false,
             // One that does not parse says so when it is lowered.
             AK::Text(t) if t.prefix.is_none() && t.raw.contains('{') => self
                 .pieces(t)

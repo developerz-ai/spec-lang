@@ -102,6 +102,25 @@ fn an_edit_is_written_when_its_program_checks_and_the_reply_has_what_came_of_it(
     }
 }
 
+/// Written says that the text is changed; whether the program is green stands beside it, in the first line.
+#[test]
+fn what_is_written_and_red_says_both_at_once() {
+    let todo = Todo::new("red");
+    let edit = |args: &[&str]| {
+        let all = [&["edit", todo.0.to_str().unwrap(), "--no-cache", "--runs", "5", "--traces", "5"], args].concat();
+        let out = Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(all).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        (out.status.code().unwrap(), text.lines().next().unwrap().to_string())
+    };
+    let wrong = ["--replace", "board.next_no", "--with", "state next_no: Int where self > 0 = 5;"];
+    let (code, first) = edit(&[&wrong[..], &["--dry-run"]].concat());
+    assert!(code == 1 && first.starts_with("not written, and red: "), "{code} {first}");
+    let (code, first) = edit(&wrong);
+    assert!(code == 1 && first.starts_with("written, and red: ") && first.ends_with(" not green"), "{code} {first}");
+    let right = ["--replace", "board.next_no", "--with", "state next_no: Int where self > 0 = 1;"];
+    assert_eq!(edit(&right), (0, "written".to_string()));
+}
+
 /// Several edits, the last of which cannot be made; a text that is not in the grammar; a program that does not check;
 /// a trial. None of them touches a byte.
 #[test]

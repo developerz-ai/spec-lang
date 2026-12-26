@@ -18,6 +18,7 @@ lint    ok       0 warnings
            |   ^^^^^^^^^^^^^^^^^^^
            = only a call that is a step of its own says `-> fail NoOrder;`
            = `main.more` refused it: `@guard(id in orders else NoOrder)` does not hold
+           = `orders` is `Map()` here, and `main.less` writes it
     FAIL    test     a_call_of_its_own                example
         failure[F-TEST]: this step was refused: fail NoOrder
           --> <dir>/main.slg:25:3-25:11  in main.a_call_of_its_own body.stmt[0]
@@ -26,6 +27,7 @@ lint    ok       0 warnings
            |   ^^^^^^^^
            = write `-> fail NoOrder;` if the refusal is expected
            = `main.more` refused it: `@guard(id in orders else NoOrder)` does not hold
+           = `orders` is `Map()` here, and `main.less` writes it
     FAIL    test     an_entry_in_the_rule             example
         failure[F-TEST]: this step was refused: fail Missing
           --> <dir>/main.slg:30:3-30:11  in main.an_entry_in_the_rule body.stmt[0]

@@ -1,0 +1,23 @@
+// The name of a module is for others: inside it a name stands alone, in a call, a value, a trace and a pattern.
+type Kind = Small | Large;
+
+state sold: List[Kind];
+
+rule sell(k: main.Kind) = { //~ E-NAME-UNKNOWN
+  sold.push(k);
+}
+
+rule clear() = {
+  main.sold = []; //~ E-NAME-UNKNOWN
+}
+
+fn is_small(k: Kind) -> Bool = k == main.Small; //~ E-NAME-UNKNOWN
+
+law emptied(t: Trace[clear]) = t.steps.all(s => s.event.is(main.clear()) implies s.after.sold == []); //~ E-NAME-UNKNOWN
+
+law kept(t: Trace[main.sell | clear]) = t.states.all(w => w.sold.size >= 0); //~ E-NAME-UNKNOWN
+
+test sells = {
+  main.sell(Small); //~ E-NAME-UNKNOWN
+  assert sold.size == 1;
+}

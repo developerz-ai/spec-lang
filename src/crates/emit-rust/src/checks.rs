@@ -183,10 +183,11 @@ fn given_items(cx: &mut Cx<'_>, of: &str, name: &str, all: &[Given], items: &mut
             }
             Given::Install { pretend, args } => {
                 let pretend = &cx.lir.pretends[pretend.index()];
+                let handler = pretend.handler.index();
                 let lines = crate::pretend::install(cx, pretend, args);
                 let doc = format!("`@given({}(..))` of `{of}`.", pretend.name);
                 items.push(function(&doc, &f, "()", &lines));
-                given.push(format!("Given::Answer({f})"));
+                given.push(format!("Given::Answer({handler}, {f})"));
             }
             Given::Join { test, takes, call } => {
                 let mut fx = Fx::new(cx, None, true);

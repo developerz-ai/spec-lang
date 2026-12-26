@@ -4,7 +4,7 @@ type User(@pii name: Text, @secret key: Text, tries: Int = 0);
 @secret type Pin = Text where self.size == 4;
 @secret type Card(no: Int, owner: Text);
 type Paid(card: Card, by: Int);
-type Wrong(@secret key: Text);
+type Wrong(@pii name: Text);
 state users: Map[Int, User];
 @secret state last: Text = "k-0";
 state pins: Map[Int, Pin];
@@ -12,7 +12,7 @@ state pins: Map[Int, Pin];
 fn key_of(u: User) -> Text = u.key;
 fn long(t: Text) -> Bool = t.size > 9;
 fn pin(t: Text) -> Pin = t; //~ E-CLAIM
-fn give_up(u: User) -> Int = fail Wrong(u.key);
+fn give_up(u: User) -> Int = fail Wrong(u.name);
 fn halves(@secret t: Text) -> Int = t.size;
 
 @uses(users[id].write, last.write)

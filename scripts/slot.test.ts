@@ -50,6 +50,25 @@ it("lets callers in by the order they came in, and goes past one that was killed
   expect(waiting("long")).toBe(0);
 }, 30_000);
 
+it("says who has a place and who waits, to whoever asks and to whoever waits longer than a moment", async () => {
+  const holder = slot("bash", "-c", `until [ -e ${dir}/go ]; do sleep 0.05; done`);
+  await until(() => readdirSync(dir).includes("slots") && readdirSync(`${dir}/slots`).includes("held-long-1") && waiting("long") === 0);
+  const waits = slot("echo", "mine");
+  await until(() => waiting("long") === 1);
+  writeFileSync(`${dir}/slots/quick.000000001`, `${process.pid}\n`); // as an older bin/slot has it
+  const status = await new Response(slot("--status").stdout).text();
+  rmSync(`${dir}/slots/quick.000000001`);
+  expect(status).toMatch(
+    /^long 1: 0 min, [^:]+: bash -c until .+\nlong, waits: 0 min, [^:]+: echo mine\nquick 1: free\nquick, waits: process \d+\n$/,
+  );
+  await Bun.sleep(7000);
+  writeFileSync(`${dir}/go`, "");
+  expect(await holder.exited).toBe(0);
+  expect(await new Response(waits.stderr).text()).toMatch(
+    /^slot: waits; before it:\n {2}long 1: 0 min, [^:]+: bash -c .+\nslot: waited \d+s\n$/,
+  );
+}, 30_000);
+
 it("answers a quick check while a long build holds the place", async () => {
   writeFileSync(`${dir}/log`, "");
   await Bun.write(`${dir}/bin/cargo`, `#!/bin/sh\necho "$1" >> ${dir}/log\n`);

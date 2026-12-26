@@ -28,19 +28,32 @@
 //!
 //! `requires`, `provides`, `package`, `stays`, `serves` and `calls` may stand on several lines. Any other key is an error.
 
-use crate::model::{AppModel, Ask, Callable, Needs, ParamShape, Shape, TypeIndex, Waits, rules_of};
+use crate::doors::{self, Door, is_command};
+use crate::model::{AppModel, Ask, Callable, Needs, ParamShape, Shape, TypeIndex, Waits, Wanted, rules_of};
 use crate::names::kebab;
 use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{LibFrom, RuleKind, StateId};
+use spec_lang_ir::{LibFrom, RuleId, RuleKind, StandIn, StateId};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note, NoteValue};
 use spec_lang_lir::plan;
-use spec_lang_lir::{Body, Info, Lir, OutFile, StateRole};
+use spec_lang_lir::{Body, Info, LTy, Lir, OutFile, StateRole};
 use std::collections::{BTreeMap, BTreeSet};
 
-const ONCE: &[&str] =
-    &["entry", "module", "executable", "link", "build", "commands", "paths", "words", "callers", "waits", "keeps"];
+const ONCE: &[&str] = &[
+    "entry",
+    "module",
+    "executable",
+    "link",
+    "build",
+    "commands",
+    "paths",
+    "words",
+    "callers",
+    "waits",
+    "keeps",
+    "starts",
+];
 const REPEATED: &[&str] = &["requires", "provides", "package", "stays", "serves", "calls"];
 
 /// A library's runtime for one language.
@@ -60,11 +73,43 @@ pub struct Forgets {
     pub kept_by: String,
 }
 
-/// What `app` forgets, printed for `lang`; `None` where it keeps its states or writes none, and where the library that
-/// runs it knows no note for that: a game and a program in a pipe are not meant to keep anything.
-pub fn forgets(lir: &Lir, app: &Manifest, lang: &str) -> Option<Forgets> {
-    let facts = Facts::of(lir);
-    Runtimes::of(lir, &facts, app, lang).ok()?.forgets(lir, &facts, app)
+/// What whoever runs an app has to know of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Manual {
+    /// The file that somebody starts: `book-shelf`. `None` for an app that cannot be printed.
+    pub executable: Option<String>,
+    /// `None` where it keeps its states or writes none, and where the library that runs it knows no note for that: a game
+    /// and a program in a pipe are not meant to keep anything.
+    pub forgets: Option<Forgets>,
+    /// The command by which one listens whose library answers requests: `serve`.
+    pub serves: Option<String>,
+    /// The timers that no app of the program names, by their whole names: they run nowhere.
+    pub idle: Vec<String>,
+    /// The commands whose reply nobody sees, by the whole names of their rules.
+    pub unheard: Vec<String>,
+}
+
+impl Manual {
+    /// Of `app`, printed for `lang`.
+    pub fn of(lir: &Lir, app: &Manifest, lang: &str) -> Manual {
+        let facts = Facts::of(lir);
+        Runtimes::of(lir, &facts, app, lang).map_or_else(
+            |_| Manual::default(),
+            |r| Manual {
+                forgets: r.forgets(lir, &facts, app),
+                serves: r.serves().map(String::from),
+                idle: Manual::idle(lir),
+                unheard: r.unheard(lir, app).into_iter().map(|r| lir.rule(r).info.qualified.clone()).collect(),
+                executable: Some(r.executable),
+            },
+        )
+    }
+
+    fn idle(lir: &Lir) -> Vec<String> {
+        let timers: BTreeSet<RuleId> = lir.kernel.iter().flat_map(|k| &k.timers).map(|t| t.rule).collect();
+        let of_none = timers.into_iter().filter(|r| !lir.apps.iter().any(|app| app.names(*r)));
+        of_none.map(|r| lir.rule(r).info.qualified.clone()).collect()
+    }
 }
 
 /// The runtimes of one app.
@@ -129,20 +174,15 @@ impl Runtime {
 }
 
 impl Runtimes {
-    /// The runtimes for `lang` (`rust`, `ts`) of every library the app needs: its shape's, its notes', its rules'
-    /// triggers', the handlers' its program performs, the ones its program's `foreign` declarations name, and what
+    /// The runtimes for `lang` (`rust`, `ts`) of every library the app needs: its shape's, its notes', the triggers' of
+    /// what it names, the handlers' its program performs, the ones its program's `foreign` declarations name, and what
     /// those require.
     pub fn of(lir: &Lir, facts: &Facts, app: &Manifest, lang: &str) -> Result<Runtimes, Vec<Diag>> {
         let mut errors = Vec::new();
         let mut all: Vec<Runtime> = Vec::new();
+        let places = Places::of(lir.libraries.iter().map(|l| (l.name.as_str(), &l.from)));
         for library in needed(lir, facts, app, &mut errors) {
-            match find(lir, &library, lang) {
-                Some(real) => read(app, &library, real).map_or_else(|d| errors.push(d), |r| all.push(r)),
-                None => {
-                    let place = format!("libs/{library}/real/{lang}/{CONF}");
-                    errors.push(refuse(app, format!("library `{library}` has no runtime for {lang} ({place})")));
-                }
-            }
+            runtime(&places, app, &library, lang).map_or_else(|d| errors.push(d), |r| all.push(r));
         }
         // What a runtime requires can require more.
         let mut next = 0;
@@ -152,7 +192,7 @@ impl Runtimes {
                 if all.iter().any(|r| r.fills(&role)) {
                     continue;
                 }
-                match find(lir, &role, lang) {
+                match find(&places, &role, lang) {
                     Some(real) => read(app, &role, real).map_or_else(|d| errors.push(d), |r| all.push(r)),
                     None => errors.push(refuse(app, format!("none of its libraries provides `{role}` for {lang}"))),
                 }
@@ -176,14 +216,53 @@ impl Runtimes {
         Ok(Runtimes { runner, others: all, executable })
     }
 
+    /// Refuses an executable that has a name of `taken`, which something else has where it is put: `lib_*` are all that begin
+    /// so. A Mac takes `Build` for `build`.
+    pub fn is_free(&self, app: &Manifest, taken: &[&str], whose: &str) -> Result<(), Vec<Diag>> {
+        let own = self.executable.to_ascii_lowercase();
+        let has = |name: &&&str| {
+            let name = name.to_ascii_lowercase();
+            name.strip_suffix('*').map_or(own == name, |begins| own.starts_with(begins))
+        };
+        match taken.iter().find(has) {
+            Some(name) => {
+                Err(vec![refuse(app, format!("an executable named `{}`: {whose} `{name}`", self.executable))])
+            }
+            None => Ok(()),
+        }
+    }
+
     /// Every runtime, the runner first.
     pub fn all(&self) -> impl Iterator<Item = &Runtime> {
         std::iter::once(&self.runner).chain(&self.others)
     }
 
+    /// What the names of its environment variables begin with. A shell sets none that has a `-` or a `.`, or begins with a
+    /// digit: `_7_UP` for `7-up`.
+    pub fn variables(&self) -> String {
+        let name = self.executable.to_ascii_uppercase().replace(['-', '.'], "_");
+        if name.starts_with(|c: char| c.is_ascii_digit()) { format!("_{name}") } else { name }
+    }
+
+    /// [`AppModel::wanted`].
+    fn wanted(&self, lir: &Lir, app: &Manifest, model: &AppModel) -> Wanted {
+        let of = |p: &ParamShape| {
+            let declared = &model.types[value_of(model, p)].declared;
+            (p.name.clone(), crate::word::wanted(lir, declared))
+        };
+        let commands = self.all().flat_map(|r| commands(r, app, model)).filter(|c| !c.params.is_empty());
+        commands.map(|c| (c.info.qualified.clone(), c.params.iter().map(of).collect())).collect()
+    }
+
     /// Whether an app of its runner stays though nothing waits in it.
     pub fn stays(&self) -> bool {
         self.runner.get("waits") == Some(".")
+    }
+
+    /// The command by which such an app listens.
+    fn serves(&self) -> Option<&str> {
+        let own = self.runner.all("stays").next().filter(|_| self.stays())?;
+        own.split_once('.').map(|(_, command)| command)
     }
 
     /// The app as its runtimes read it.
@@ -197,18 +276,20 @@ impl Runtimes {
         for ask in model.waits.iter_mut().flat_map(|w| &mut w.asks) {
             ask.apart = self.maker(lir, ask).is_some_and(|r| r.get("calls").is_some());
         }
+        model.wanted = self.wanted(lir, app, &model);
         Ok(model)
     }
 
     /// Refuses what the app cannot have of its runtimes.
     pub fn takes(&self, lir: &Lir, facts: &Facts, app: &Manifest, model: &AppModel) -> Result<(), Vec<Diag>> {
-        let mut refused: Vec<Diag> = self.all().flat_map(|r| commands(r, app, model)).collect();
+        let runtimes: Vec<&Runtime> = self.all().collect();
+        let doors: Vec<Door> = model.named().into_iter().map(Door::of).collect();
+        let stays = self.stays() || model.waits.as_ref().is_some_and(|w| w.falls);
+        let mut refused: Vec<Diag> = self.all().flat_map(|r| unsaid(r, app, model)).collect();
+        refused.extend(doors::refused(&runtimes, stays, &doors));
         refused.extend(self.all().flat_map(|r| crate::paths::refused(r, app, model)));
         if let Some(waits) = &model.waits {
             refused.extend(self.takes_waits(lir, facts, app, waits));
-        }
-        if self.stays() || model.waits.as_ref().is_some_and(|w| w.falls) {
-            refused.extend(self.own_command(lir, app));
         }
         if refused.is_empty() { Ok(()) } else { Err(refused) }
     }
@@ -273,22 +354,23 @@ impl Runtimes {
         tasks.map(|r| Diag::unsupported(r.info.span, what).with_decl(&r.info.qualified)).collect()
     }
 
-    /// A rule whose command an app that stays has itself: `@on(cli("serve"))`.
-    fn own_command(&self, lir: &Lir, app: &Manifest) -> Vec<Diag> {
-        let own: Vec<(&str, &str)> =
-            self.all().flat_map(|r| r.all("stays")).filter_map(|s| s.split_once('.')).collect();
-        let is_own = |n: &Note, (trigger, own): (&str, &str)| {
-            let text = n.args.first().map(|a| &a.value);
-            n.name == trigger && matches!(text, Some(NoteValue::Text(t)) if t == own)
+    /// Whether a request does, which is told the reply.
+    fn is_request(&self, trigger: &Note) -> bool {
+        self.all().any(|r| r.library == trigger.library && r.list("paths").any(|name| name == trigger.name))
+    }
+
+    /// The commands of the app that have a reply, which a shell does not show, by their rules. Not one that a request
+    /// calls too.
+    pub fn unheard(&self, lir: &Lir, app: &Manifest) -> Vec<RuleId> {
+        let replies = |r: &RuleId| {
+            let rule = lir.rule(*r);
+            let has = |is: &dyn Fn(&Note) -> bool| rule.triggers.iter().any(is);
+            let runtimes: Vec<&Runtime> = self.all().collect();
+            rule.result != LTy::Unit && has(&|n| is_command(&runtimes, n)) && !has(&|n| self.is_request(n))
         };
-        let mut taken = Vec::new();
-        for r in app.rules.iter().map(|r| lir.rule(*r)) {
-            for (trigger, own) in own.iter().filter(|own| r.triggers.iter().any(|n| is_own(n, **own))) {
-                let what = format!("the command `{own}`, which an app has itself that stays: `{trigger}(\"{own}\")`");
-                taken.push(Diag::unsupported(r.info.span, what).with_decl(&r.info.qualified));
-            }
-        }
-        taken
+        let mut found: Vec<RuleId> = app.named_rules().filter(replies).collect();
+        found.dedup();
+        found
     }
 
     /// The runtime that fills a role: its library is called that, or it `provides` it.
@@ -302,44 +384,72 @@ fn is_noted(app: &Manifest, keeps: &str) -> bool {
     app.notes.iter().any(|n| keeps.split('(').next() == Some(&n.name))
 }
 
-/// Two rules with one command, of which nobody could call the second, and a parameter that a shell has no words for.
-fn commands(runtime: &Runtime, app: &Manifest, model: &AppModel) -> Vec<Diag> {
-    let Some(trigger) = runtime.get("commands") else { return Vec::new() };
-    let is_command = |n: &&Note| n.library == runtime.library && n.name == trigger;
-    let name = |n: &Note| if let NoteValue::Text(t) = &n.args.first()?.value { Some(t.clone()) } else { None };
-    let named = model.rules.iter().filter(|c| matches!(c.decl, Named::Rule(r) if app.rules.contains(&r)));
-    let mut known: BTreeMap<String, &Callable> = BTreeMap::new();
-    let mut refused = Vec::new();
-    for c in named {
-        let commands: Vec<String> = c.triggers.iter().filter(is_command).filter_map(name).collect();
-        let mut no = |what: String| {
-            refused.push(Diag::unsupported(c.info.span, what).with_decl(&c.info.qualified));
-        };
-        for p in c.params.iter().filter(|p| !commands.is_empty() && !is_said(model, p)) {
+/// The rules that the app names and somebody at a shell calls.
+fn commands<'m>(runtime: &Runtime, app: &Manifest, model: &'m AppModel) -> impl Iterator<Item = &'m Callable> {
+    let trigger = runtime.get("commands");
+    let is_command = move |n: &Note| n.library == runtime.library && Some(&*n.name) == trigger;
+    let named = model.rules.iter().filter(|c| matches!(c.decl, Named::Rule(r) if app.names(r)));
+    named.filter(move |c| c.triggers.iter().any(is_command))
+}
+
+/// A parameter that a shell has no words for.
+fn unsaid(runtime: &Runtime, app: &Manifest, model: &AppModel) -> Vec<Diag> {
+    let of = |c: &Callable| {
+        let params = c.params.iter().filter(|p| !is_said(model, p));
+        let refuse = |p: &ParamShape| {
             let shown = &model.types[p.ty].shown;
-            no(format!("the parameter `{}` of a command, a `{shown}`: a shell has no word for one", p.name));
+            let what = format!("the parameter `{}` of a command, a `{shown}`: a shell has no word for one", p.name);
+            let refused = Diag::unsupported(c.info.span, what).with_decl(&c.info.qualified);
+            way_out(model, p).into_iter().fold(refused, Diag::with_note)
+        };
+        params.map(refuse).collect::<Vec<_>>()
+    };
+    commands(runtime, app, model).flat_map(of).collect()
+}
+
+/// What a command takes in place of such a parameter.
+fn way_out(model: &AppModel, p: &ParamShape) -> Option<String> {
+    let shown = |t: TypeIndex| &model.types[t].shown;
+    let parts = |t: TypeIndex| match &model.types[t].shape {
+        Shape::Record { fields, .. } => {
+            Some(fields.iter().map(|f| format!("{}: {}", f.name, shown(f.ty))).collect::<Vec<_>>().join(", "))
         }
-        for command in commands {
-            if let Some(first) = known.get(&command) {
-                no(format!("a second rule with the command `{command}`, which is that of `{}`", first.info.qualified));
-            } else {
-                known.insert(command, c);
-            }
+        _ => None,
+    };
+    let of_each = |t: TypeIndex| {
+        parts(t).map_or_else(String::new, |parts| format!(", with a parameter for each part: `{parts}`"))
+    };
+    let default = |value: &str| Some(format!("with a default it is a flag: `{}: {} = {value}`", p.name, shown(p.ty)));
+    match &model.types[p.ty].shape {
+        Shape::Option(of) if is_word(model, *of) => default("none"),
+        Shape::Set(of) if is_word(model, *of) => default("Set()"),
+        Shape::List(of) | Shape::Set(of) => {
+            Some(format!("a rule that takes one of them is a call for each{}", of_each(*of)))
         }
+        Shape::Record { .. } => parts(p.ty).map(|parts| format!("a parameter for each part has a word: `{parts}`")),
+        Shape::Sum { .. } => Some("a rule for each variant, with a parameter for each part of it, has words".into()),
+        _ => None,
     }
-    refused
 }
 
 /// Whether a shell can say the parameter: one word, or a flag with one; a set is a flag that may stand again.
 fn is_said(model: &AppModel, p: &ParamShape) -> bool {
-    let is_word = |t: TypeIndex| match &model.types[t].shape {
+    is_word(model, value_of(model, p))
+}
+
+/// The type of one word for the parameter: of a flag that may be left out or stand again that of its value.
+fn value_of(model: &AppModel, p: &ParamShape) -> TypeIndex {
+    match model.types[p.ty].shape {
+        Shape::Option(of) | Shape::Set(of) if p.has_default => of,
+        _ => p.ty,
+    }
+}
+
+fn is_word(model: &AppModel, t: TypeIndex) -> bool {
+    match &model.types[t].shape {
         Shape::Bool | Shape::Int | Shape::Text | Shape::Time | Shape::Word => true,
         Shape::Sum { variants, .. } => variants.iter().all(|v| v.fields.is_empty()),
         _ => false,
-    };
-    match model.types[p.ty].shape {
-        Shape::Option(of) | Shape::Set(of) if p.has_default => is_word(of),
-        _ => is_word(p.ty),
     }
 }
 
@@ -356,8 +466,8 @@ fn unreadable(real: &Real, e: &std::io::Error) -> Diag {
     Diag::load(format!("{}: {e}", real.place()))
 }
 
-/// The libraries an app needs, each once, in this order: shape, notes, triggers, handlers, foreign declarations. The
-/// last two are of the whole program, not of what the app reaches: a printed project holds all of it.
+/// The libraries an app needs, each once, in this order: shape, notes, triggers of what it names, handlers, foreign
+/// declarations. The last two are of the whole program, not of what the app reaches: a printed project holds all of it.
 fn needed(lir: &Lir, facts: &Facts, app: &Manifest, errors: &mut Vec<Diag>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut add = |library: &str| {
@@ -372,7 +482,7 @@ fn needed(lir: &Lir, facts: &Facts, app: &Manifest, errors: &mut Vec<Diag>) -> V
         Named::Fn(f) => Some(&lir.func(*f).triggers),
         _ => None,
     });
-    let called = app.rules.iter().map(|r| &lir.rule(*r).triggers);
+    let called = app.named_rules().map(|r| &lir.rule(r).triggers);
     let triggers = called.chain(asked).flatten().map(|t| (&t.library, &t.name));
     let ops = facts.rules.iter().chain(&facts.fns).flat_map(|fx| &fx.ops).map(|(h, _)| lir.handler(*h));
     let mut without = BTreeSet::new();
@@ -399,17 +509,47 @@ fn without_library(info: &Info, symbol: &str) -> Diag {
     Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
 }
 
+/// The libraries that have the name of one of the toolchain's and, for `lang`, another runtime.
+pub fn stand_ins(lir: &Lir, lang: &str) -> Vec<StandIn> {
+    let files = |from: &LibFrom, name: &str| -> Option<Vec<(String, Vec<u8>)>> {
+        let files = Real::of(from, name, lang)?.files().ok()?;
+        Some(files.into_iter().map(|f| (f.path, f.bytes)).collect())
+    };
+    let differs = |l: &&spec_lang_lir::Library| {
+        let own = files(&LibFrom::Bundled, &l.name);
+        l.from != LibFrom::Bundled && own.is_some() && files(&l.from, &l.name) != own
+    };
+    let all = lir.libraries.iter().filter(differs);
+    all.map(|l| StandIn { name: l.name.clone(), from: l.from.path(&l.name) }).collect()
+}
+
+/// The libraries that a program uses, by name, and where each was found.
+pub(crate) struct Places<'a>(Vec<(&'a str, &'a LibFrom)>);
+
+impl<'a> Places<'a> {
+    pub(crate) fn of(all: impl Iterator<Item = (&'a str, &'a LibFrom)>) -> Places<'a> {
+        Places(all.collect())
+    }
+}
+
 /// The runtime of a library: of one that `use` found, where it found it; of one that a runtime requires, beside those
 /// that were found or in the toolchain.
-fn find(lir: &Lir, library: &str, lang: &str) -> Option<Real> {
-    if let Some(found) = lir.libraries.iter().find(|l| l.name == library) {
-        return Real::of(&found.from, library, lang);
+fn find(places: &Places, library: &str, lang: &str) -> Option<Real> {
+    if let Some((_, from)) = places.0.iter().find(|(name, _)| *name == library) {
+        return Real::of(from, library, lang);
     }
-    let beside = lir.libraries.iter().filter_map(|l| match &l.from {
+    let beside = places.0.iter().filter_map(|(_, from)| match from {
         LibFrom::Dir(dir) => Some(LibFrom::Dir(dir.parent()?.join(library))),
         LibFrom::Bundled => None,
     });
     beside.chain([LibFrom::Bundled]).find_map(|from| Real::of(&from, library, lang))
+}
+
+/// The runtime of a library that the app needs.
+pub(crate) fn runtime(places: &Places, app: &Manifest, library: &str, lang: &str) -> Result<Runtime, Diag> {
+    let place = || format!("libs/{library}/real/{lang}/{CONF}");
+    let none = || refuse(app, format!("library `{library}` has no runtime for {lang} ({})", place()));
+    read(app, library, find(places, library, lang).ok_or_else(none)?)
 }
 
 fn read(app: &Manifest, library: &str, real: Real) -> Result<Runtime, Diag> {

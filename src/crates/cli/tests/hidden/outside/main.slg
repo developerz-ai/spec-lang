@@ -35,6 +35,11 @@ state heard: Text = "";
 
 fn mark(n: Int) -> Secret = ["zz", "qq{n}"].join("");
 
+@pii
+type Who = Text;
+
+fn who(n: Int) -> Who = ["zz", "qq{n}"].join("");
+
 @uses(vault.write)
 rule store(n: Int) = {
   vault.put(mark(n), n: n);
@@ -60,11 +65,11 @@ rule hears(@secret key: Text) = {
   heard = key;
 }
 
-task slow(@secret key: Text, n: Int) -> Int = {
-  fail Lost(key);
+task slow(@secret key: Text, @pii by: Text, n: Int) -> Int = {
+  fail Lost(by);
 }
 
-type Lost(@secret key: Text);
+type Lost(@pii by: Text);
 
 state posted: Set[Int];
 
@@ -80,7 +85,7 @@ task post(n: Int) = {
 }
 
 rule go(n: Int) = {
-  slow.start(mark(n), n: n);
+  slow.start(mark(n), by: who(n), n: n);
 }
 
 test t_store = {

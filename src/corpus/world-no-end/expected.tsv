@@ -1,2 +1,3 @@
 circles.a_ball_that_never_falls	fail	E-RUNTIME
+circles.no_key_comes_twice	fail	E-RUNTIME
 circles.no_rest	fail	E-RUNTIME

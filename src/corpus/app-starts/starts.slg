@@ -1,0 +1,76 @@
+// app-starts: each way in which something of an app begins that nobody at the shell asked for, once: a rule and a task that
+// listen, a task that hears what a task has told, a task that a task starts, a task that a timer starts.
+use cli;
+
+state seen: List[Text] = [];
+
+event rang(no: Int);
+event passed(no: Int);
+
+@uses(seen.write)
+rule note(what: Text) = {
+  seen.push(what);
+}
+
+@why("whoever listens is told")
+@on(cli("ring"))
+@uses(rang.emit)
+pub rule ring(no: Int) = {
+  rang.emit(no);
+}
+
+@on(rang)
+@uses(seen.write)
+rule hear(no: Int) = {
+  seen.push("rule, {no}");
+}
+
+@on(rang)
+@uses(seen.write, passed.emit)
+task hand_on(no: Int) = {
+  note("task, {no}");
+  pass(no);
+}
+
+@uses(passed.emit)
+rule pass(no: Int) = {
+  passed.emit(no);
+}
+
+// What is heard twice is done once.
+@on(passed)
+@idempotent(no)
+@uses(seen.write)
+task once(no: Int) = {
+  note("task that heard a task, {no}");
+  behind.start(no);
+}
+
+@uses(seen.write)
+task behind(no: Int) = {
+  note("task that a task began, {no}");
+}
+
+@why("something that nobody asks for")
+@on(every(1h))
+@uses(seen.write)
+pub task on_the_hour() = {
+  note("task of the hour");
+}
+
+@why("what has begun")
+@on(cli("list"))
+@uses(seen.read, out.write)
+pub rule list() = {
+  for what in seen { out.line(what); }
+}
+
+test each_begins_once = {
+  ring(1);
+  assert seen.sort()
+    == ["rule, 1", "task that a task began, 1", "task that heard a task, 1", "task, 1"];
+  ring(1);
+  assert seen.size == 6;
+  clock.advance(1h);
+  assert seen.size == 7;
+}

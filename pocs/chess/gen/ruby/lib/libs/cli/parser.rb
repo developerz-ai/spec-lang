@@ -23,8 +23,13 @@ module Libs
       # `args` is not empty: its first item is the command, whatever it looks like.
       def self.parse(table, args)
         name, *rest = args
-        command = table.find(name) or raise UsageError, "unknown command \"#{name}\""
+        command = table.find(name) or raise UsageError, unknown(table, name)
         new(command).parse(rest)
+      end
+
+      # Whoever leaves the command out says a value first.
+      def self.unknown(table, name)
+        table.commands.any?(&:hides) ? "argument 1: unknown command" : "unknown command \"#{name}\""
       end
 
       def initialize(command)
@@ -35,13 +40,14 @@ module Libs
 
       def parse(rest)
         queue = rest.dup
+        @count = rest.size
         flags_open = true
         until queue.empty?
           arg = queue.shift
           if flags_open && arg == END_OF_FLAGS then flags_open = false
           elsif flags_open && arg.start_with?("--") then flag(arg, queue)
           else
-            positional(arg)
+            positional(arg, queue)
           end
         end
         raise UsageError, "missing #{@pending.first.shown}" unless @pending.empty?
@@ -56,7 +62,7 @@ module Libs
       end
 
       def flag(shown, queue)
-        flag = @command.flag(shown) or raise UsageError, "unknown flag #{shown}"
+        flag = @command.flag(shown) or wrong("unknown flag #{shown}", "unknown flag", queue)
         return switch(flag) if flag.kind == :switch
         raise UsageError, "#{shown} needs a value" if queue.empty?
 
@@ -67,18 +73,18 @@ module Libs
       def valued(flag, text)
         if flag.kind == :set
           items = @given.fetch(flag.index, Spec::Sets::EMPTY).to_a
-          @given[flag.index] = Spec::Sets.of(items << value(flag.type, text, flag.shown))
+          @given[flag.index] = Spec::Sets.of(items << value(flag, text))
         else
           raise UsageError, "#{flag.shown} given twice" if @given.key?(flag.index)
 
-          found = value(flag.type, text, flag.shown)
+          found = value(flag, text)
           @given[flag.index] = flag.kind == :option ? Spec::Some.new(found) : found
         end
       end
 
-      def value(type, text, shown)
-        found = Arguments.parse(type, text)
-        raise UsageError, "#{shown}: not a #{Arguments.name(type)}" if found.nil?
+      def value(param, text)
+        found = Arguments.parse(param.type, text)
+        raise UsageError, "#{param.shown}: not a #{param.wanted}" if found.nil?
 
         found.first
       end
@@ -89,9 +95,14 @@ module Libs
         @given[flag.index] = true
       end
 
-      def positional(text)
-        param = @pending.shift or raise UsageError, "unexpected argument \"#{text}\""
-        @given[param.index] = value(param.type, text, param.shown)
+      def positional(text, queue)
+        param = @pending.shift or wrong("unexpected argument \"#{text}\"", "unexpected", queue)
+        @given[param.index] = value(param, text)
+      end
+
+      # `at` stands behind the place of the word, which is the last one taken; the command is the first argument.
+      def wrong(says, at, queue)
+        raise UsageError, @command.hides ? "argument #{@count - queue.size + 1}: #{at}" : says
       end
     end
   end

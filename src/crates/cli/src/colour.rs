@@ -52,6 +52,7 @@ fn line_of(line: &str) -> String {
         ("-->", _) => format!("{lead}{}{rest}", in_(BLUE, first)),
         ("parse" | "check" | "lint" | "test", _) if lead.is_empty() => format!("{first}{}", status(rest)),
         ("pass" | "FAIL" | "blocked", _) => status(line),
+        ("red:", _) if lead.is_empty() => in_(RED, line),
         ("=", _) => match rest.split_once(": ") {
             Some((name, said)) if name.trim().chars().all(|c| c.is_lowercase()) => {
                 format!("{lead}{}:{}", in_(BLUE, &format!("={name}")), format_args!(" {said}"))

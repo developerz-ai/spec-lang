@@ -64,6 +64,8 @@ module Spec
         choices = []
         close = Close.draw(@rng, @law, @index)
         @config.steps.times do
+          break if first.rows.size >= LawRun::LONG
+
           choice = possible = nil
           first.stopped = Testing.stopped do
             choice = choice_on(first, close)

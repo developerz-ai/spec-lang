@@ -1,0 +1,11 @@
+@pre(n > 0)
+pub fn half(n: Int) -> Int = n.div(2, floor);
+
+pub fn quarter(n: Int) -> Int = half(half(n));
+
+type Small = Int where 0 < self < 10;
+
+pub fn small(n: Int) -> Small = n;
+
+@pre(n > 0)
+pub fn is_even(n: Int) -> Bool = n mod 2 == 0;

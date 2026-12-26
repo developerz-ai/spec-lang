@@ -41,7 +41,7 @@ export function simulateWorldMemoryMotorsSlope(
   rt.check(Period, every, "argument `every`");
   let now: world.World2 = plant;
   let kept: dronePilot.Memory = memory;
-  let run: readonly SampleWorld[] = [SampleWorld.make([0n, plant])];
+  const run: SampleWorld[] = [SampleWorld.make([0n, plant])];
   let at: bigint = every;
   while (at <= span) {
     rt.turn();
@@ -50,7 +50,7 @@ export function simulateWorldMemoryMotorsSlope(
     const next = subject[1];
     now = science.rk4WorldSlope(act(now, out), slope, along, every);
     kept = next;
-    run = [...run, SampleWorld.make([at, now])];
+    run.push(SampleWorld.make([at, now]));
     at = rt.add(at, every);
   }
   return rt.check(rt.list(SampleWorld), run);

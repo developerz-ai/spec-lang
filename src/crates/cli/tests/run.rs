@@ -45,6 +45,24 @@ fn a_call_says_what_it_answers_and_changes() {
     assert!(said.ends_with("cards -> Map(Bob -> 2)\ncards.values.sum() * 2 -> 4\n"), "{said}");
 }
 
+/// What it answers can stand in a test: also a number that no literal says.
+#[test]
+fn an_answer_is_source() {
+    let dir = shop("source");
+    std::fs::write(dir.join("rates.slg"), "state rate: Decimal = 1.0;\nrule third() = { rate = rate / 3.0; }\n")
+        .unwrap();
+    let (code, said) = run(&dir, &["third(); rate", "--in", "rates"]);
+    assert_eq!((code, said.lines().last()), (0, Some("rate -> (1.0 / 3.0)")), "{said}");
+    let typed = "third();\nrate\n:test\n";
+    let (_, said) = told(&dir, &["repl", "--in", "rates"], typed);
+    let test = said.split_once("test tried = {").map(|(_, test)| format!("test tried = {{{test}")).unwrap();
+    assert!(test.contains("  rate -> (1.0 / 3.0);\n"), "{said}");
+    let own = std::fs::read_to_string(dir.join("rates.slg")).unwrap();
+    std::fs::write(dir.join("rates.slg"), format!("{own}{}\n", test.split_inclusive("\n}\n").next().unwrap())).unwrap();
+    let (code, said) = told(&dir, &["test"], "");
+    assert_eq!(code, 0, "{said}");
+}
+
 /// As its user calls it, with what that user reads.
 #[test]
 fn an_app_is_asked_by_its_commands() {
@@ -90,6 +108,54 @@ fn a_text_has_its_quotes_and_a_run_leaves_nothing() {
     assert_eq!(run(&dir, &["less", "-7"]), (0, "less(-7) -> -8\n".into()));
     assert_eq!(run(&dir, &["a.slg", "notes"]), (0, "notes -> []\n".into()));
     assert_eq!(std::fs::read_to_string(dir.join("a.slg")).unwrap(), text);
+}
+
+/// The sentence of an error stands below the refusal, on one line whatever is in it; one that stops, or says nothing, does
+/// not.
+/// As a printed app reads it: by the name, and by its small letters where they are of one name only.
+#[test]
+fn two_names_that_differ_in_capitals_are_two() {
+    let dir = shop("capitals");
+    std::fs::write(dir.join("guests.slg"), "type Guest = Ana | ANA | Bo;\nfn it(of: Guest) -> Guest = of;\n").unwrap();
+    let it = |word: &str| run(&dir, &["guests.it", word]);
+    for (word, name) in [("Ana", "Ana"), ("ANA", "ANA"), ("bo", "Bo"), ("BO", "Bo")] {
+        assert_eq!(it(word), (0, format!("it({name}) -> {name}\n")));
+    }
+    assert_eq!(it("ana").1, "error: `ana` is no Guest: one of Ana, ANA, Bo\n");
+}
+
+#[test]
+fn a_refusal_says_its_sentence() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("run-sentence");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "use errors;\n\nstate paid: Set[Int];\n\n\
+                error NotPaid(no: Int) = \"ticket {no} is not paid\";\n\
+                error Said(words: Text) = \"nobody says {words}\";\n\
+                error Shared(cents: Int, by: Int) = \"each has {cents.div(by, floor)}\";\n\
+                error Silent = \"\";\n\n\
+                @guard(no in paid else NotPaid(no))\nrule leave(no: Int) = {}\n\n\
+                rule say(words: Text) = { fail Said(words); }\n\n\
+                rule share(cents: Int, by: Int) = { fail Shared(cents, by: by); }\n\n\
+                rule hush() = { fail Silent; }\n\n\
+                fn half(n: Int) -> Int = fail Shared(n, by: 2);\n";
+    std::fs::write(dir.join("a.slg"), text).unwrap();
+    let said = |args: &[&str]| run(&dir, args).1;
+    assert_eq!(said(&["leave", "2"]), "leave(2) -> fail NotPaid(2)\n  ticket 2 is not paid\n");
+    let words = "say(\"a\\nb\\u{1B}[2J\")";
+    let told = "-> fail Said(\"a\\nb\\u{1B}[2J\")\n  nobody says a\\nb\\u{1B}[2J\n";
+    assert_eq!(said(&[words]), format!("{words} {told}"));
+    assert_eq!(said(&["share", "7", "2"]), "share(7, by: 2) -> fail Shared(7, 2)\n  each has 3\n");
+    assert_eq!(said(&["share", "7", "0"]), "share(7, by: 0) -> fail Shared(7, 0)\n");
+    assert_eq!(said(&["hush"]), "hush() -> fail Silent\n");
+    // A question that is refused has no answer.
+    assert!(
+        said(&["half", "7"]).contains("failed with fail Shared(7, 2)\n")
+            && said(&["half", "7"]).contains("= each has 3\n")
+    );
+    let did = r#""did":[{"ran":"leave(2)","answer":"fail NotPaid(2)","why":"ticket 2 is not paid","changed":[]}]"#;
+    let reply = said(&["leave", "2", "--json"]);
+    assert!(reply.contains(did), "{reply}");
 }
 
 #[test]

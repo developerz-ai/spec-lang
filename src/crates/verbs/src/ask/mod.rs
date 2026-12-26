@@ -29,6 +29,7 @@ use spec_lang_mutate::{Mutant, Op, changes};
 use spec_lang_syntax::Span;
 use spec_lang_testing::{Config, Runner};
 use spec_lang_types::Checked;
+use spec_lang_wire::shown;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -120,7 +121,7 @@ pub fn in_file(project: &Project, loaded: &Loaded<Checked>, file: &Path) -> Resu
         of.and_then(|of| project.path_of(&of.path)).is_some_and(|path| path == file)
     };
     let found: Vec<DeclRef> = p.own().filter(is_there).collect();
-    if found.is_empty() { Err(format!("the program has no file {}", file.display())) } else { Ok(found) }
+    if found.is_empty() { Err(format!("the program has no file {}", shown(file))) } else { Ok(found) }
 }
 
 /// Ask about `decls`. A program with a red check has another question to answer first.

@@ -26,7 +26,7 @@ pub(crate) fn grown(v: &Value, times: u32) -> Value {
         }
         Value::List(xs) => {
             let many = (xs.len() << times).min(ITEMS).max(xs.len());
-            Value::list(xs.iter().cycle().take(many).cloned().collect())
+            Value::List(xs.iter().cycle().take(many).cloned().collect())
         }
         Value::Tuple(of) => Value::Tuple(all(of)),
         Value::Record(ty, of) => Value::Record(*ty, all(of)),
