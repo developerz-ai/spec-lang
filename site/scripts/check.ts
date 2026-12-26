@@ -10,11 +10,11 @@ import { LICENSES } from "./layout.ts";
 const DIST = join(import.meta.dir, "../dist");
 
 /** In kB, gzipped as a server sends them: a page with everything it loads by itself. With a board, nine tenths of it are
- * the interpreter, which arrives after the page can be read: 1,927 on 2026-12-25, all of it the
- * language's own code. There is room for a tenth more: what this finds is a picture, a font or a library that nobody
- * meant to send. `wasm-opt -Os` takes off 30 in three minutes, so it is not asked. */
+ * the interpreter, which arrives after the page can be read: 1,927 on 2026-12-25 and 2,125 a day later, 2,023 of it the
+ * language's own code and the rest `core` and the libraries. There is room for a few hundredths more: what this finds is a
+ * picture, a font or a library that nobody meant to send. `wasm-opt -Os` takes off 30 in three minutes, so it is not asked. */
 const BUDGET: [address: RegExp, most: number][] = [
-  [/^$|^play\/$|^learn\/\w+$/, 2200],
+  [/^$|^play\/$|^learn\/\w+$/, 2300],
   [/./, 260],
 ];
 /** What the search fetches when somebody turns to it, in kB. */
