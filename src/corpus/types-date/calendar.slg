@@ -158,12 +158,14 @@ test as_it_is_written = {
   assert "{soon}" == "[date\"2027-01-01\", date\"2026-12-23\"]";
 }
 
+fn is_later(d: Date, than: Date) -> Bool = d > than;
+
 test in_order = {
   let days = [date"2026-03-01", date"0999-12-31", date"2026-02-28"];
   assert days.sort(it) == [date"0999-12-31", date"2026-02-28", date"2026-03-01"];
   assert days.max(it) == date"2026-03-01" and days.min(it) == date"0999-12-31";
   assert date"2026-02-28" < date"2026-03-01" <= date"2026-03-01";
-  assert not (date"2026-03-01" > date"2026-03-01");
+  assert not is_later(date"2026-03-01", than: date"2026-03-01");
 }
 
 test a_key_and_an_item = {

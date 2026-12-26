@@ -4,7 +4,11 @@
     "file": "together/place.slg",
     "from": "if its_right == right and c.key.of.by < other.key.of.by { return at; }",
     "to": "if its_right == right { return at; }",
-    "checks": ["together.laws.same_changes_same_text"]
+    "checks": [
+      "together.laws.same_changes_same_text",
+      "together.laws.one_order_for_all",
+      "together.laws.a_tie_goes_to_the_lower_number"
+    ]
   },
   {
     "name": "never looks back",
@@ -117,5 +121,47 @@
     "from": "@guard(coming(to).size > 0 else NothingComes)",
     "to": "@guard(sent.size > 0 else NothingComes)",
     "checks": ["together.laws.nothing_comes_from_nothing"]
+  },
+  {
+    "name": "an edit that is undone is known by its number alone, whoever made it",
+    "file": "together/shared.slg",
+    "from": "    Undo(no) => next.with(taken_back: s.taken_back + Set(Name(c.name.by, no: no)));",
+    "to": "    Undo(no) => next.with(taken_back: s.taken_back + Set(Name(1, no: no), Name(2, no: no), Name(3, no: no)));",
+    "checks": ["together.laws.undo_leaves_the_others_alone"]
+  },
+  {
+    "name": "the two ends of an edit change places when a line is read",
+    "file": "together/wire.slg",
+    "from": "    after: end_of(rest[0]),\n    before: end_of(rest[1]),",
+    "to": "    after: end_of(rest[1]),\n    before: end_of(rest[0]),",
+    "checks": ["together.wire.what_is_said_is_heard"]
+  },
+  {
+    "name": "what was typed is written as it is",
+    "file": "together/wire.slg",
+    "from": " {on_one_line(typed)}\"",
+    "to": " {typed}\"",
+    "checks": ["together.wire.a_change_is_one_line"]
+  },
+  {
+    "name": "the caret is believed, whatever the text says",
+    "file": "together/page.slg",
+    "from": "  let behind = if was.drop(was.size - same) == now.drop(now.size - same) then same else 0;",
+    "to": "  let behind = same;",
+    "checks": ["together.page.a_splice_gives_what_the_box_holds"]
+  },
+  {
+    "name": "the wire is whole again and nothing comes",
+    "file": "together/page.slg",
+    "from": "  table = settled(table.with(apart: not table.apart));",
+    "to": "  table = table.with(apart: not table.apart);",
+    "checks": ["together.tests.page.joined_they_read_the_same"]
+  },
+  {
+    "name": "a caret stands before its character",
+    "file": "together/page.slg",
+    "from": "line.take(upto + 1)",
+    "to": "line.take(upto)",
+    "checks": ["together.tests.page.a_caret_stands_in_the_text"]
   }
 ]

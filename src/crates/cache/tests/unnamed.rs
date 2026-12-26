@@ -18,6 +18,7 @@ const FEW: Config = Config {
     verdict_only: false,
     jobs: 2,
     closures_after: Some(12),
+    kept: 256 << 20,
     digests: true,
 };
 
@@ -79,7 +80,7 @@ fn who_emits_what_a_rule_hears_counts() {
 state n: 0..=99 = 0;
 rule up() = {{ if n < 50 {{ n = n + 1; }} }}
 @on(m1.told) rule hear() = {{ if n < 50 {{ n = n + 9; }} }}
-law small(t: Trace[up]) = t.states.last.n <= 99;
+law small(t: Trace[up]) = t.states.last.n + 1 <= 100;
 ---
 pub event told();
 state m: Int = 0;

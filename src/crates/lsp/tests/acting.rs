@@ -4,7 +4,13 @@
 
 mod support;
 
+use spec_lang_cache::Store;
+use spec_lang_testing::Config;
+use spec_lang_verbs::edit::{Change, Edit, Request, edit};
+use spec_lang_verbs::{Overlay, Project};
 use spec_lang_wire::{Json, Object};
+use std::collections::BTreeMap;
+use std::path::Path;
 use support::{Editor, get, json, range};
 
 const AT: &str = "cards.slg";
@@ -80,11 +86,16 @@ fn titled<'a>(all: &'a [Json], title: &str) -> &'a Json {
 
 /// Do what the command of an action says.
 fn carry_out(e: &mut Editor, action: &Json) -> Json {
+    pick(e, action).unwrap()
+}
+
+/// The same, or why it cannot be done.
+fn pick(e: &mut Editor, action: &Json) -> Result<Json, Json> {
     let command = get(action, "command");
     let params = Object::new()
         .set("command", get(command, "command").clone())
         .set("arguments", get(command, "arguments").clone());
-    e.ask("workspace/executeCommand", &Json::from(params).to_string()).unwrap()
+    e.ask("workspace/executeCommand", &Json::from(params).to_string())
 }
 
 /// Wait for a message of the server that is one of these.
@@ -184,6 +195,29 @@ fn a_hole_is_offered_the_bodies_that_pass() {
     titled(&actions(&mut e, "= ?o|dd", None), "Look for bodies for `odd`");
 }
 
+/// The files after somebody has picked the one place there is to move what stands at `mark` to, or what they are told.
+fn moved(
+    name: &str,
+    files: &[(&str, &str)],
+    path: &str,
+    mark: &str,
+    title: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    let mut e = Editor::open_on(name, files);
+    e.open(path);
+    let position = get(&json(&e.at(path, mark, "")), "position").clone();
+    let range = Object::new().set("start", position.clone()).set("end", position);
+    let doc = Object::new().set("uri", e.uri(path));
+    let context = json(r#"{"diagnostics":[],"only":["refactor.move"]}"#);
+    let params = Object::new().set("textDocument", doc).set("range", range).set("context", context);
+    let all = e.ask("textDocument/codeAction", &Json::from(params).to_string()).unwrap();
+    let all = all.as_arr().unwrap();
+    assert_eq!(titles(all), [title]);
+    pick(&mut e, &all[0]).map_err(|why| text(&why, "message").to_string())?;
+    let asked = wait(&mut e, |said| is_method(said, "workspace/applyEdit"));
+    Ok(e.applied(get(&asked, "params/edit")))
+}
+
 /// A declaration goes to another module, and every word that names it follows.
 #[test]
 fn a_declaration_moves_to_another_module() {
@@ -191,24 +225,77 @@ fn a_declaration_moves_to_another_module() {
         ("a.slg", "pub type No = Int;\npub fn next(n: No) -> No = n + 1;\n"),
         ("b.slg", "use a;\n\nfn two(n: a.No) -> a.No = a.next(a.next(n));\n"),
     ];
-    let mut e = Editor::open_on("move", &files);
-    e.open("a.slg");
-    e.shows("a.slg", &[]);
-    let place = e.at("a.slg", "fn ne|xt", "");
-    let position = get(&json(&place), "position").clone();
-    let range = Object::new().set("start", position.clone()).set("end", position);
-    let doc = Object::new().set("uri", e.uri("a.slg"));
-    let context = json(r#"{"diagnostics":[],"only":["refactor.move"]}"#);
-    let params = Object::new().set("textDocument", doc).set("range", range).set("context", context);
-    let all = e.ask("textDocument/codeAction", &Json::from(params).to_string()).unwrap();
-    let all = all.as_arr().unwrap();
-    assert_eq!(titles(all), ["Move `next` to `b`"]);
-    carry_out(&mut e, &all[0]);
-    let asked = wait(&mut e, |said| is_method(said, "workspace/applyEdit"));
-    let files = e.applied(get(&asked, "params/edit"));
+    let files = moved("move", &files, "a.slg", "fn ne|xt", "Move `next` to `b`").unwrap();
     assert_eq!(files["a.slg"], "pub type No = Int;\n");
     let there = "use a;\nuse a.No;\n\nfn two(n: a.No) -> a.No = next(next(n));\npub fn next(n: No) -> No = n + 1;\n";
     assert_eq!(files["b.slg"], there);
+}
+
+const SEATS: &str = "\
+type Seat = Free | Taken;
+state row: Map[Int, Seat];
+pub fn free(n: Int) -> Bool = (row[n] else Free) == Free;
+@uses(row.write)
+pub rule take(n: Int) = { if free(n) { row[n] = Taken; } }
+";
+const DESK: &str = "\
+use seats;
+@uses(seats.row.write)
+pub rule ask(n: Int) = { if seats.free(n) { seats.take(n); } }
+";
+
+/// A program that checks is none that does not after it: whoever picks the move is told what `spec-lang edit` says.
+#[test]
+fn a_move_that_breaks_the_program_is_not_made() {
+    let files = [("seats.slg", SEATS), ("desk.slg", DESK)];
+    let why = moved("move-circle", &files, "seats.slg", "fn fr|ee", "Move `free` to `desk`").unwrap_err();
+    let project = Project::open(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("lsp-move-circle")).unwrap();
+    let there = Edit { target: "seats.free".into(), base: None, change: Change::Move { to: "desk".into() } };
+    let there = Request { edits: vec![there], ..Request::default() };
+    let edited = edit(&project, &Overlay::new(), &there, Config::default(), &Store::Off);
+    assert!(!edited.accepted());
+    let said: Vec<&str> = edited.diagnostics().0.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(why, said.join("\n"));
+    assert!(
+        why.contains("`use` goes in a circle, desk -> seats -> desk") && why.contains("`Seat` is not `pub`"),
+        "{why}"
+    );
+}
+
+/// Nor is a new name: `by` is who calls, and no other word is.
+#[test]
+fn a_name_that_breaks_the_program_is_not_given() {
+    let program = "\
+type Note(owner: Int, text: Text = \"\");
+@access(owner -> all)
+state notes: Map[Int, Note];
+@access(true)
+pub fn mine(by: Int, other: Int) -> Int = if other > 0 then notes.size else 0;
+";
+    let mut e = Editor::open_on("rename-by", &[("a.slg", program)]);
+    e.open("a.slg");
+    e.shows("a.slg", &[]);
+    let mut rename = |mark: &str, to: &str| {
+        let params = e.at("a.slg", mark, &format!(r#","newName":"{to}""#));
+        e.ask("textDocument/rename", &params).map_err(|why| text(&why, "message").to_string())
+    };
+    let why = rename("mine(b|y", "me").unwrap_err();
+    assert!(why.contains("asks who calls, and nothing here says it"), "{why}");
+    rename("oth|er:", "more").unwrap();
+}
+
+/// Whoever is in the middle of something moves what they have: it has the mistakes that it had, and every name still
+/// means something, or nobody could move it back.
+#[test]
+fn a_program_with_a_mistake_is_moved_too() {
+    let wrong = "pub fn half(n: Int) -> Int = \"half\";\n";
+    let files = [("a.slg", "pub type No = Int;\npub fn next(n: Int) -> Int = n + 1;\n"), ("b.slg", wrong)];
+    let files = moved("move-red", &files, "a.slg", "fn ne|xt", "Move `next` to `b`").unwrap();
+    assert_eq!(files["b.slg"], format!("{wrong}pub fn next(n: Int) -> Int = n + 1;\n"));
+    let seats = format!("{SEATS}{wrong}");
+    let files = [("seats.slg", seats.as_str()), ("desk.slg", DESK)];
+    let why = moved("move-red-circle", &files, "seats.slg", "fn fr|ee", "Move `free` to `desk`").unwrap_err();
+    assert!(why.contains("`use` goes in a circle"), "{why}");
 }
 
 /// From the line of a broken law: the run that breaks it, step by step.
@@ -243,6 +330,21 @@ fn a_broken_law_is_told_as_a_story() {
     e.change(AT, &CARDS.replace("cards.remove(from);", ""));
     let ask = format!(r#"{{"command":"spec-lang.story","arguments":["{}","cards.no_stamp_is_lost"]}}"#, e.uri(AT));
     assert_eq!(e.ask("workspace/executeCommand", &ask).unwrap(), Json::Null);
+}
+
+/// The case of a member is one of its own, not of its type.
+#[test]
+fn a_red_case_of_a_member_is_told_as_a_story() {
+    let mut e =
+        whole("member-story", "type Sums() {\n  @cases((1, 2) -> 4)\n  fn add(a: Int, b: Int) -> Int = a + b;\n}\n");
+    let place = e.at(AT, "@ca|ses", "");
+    // Its checks run behind what is typed.
+    let told = (0..600).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        e.ask("textDocument/hover", &place).ok().filter(|said| *said != Json::Null)
+    });
+    let told = told.expect("nothing is told of it in 30 seconds");
+    assert!(text(&told, "contents/value").contains("case `cards.Sums.add case[0]`"), "{told}");
 }
 
 /// An edit that was run and makes the red check green is offered as soon as it is found.

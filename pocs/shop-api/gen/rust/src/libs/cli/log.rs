@@ -2,7 +2,7 @@
 //! language.
 
 use super::shell::{Failure, variable};
-use super::store::json;
+use super::store::{self, json};
 use crate::rt::app::{App, Rule};
 use crate::rt::data::{Data, Ty};
 use crate::rt::program::Program;
@@ -44,7 +44,8 @@ impl CallLog {
     pub fn add<P: Program>(&self, app: &App<P>, call: &Ended<'_, P>) -> Result<(), String> {
         let write = || -> io::Result<()> {
             let first = self.file.metadata()?.len() == 0;
-            (&self.file).write_all(lines_of(app, call, first).as_bytes())
+            let begins = if first { begins(app, call.read) } else { String::new() };
+            (&self.file).write_all((begins + &lines_of(app, call)).as_bytes())
         };
         write().map_err(|_| unwritable(&self.path))
     }
@@ -57,14 +58,26 @@ fn unwritable(path: &Path) -> String {
 /// What an app says that writes none, when one is asked for.
 pub fn unlogged<P: Program>(app: &App<P>) -> &'static str {
     match variable(app, "LOG") {
-        Some(_) => "no log: an app writes one that has a store and in which nothing waits\n",
+        Some(_) => {
+            "no log: an app with a store writes one, but no server, and none that waits, reads the clock or draws\n"
+        }
         None => "",
     }
 }
 
-/// The lines of a call; `first`: the log is empty.
-fn lines_of<P: Program>(app: &App<P>, call: &Ended<'_, P>, first: bool) -> String {
-    let labelled = app.hidden.calls.iter().find(|(rule, _)| *rule == call.rule.qualified).map_or(&[][..], |(_, of)| of);
+/// The line before the first call: the store that it read, or the world that a missing one is. A world that does not fit
+/// into a store is never written, so no call reads another.
+fn begins<P: Program>(app: &App<P>, read: Option<&[u8]>) -> String {
+    let initial = || store::dump(app, P::start().ok()?.world()).ok();
+    match read {
+        Some(_) => world_line(app, read),
+        None => world_line(app, initial().as_deref()),
+    }
+}
+
+/// The lines of a call.
+fn lines_of<P: Program>(app: &App<P>, call: &Ended<'_, P>) -> String {
+    let labelled = app.hidden.of(call.rule.qualified);
     let mut hidden: Vec<&'static str> = Vec::new();
     let mut shown = |name: &'static str, ty: &'static Ty, value: Option<&Data>| {
         let mut out = String::new();
@@ -90,12 +103,12 @@ fn lines_of<P: Program>(app: &App<P>, call: &Ended<'_, P>, first: bool) -> Strin
     // Whoever makes the calls again cannot make one with an argument that is not shown, and goes on from what it left.
     let unknown = call.rule.params.iter().any(|p| hidden.contains(&p.name));
     let mut out = String::new();
-    if first {
-        out.push_str(&world_line(app, call.read));
-    }
     let _ = write!(out, "{{\"rule\":{},\"args\":{{{}}}", quoted(call.rule.qualified), args.join(","));
     out.push_str(&gave.unwrap_or_default());
-    let _ = write!(out, ",\"from\":\"{:016x}\"", hash(call.read.unwrap_or_default()));
+    // Whoever knows the program could try short values of a state until the hash is right.
+    if !app.hidden.world || call.read.is_none() {
+        let _ = write!(out, ",\"from\":\"{:016x}\"", hash(call.read.unwrap_or_default()));
+    }
     if !hidden.is_empty() {
         let names: Vec<String> = hidden.iter().map(|name| quoted(name)).collect();
         let _ = write!(out, ",\"hidden\":[{}]", names.join(","));

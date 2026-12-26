@@ -5,8 +5,12 @@ export type Diagnostic = {
   severity: string;
   code: string;
   message: string;
+  /** Which limit of the toolchain ended the run: how it would have ended nobody knows. */
+  limit?: "steps" | "depth" | "turns" | "size" | "kept";
   decl?: string;
   span?: { start: { line: number } } | null;
+  /** What should stand there, as source where it is some. */
+  expected?: string;
   /** What would mend it: a text in place of another. */
   edits?: { at: { file: string; start: Place; end: Place }; text: string }[];
 };

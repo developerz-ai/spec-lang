@@ -14,6 +14,7 @@ use crate::program::*;
 use crate::ty::{TraceSet, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AstBin, ExprKind as AK, Tail};
 use spec_lang_syntax::{FileId, Span};
+use std::path::Path;
 
 /// Module 0, `core`, with the two sums that no source can write yet: `Option` and `Result`.
 pub(crate) fn add_core(prog: &mut Program) {
@@ -45,7 +46,7 @@ pub(crate) fn add_core(prog: &mut Program) {
 }
 
 impl Lowerer {
-    pub(super) fn declare_type(&mut self, info: DeclInfo) -> DeclRef {
+    pub(crate) fn declare_type(&mut self, info: DeclInfo) -> DeclRef {
         self.prog.types.push(TypeDecl { info, generics: Vec::new(), def: TypeDef::Alias(Ty::Unit), tenant: None });
         DeclRef::Type(TypeId(next_id(self.prog.types.len() - 1)))
     }
@@ -137,8 +138,7 @@ impl Lowerer {
     fn first_letters(&mut self, m: ModuleId, variants: &[Variant]) {
         let Some(first) = variants.first() else { return };
         let file = self.prog.sources.get(first.span.file).map_or("", |f| f.path.as_str());
-        let has_words =
-            file.rsplit('/').next() == Some("vocab.slg") || self.prog.notes.iter().any(|n| n.info.module == m);
+        let has_words = Path::new(file).ends_with("vocab.slg") || self.prog.notes.iter().any(|n| n.info.module == m);
         let small = has_words && !is_capital(&first.name);
         for v in variants.iter().filter(|v| is_capital(&v.name) == small) {
             let (is, name) = if small { ("small", snake(&v.name)) } else { ("capital", pascal(&v.name)) };

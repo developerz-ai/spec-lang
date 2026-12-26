@@ -52,7 +52,7 @@ fn names(j: &Json) -> Vec<&str> {
 }
 
 const PROGRAM: &str = "fn one() -> Int = 1;\ntest ones = { assert one() == 1; }\n\
-    test rare(n: 0..=9999) = { assert n * n mod 499 != 5; }\ntest small(n: 0..=9) = { assert n < 10; }\n";
+    test rare(n: 0..=9999) = { assert n * n mod 499 != 5; }\ntest small(n: 0..=9) = { assert n * 2 < 20; }\n";
 
 #[test]
 fn some_checks() {
@@ -83,7 +83,7 @@ fn a_rule_that_no_law_runs() {
     // What a traced rule calls runs with it, and what writes nothing has nothing to lose.
     assert_eq!(said(&[]).as_deref(), Some(r#"["main.tick"]"#));
     assert_eq!(said(&["ups"]), None, "the law was not asked");
-    let text = String::from_utf8(place.test(&["--deny", "warnings"]).output().unwrap().stdout).unwrap();
+    let text = String::from_utf8(place.test(&[]).output().unwrap().stdout).unwrap();
     let line = "no law runs `main.tick`: only a test can turn red for it. A law over `Trace[n]` runs every rule that writes `n`";
     assert!(text.ends_with(&format!("{line}\n")), "{text}");
     for traced in ["up | tick", "n"] {
@@ -94,6 +94,123 @@ fn a_rule_that_no_law_runs() {
     assert_eq!(said(&[]), None, "what is red comes first");
 }
 
+/// The trace that is offered runs every rule that is named, and is of the states that a law asks about already, where the
+/// rule writes one.
+#[test]
+fn the_trace_that_is_offered_runs_the_rules_that_are_named() {
+    let program = |traced: &str| {
+        format!(
+            "state log: Int = 0;\nstate names: Set[Int];\nstate stock: 0..=9 = 0;\n\
+             @uses(names.write)\npub rule join(k: Int) = {{ names.insert(k); }}\n\
+             @uses(log.write, stock.write)\npub rule fill() = {{ log = log + 1; stock = (stock + 1).min(9); }}\n\
+             @uses(log.write, stock.write)\npub rule take() = {{ log = log + 1; stock = (stock - 1).max(0); }}\n\
+             test fills = {{ join(1); fill(); take(); assert stock == 0 and log == 2 and names.size == 1; }}\n\
+             law small(t: Trace[{traced}]) = t.states.all(w => w.stock + 1 <= 10);\n"
+        )
+    };
+    let place = Place::new("covers", &program("fill"));
+    let said = || String::from_utf8(place.test(&[]).output().unwrap().stdout).unwrap();
+    let line = "no law runs `main.join`, `main.take`: only a test can turn red for it. A law over \
+                `Trace[names | stock]` runs every rule that writes `names` or `stock`\n";
+    let text = said();
+    assert!(text.contains(line), "{text}");
+    place.write(&program("names | stock"));
+    let text = said();
+    assert!(!text.contains("no law runs"), "{text}");
+}
+
+/// What green does not say is said once: under the first report that is green after a red one.
+#[test]
+fn the_first_green_after_red_asks_what_it_would_not_notice() {
+    let program = |n: u32| format!("fn two() -> Int = {n};\ntest gives_two = {{ assert two() == 2; }}\n");
+    let line = "what would these checks not notice? `spec-lang test --mutate`\n";
+    let place = Place::new("turns", &program(2));
+    let asks = |args: &[&str]| {
+        let text = String::from_utf8(place.test(args).output().unwrap().stdout).unwrap();
+        assert!(!text.contains(line) || text.ends_with(line), "{text}");
+        text.contains(line)
+    };
+    assert!(!asks(&[]), "it was never red");
+    place.write(&program(3));
+    assert!(!asks(&[]), "it is red");
+    place.write(&program(2));
+    assert!(asks(&[]), "the first time");
+    assert!(!asks(&[]), "once");
+    place.write(&program(3));
+    assert!(!asks(&[]));
+    place.write(&program(2));
+    assert!(!asks(&[]), "and at no later turn");
+}
+
+/// A handler that answers one way until a test says otherwise answers that in every trace: said once all is green, by what
+/// its pretend is declared to be, until a law starts with another word, its own or that of a test.
+#[test]
+fn a_handler_that_answers_one_way() {
+    let program = |pretend: &str, given: &str| {
+        format!(
+            "@uses(bank.ask)\nhandler bank {{\n  @uses(bank.ask)\n  @fails(Lost)\n  task ask() -> Bool;\n  rule took();\n  test says(yes: Bool);\n}}\n\
+             handler Teller{pretend}\n  bank.took() -> took.push(1);\n}}\nstate paid: 0..=1 = 0;\nrule pay() = {{ paid = 1; bank.took(); }}\n@assume(\"no harm in it\")\n\
+             task settle() = {{\n  let yes = bank.ask() else false;\n  if yes {{ pay(); }}\n}}\n\
+             test shut = {{ bank.says(false); }}\ntest settles = {{ settle(); assert paid == 1; }}\n\
+             {given}law once(t: Trace[settle]) = t.steps.all(s => s.before.paid <= s.after.paid);\n"
+        )
+    };
+    let told = "(said: mut List[Bool] = [], took: mut List[Int] = []) = {\n  bank.ask() -> said.last else true;\n  bank.says(yes) -> said.push(yes);";
+    let named = "(refuses: Bool = false, said: mut List[Bool] = [], took: mut List[Int] = []) = {\n  bank.ask() -> not refuses;\n  bank.says(yes) -> said.push(yes);";
+    let place = Place::new("one-answer", &program(told, ""));
+    let said = |args: &[&str]| {
+        let (_, reply) = place.reply(args);
+        at(&reply, "result").get("alwaysAnswered").map(Json::to_string)
+    };
+    let row = |given: &str| Some(format!(r#"[{{"asked":"bank.ask","answer":"true","given":"{given}"}}]"#));
+    assert_eq!(said(&[]), row("bank.says(yes)"));
+    let text = String::from_utf8(place.test(&[]).output().unwrap().stdout).unwrap();
+    let line = "in the traces of the laws every `bank.ask` is answered `true`: a law with `@given(bank.says(yes))` asks what happens else";
+    assert!(text.ends_with(&format!("{line}\n")), "{text}");
+    assert_eq!(said(&["settles"]), None, "the law was not asked");
+    for given in ["@given(bank.says(false))\n", "@given(shut)\n", "@given(Teller())\n"] {
+        place.write(&program(told, given));
+        assert_eq!(said(&[]), None, "{given}");
+    }
+    place.write(&program(named, ""));
+    assert_eq!(said(&[]), row("Teller(refuses: true)"));
+    // One that goes by what was taken has another answer in time.
+    place.write(&program(&told.replace("said.last else true", "took.size == 0 or said.size > 0"), ""));
+    assert_eq!(said(&[]), None);
+}
+
+/// What it answers is hidden like any value of a report, by the label of its type: no labelled value goes to an answer that
+/// has none (`E-LABEL-FLOW`).
+#[test]
+fn an_answer_with_a_label_is_not_said() {
+    let program = |result: &str, config: &str, arm: &str| {
+        format!(
+            "@secret\ntype Token = Text;\ntype Key(@secret code: Text, of: Text);\n\
+             @uses(vault.ask)\nhandler vault {{\n  @uses(vault.ask)\n  task ask() -> {result};\n  test shut();\n}}\n\
+             handler Vault({config}shuts: mut List[Int] = []) = {{\n  vault.ask() -> {arm};\n  vault.shut() -> shuts.push(1);\n}}\n\
+             state asked: 0..=1 = 0;\nrule ask_once() = {{ asked = 1; }}\n@assume(\"no harm in it\")\n\
+             task ask() = {{\n  let _ = vault.ask();\n  ask_once();\n}}\n\
+             test asks = {{ ask(); assert asked == 1; }}\n\
+             law once(t: Trace[ask]) = t.steps.all(s => s.before.asked <= s.after.asked);\n"
+        )
+    };
+    let place = Place::new("one-answer-hidden", "");
+    for (result, config, arm, hidden) in [
+        ("Token", "", "if shuts.size > 0 then \"\" else \"sk-live-1\"", "?secret"),
+        ("Option[Token]", "", "if shuts.size > 0 then none else Some(\"sk-live-1\")", "?secret"),
+        ("Token", "key: Token = \"sk-live-1\", ", "if shuts.size > 0 then \"\" else key", "?secret"),
+        ("Key", "", "Key(if shuts.size > 0 then \"\" else \"sk-live-1\", of: \"ana\")", "Key(?secret, of: \"ana\")"),
+    ] {
+        place.write(&program(result, config, arm));
+        let (_, reply) = place.reply(&[]);
+        let rows = at(&reply, "result").get("alwaysAnswered").unwrap_or_else(|| panic!("{arm}: {reply}"));
+        assert_eq!(at(&rows.as_arr().unwrap()[0], "answer").as_str(), Some(hidden), "{arm}");
+        let text = String::from_utf8(place.test(&[]).output().unwrap().stdout).unwrap();
+        assert!(text.contains(&format!("every `vault.ask` is answered `{hidden}`")), "{text}");
+        assert!(!text.contains("sk-live-1") && !reply.to_string().contains("sk-live-1"), "{text}\n{reply}");
+    }
+}
+
 /// A rule whose guard refuses nearly every call that a law makes is named, with how often it was accepted: the law is
 /// green, and hardly saw it do anything.
 #[test]
@@ -101,7 +218,7 @@ fn a_rule_that_is_seldom_accepted() {
     let program = |guard: &str| {
         format!(
             "state n: 0..=9 = 0;\nrule up() = {{ n = (n + 1).min(9); }}\n{guard}rule clear(code: 0..=9999) = {{ n = 0; }}\n\
-             test clears = {{ up(); clear(4007); assert n == 0; }}\nlaw kept(t: Trace[n]) = t.states.all(w => w.n <= 9);\n"
+             test clears = {{ up(); clear(4007); assert n == 0; }}\nlaw kept(t: Trace[n]) = t.states.all(w => w.n + 1 <= 10);\n"
         )
     };
     let place = Place::new("seldom", &program("@guard(code mod 1000 == 7 else Wrong)\n"));
@@ -112,11 +229,42 @@ fn a_rule_that_is_seldom_accepted() {
     let count = |key: &str| at(row, key).as_int().unwrap();
     assert!(0 < count("accepted") && count("accepted") < count("traces"), "{row}");
     assert_eq!(said(&["clears"]), None, "the law was not asked");
-    let text = String::from_utf8(place.test(&["--deny", "warnings"]).output().unwrap().stdout).unwrap();
+    let text = String::from_utf8(place.test(&[]).output().unwrap().stdout).unwrap();
     let line = text.lines().last().unwrap();
     assert!(line.starts_with("accepted less than once a trace: `main.clear` "), "{text}");
     place.write(&program(""));
     assert_eq!(said(&[]), None);
+}
+
+/// Where only a denied warning makes a run red, the last line says so, and which: `0 failed` stands above it.
+#[test]
+fn a_denied_warning_is_the_last_word() {
+    let law = "law small(t: Trace[up]) = t.steps.all(s => s.after.n == s.before.n implies s.after.n < 0);\n";
+    let program = format!("state n: Int = 0;\nrule up() = {{ n = n + 1; }}\n{law}");
+    let place = Place::new("denied", &program);
+    let last = |args: &[&str]| {
+        let out = place.test(args).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        (out.status.code(), text.lines().last().unwrap().to_string())
+    };
+    let deny = ["--deny", "warnings"];
+    let says = "red: 1 warning is denied (--deny warnings): E-VACUOUS";
+    assert_eq!(last(&deny), (Some(1), says.to_string()), "a law that asked nothing");
+    let (code, reply) = place.reply(&deny);
+    assert_eq!((code, at(&reply, "result.says").as_str()), (Some(1), Some(says)));
+    // As it is without the flag: green, and nothing is said of red.
+    let (code, reply) = place.reply(&[]);
+    assert_eq!((code, at(&reply, "result").get("says")), (Some(0), None));
+    assert!(!last(&[]).1.contains("red"));
+    // Those of the lint and those of the checks, each code once.
+    place.write(
+        &program.replace("rule up", "@uses(n.write)\npub rule more() = { n = n + 2; }\n@uses(n.write)\npub rule up"),
+    );
+    let says = "red: 3 warnings are denied (--deny warnings): E-VACUOUS, W-LINT-WHY (2 times)";
+    assert_eq!(last(&deny), (Some(1), says.to_string()));
+    // What is wrong with a check is said by the counts, and the warnings are still denied.
+    place.write(&format!("{program}test three = {{ assert 1 + 1 == 3; }}\n"));
+    assert_eq!(last(&deny).0, Some(1));
 }
 
 /// `--find` calls what somebody outside may call: a helper gets from its callers what it is called with.
@@ -135,7 +283,7 @@ fn a_search_begins_at_what_can_be_called() {
 #[test]
 fn a_branch_for_an_example_among_some_checks() {
     let double = "@cases(4 -> 8, 7 -> 15)\npub fn double(n: Int) -> Int = if n == 7 then 15 else n + n;\n";
-    let place = Place::new("special", &format!("{double}test one = {{ assert 1 == 1; }}\n"));
+    let place = Place::new("special", &format!("{double}test one = {{ assert 1 + 1 == 2; }}\n"));
     let codes = |reply: &Json| -> Vec<String> {
         let found = reply.get("diagnostics").and_then(Json::as_arr).unwrap_or_default();
         found.iter().map(|d| at(d, "code").as_str().unwrap().to_string()).collect()
@@ -183,6 +331,8 @@ fn many_seeds() {
     assert_eq!(place.reply(&[]).0, Some(1), "the plain run tries what was found");
 }
 
+/// What is printed runs on no Windows.
+#[cfg(unix)]
 #[test]
 fn the_same_in_another_language() {
     let place = Place::new(

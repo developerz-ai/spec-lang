@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { differences, engineChecks, errorLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { compared, differences, engineChecks, errorLines, refusalProblems, runs, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
 import { parseExpected, parseWarns } from "./programs.ts";
 import { type Check, type Reply, replyOf, stoppedBy } from "./reply.ts";
 
@@ -112,6 +112,16 @@ describe("what a program says of itself", () => {
       "no",
     ]);
   });
+});
+
+it("a check that is blocked on both sides is alike, and not compared", () => {
+  const checks = (...of: string[]) => sideChecks(of.map((s, i) => `{"check":"c${i}","status":"${s}"}`).join("\n"));
+  const engine = checks("pass", "blocked", "fail", "pass");
+  expect(runs(engine)).toBe(3);
+  expect(compared(engine, engine)).toBe(3);
+  expect(compared(engine, checks("pass", "blocked", "blocked"))).toBe(1);
+  expect(differences(checks("blocked"), checks("blocked"), "ts")).toEqual([]);
+  expect(compared(checks("blocked"), checks("blocked"))).toBe(0);
 });
 
 describe("what a compiler said", () => {

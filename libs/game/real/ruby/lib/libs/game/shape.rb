@@ -8,12 +8,11 @@ module Libs
     # `app A(start: .., tick: .., input: .., frame: .., dump: .., report: ..)`, `@bin`, `@window` and the tick
     # rate, read from the manifest.
     class Shape
-      attr_reader :program, :bin, :start, :tick, :input, :frame, :dump, :report
+      attr_reader :program, :app, :start, :tick, :input, :frame, :dump, :report
 
       def initialize(program, app)
         @program = program
         @app = app
-        @bin = app.note("bin")["name"]
         @start, @tick, @frame = %w[start tick frame].map { |field| program.rules.fetch(named(field)) }
         @input, @dump, @report = %w[input dump report].map { |field| program.fns.fetch(named(field)) }
       end
@@ -47,7 +46,7 @@ module Libs
         end
         controls = input.why ? "#{input.why}, " : ""
         <<~TEXT
-          usage: #{bin} <command> [options]
+          usage: #{app.executable} <command> [options]
 
           commands:
           #{lines.join("\n")}

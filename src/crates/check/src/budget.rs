@@ -11,7 +11,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{in_expect, inside};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
-use spec_lang_types::{Member, Type, TypeArg, Typed, erase};
+use spec_lang_types::{Member, Type, Typed, erase};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// `rules` are the effects of each rule.
@@ -503,26 +503,24 @@ impl<'p> Walk<'p> {
 
     /// The type of what the last step of `place` is a part of.
     fn holder(&self, place: &Place) -> Option<Type> {
-        let p = self.p;
-        let mut t = match &place.root {
-            PlaceRoot::State(s) => erase(p, &p.state(*s).ty, &[]),
+        let root = match &place.root {
+            PlaceRoot::State(s) => erase(self.p, &self.p.state(*s).ty, &[]),
             PlaceRoot::Local { name, .. } => self.vars.get(name)?.0.clone(),
             PlaceRoot::Device(_) => return None,
         };
         let (_, before) = place.path.split_last()?;
-        for step in before {
-            t = match (step, t) {
-                (PlaceStep::Field(f), Type::Named(id, args)) => self.field(id, &args, f)?,
-                (PlaceStep::Index(_), Type::Map(_, v)) => *v,
-                (PlaceStep::Index(_), Type::List(v) | Type::Array(v, _)) => *v,
-                _ => return None,
-            };
-        }
-        Some(t)
+        at(self.p, root, before)
     }
+}
 
-    fn field(&self, id: TypeId, args: &[TypeArg], name: &Name) -> Option<Type> {
-        let TypeDef::Record(fields) = &self.p.ty(id).def else { return None };
-        fields.iter().find(|f| f.name == *name).map(|f| erase(self.p, &f.ty, args))
-    }
+/// The type of what stands at `path` in a value of the type `root`.
+pub(crate) fn at(p: &Program, root: Type, path: &[PlaceStep]) -> Option<Type> {
+    path.iter().try_fold(root, |t, step| match (step, t) {
+        (PlaceStep::Field(name), Type::Named(id, args)) => {
+            let TypeDef::Record(fields) = &p.ty(id).def else { return None };
+            fields.iter().find(|f| f.name == *name).map(|f| erase(p, &f.ty, &args))
+        }
+        (PlaceStep::Index(_), Type::Map(_, v) | Type::List(v) | Type::Array(v, _)) => Some(*v),
+        _ => None,
+    })
 }

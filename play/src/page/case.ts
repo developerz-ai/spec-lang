@@ -65,10 +65,9 @@ function says(view: View, verdict: Verdict, replay: Replay | null, d: Diagnostic
 /** The call a check stopped in, and that a page has less room for recursion than a command line. */
 function during(d: Diagnostic): (Node | string)[] {
   const call = d.notes.find((n) => n.startsWith("while running "))?.slice("while running ".length);
-  const deep = /nested \d+ deep/.test(d.message);
   return [
     ...(call ? [" It was running ", code(call), "."] : []),
-    deep ? " A browser has room for far less recursion than the command line." : "",
+    d.limit === "depth" ? " A browser has room for far less recursion than the command line." : "",
   ];
 }
 

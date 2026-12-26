@@ -144,6 +144,24 @@ const unescaped = (text: string): string =>
     return is;
   });
 
+/** The line that a log begins with, of the first values that `run` said of the `states`: none where no store holds one. */
+export function storeOf(decls: string[], states: string[], did: Did[]): string | undefined {
+  const firsts = firstsOf(decls);
+  try {
+    const values = states.map((name, i) => `,${JSON.stringify(name)}:${new Reader(did[i]?.answer ?? "", firsts).whole()}`);
+    return `{"world":{"version":1${values.join("")}}}`;
+  } catch (e) {
+    if (e instanceof Unheld) return undefined;
+    throw e;
+  }
+}
+
+/** What the first field of each record and variant is called. */
+function firstsOf(decls: string[]): Map<string, string> {
+  const fields = decls.filter((d) => /^(?:@.*\n)*type /.test(d)).flatMap((d) => [...d.matchAll(/\b([A-Z]\w*)\((?:@\w+ )*([a-z]\w*): /g)]);
+  return new Map(fields.map(([, name = "", field = ""]) => [name, field]));
+}
+
 const CALL = /^(?:let \w+ = )?(?:try_call\((\w+)\((.*)\)\)|(\w+)\((.*)\))$/s;
 
 /**
@@ -151,9 +169,8 @@ const CALL = /^(?:let \w+ = )?(?:try_call\((\w+)\((.*)\)\)|(\w+)\((.*)\))$/s;
  * is one that no store holds.
  */
 export function logOf(decls: string[], did: Did[]): string[] | undefined {
-  const fields = decls.filter((d) => /^(?:@.*\n)*type /.test(d)).flatMap((d) => [...d.matchAll(/\b([A-Z]\w*)\((?:@\w+ )*([a-z]\w*): /g)]);
-  const firsts = new Map(fields.map(([, name = "", field = ""]) => [name, field]));
-  const heads = decls.flatMap((d) => [...d.matchAll(/^rule (\w+)\((?:@\w+ )*(\w+)?/gm)]);
+  const firsts = firstsOf(decls);
+  const heads = decls.flatMap((d) => [...d.matchAll(/^(?:pub )?rule (\w+)\((?:@\w+ )*(\w+)?/gm)]);
   const params = new Map(heads.map(([, name = "", first = ""]) => [name, first]));
   const read = (text: string) => new Reader(text, firsts);
   try {

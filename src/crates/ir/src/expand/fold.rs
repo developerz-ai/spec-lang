@@ -23,6 +23,7 @@ use crate::error::IrError;
 use crate::ids::ModuleId;
 use crate::lower::cx::R;
 use crate::lower::library::form;
+use crate::lower::nearest;
 use crate::lower::note::{clauses, core_places, is_core_on, slots, written};
 use crate::lower::text::{holes, note_text, quote};
 use crate::native::{CheckOp, ExpandOp, Native};
@@ -107,7 +108,7 @@ pub(super) enum Known {
 
 impl Part {
     pub(super) fn bool(value: bool, span: Span) -> Part {
-        Part::Known(Known::Bool(value), Expr::new(ExprKind::Name(value.to_string()), span))
+        Part::Known(Known::Bool(value), Expr::new(ExprKind::Bool(value), span))
     }
 
     pub(super) fn text(text: &str, span: Span) -> Part {
@@ -596,6 +597,7 @@ impl<'a, 't> Opening<'a, 't> {
                 let rest = rest.into_iter().map(|(op, at, x)| Ok((op, self.as_code(x, at)?))).collect::<R<_>>()?;
                 ExprKind::Compare(Box::new(self.as_code(left, first.span)?), rest)
             }
+            ExprKind::Bool(b) => return Ok(Part::bool(*b, span)),
             ExprKind::Num(_) | ExprKind::Hole(_) => e.kind.clone(),
             ExprKind::Group { args, trailing_comma } => match args.as_slice() {
                 // Parentheses around one value are that value.
@@ -678,11 +680,7 @@ impl<'a, 't> Opening<'a, 't> {
             );
             return Err(form(span, what));
         }
-        Ok(match name {
-            "true" => Part::bool(true, span),
-            "false" => Part::bool(false, span),
-            _ => Part::Code(Expr::new(ExprKind::Name(name.into()), span)),
-        })
+        Ok(Part::Code(Expr::new(ExprKind::Name(name.into()), span)))
     }
 
     fn text(&self, t: &TextLit, e: &Expr) -> R<Part> {
@@ -740,6 +738,14 @@ impl<'a, 't> Opening<'a, 't> {
                 self.argument(self.note(*i), name).map(Some)
             }
             Some([]) => {
+                if let Some(n) = self.note_nobody_knows() {
+                    let said = n.path.dotted();
+                    let d = IrError::error("E-NOTE-UNKNOWN", n.span, format!("no note `@{said}`"));
+                    return Err(match nearest(&said, [word].into_iter()) {
+                        Some(best) => d.with_edit(n.path.span, &best).with_note(format!("did you mean `@{best}`?")),
+                        None => d.with_note(format!("the kind reads `@{word}` of each use")),
+                    });
+                }
                 let has = self
                     .note_named(word)
                     .is_some_and(|(_, note)| note.params.iter().flatten().any(|p| p.name.name == name.name));
@@ -752,6 +758,12 @@ impl<'a, 't> Opening<'a, 't> {
             }
             Some(_) => Err(form(of.span, format!("a use may have `@{word}` more than once: `@each(u in {word})`"))),
         }
+    }
+
+    /// A note of the use that neither the language nor a library has: it may be meant for the one that is missed.
+    fn note_nobody_knows(&self) -> Option<&Note> {
+        let is_known = |name: &str| core_places(name).is_some() || self.words.note(self.module, name).is_some();
+        self.of.notes.iter().find(|n| !is_known(&n.path.dotted()))
     }
 
     /// Whether a use may have the note that the template calls `name` more than once: that note has `@repeats`.
@@ -781,9 +793,8 @@ impl<'a, 't> Opening<'a, 't> {
         // An argument that is missing or stands nowhere is refused where the notes of the use are read.
         let hole = || Expr::new(ExprKind::Hole(param.clone()), given.span);
         let arg = arg.or_else(|| params[at].default.clone()).unwrap_or_else(hole);
-        Ok(match arg.as_name() {
-            Some("true") => Part::bool(true, arg.span),
-            Some("false") => Part::bool(false, arg.span),
+        Ok(match arg.kind {
+            ExprKind::Bool(b) => Part::bool(b, arg.span),
             _ => Part::Code(arg),
         })
     }

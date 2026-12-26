@@ -33,6 +33,8 @@ pub struct Function<'l> {
     /// Where the results of its calls are kept: `@memo`.
     pub kept: Option<String>,
     pub caller: Caller,
+    /// It can come to itself again.
+    pub recurses: bool,
     /// The body runs so that a call that ends without a value leaves no trace.
     pub commit: Commit,
     pub result: &'l LTy,
@@ -68,6 +70,11 @@ impl<'l> Out<'_, 'l> {
             names.push(name);
             let ty = code.out.type_text(&p.ty);
             declared.push(format!(": {ty}{}", default.map_or_else(String::new, |d| format!(" = {d}"))));
+        }
+        if f.recurses {
+            // A call in the place of a result takes no room on the stack of Bun, so nothing else would end these.
+            let turn = code.out.rt("turn");
+            code.line(format!("{turn}();"));
         }
         if f.fills {
             code.check_params(f.params, &names);
@@ -190,11 +197,9 @@ impl<'l> Out<'_, 'l> {
 }
 
 impl<'l> Code<'_, '_, 'l> {
-    /// A parameter's default: the check stage refuses one that changes something.
+    /// A parameter's default. The check stage has refused one that changes something; the facts would say it of any that
+    /// calls a function by its value, where another caller hands on one that does.
     pub fn default(&mut self, d: &Expr) -> String {
-        if self.out.plan.facts.expr(d).changes() {
-            self.out.unsupported(d.span, "a default that writes a state or sends an effect");
-        }
         self.expr(d).at(prec::ARROW)
     }
 

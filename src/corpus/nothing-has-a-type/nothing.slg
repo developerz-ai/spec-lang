@@ -1,0 +1,311 @@
+// nothing-has-a-type pins: of what type nothing is, its surroundings alone say, and at many places they say nothing to a compiler
+// that reads from the inside out. Eight values with a `none` in them, each at the same twenty-two places.
+
+fn nothing() -> List[Int] = {
+  var seen = 0;
+  for x in [none] { seen = seen + 1; }
+  let shown = ["{none}".size, "{none} and {[none]}".size];
+  let held = [
+    Map(none -> 1).size, Map(2 -> none).size, Map(none -> 3)[none], Set(none).size,
+    [none, none].size,
+  ];
+  let asked = [
+    [none].contains(none),
+    none in [none],
+    none in Set(none),
+    none == none,
+    [none].last == none,
+    [none].get(5) == none,
+    (none else none) == none,
+    Map(1 -> none).values == [none],
+    Set(none).list == [none],
+  ];
+  let made = [
+    [none, none].distinct().size,
+    [none].zip([none]).size,
+    ([none] + [none]).size,
+    [1].map(x => none).size,
+  ];
+  let matched = match (none, 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+fn a_pair() -> List[Int] = {
+  var seen = 0;
+  for x in [(none, 1)] { seen = seen + 1; }
+  let shown = ["{(none, 1)}".size, "{(none, 1)} and {[(none, 1)]}".size];
+  let held = [
+    Map((none, 1) -> 1).size,
+    Map(2 -> (none, 1)).size,
+    Map((none, 1) -> 3)[(none, 1)],
+    Set((none, 1)).size,
+    [(none, 1), (none, 1)].size,
+  ];
+  let asked = [
+    [(none, 1)].contains((none, 1)),
+    (none, 1) in [(none, 1)],
+    (none, 1) in Set((none, 1)),
+    (none, 1) == (none, 1),
+    [(none, 1)].last == (none, 1),
+    [(none, 1)].get(5) == none,
+    (none else (none, 1)) == (none, 1),
+    Map(1 -> (none, 1)).values == [(none, 1)],
+    Set((none, 1)).list == [(none, 1)],
+  ];
+  let made = [
+    [(none, 1), (none, 1)].distinct().size,
+    [(none, 1)].zip([(none, 1)]).size,
+    ([(none, 1)] + [(none, 1)]).size,
+    [1].map(x => (none, 1)).size,
+  ];
+  let matched = match ((none, 1), 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+fn a_pair_in_a_pair() -> List[Int] = {
+  var seen = 0;
+  for x in [(1, (none, Set()))] { seen = seen + 1; }
+  let shown = ["{(1, (none, Set()))}".size, "{(1, (none, Set()))} and {[(1, (none, Set()))]}".size];
+  let held = [
+    Map((1, (none, Set())) -> 1).size,
+    Map(2 -> (1, (none, Set()))).size,
+    Map((1, (none, Set())) -> 3)[(1, (none, Set()))],
+    Set((1, (none, Set()))).size,
+    [(1, (none, Set())), (1, (none, Set()))].size,
+  ];
+  let asked = [
+    [(1, (none, Set()))].contains((1, (none, Set()))),
+    (1, (none, Set())) in [(1, (none, Set()))],
+    (1, (none, Set())) in Set((1, (none, Set()))),
+    (1, (none, Set())) == (1, (none, Set())),
+    [(1, (none, Set()))].last == (1, (none, Set())),
+    [(1, (none, Set()))].get(5) == none,
+    (none else (1, (none, Set()))) == (1, (none, Set())),
+    Map(1 -> (1, (none, Set()))).values == [(1, (none, Set()))],
+    Set((1, (none, Set()))).list == [(1, (none, Set()))],
+  ];
+  let made = [
+    [(1, (none, Set())), (1, (none, Set()))].distinct().size,
+    [(1, (none, Set()))].zip([(1, (none, Set()))]).size,
+    ([(1, (none, Set()))] + [(1, (none, Set()))]).size,
+    [1].map(x => (1, (none, Set()))).size,
+  ];
+  let matched = match ((1, (none, Set())), 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+fn a_list() -> List[Int] = {
+  var seen = 0;
+  for x in [[none]] { seen = seen + 1; }
+  let shown = ["{[none]}".size, "{[none]} and {[[none]]}".size];
+  let held = [
+    Map([none] -> 1).size,
+    Map(2 -> [none]).size,
+    Map([none] -> 3)[[none]],
+    Set([none]).size,
+    [[none], [none]].size,
+  ];
+  let asked = [
+    [[none]].contains([none]),
+    [none] in [[none]],
+    [none] in Set([none]),
+    [none] == [none],
+    [[none]].last == [none],
+    [[none]].get(5) == none,
+    (none else [none]) == [none],
+    Map(1 -> [none]).values == [[none]],
+    Set([none]).list == [[none]],
+  ];
+  let made = [
+    [[none], [none]].distinct().size,
+    [[none]].zip([[none]]).size,
+    ([[none]] + [[none]]).size,
+    [1].map(x => [none]).size,
+  ];
+  let matched = match ([none], 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+fn a_set() -> List[Int] = {
+  var seen = 0;
+  for x in [Set(none)] { seen = seen + 1; }
+  let shown = ["{Set(none)}".size, "{Set(none)} and {[Set(none)]}".size];
+  let held = [
+    Map(Set(none) -> 1).size,
+    Map(2 -> Set(none)).size,
+    Map(Set(none) -> 3)[Set(none)],
+    Set(Set(none)).size,
+    [Set(none), Set(none)].size,
+  ];
+  let asked = [
+    [Set(none)].contains(Set(none)),
+    Set(none) in [Set(none)],
+    Set(none) in Set(Set(none)),
+    Set(none) == Set(none),
+    [Set(none)].last == Set(none),
+    [Set(none)].get(5) == none,
+    (none else Set(none)) == Set(none),
+    Map(1 -> Set(none)).values == [Set(none)],
+    Set(Set(none)).list == [Set(none)],
+  ];
+  let made = [
+    [Set(none), Set(none)].distinct().size,
+    [Set(none)].zip([Set(none)]).size,
+    ([Set(none)] + [Set(none)]).size,
+    [1].map(x => Set(none)).size,
+  ];
+  let matched = match (Set(none), 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+fn a_map() -> List[Int] = {
+  var seen = 0;
+  for x in [Map(1 -> none)] { seen = seen + 1; }
+  let shown = ["{Map(1 -> none)}".size, "{Map(1 -> none)} and {[Map(1 -> none)]}".size];
+  let held = [
+    Map(Map(1 -> none) -> 1).size,
+    Map(2 -> Map(1 -> none)).size,
+    Map(Map(1 -> none) -> 3)[Map(1 -> none)],
+    Set(Map(1 -> none)).size,
+    [Map(1 -> none), Map(1 -> none)].size,
+  ];
+  let asked = [
+    [Map(1 -> none)].contains(Map(1 -> none)),
+    Map(1 -> none) in [Map(1 -> none)],
+    Map(1 -> none) in Set(Map(1 -> none)),
+    Map(1 -> none) == Map(1 -> none),
+    [Map(1 -> none)].last == Map(1 -> none),
+    [Map(1 -> none)].get(5) == none,
+    (none else Map(1 -> none)) == Map(1 -> none),
+    Map(1 -> Map(1 -> none)).values == [Map(1 -> none)],
+    Set(Map(1 -> none)).list == [Map(1 -> none)],
+  ];
+  let made = [
+    [Map(1 -> none), Map(1 -> none)].distinct().size,
+    [Map(1 -> none)].zip([Map(1 -> none)]).size,
+    ([Map(1 -> none)] + [Map(1 -> none)]).size,
+    [1].map(x => Map(1 -> none)).size,
+  ];
+  let matched = match (Map(1 -> none), 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+fn a_key() -> List[Int] = {
+  var seen = 0;
+  for x in [Map(none -> 1)] { seen = seen + 1; }
+  let shown = ["{Map(none -> 1)}".size, "{Map(none -> 1)} and {[Map(none -> 1)]}".size];
+  let held = [
+    Map(Map(none -> 1) -> 1).size,
+    Map(2 -> Map(none -> 1)).size,
+    Map(Map(none -> 1) -> 3)[Map(none -> 1)],
+    Set(Map(none -> 1)).size,
+    [Map(none -> 1), Map(none -> 1)].size,
+  ];
+  let asked = [
+    [Map(none -> 1)].contains(Map(none -> 1)),
+    Map(none -> 1) in [Map(none -> 1)],
+    Map(none -> 1) in Set(Map(none -> 1)),
+    Map(none -> 1) == Map(none -> 1),
+    [Map(none -> 1)].last == Map(none -> 1),
+    [Map(none -> 1)].get(5) == none,
+    (none else Map(none -> 1)) == Map(none -> 1),
+    Map(1 -> Map(none -> 1)).values == [Map(none -> 1)],
+    Set(Map(none -> 1)).list == [Map(none -> 1)],
+  ];
+  let made = [
+    [Map(none -> 1), Map(none -> 1)].distinct().size,
+    [Map(none -> 1)].zip([Map(none -> 1)]).size,
+    ([Map(none -> 1)] + [Map(none -> 1)]).size,
+    [1].map(x => Map(none -> 1)).size,
+  ];
+  let matched = match (Map(none -> 1), 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+fn neither() -> List[Int] = {
+  var seen = 0;
+  for x in [(none else none)] { seen = seen + 1; }
+  let shown = ["{(none else none)}".size, "{(none else none)} and {[(none else none)]}".size];
+  let held = [
+    Map((none else none) -> 1).size,
+    Map(2 -> (none else none)).size,
+    Map((none else none) -> 3)[(none else none)],
+    Set((none else none)).size,
+    [(none else none), (none else none)].size,
+  ];
+  let asked = [
+    [(none else none)].contains((none else none)),
+    (none else none) in [(none else none)],
+    (none else none) in Set((none else none)),
+    (none else none) == (none else none),
+    [(none else none)].last == (none else none),
+    [(none else none)].get(5) == none,
+    (none else (none else none)) == (none else none),
+    Map(1 -> (none else none)).values == [(none else none)],
+    Set((none else none)).list == [(none else none)],
+  ];
+  let made = [
+    [(none else none), (none else none)].distinct().size,
+    [(none else none)].zip([(none else none)]).size,
+    ([(none else none)] + [(none else none)]).size,
+    [1].map(x => (none else none)).size,
+  ];
+  let matched = match ((none else none), 5) {
+    (_, n) => n;
+  }
+  return shown + held + asked.map(x => if x then 1 else 0) + made + [seen, matched];
+}
+
+// What is asked of a collection that holds nothing, or a `none` alone.
+fn as_receivers() -> List[Int] = [
+  [none].size,
+  [[none]].size,
+  [none].filter(x => x == none).size,
+  [none].reversed().size,
+  [none].take(1).size,
+  [none].drop(1).size,
+  Set(none).list.size,
+  Map(1 -> none).keys.size,
+  Map(none -> 1).values.size,
+  Map(none -> 1).keys.size,
+  ([].get(0) else 3),
+  ([[]].get(0) else [1]).size,
+  (Map().get(1) else 4),
+];
+
+// Two lists that hold nothing are one that holds nothing.
+fn joined() -> List[Int] = {
+  let both = [] + [];
+  let same = both;
+  let matched = match [] {
+    x => if x == same then 1 else 0;
+  }
+  return [both.size, matched, if [1].any(k => same == both) then 1 else 0];
+}
+
+test each_is_what_it_is_everywhere = {
+  assert nothing() == [4, 15, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert a_pair() == [9, 25, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert a_pair_in_a_pair() == [18, 43, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert a_list() == [6, 19, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert a_set() == [9, 25, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert a_map() == [14, 35, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert a_key() == [14, 35, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert neither() == [4, 15, 1, 1, 3, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 5];
+  assert joined() == [0, 1, 1];
+  assert as_receivers() == [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 3, 0, 4];
+}

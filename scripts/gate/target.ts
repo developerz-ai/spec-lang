@@ -33,7 +33,15 @@ function contents(tree: Tree): Map<string, string> {
   return new Map([...files, ...[...inside].map(([dir, names]): [string, string] => [dir, [...names].sort().join(" ")])]);
 }
 
+/**
+ * What tests wrote stays with the run that wrote it. A file that a printer no longer prints would lie in the next run's folder:
+ * from 25 to 26 December 2026 such a `clippy.toml` kept a test green in CI that was red on every other machine. The cache cannot
+ * leave the folder out by itself: `!src/target/tmp` names it, and `src/target` above it is taken whole.
+ */
+const withoutWritten = (root: string): void => rmSync(join(root, "src/target/tmp"), { recursive: true, force: true });
+
 export function keep(tree: Tree, root = ROOT): void {
+  withoutWritten(root);
   const sources: Sources = {};
   for (const [path, is] of contents(tree)) sources[path] = { is, since: statSync(join(root, path)).mtimeMs };
   writeFileSync(join(root, KEPT), JSON.stringify(sources));
@@ -60,6 +68,7 @@ const RUNS_AS_BUILT = "rust-texts";
 
 /** Gives what has not changed its date back; how many files and folders that were. */
 export function reuse(tree: Tree, root = ROOT): number {
+  withoutWritten(root); // of a cache that was saved before `keep` did
   const kept = join(root, KEPT);
   if (!existsSync(kept)) return 0;
   const before = JSON.parse(readFileSync(kept, "utf8")) as Sources;

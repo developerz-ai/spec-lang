@@ -4,7 +4,7 @@ import type { World } from "./machine.ts";
 import * as patterns from "./patterns.ts";
 import * as rt from "./runtime/index.ts";
 
-/** type Method (http/contract.slg:3) */
+/** type Method (http/contract.slg:5) */
 export type Method =
   | { readonly kind: "Get" }
   | { readonly kind: "Post" }
@@ -19,7 +19,7 @@ export const Method: rt.SumType<Method> = rt.oneOf<Method>("http.Method", () => 
   rt.variant("Delete"),
 ]);
 
-/** type Secret (http/contract.slg:5): signs what is sent, so that whoever gets it knows who sent it: the secret of Standard Webhooks, 24 to 64 bytes in base64 */
+/** type Secret (http/contract.slg:7): signs what is sent, so that whoever gets it knows who sent it: the secret of Standard Webhooks, 24 to 64 bytes in base64 */
 export type Secret = string;
 export const Secret: rt.AliasType<string> = rt.alias<string>("http.Secret", () =>
   rt.where(
@@ -28,14 +28,14 @@ export const Secret: rt.AliasType<string> = rt.alias<string>("http.Secret", () =
   ),
 );
 
-/** type Refused (http/contract.slg:16): why a request does not leave: it is none that may, or it is for a host that not everybody reaches */
+/** type Refused (http/contract.slg:19) */
 export type Refused = { readonly kind: "Malformed" } | { readonly kind: "Inside" };
 export const Refused: rt.SumType<Refused> = rt.oneOf<Refused>("http.Refused", () => [
   rt.variant("Malformed"),
   rt.variant("Inside"),
 ]);
 
-/** type Call (http/contract.slg:19): what a request says beside its address: a text, in headers and signed as they are written here */
+/** type Call (http/contract.slg:21): what a request says beside its address: a text, in headers and signed as they are written here */
 export interface Call {
   readonly url: string;
   readonly method: Method;
@@ -58,11 +58,20 @@ export const Call: rt.RecordType<Call> = rt.record<Call>("http.Call", () => [
   rt.field("inside", "inside", rt.bool, () => false),
 ]);
 
-/** type Status (http/contract.slg:34): 200 is well, 404 is not there, 503 is not now; whoever says it did answer */
+/** type Permitted (http/contract.slg:37) */
+export interface Permitted {
+  readonly call: Call;
+}
+
+export const Permitted: rt.RecordType<Permitted> = rt.record<Permitted>("http.Permitted", () => [
+  rt.field("call", "call", Call),
+]);
+
+/** type Status (http/contract.slg:39): 200 is well, 404 is not there, 503 is not now; whoever says it did answer */
 export type Status = bigint;
 export const Status: rt.AliasType<bigint> = rt.alias<bigint>("http.Status", () => rt.inRange(100n, 599n, true));
 
-/** type Reply (http/contract.slg:37) */
+/** type Reply (http/contract.slg:42) */
 export interface Reply {
   readonly status: bigint;
   readonly body: string;
@@ -73,7 +82,7 @@ export const Reply: rt.RecordType<Reply> = rt.record<Reply>("http.Reply", () => 
   rt.field("body", "body", rt.text, () => ""),
 ]);
 
-/** type Net (http/contract.slg:170): addresses that begin alike: of IPv6 only the first half counts, for a network ends there */
+/** type Net (http/contract.slg:178): addresses that begin alike: of IPv6 only the first half counts, for a network ends there */
 export interface Net {
   readonly first: bigint;
   readonly last: bigint;
@@ -84,16 +93,16 @@ export const Net: rt.RecordType<Net> = rt.record<Net>("http.Net", () => [
   rt.field("last", "last", rt.int),
 ]);
 
-/** const SECRET (http/contract.slg:9) */
+/** const SECRET (http/contract.slg:11) */
 export const httpSecret2: rt.Pattern = patterns.re7;
 
-/** const HEADER (http/contract.slg:95) */
+/** const HEADER (http/contract.slg:103) */
 export const header: rt.Pattern = patterns.re5;
 
-/** const VALUE (http/contract.slg:97) */
+/** const VALUE (http/contract.slg:105) */
 export const value: rt.Pattern = patterns.re2;
 
-/** const OWN (http/contract.slg:100) */
+/** const OWN (http/contract.slg:108) */
 export const own = rt.lazy((): readonly string[] => [
   "host",
   "connection",
@@ -110,19 +119,19 @@ export const own = rt.lazy((): readonly string[] => [
   "webhook-signature",
 ]);
 
-/** const NAME (http/contract.slg:131) */
+/** const NAME (http/contract.slg:139) */
 export const name: rt.Pattern = patterns.re3;
 
-/** const ADDRESS_4 (http/contract.slg:135) */
+/** const ADDRESS_4 (http/contract.slg:143) */
 export const address4: rt.Pattern = patterns.re0;
 
-/** const ADDRESS_6 (http/contract.slg:138) */
+/** const ADDRESS_6 (http/contract.slg:146) */
 export const address6: rt.Pattern = patterns.re6;
 
-/** const GROUP (http/contract.slg:139) */
+/** const GROUP (http/contract.slg:147) */
 export const group: rt.Pattern = patterns.re4;
 
-/** const KEPT_NAMES (http/contract.slg:144) */
+/** const KEPT_NAMES (http/contract.slg:152) */
 export const keptNames = rt.lazy((): readonly string[] => [
   "alt",
   "arpa",
@@ -143,7 +152,7 @@ export const keptNames = rt.lazy((): readonly string[] => [
   "consul",
 ]);
 
-/** const KEPT_4 (http/contract.slg:151) */
+/** const KEPT_4 (http/contract.slg:159) */
 export const kept4 = rt.lazy((): readonly Net[] =>
   [
     "0.0.0.0/8",
@@ -167,7 +176,7 @@ export const kept4 = rt.lazy((): readonly Net[] =>
   ].map((t: string) => net(t, 32n)),
 );
 
-/** const GIVEN_6 (http/contract.slg:160) */
+/** const GIVEN_6 (http/contract.slg:168) */
 export const given6 = rt.lazy((): readonly Net[] =>
   [
     "2001:200::/23",
@@ -194,12 +203,12 @@ export const given6 = rt.lazy((): readonly Net[] =>
   ].map((t: string) => net(t, 64n)),
 );
 
-/** const KEPT_6 (http/contract.slg:168) */
+/** const KEPT_6 (http/contract.slg:176) */
 export const kept6 = rt.lazy((): readonly Net[] =>
   ["2001:db8::/32", "2620:4f:8000::/48"].map((t: string) => net(t, 64n)),
 );
 
-/** const DIGITS (http/contract.slg:198) */
+/** const DIGITS (http/contract.slg:206) */
 export const digits = rt.lazy((): readonly string[] => [
   "0",
   "1",
@@ -219,31 +228,30 @@ export const digits = rt.lazy((): readonly string[] => [
   "f",
 ]);
 
-/** fn Call_verifies (http/contract.slg:30): whether it was signed with this secret, which is all that whoever gets it can find out */
+/** fn Call_verifies (http/contract.slg:32): whether it was signed with this secret, which is all that whoever gets it can find out */
 export function callVerifies(c: Call, with_: string): boolean {
   rt.check(Call, c, "argument `c`");
   rt.check(Secret, with_, "argument `with`");
   return rt.equal(c.signed, rt.some(with_));
 }
 
-/** fn Reply_ok (http/contract.slg:38) */
+/** fn Reply_ok (http/contract.slg:43) */
 export function replyOk(r: Reply): boolean {
   rt.check(Reply, r, "argument `r`");
   return 200n <= r.status && r.status < 300n;
 }
 
-/** fn permit (http/contract.slg:76): whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be */
-export function permit(c: Call): null {
+/** fn permit (http/contract.slg:80): whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be. Every runtime (real/) asks the same once more before a byte leaves */
+export function permit(c: Call): Permitted {
   const isPlain = rt.url.scheme(c.url) === "http";
-  const names = [
-    ...c.headers.keys().map((it: string) => it.toLowerCase()),
-    ...c.keys.keys().map((it: string) => it.toLowerCase()),
-  ];
+  const given = [...c.headers.keys(), ...c.keys.keys()];
+  const names = given.map((it: string) => it.toLowerCase());
   if (
     !(rt.url.scheme(c.url) === "https" || isPlain) ||
     rt.at(rt.split(`${c.url}`, "/"), 2n).includes("@") ||
     (c.method.kind === "Get" && c.body !== "") ||
-    names.some((it: string) => !rt.matches(it, header) || own().includes(it)) ||
+    given.some((it: string) => !rt.matches(it, header)) ||
+    names.some((it: string) => own().includes(it)) ||
     rt.distinct(names, rt.text).length < names.length ||
     c.headers.keys().some((it: string) => ["authorization", "cookie"].includes(it.toLowerCase())) ||
     c.headers.values().some((it: string) => !rt.matches(it, value)) ||
@@ -254,10 +262,10 @@ export function permit(c: Call): null {
   if (!c.inside && !isPublic(rt.url.host(c.url))) {
     rt.fail("Unreachable");
   }
-  return null;
+  return Permitted.make([c]);
 }
 
-/** fn is_public (http/contract.slg:116): whether everybody reaches this host, as far as its spelling says. Who calls where somebody else says must not be led to their own machine, or to what stands beside it. Public is only what is written in one of three ways, for a resolver reads more: `0x7f.1` is 127.0.0.1 to it. A name that is public can lead inside all the same: whoever connects asks that of the address */
+/** fn is_public (http/contract.slg:124): whether everybody reaches this host, as far as its spelling says. Who calls where somebody else says must not be led to their own machine, or to what stands beside it. Public is only what is written in one of three ways, for a resolver reads more: `0x7f.1` is 127.0.0.1 to it. A name that is public can lead inside all the same: whoever connects asks that of the address */
 export function isPublic(host: string): boolean {
   if (rt.matches(host, address4)) {
     return !kept4().some((it: Net) => netHolds(it, read4(host)));
@@ -279,12 +287,12 @@ export function isPublic(host: string): boolean {
   );
 }
 
-/** fn Net_holds (http/contract.slg:172) */
+/** fn Net_holds (http/contract.slg:180) */
 export function netHolds(n: Net, address: bigint): boolean {
   return n.first <= address && address <= n.last;
 }
 
-/** fn net (http/contract.slg:175): one as the registries write it, `10.0.0.0/8`; `size` is how many bits an address has here */
+/** fn net (http/contract.slg:183): one as the registries write it, `10.0.0.0/8`; `size` is how many bits an address has here */
 export function net(t: string, size: bigint): Net {
   const parts = rt.split(t, "/");
   const first =
@@ -297,12 +305,12 @@ export function net(t: string, size: bigint): Net {
   return Net.make([first, rt.sub(rt.add(first, rt.pow(2n, rt.sub(size, number_(rt.at(parts, 1n), 10n)))), 1n)]);
 }
 
-/** fn read_4 (http/contract.slg:182) */
+/** fn read_4 (http/contract.slg:190) */
 export function read4(t: string): bigint {
   return rt.fold(rt.split(t, "."), 0n, (all: bigint, part: string) => rt.add(rt.mul(all, 256n), number_(part, 10n)));
 }
 
-/** fn read_6 (http/contract.slg:184): the first half of an IPv6 address; `none` is what is not one */
+/** fn read_6 (http/contract.slg:192): the first half of an IPv6 address; `none` is what is not one */
 export function read6(t: string): rt.Option<bigint> {
   const halves = rt.split(t, "::");
   const first = groups(rt.at(halves, 0n));
@@ -325,12 +333,12 @@ export function read6(t: string): rt.Option<bigint> {
   );
 }
 
-/** fn groups (http/contract.slg:196) */
+/** fn groups (http/contract.slg:204) */
 export function groups(t: string): readonly string[] {
   return t === "" ? [] : rt.split(t, ":");
 }
 
-/** fn number (http/contract.slg:202) */
+/** fn number (http/contract.slg:210) */
 export function number_(t: string, base: bigint): bigint {
   return rt.fold(
     rt
@@ -347,14 +355,14 @@ export function number_(t: string, base: bigint): bigint {
   );
 }
 
-/** rule secret (http/contract.slg:12): a new one, which nobody can guess */
+/** rule secret (http/contract.slg:14): a new one, which nobody can guess */
 export function httpSecret(w: World): string {
   return rt.atomic(w, () => {
     return rt.check(Secret, `whsec_${w.engine.randomToken()}`);
   });
 }
 
-/** task call (http/contract.slg:41): asks another machine and waits for its answer: a 503 is one, and none is `Unreachable` */
+/** task call (http/contract.slg:46): asks another machine and waits for its answer: a 503 is one, and none is `Unreachable` */
 export function call(
   w: World,
   url: string,
@@ -368,29 +376,32 @@ export function call(
 ): Reply {
   rt.check(rt.option(Secret), sign, "argument `sign`");
   const request = Call.make([url, method, body, headers, bearer, keys, sign, inside]);
-  let refused: rt.Option<Refused>;
   const subject = rt.tryCall(() => permit(request));
   if (subject.kind === "Ok") {
-    refused = rt.none;
+    const permitted = subject.value;
+    w.engine.ask("Site0", "http.send", "Unreachable", [permitted], () =>
+      w.fx.http.send(...rt.checked([Permitted], [permitted] as const)),
+    );
+    return rt.check(
+      Reply,
+      w.engine.ask("Site1", "http.answer", "Unreachable", [permitted], () =>
+        w.fx.http.answer(...rt.checked([Permitted], [permitted] as const)),
+      ),
+    );
   } else if (subject.kind === "Err" && subject.error.name === "Unreachable") {
-    refused = rt.some(Refused.make("Inside"));
+    ((): null => {
+      const kept1 = Refused.make("Inside");
+      return w.engine.ask("Site2", "http.refuse", "Unreachable", [request, kept1], () =>
+        w.fx.http.refuse(...rt.checked([Call, Refused], [request, kept1] as const)),
+      );
+    })();
   } else {
-    refused = rt.some(Refused.make("Malformed"));
+    ((): null => {
+      const kept2 = Refused.make("Malformed");
+      return w.engine.ask("Site3", "http.refuse", "Unreachable", [request, kept2], () =>
+        w.fx.http.refuse(...rt.checked([Call, Refused], [request, kept2] as const)),
+      );
+    })();
   }
-  if (refused.kind === "Some") {
-    const why = refused.value;
-    w.engine.ask("Site0", "http.refuse", "Unreachable", [request, why], () =>
-      w.fx.http.refuse(...rt.checked([Call, Refused], [request, why] as const)),
-    );
-  } else {
-    w.engine.ask("Site1", "http.send", "Unreachable", [request], () =>
-      w.fx.http.send(...rt.checked([Call], [request] as const)),
-    );
-  }
-  return rt.check(
-    Reply,
-    w.engine.ask("Site2", "http.answer", "Unreachable", [request], () =>
-      w.fx.http.answer(...rt.checked([Call], [request] as const)),
-    ),
-  );
+  rt.fail("Unreachable");
 }

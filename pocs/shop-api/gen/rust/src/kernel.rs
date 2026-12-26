@@ -33,8 +33,9 @@ pub struct Queued {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Entry {
     Site0 { gave: Result<(), Failure> },
-    Site1 { gave: Result<(), Failure> },
-    Site2 { gave: Result<crate::http::Reply, Failure> },
+    Site1 { gave: Result<crate::http::Reply, Failure> },
+    Site2 { gave: Result<(), Failure> },
+    Site3 { gave: Result<(), Failure> },
     Since { at: Time },
 }
 
@@ -48,6 +49,13 @@ pub struct Dead {
     pub at: Time,
 }
 
+/// Sum `kernel.Turn`, made for what waits, falls due or is under way.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Turn {
+    Asked { number: Int },
+    RunHttpCall { number: Int, key: Int },
+}
+
 /// Sum `kernel.HttpCallEnd`, made for what waits, falls due or is under way.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum HttpCallEnd {
@@ -56,21 +64,25 @@ pub enum HttpCallEnd {
     Failed,
 }
 
+/// Record `kernel.HttpCallArgs`, made for what waits, falls due or is under way.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct HttpCallArgs {
+    pub url: Url,
+    pub method: crate::http::Method,
+    pub body: String,
+    pub headers: BTreeMap<String, String>,
+    pub bearer: Opt<Token>,
+    pub keys: BTreeMap<String, Token>,
+    pub sign: Opt<String>,
+    pub inside: bool,
+}
+
 /// Record `kernel.HttpCallRun`, made for what waits, falls due or is under way.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct HttpCallRun {
     pub number: Int,
     pub key: Int,
-    pub args: (
-        Url,
-        crate::http::Method,
-        String,
-        BTreeMap<String, String>,
-        Opt<Token>,
-        BTreeMap<String, Token>,
-        Opt<String>,
-        bool,
-    ),
+    pub args: HttpCallArgs,
     pub attempt: Int,
     pub tries: Int,
     pub began: Opt<Time>,
@@ -85,13 +97,6 @@ pub enum HttpCallStarted {
     Began { key: Int },
     Joined { key: Int },
     Known { reply: crate::http::Reply },
-}
-
-/// Sum `kernel.Turn`, made for what waits, falls due or is under way.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Turn {
-    Asked { at: Int },
-    RunHttpCall { number: Int, key: Int },
 }
 
 /// Sum `kernel.What`, made for what waits, falls due or is under way.
@@ -166,42 +171,7 @@ pub fn shop_order_life_tags1(
 
 /// Fn `kernel.ready`, made for what waits, falls due or is under way.
 pub fn ready(m: &mut Machine) -> R<Vec<Turn>> {
-    let first: Vec<Turn> = Vec::<Turn>::new();
-    let mut live: Vec<Turn> = Vec::<Turn>::new();
-    for run in m.kernel.http_call_runs.values().cloned().collect::<Vec<_>>() {
-        if (match &run.end {
-            HttpCallEnd::Live => true,
-            HttpCallEnd::Well { .. } => false,
-            HttpCallEnd::Failed => false,
-        })
-            && match &run.sleeps {
-                Opt::Some(_) => false,
-                Opt::None => true,
-            }
-        {
-            live.push(Turn::RunHttpCall {
-                number: run.number,
-                key: run.key,
-            });
-        }
-    }
-    Ok(
-        rt::list::concat(
-            &first,
-            &rt::list::sort_by(
-                &live,
-                |turn: &Turn| -> R<Int> {
-                    Ok(
-                        match turn {
-                            Turn::Asked { at: at0, .. } => *at0,
-                            Turn::RunHttpCall { number: number1, .. } => *number1,
-                        },
-                    )
-                },
-                false,
-            )?,
-        ),
-    )
+    Ok(m.kernel.awake.values().cloned().collect::<Vec<_>>())
 }
 
 /// Fn `kernel.who`, made for what waits, falls due or is under way.
@@ -216,9 +186,8 @@ pub fn who(turn: &Turn) -> R<String> {
 
 /// Fn `kernel.unfinished`, made for what waits, falls due or is under way.
 pub fn unfinished(m: &mut Machine) -> R<Int> {
-    let mut count: Int = rt::int::count(m.kernel.queue.len());
-    count += rt::int::count(m.kernel.http_call_runs.len());
-    Ok(count)
+    let tmp1 = rt::int::count(m.kernel.queue.len());
+    rt::list::sum(&[tmp1, rt::int::count(m.kernel.http_call_runs.len())])
 }
 
 /// Fn `kernel.due`, made for what waits, falls due or is under way.
@@ -227,13 +196,51 @@ pub fn due(m: &mut Machine) -> R<Vec<Due>> {
         rt::list::sort(
             &[
                 Due {
-                    at: *rt::list::at(&m.kernel.due_next, 0)?,
+                    at: *rt::list::map_at(
+                        &m.kernel.due_next,
+                        "shop.expire every(1min)",
+                    )?,
                     what: What::Timer0,
                 },
             ],
             false,
         ),
     )
+}
+
+/// Rule `kernel.http_call_indexed`, made for what waits, falls due or is under way.
+///
+/// One atomic step: nothing can end it after its first write.
+pub fn http_call_indexed(m: &mut Machine, key: Int) -> R<()> {
+    let tmp1 = rt::list::map_get(&m.kernel.http_call_runs, &key);
+    match &tmp1 {
+        Opt::Some(run) => {
+            if (match &run.end {
+                HttpCallEnd::Live => true,
+                HttpCallEnd::Well { .. } => false,
+                HttpCallEnd::Failed => false,
+            })
+                && match &run.sleeps {
+                    Opt::Some(_) => false,
+                    Opt::None => true,
+                }
+            {
+                m.set_awake_at(
+                    run.number,
+                    Turn::RunHttpCall {
+                        number: run.number,
+                        key,
+                    },
+                );
+            } else {
+                m.remove_awake(run.number);
+            }
+        }
+        Opt::None => {
+            m.remove_awake(key);
+        }
+    };
+    Ok(())
 }
 
 /// Rule `kernel.http_call_start`, made for what waits, falls due or is under way.
@@ -270,8 +277,8 @@ pub fn http_call_start(
                 HttpCallRun {
                     number: m.kernel.counters.starts,
                     key: run_key,
-                    args: (
-                        url.to_owned(),
+                    args: HttpCallArgs {
+                        url: url.to_owned(),
                         method,
                         body,
                         headers,
@@ -279,7 +286,7 @@ pub fn http_call_start(
                         keys,
                         sign,
                         inside,
-                    ),
+                    },
                     attempt: 1,
                     tries: 1,
                     began: Opt::None,
@@ -288,6 +295,7 @@ pub fn http_call_start(
                     end: HttpCallEnd::Live,
                 },
             );
+            http_call_indexed(m, run_key)?;
             m.set_counters_starts(rt::int::add(m.kernel.counters.starts, 1)?);
             Ok(HttpCallStarted::Began {
                 key: run_key,
@@ -306,10 +314,16 @@ pub fn http_call_began(m: &mut Machine, key: Int) -> R<()> {
 
 /// Rule `kernel.http_call_wake`, made for what waits, falls due or is under way.
 ///
-/// One atomic step: nothing can end it after its first write.
+/// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn http_call_wake(m: &mut Machine, key: Int) -> R<()> {
-    m.set_http_call_runs_at_sleeps(key, Opt::None)?;
-    Ok(())
+    rt::undo::atomic(
+        m,
+        |m| {
+            m.set_http_call_runs_at_sleeps(key, Opt::None)?;
+            http_call_indexed(m, key)?;
+            Ok(())
+        },
+    )
 }
 
 /// Rule `kernel.http_call_note`, made for what waits, falls due or is under way.
@@ -324,15 +338,21 @@ pub fn http_call_note(m: &mut Machine, key: Int, path: &[Int], entry: &Entry) ->
 
 /// Rule `kernel.http_call_well`, made for what waits, falls due or is under way.
 ///
-/// One atomic step: nothing can end it after its first write.
+/// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn http_call_well(m: &mut Machine, key: Int, _reply: &crate::http::Reply) -> R<()> {
-    m.remove_http_call_runs(key);
-    Ok(())
+    rt::undo::atomic(
+        m,
+        |m| {
+            m.remove_http_call_runs(key);
+            http_call_indexed(m, key)?;
+            Ok(())
+        },
+    )
 }
 
 /// Rule `kernel.http_call_failed`, made for what waits, falls due or is under way.
 ///
-/// One atomic step: nothing can end it after its first write.
+/// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn http_call_failed(
     m: &mut Machine,
     key: Int,
@@ -340,35 +360,77 @@ pub fn http_call_failed(
     shown: &str,
     direct: bool,
 ) -> R<bool> {
-    let run: HttpCallRun = rt::list::map_at(&m.kernel.http_call_runs, &key)?.to_owned();
-    if !direct {
-        let _clause: Int = -1;
-        let text: String = format!("#{}", key.show());
-        let tmp3 = rt::list::filter(
-            &m.kernel.dead,
-            |dead: &Dead| -> R<bool> {
-                Ok(!(dead.task == "http.call" && dead.key == text))
-            },
-        )?;
-        let tmp1 = text.clone();
-        let tmp2 = shown.to_owned();
-        m.set_dead(
-            rt::list::concat(
-                &tmp3,
-                &[
-                    Dead {
-                        task: String::from("http.call"),
-                        key: tmp1,
-                        attempt: run.attempt,
-                        error: tmp2,
-                        at: m.kernel.now,
+    rt::undo::atomic(
+        m,
+        |m| {
+            let run: HttpCallRun = rt::list::map_at(&m.kernel.http_call_runs, &key)?
+                .to_owned();
+            if !direct {
+                let _clause: Int = -1;
+                let text: String = format!("#{}", key.show());
+                let tmp3 = rt::list::filter(
+                    &m.kernel.dead,
+                    |dead: &Dead| -> R<bool> {
+                        Ok(!(dead.task == "http.call" && dead.key == text))
                     },
-                ],
-            ),
-        );
-    }
-    m.remove_http_call_runs(key);
-    Ok(true)
+                )?;
+                let tmp1 = text.clone();
+                let tmp2 = shown.to_owned();
+                m.set_dead(
+                    rt::list::concat(
+                        &tmp3,
+                        &[
+                            Dead {
+                                task: String::from("http.call"),
+                                key: tmp1,
+                                attempt: run.attempt,
+                                error: tmp2,
+                                at: m.kernel.now,
+                            },
+                        ],
+                    ),
+                );
+            }
+            m.remove_http_call_runs(key);
+            http_call_indexed(m, key)?;
+            Ok(true)
+        },
+    )
+}
+
+/// Rule `kernel.index`, made for what waits, falls due or is under way.
+///
+/// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
+pub fn index(m: &mut Machine) -> R<()> {
+    rt::undo::atomic(
+        m,
+        |m| {
+            {
+                m.set_awake(BTreeMap::<Int, Turn>::new());
+                for run in m.kernel.http_call_runs.values().cloned().collect::<Vec<_>>()
+                {
+                    http_call_indexed(m, run.key)?;
+                }
+            };
+            let tmp1 = rt::list::map_get(&m.kernel.due_next, "shop.expire every(1min)");
+            m.set_due_next(
+                rt::map_of(
+                    vec![
+                        (
+                            String::from("shop.expire every(1min)"),
+                            match &tmp1 {
+                                Opt::Some(kept) => *kept,
+                                Opt::None => {
+                                    next_every(m.kernel.now, Time(60000000000_i128))?
+                                }
+                            },
+                        ),
+                    ],
+                ),
+            );
+            Ok(())
+        },
+    )
 }
 
 /// Rule `kernel.shop_order_life_moved`, made for what waits, falls due or is under way.
@@ -415,9 +477,12 @@ pub fn shop_order_life_changed(
 /// One atomic step: nothing can end it after its first write.
 pub fn fired0(m: &mut Machine) -> R<()> {
     m.set_due_next_at(
-        0,
-        next_every(*rt::list::at(&m.kernel.due_next, 0)?, Time(60000000000_i128))?,
-    )?;
+        String::from("shop.expire every(1min)"),
+        next_every(
+            *rt::list::map_at(&m.kernel.due_next, "shop.expire every(1min)")?,
+            Time(60000000000_i128),
+        )?,
+    );
     Ok(())
 }
 
@@ -429,7 +494,16 @@ pub fn set(m: &mut Machine, to: Time) -> R<()> {
         m,
         |m| {
             m.set_now(to);
-            m.set_due_next(vec![next_every(to, Time(60000000000_i128))?]);
+            m.set_due_next(
+                rt::map_of(
+                    vec![
+                        (
+                            String::from("shop.expire every(1min)"),
+                            next_every(to, Time(60000000000_i128))?,
+                        ),
+                    ],
+                ),
+            );
             Ok(())
         },
     )
@@ -440,14 +514,7 @@ pub fn set(m: &mut Machine, to: Time) -> R<()> {
 /// One atomic step: nothing can end it after its first write.
 pub fn forget(m: &mut Machine) -> R<()> {
     m.set_queue(Vec::<Queued>::new());
-    for run in m.kernel.http_call_runs.values().cloned().collect::<Vec<_>>() {
-        if match &run.end {
-            HttpCallEnd::Live => true,
-            HttpCallEnd::Well { .. } => false,
-            HttpCallEnd::Failed => false,
-        } {
-            m.remove_http_call_runs(run.key);
-        }
-    }
+    m.set_awake(BTreeMap::<Int, Turn>::new());
+    m.set_http_call_runs(BTreeMap::<Int, HttpCallRun>::new());
     Ok(())
 }

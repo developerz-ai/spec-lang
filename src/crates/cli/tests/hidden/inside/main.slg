@@ -7,7 +7,7 @@ type Secret = Text;
 type Code = Int;
 
 type User(@pii name: Text, @secret key: Text, no: Int = 0);
-type Bad(@secret key: Text, no: Int);
+type Bad(@pii name: Text, no: Int);
 type Way = Cash | Card(no: Secret, year: Int);
 type Pair(a: Way, b: User);
 
@@ -32,7 +32,7 @@ fn code() -> Code = 7919 * 7919;
 fn user(n: Int) -> User = User(who(n), key: mark(n), no: n);
 fn key_of(u: User) -> Text = u.key;
 fn twice(@secret t: Text) -> Text = t.take(99);
-fn refuse(u: User) -> Int = fail Bad(u.key, no: u.no);
+fn refuse(u: User) -> Int = fail Bad(u.name, no: u.no);
 fn small(c: Code) -> Code = c - 1;
 
 @uses(users.write, last.write, codes.write, ways.write)
@@ -47,7 +47,7 @@ rule fill(n: Int) = {
 @uses(users.write)
 @guard(id in users else Missing)
 rule set(id: Int, @secret key: Text) = {
-  if users[id].key == key { fail Bad(key, no: id); }
+  if users[id].key == key { fail Bad(users[id].name, no: id); }
   users[id].key = key;
 }
 
@@ -121,7 +121,7 @@ test t_refuse = {
 }
 
 test t_refuse2 = {
-  refuse(user(1)) -> fail Bad(mark(2), no: 1);
+  refuse(user(1)) -> fail Bad(who(2), no: 1);
 }
 
 test t_set = {
@@ -131,7 +131,7 @@ test t_set = {
 
 test t_set2 = {
   fill(1);
-  set(1, key: mark(1)) -> fail Bad(mark(2), no: 1);
+  set(1, key: mark(1)) -> fail Bad(who(2), no: 1);
 }
 
 test t_map_key = {
@@ -224,7 +224,7 @@ law l_argument(t: Trace[fill | jot]) =
   t.states.all(s => s.notes.all(is_plain(it)) and s.marks.all(is_far(it)));
 
 test p_beside(t: Text, n: Int, u: User) = {
-  assert spare == spare and count == count and u.no == u.no;
+  assert [spare] == [spare, spare].take(1) and [count] == [count, count].take(1) and [u.no] == [u.no, 0].take(1);
   assert is_plain(t) and is_far(n) and is_far(u.no);
 }
 

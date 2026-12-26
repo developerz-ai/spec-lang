@@ -46,7 +46,7 @@ handler http {
   @why("a request leaves for another machine")
   @uses(http.call)
   @fails(Unreachable)
-  task send(request: Call);
+  task send(request: Permitted);
 
   @why("a request that may not leave does not: it always fails, and an app says why to whoever runs it")
   @uses(http.call)
@@ -56,7 +56,7 @@ handler http {
   @why("what that machine says to it")
   @uses(http.call)
   @fails(Unreachable)
-  task answer(request: Call) -> Reply;
+  task answer(request: Permitted) -> Reply;
 
   @why("every request that came there, in order, whether or not its answer was heard")
   test calls -> List[Call];

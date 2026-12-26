@@ -1,0 +1,58 @@
+// The next version of an app: `runs.txt` has files that other versions of it left, with a timer more, one less, one that was
+// called something else, one with another span, and none at all.
+use cli;
+
+// 2025-12-23 00:00 UTC, when every one of those files was written.
+const midnight: Time = 1_766_448_000s;
+const shift: Time = 90min;
+
+state rung: Int = 0;
+
+@uses(rung.write, clock.read, out.write)
+rule ring(who: Text) = {
+  rung = rung + 1;
+  out.line("{who} at {now() - midnight}");
+}
+
+@why("each hour")
+@on(every(1h))
+@uses(rung.write, clock.read, out.write)
+pub rule hourly() = {
+  ring("hourly");
+}
+
+@why("by the value of a constant")
+@on(every(shift))
+@uses(rung.write, clock.read, out.write)
+pub rule sweep() = {
+  ring("sweep");
+}
+
+@why("one rule and two timers")
+@on(every(2h))
+@on(every(5h))
+@uses(rung.write, clock.read, out.write)
+pub rule back_up() = {
+  ring("back up");
+}
+
+@why("how often something rang")
+@on(cli("list"))
+@uses(rung.read, out.write)
+pub rule list() = {
+  out.line("{rung} rang");
+}
+
+@why("begins to count anew")
+@on(cli("reset"))
+@uses(rung.write)
+pub rule reset() = {
+  rung = 0;
+}
+
+test each_has_its_time = {
+  clock.advance(3h);
+  assert rung == 6;
+  reset();
+  assert rung == 0;
+}

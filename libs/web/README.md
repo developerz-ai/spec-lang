@@ -96,6 +96,8 @@ app Home(rules: [press], pages: [House]);
 
 A page that hides a button protects nothing: a client can send any act of the type. So the rule asks for itself, by `@access`, and who pressed is given to it by the session and is no part of an act, or a client could say who it is.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - The two laws that every entity has run `add` alone. What a module's own rules do to the rows is for its own laws, for `@append` and for `@unique`.

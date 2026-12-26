@@ -16,6 +16,7 @@ impl Fx<'_, '_> {
     pub fn block_value(&mut self, b: &Block) -> Code {
         let mut out = Vec::new();
         let gives_stored = std::mem::take(&mut self.gives_stored);
+        let gives_told = std::mem::replace(&mut self.gives_told, self.is_told);
         let text = if nested_return(&b.stmts) {
             let l = self.label();
             self.targets.push(Target::Label(l.clone()));
@@ -29,13 +30,13 @@ impl Fx<'_, '_> {
             if let (Some(alone), []) = (&tail, out.as_slice())
                 && !(alone.place && alone.text.contains('.'))
             {
-                self.gives_stored = gives_stored;
+                (self.gives_stored, self.gives_told) = (gives_stored, gives_told);
                 return Code { place: false, ..alone.clone() };
             }
             let tail = self.tail(tail, &b.stmts, &b.ty);
             format!("{{ {} {tail} }}", out.join(" "))
         };
-        self.gives_stored = gives_stored;
+        (self.gives_stored, self.gives_told) = (gives_stored, gives_told);
         guess(text, self.has_m)
     }
 
@@ -44,7 +45,9 @@ impl Fx<'_, '_> {
         let mut out = Vec::new();
         self.targets.push(Target::Fn);
         self.ends = true;
+        let gives_told = std::mem::replace(&mut self.gives_told, true);
         let tail = self.stmts(&b.stmts, &mut out);
+        self.gives_told = gives_told;
         self.targets.pop();
         match tail {
             Some(c) => out.push(crate::code::given(&c.text, ty)),
@@ -68,7 +71,7 @@ impl Fx<'_, '_> {
     /// Prints statements up to the first top-level `return`, whose value it gives back.
     fn stmts(&mut self, stmts: &[Stmt], out: &mut Vec<String>) -> Option<Code> {
         let picks = self.picks.clone();
-        let tail = self.in_scope(stmts, out);
+        let tail = self.placed(false, |f| f.in_scope(stmts, out));
         self.picks = picks;
         tail
     }
@@ -117,7 +120,7 @@ impl Fx<'_, '_> {
 
     /// The value of a `return`, as the function gives it.
     pub fn given_back(&mut self, e: &Expr) -> Code {
-        let c = self.value(e);
+        let c = self.placed(self.gives_told, |f| f.value(e));
         if self.gives_stored { self.stored(c, &e.ty) } else { c }
     }
 
@@ -133,6 +136,8 @@ impl Fx<'_, '_> {
 
     fn ret(&self, v: &str) -> String {
         match self.targets.last() {
+            // A block there reads like the one that is left.
+            Some(Target::Label(l)) if v.starts_with('{') => format!("break {l} ({v});"),
             Some(Target::Label(l)) => format!("break {l} {v};"),
             _ => format!("return {};", crate::code::ok(v)),
         }
@@ -151,7 +156,7 @@ impl Fx<'_, '_> {
             }
             StmtKind::Let { name, ty, check, value, .. } => {
                 self.picks.remove(&ident(name));
-                let c = self.value(value);
+                let c = self.told(value);
                 out.extend(c.pre.iter().cloned());
                 if matches!(ty, LTy::Never) {
                     out.push(format!("{};", c.text));
@@ -165,7 +170,7 @@ impl Fx<'_, '_> {
                 }
             }
             StmtKind::Assign { place, value } => {
-                let v = self.value(value);
+                let v = self.told(value);
                 self.assign(place, v, out);
             }
             StmtKind::Mutate { place, op, args, was } => match Access::of(*op) {
@@ -188,7 +193,7 @@ impl Fx<'_, '_> {
             }
             StmtKind::Return(v) => {
                 let c = match v {
-                    Some(e) => self.value(e),
+                    Some(e) => self.placed(self.gives_told, |f| f.value(e)),
                     None => Code::lit("()"),
                 };
                 out.extend(c.pre.iter().cloned());
@@ -201,7 +206,7 @@ impl Fx<'_, '_> {
             }
             StmtKind::For { var, iter, body, .. } => {
                 let is_picked = self.holds_picks(iter);
-                let c = self.expr(iter);
+                let c = self.untyped(iter);
                 out.extend(c.pre.iter().cloned());
                 let n = ident(var);
                 // The items of what stays as it is while the loop runs are lent, each to its turn.
@@ -301,7 +306,7 @@ impl Fx<'_, '_> {
                 out.push(format!("let {got} = rt::settle({})?;", crate::code::caught(&sub)));
                 match expect {
                     Expected::Value(e) => {
-                        let w = self.value(e);
+                        let w = self.told(e);
                         out.extend(w.pre.iter().cloned());
                         out.push(format!("rt::expect_value({got}, {})?;", w.text));
                     }
@@ -339,11 +344,21 @@ impl Fx<'_, '_> {
 
     /// The value for a write, then the place's keys. `alone`: nothing but the write needs the value, so it stands in
     /// the write itself, unless something between the two has to happen after it.
-    fn value_and_keys(&mut self, place: &Place, v: Code, alone: bool, out: &mut Vec<String>) -> (String, Vec<String>) {
+    fn value_and_keys(
+        &mut self,
+        place: &Place,
+        change: Change,
+        v: Code,
+        alone: bool,
+        out: &mut Vec<String>,
+    ) -> (String, Vec<String>) {
         let keys: Vec<Code> = walk::keys(place).map(|e| self.value(e)).collect();
         let plain = keys.iter().all(|k| k.simple && !k.m && k.pre.is_empty()) && self.unchecked(place.key.as_ref());
-        // `m.set_x(..)` has the machine: its arguments may read it, not change it.
-        let free = self.root_of(place).is_err() || !borrows_machine(&v.text);
+        // `m.set_x(..)` has the machine: its arguments may read it, not change it. Of a local the way to an item has it.
+        let free = match self.root_of(place) {
+            Ok(_) => !borrows_machine(&v.text),
+            Err(local) => !lends_an_item(place, change) || !uses(&v.text, &ident(local)),
+        };
         let value = if alone && plain && free {
             out.extend(v.pre.iter().cloned());
             v.text
@@ -356,11 +371,13 @@ impl Fx<'_, '_> {
     pub fn assign(&mut self, place: &Place, v: Code, out: &mut Vec<String>) {
         if let ([], PlaceRoot::Local(n), true) = (place.path.as_slice(), &place.root, self.unchecked(place.asks())) {
             out.extend(v.pre.iter().cloned());
-            out.push(assigned(&ident(n), &v.text));
+            // No `+=` is written for a `Float` of the runtime.
+            let is_float = *place.ty.bare() == LTy::Float;
+            out.push(if is_float { format!("{} = {};", ident(n), v.text) } else { assigned(&ident(n), &v.text) });
             return;
         }
         let alone = place.around.is_empty() && self.unchecked(place.asks());
-        let (value, keys) = self.value_and_keys(place, v, alone, out);
+        let (value, keys) = self.value_and_keys(place, Change::Set, v, alone, out);
         self.store(place, &keys, &value, out);
     }
 
@@ -372,11 +389,11 @@ impl Fx<'_, '_> {
     /// a copy that is checked and stored whole.
     fn mutate(&mut self, place: &Place, op: Prim, args: &[Expr], out: &mut Vec<String>) {
         if let ([a], Some(change)) = (args, self.in_place(place, op)) {
-            let v = self.value(a);
+            let v = self.told(a);
             let check = place.check.as_ref().and_then(|d| self.added(d, change));
             // `remove(&x)` looks at a value that stands for itself.
             let stands = v.atomic || !matches!(change, Change::Take | Change::Remove);
-            let (value, keys) = self.value_and_keys(place, v, check.is_none() && stands, out);
+            let (value, keys) = self.value_and_keys(place, change, v, check.is_none() && stands, out);
             if let Some(d) = check {
                 out.extend(self.check(&d, &value, &format!("a write to {}", self.place_name(place))));
             }
@@ -599,6 +616,17 @@ fn state_of(e: &Expr) -> Option<StateId> {
         ExprKind::Field { recv, .. } => state_of(recv),
         _ => None,
     }
+}
+
+/// Whether the write calls a method of what it finds in a collection, `rt::item(&mut xs, 0)?.push(..)`, so that nothing in
+/// the call can read the collection. An assignment works out its right side first.
+fn lends_an_item(place: &Place, change: Change) -> bool {
+    let to = match (change, place.path.split_last()) {
+        (Change::Set, Some((PlaceStep::MapKey(_), to_map))) => to_map,
+        (Change::Set, _) => return false,
+        _ => &place.path[..],
+    };
+    to.iter().any(|step| !matches!(step, PlaceStep::Field { .. }))
 }
 
 /// Whether the text needs the machine to itself, so that it cannot stand in a call of one of the machine's methods.

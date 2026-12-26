@@ -1,7 +1,11 @@
 type A = B; //~ E-DECL-CYCLE
 type B = A;
 type Nested = List[Nested]; //~ E-DECL-CYCLE
+// Two ways round, and each is told.
+type Shelf = Map[Int, Board]; //~ E-DECL-CYCLE
+type Board = (Shelf, Board); //~ E-DECL-CYCLE
 state x: A;
 state y: Nested;
+state z: Shelf;
 
-test never = { assert x == x and y == y; }
+test never = { assert x == x and y == y and z == z; }

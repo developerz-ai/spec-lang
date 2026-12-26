@@ -22,6 +22,8 @@ pub struct Policy {
     /// How many things fall due in one advance of the clock: it ends with the last of them. A timer of a second and an
     /// advance of a week would be half a million.
     pub most_due: Option<u32>,
+    /// Time passes only while nothing waits ([`spec_lang_ir::laws::is_prompt`]).
+    pub prompt: bool,
 }
 
 /// What becomes of the calls to the outside.

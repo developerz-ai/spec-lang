@@ -177,11 +177,11 @@ export function happens(w: World, what: Move, arrivals: readonly bigint[]): read
   return rt.atomic(w, () => {
     rt.check(Move, what, "argument `what`");
     rt.check(Arrivals, arrivals, "argument `arrivals`");
-    let heard: readonly model.Message[] = [];
+    const heard: model.Message[] = [];
     let now: World2 = after(w.world, what);
     for (const n of arrivals) {
       if (now.net.length > 0) {
-        heard = [...heard, rt.at(now.net, rt.mod(n, BigInt(now.net.length)))];
+        heard.push(rt.at(now.net, rt.mod(n, BigInt(now.net.length))));
         now = after(now, Move.make("Deliver", [n, false]));
       }
     }

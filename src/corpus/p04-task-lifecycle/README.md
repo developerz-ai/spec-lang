@@ -8,6 +8,7 @@ The program of [04](../../../docs/pocs/04-task-lifecycle/program.md), and a rule
 - `held`, `overdue` and `within_lease` name what the guards, the timer and the laws ask of a `Life`.
 - A law added, `expire_frees_the_overdue`: after a step of `expire` no lease is over.
 - Tests added: `a_task_is_added_once`, `an_unknown_task_is_not_queued`, and the exact value that a claim stores in `two_waiting`.
+- `mistakes/table.json`: the mistakes of the page, each with the checks that see it. The gate plants them.
 
 ## Limits
 

@@ -14,8 +14,8 @@ export class Tally {
   private readonly sides = new Map<string, Map<number, boolean>>();
   /** The programs with a write behind a rare condition, and whether the call that meets it breaks a claim. */
   private readonly rare = new Map<number, boolean>();
+  private readonly levels = new Map<number, string[]>();
   private readonly claims = new Map<number, Partly[]>();
-  private readonly refusals = new Set<number>();
 
   /** One program may be asked about twice, with other names: one answer is enough. */
   asked(side: string, program: number, isSilent = false): void {
@@ -28,22 +28,29 @@ export class Tally {
     this.rare.set(program, this.rare.get(program) === true || isMet);
   }
 
+  /** What `prove` said of each claim and law of one program: `proven`, `refuted`, `unknown`. */
+  said(program: number, levels: string[]): void {
+    this.levels.set(program, levels);
+  }
+
+  /** How many claims and laws `prove` was asked for, and what it said of how many. */
+  ofClaims(): { programs: number; claims: number; levels: Record<string, number> } {
+    const levels: Record<string, number> = {};
+    for (const level of [...this.levels.values()].flat()) levels[level] = (levels[level] ?? 0) + 1;
+    return { programs: this.levels.size, claims: Object.values(levels).reduce((a, b) => a + b, 0), levels };
+  }
+
   /** What `prove` said of the claims of one program that a call for a part of the rows was made for. */
   partly(program: number, claims: Partly[]): void {
     if (claims.length > 0) this.claims.set(program, claims);
   }
 
-  /** `prove` held a write that was refused to the caller against the claim that the row is there. */
-  refused(program: number): void {
-    this.refusals.add(program);
-  }
-
   /** How shy `prove` is of rows that not everybody reads: of the claims that no call breaks it could prove all. */
-  ofRows(): { programs: number; claims: number; broken: number; proven: number; refused: number } {
+  ofRows(): { programs: number; claims: number; broken: number; proven: number } {
     const all = [...this.claims.values()].flat();
     const count = (is: (c: Partly) => boolean) => all.filter(is).length;
     const [broken, proven] = [count((c) => c.isBroken), count((c) => c.isProven)];
-    return { programs: this.claims.size, claims: all.length, broken, proven, refused: this.refusals.size };
+    return { programs: this.claims.size, claims: all.length, broken, proven };
   }
 
   /** The programs a side gave an answer about. */
@@ -90,6 +97,12 @@ export function quiet(counts: Record<string, Pick<Count, "asked" | "silent">>, l
       ? [`${side} was asked ${asked} times and answered ${asked - silent}, at least ${needed} are needed`]
       : [];
   });
+}
+
+/** Each of `reasons` once, with how often it is there, the most frequent first. */
+export function counted(reasons: string[]): [string, number][] {
+  const all = Map.groupBy(reasons, (why) => why);
+  return [...all].map(([why, those]): [string, number] => [why, those.length]).sort((a, b) => b[1] - a[1]);
 }
 
 /** The counts in one line. */

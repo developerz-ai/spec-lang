@@ -1,0 +1,2 @@
+# A branch that is always taken still compares as its types say.
+W-LINT-IDLE

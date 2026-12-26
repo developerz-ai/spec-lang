@@ -123,6 +123,10 @@ impl Workspace {
         self.projects.get_mut(&dir).ok_or_else(|| "this file is in no project".into())
     }
 
+    pub(crate) fn store(&self) -> &Store {
+        &self.store
+    }
+
     /// Run the checks that stand on some declarations, or all of them where none is named, on the texts the editor has.
     pub(crate) fn run_checks(&mut self, uri: &str, decls: &[&str]) -> Result<(), String> {
         let (store, tell) = (Arc::clone(&self.store), self.tell.clone());

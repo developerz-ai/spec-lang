@@ -13,11 +13,11 @@ export function filesOf(text: string): [name: string, text: string][] {
 
 /** What a declaration is called, the variants of a sum and the members of a type. */
 export function namesOf(decl: string): string[] {
-  const head = /^(?:type|layout|const|fn|event|state|handler|rule|task|test|law) (\w+)/m.exec(decl);
+  const head = /^(?:pub )?(?:type|layout|const|fn|event|state|handler|rule|task|test|law) (\w+)/m.exec(decl);
   if (head?.[1] === undefined) return [];
   const sum = /^type \w+ = (.*);$/m.exec(decl)?.[1];
   const variants = sum === undefined || !/\bV\d/.test(sum) ? [] : [...sum.matchAll(/(?:^|\| )(V\d+)/g)].map((m) => m[1] ?? "");
-  const members = /^(?:type|layout) /m.test(decl) ? [...decl.matchAll(/^fn (\w+)/gm)].map((m) => m[1] ?? "") : [];
+  const members = /^(?:type|layout) /m.test(decl) ? [...decl.matchAll(/^(?:pub )?fn (\w+)/gm)].map((m) => m[1] ?? "") : [];
   return [head[1], ...variants, ...members];
 }
 
@@ -25,7 +25,7 @@ export const words = (text: string): Set<string> => new Set(text.match(/[A-Za-z]
 
 /** Which declarations need no state and no rule. */
 export function alone(decls: string[]): boolean[] {
-  const may = decls.map((d) => /^(type|layout|const|fn) /m.test(d) && !d.startsWith("handler ") && !d.includes("now()"));
+  const may = decls.map((d) => /^(?:pub )?(?:type|layout|const|fn) /m.test(d) && !d.startsWith("handler ") && !d.includes("now()"));
   // Whoever names what stays behind stays behind.
   for (let moved = true; moved; ) {
     const behind = new Set(decls.flatMap((d, i) => (may[i] ? [] : namesOf(d))));

@@ -17,6 +17,7 @@ export const thin = rt.lazy((): readonly chessPosition.Position[] => [
 
 /** fn full (chess/tests/opponent.slg:30): the same search with nothing left out and in no clever order: slow, and plainly right */
 export function full(p: chessPosition.Position, depth: bigint): bigint {
+  rt.turn();
   rt.check(chessPosition.Position, p, "argument `p`");
   const may = moves.legal(p);
   if (depth === 0n) {

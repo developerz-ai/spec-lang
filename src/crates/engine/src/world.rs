@@ -7,9 +7,10 @@ use crate::value::{Failure, Value};
 pub use queue::Queue;
 pub use runs::Runs;
 use spec_lang_ir::{DeviceId, EventId, RuleId, TypeId};
+use spec_lang_world::List;
 use spec_lang_world::table::Table;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// Two worlds are equal, and ordered, by `states`, `live` and `devices`: what is under way, the time and what was written
@@ -22,12 +23,12 @@ pub struct World {
     pub now: i128,
     pub flight: Rc<Flight>,
     /// The values of each owned type that nobody has consumed, ascending; equal ones each count. No list is empty.
-    pub live: Rc<BTreeMap<TypeId, Vec<Value>>>,
+    pub live: Rc<BTreeMap<TypeId, List<Value>>>,
     /// The registers, by device, by field.
     pub devices: Rc<Vec<Vec<Value>>>,
     /// What devices were told, each write in its order: the device, the field, the value. It is how the world came to
     /// be, and no part of what it is.
-    pub written: Rc<Vec<(DeviceId, u32, Value)>>,
+    pub written: List<(DeviceId, u32, Value)>,
 }
 
 impl World {
@@ -54,7 +55,10 @@ impl World {
     pub(crate) fn ends(&mut self, ty: TypeId, v: &Value) -> bool {
         let all = Rc::make_mut(&mut self.live);
         let Some(live) = all.get_mut(&ty) else { return false };
-        let Ok(at) = live.binary_search(v) else { return false };
+        let at = live.partition_point(|x| x < v);
+        if live.get(at) != Some(v) {
+            return false;
+        }
         live.remove(at);
         if live.is_empty() {
             all.remove(&ty);
@@ -90,8 +94,9 @@ pub struct Flight {
     /// Commits so far of rules that were called from outside.
     pub commits: u64,
     pub queue: Queue,
-    /// The last delivery of each lane, while it may come once more ([`crate::machine::policy::Policy::again`]).
-    pub again: Vec<Item>,
+    /// The last delivery of each lane, while it may come once more ([`crate::machine::policy::Policy::again`]), numbered in
+    /// the order they were made.
+    pub again: Table<u64, Item>,
     /// When each `@on(every(d))` is due next, by its rule and its place among the triggers of it. One that is missing:
     /// at its first time after `now`.
     pub timers: BTreeMap<(RuleId, u32), i128>,
@@ -133,6 +138,24 @@ impl Flight {
     /// How much a test runs before its next step: every delivery that waits, and every run that does not sleep.
     pub fn ready(&self) -> usize {
         self.queue.len() + self.runs.awake()
+    }
+
+    /// `item` was delivered. What its lane has delivered before never comes again after it; it may itself, if `may_repeat`.
+    pub(crate) fn delivers(&mut self, item: &Item, may_repeat: bool) {
+        let before = self.again.iter().find(|(_, i)| i.lane() == item.lane()).map(|(number, _)| *number);
+        if let Some(number) = before {
+            self.again.remove(&number);
+        }
+        if may_repeat {
+            let number = self.again.last().map_or(0, |(last, _)| last + 1);
+            self.again.insert(number, item.clone());
+        }
+    }
+
+    /// The `n`-th delivery that may come once more, and it may not any longer.
+    pub(crate) fn repeats(&mut self, n: usize) -> Option<Item> {
+        let number = *self.again.nth(n)?.0;
+        self.again.remove(&number)
     }
 
     /// A run failed its last try. The number it has among the dead.
@@ -242,16 +265,34 @@ pub enum RunState {
     Done(Value),
 }
 
-/// What an attempt has done. Its body, evaluated again, takes it from here.
+/// What an attempt has done. Its body, evaluated again, takes it from here. In tables: a trace keeps the world after each
+/// step of a task, and each step writes one entry more.
 #[derive(Clone, Debug, Default)]
 pub struct Journal {
-    pub steps: BTreeMap<StepPath, Entry>,
+    pub steps: Table<StepAt, Entry>,
     /// The states that a body read itself, each by its number among those.
-    pub looks: BTreeMap<StepPath, Value>,
+    pub looks: Table<StepAt, Value>,
     /// When each `all` and `race` was reached.
-    pub began: BTreeMap<StepPath, i128>,
+    pub began: Table<StepAt, i128>,
     /// The bodies whose guards have said yes: they are asked once.
-    pub admitted: BTreeSet<StepPath>,
+    pub admitted: Table<BodyNo, ()>,
+    /// The bodies inside of the run's own, by the step and the branch that each is.
+    bodies: Table<(StepAt, u32), BodyNo>,
+}
+
+impl Journal {
+    /// The body that is the branch `b` of the step at `at`, where the run was in it.
+    pub fn body(&self, at: StepAt, b: u32) -> Option<BodyNo> {
+        self.bodies.get(&(at, b)).copied()
+    }
+
+    /// The run comes to the branch `b` of the step at `at` for the first time.
+    pub fn enters(&mut self, at: StepAt, b: u32) -> BodyNo {
+        // The run's own is the first.
+        let body = BodyNo(u32::try_from(self.bodies.len() + 1).unwrap_or(u32::MAX));
+        self.bodies.insert((at, b), body);
+        body
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -277,9 +318,17 @@ impl Held {
     }
 }
 
-/// The number of a step, or before it branch and number of each step around it.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct StepPath(pub Vec<u32>);
+/// A body in a run, in the order in which the run came to them: its own, a branch of a step, a task that it calls as a part
+/// of itself. One that stands in another says so once, however deep they are ([`Journal::body`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BodyNo(u32);
+
+/// A step, by its number in the body it belongs to; or a state that the body reads, by its number among those.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StepAt {
+    pub body: BodyNo,
+    pub n: u32,
+}
 
 /// A started run that failed its last try.
 #[derive(Clone, Debug)]

@@ -6,16 +6,19 @@ use crate::render::{self, emit, tell};
 use crate::screen;
 use crate::watch::Watch;
 use spec_lang_cache::{Follow, Stops, Store, Tested};
-use spec_lang_ir::DeclRef;
+use spec_lang_ir::{DeclRef, stand_ins};
 use spec_lang_testing::{Broke, Check, CheckResult, Config, Coverage, Heard, Listing, Status};
 use spec_lang_verbs::build::Target;
 use spec_lang_verbs::reading::{Places, Reading};
 use spec_lang_verbs::test::{self, Mutants, NoParity, Parity, Suite};
 use spec_lang_verbs::{Overlay, Project, Reply, Stage, Stopped};
-use spec_lang_wire::Json;
+use spec_lang_wire::{Json, shown};
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
+
+/// Under the first report that is green after a red one: what green does not say.
+const NEXT: &str = "what would these checks not notice? `spec-lang test --mutate`\n";
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let asked = Asked::of(args)?;
@@ -178,6 +181,8 @@ impl<'a> Asked<'a> {
                 _ => emit(&format!("{run}\n")),
             }
             let is_other = || Reading::of(&self.root, &Project::open(&self.root)) != *now;
+            // The answer is about what was read, and not about what somebody writes meanwhile: that is the next one's.
+            let project = project.map(|p| p.as_read(now));
             let ended = files.during(is_other, |stops| self.answer(project, stops));
             // One that a save has ended says nothing: the next one is about the files as they are.
             let Some(Ended { green, says, body }) = ended else { continue };
@@ -261,7 +266,8 @@ impl<'a> Asked<'a> {
         targets: &[DeclRef],
         stops: Stops<'_>,
     ) -> Option<Outcome> {
-        let list = Mutex::new((Listing::of(&suite.loaded.program.prog, chosen), Vec::new()));
+        let list = Listing::of(&suite.loaded.program.prog, chosen).keeping_guesses(self.mends);
+        let list = Mutex::new((list, Vec::new()));
         let prog = &suite.loaded.program.prog;
         let say_broke = |check: Check, broke: &Broke| {
             if self.stream {
@@ -324,6 +330,12 @@ impl<'a> Asked<'a> {
         let mut looked = coverage.as_ref().map(|c| render::coverage(c, prog)).unwrap_or_default();
         looked += &mutants.as_ref().map(render::mutants).unwrap_or_default();
         let mends = if mends.is_empty() { String::new() } else { format!("mends\n{mends}") };
+        let whole = suite.not_chosen(tested) == 0 && tested.left == 0;
+        if !green {
+            self.store.is_red(prog);
+        }
+        // Told once: whoever asks for it knows it.
+        let asks = if green && whole && self.store.turns_green(prog) && !self.mutate { NEXT } else { "" };
         let mut ended = Ended { green, says: tested.report.summary(), body: String::new() };
         if tested.left > 0 {
             ended.says += &format!(", {} not run", tested.left);
@@ -331,23 +343,29 @@ impl<'a> Asked<'a> {
         if !suite.warnings.is_empty() {
             ended.says += &format!(", {}", render::count(suite.warnings.len(), "warning"));
         }
+        let denied = suite.denied();
+        if let Some(denied) = &denied {
+            ended.says += &format!("; {denied}");
+        }
         match self.reader {
             Reader::Once => {
                 tell(&mends);
                 self.show(suite, tested);
                 tell(&(warnings + &parity));
-                emit(&looked);
+                emit(&(looked + asks));
+                // Last: who reads the end alone takes `0 failed` for green.
+                tell(&denied.map(|denied| format!("{denied}\n")).unwrap_or_default());
             }
             Reader::Log => {
                 tell(&(mends + &render::trouble(&tested.cache) + &warnings + &parity));
-                emit(&looked);
+                emit(&(looked + asks));
             }
             Reader::Screen => {
                 // As they were said, so that none moves, each now with what mends it.
                 let mut list = Listing::of(prog, chosen);
                 let named = |name: &String| tested.report.checks.iter().find(|c| c.name == *name);
                 ended.body = said.iter().filter_map(named).map(|c| list.line(c, &prog.sources)).collect();
-                ended.body += &(render::trouble(&tested.cache) + &warnings + &parity + &looked);
+                ended.body += &(render::trouble(&tested.cache) + &warnings + &parity + &looked + asks);
             }
         }
         ended
@@ -355,7 +373,11 @@ impl<'a> Asked<'a> {
 
     /// How the checks ended, after their lines.
     fn show(&self, suite: &Suite, tested: &Tested) {
-        let status = if tested.report.green() { "ok" } else { "failure" };
+        let status = match tested.report.green() {
+            false => "failure",
+            true if suite.denied().is_some() => "error",
+            true => "ok",
+        };
         tell(&render::stage("test", status, &tested.report.settings()));
         tell(&render::counts(tested, &suite.loaded.program.prog));
         if let Some(seeds) = &self.seeds {
@@ -367,7 +389,8 @@ impl<'a> Asked<'a> {
             0 => {}
             n => emit(&format!("{n} more checks were not asked for\n")),
         }
-        for line in [suite.without_a_law(tested), suite.seldom_accepted(tested)].into_iter().flatten() {
+        let laws = [suite.without_a_law(tested), suite.seldom_accepted(tested)].into_iter().flatten();
+        for line in laws.chain(suite.one_answer(tested)) {
             emit(&format!("{line}\n"));
         }
     }
@@ -419,7 +442,7 @@ fn parity(suite: &Suite, target: Target, on: &Result<Parity, NoParity>) -> Strin
         "on {target}: {same} the same, {} diverge, {} not transferable; {}\n",
         diverges.len(),
         not_transferable.len(),
-        dir.display()
+        shown(dir)
     );
     for d in diverges {
         out += &format!("  diverges          {}: {} here, {} there\n", d.check, d.here, d.there);
@@ -436,20 +459,22 @@ fn stages_to(stopped: &Stopped) -> String {
         Stopped::Checking { loaded, .. } => render::stage("parse", "ok", &render::count(loaded.files(), "file")),
     };
     let failed = render::stage(stopped.stage().as_str(), "error", &render::count(stopped.errors().len(), "error"));
-    parsed + &failed + &render::indented(&render::diags(stopped.errors(), stopped.sources()))
+    let own = render::own_libraries(&stand_ins(stopped.sources()));
+    parsed + &failed + &render::indented(&render::diags(stopped.errors(), stopped.sources())) + &own
 }
 
 /// The stages before the tests.
 fn stages_of(suite: &Suite) -> String {
     let linted = match &suite.warnings[..] {
         [] => "ok",
-        _ if suite.denied() => "error",
+        _ if suite.denied().is_some() => "error",
         _ => "warning",
     };
-    let not_read: Vec<String> = suite.loaded.not_read.iter().map(|dir| format!("{}/", dir.display())).collect();
+    let not_read: Vec<String> = suite.loaded.not_read.iter().map(|dir| format!("{}/", shown(dir))).collect();
     let not_read = if not_read.is_empty() { String::new() } else { format!("; not read: {}", not_read.join(", ")) };
     [
         render::stage("parse", "ok", &(render::count(suite.loaded.files(), "file") + &not_read)),
+        render::own_libraries(&stand_ins(&suite.loaded.program.prog.sources)),
         render::stage("check", "ok", "names, types, notes, effects"),
         render::stage("lint", linted, &render::count(suite.warnings.len(), "warning")),
         render::indented(&render::diags(&suite.warnings, &suite.loaded.program.prog.sources)),

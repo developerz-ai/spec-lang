@@ -69,6 +69,15 @@ export function differences(engine: Checks, side: Checks, sideName: string): str
   return out;
 }
 
+const ran = (a: Answer | undefined): boolean => a !== undefined && a.status !== "blocked";
+
+/** How many checks came to an end, not blocked by what only a backend has. */
+export const runs = (engine: Checks): number => [...engine.values()].filter(ran).length;
+
+/** How many checks ran on both sides. One that is blocked on both is alike, and nothing was compared. */
+export const compared = (engine: Checks, side: Checks): number =>
+  [...engine].filter(([name, answer]) => ran(answer) && ran(side.get(name))).length;
+
 /** The checks of a program the engine must not find green, by name: `expected.tsv`. */
 export type Expected = Map<string, { status: Status; code: string }>;
 

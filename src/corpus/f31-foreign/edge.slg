@@ -52,10 +52,11 @@ test the_engine_side_runs = {
   assert marks == [];
 }
 
+fn decided() -> List[Bool] = [false and crc([1]) == 0 or true, true or cores() > 0];
+
 test an_untaken_branch_does_not_block = {
   assert pick([7], exact: false) == 7;
-  assert false and crc([1]) == 0 or true;
-  assert true or cores() > 0;
+  assert decided() == [true, true];
   assert (if 1 > 2 then cores() else 4) == 4;
   assert [1, 2].filter(it > 5).map(n => crc([n])) == [];
 }

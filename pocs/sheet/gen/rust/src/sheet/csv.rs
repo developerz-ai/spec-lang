@@ -120,7 +120,7 @@ pub fn read(typed: &str) -> R<Vec<Vec<String>>> {
             if rt::int::count(lines.len()) > 1 {
                 done.push(fields);
                 for line in rt::list::take(
-                    &rt::list::drop(&lines, 1)?,
+                    &rt::list::drop(&lines, 1_i128)?,
                     rt::int::count(lines.len()) - 2,
                 )? {
                     done.push(line);

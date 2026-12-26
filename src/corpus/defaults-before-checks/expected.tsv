@@ -1,0 +1,5 @@
+before.the_default_asks_a_function	fail	E-CLAIM
+before.the_default_of_a_rule_asks_a_function	fail	E-CLAIM
+before.the_default_passes_128_bits	fail	E-RUNTIME
+before.the_default_fits_and_the_argument_does_not	fail	E-CLAIM
+before.a_default_on_a_default_passes_128_bits	fail	E-RUNTIME

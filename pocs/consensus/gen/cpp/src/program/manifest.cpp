@@ -342,6 +342,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
 const rt::meta::App& app() {
   static const rt::meta::App app{
 .name = "RaftCpp",
+.executable = "raft",
+.variables = "RAFT",
 .qualified = "apps.cpp.RaftCpp",
 .module = "apps.cpp",
 .target = "cpp",
@@ -393,6 +395,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"raft.node.me", "me", &type_server_no}, {"raft.node.here", "here", &type_server}},
+.wanted = {{"raft.node.start", {{"no", "ServerNo: 1 to 5"}}}, {"raft.node.hear", {{"line", "Text"}}}, {"raft.node.ask", {{"value", "Value: 0 to 9"}}}, {"raft.node.change", {{"who", "ServerNo: 1 to 5"}}}},
 .world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.me), to_data(ctx.world.here)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.me);

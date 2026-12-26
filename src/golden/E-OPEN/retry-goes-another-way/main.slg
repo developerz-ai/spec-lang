@@ -1,0 +1,18 @@
+// The next try finds the mark, and goes home: nobody is ever charged.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+state paid: Set[Int];
+
+rule booked(who: Int) = {
+  paid.insert(who);
+}
+
+@retry(5, on: Unreachable)
+task marked_before(who: Int) = {
+  if not (who in paid) {
+    booked(who); //~ E-OPEN
+    http.call(BANK, body: "charge {who}", headers: Map("Idempotency-Key" -> "shop-{who}"));
+  }
+}

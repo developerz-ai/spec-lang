@@ -13,7 +13,7 @@ type Account(@pii owner: Text, @secret pin: Pin, email: Email = "", tries: Int =
 @secret
 type Card(no: Int, owner: Text);
 
-type Wrong(@secret pin: Text);
+type Wrong(@pii owner: Text);
 
 state accounts: Map[Int, Account];
 
@@ -50,7 +50,7 @@ rule enter(id: Int, @secret pin: Pin) = {
 @guard(id in accounts else NotFound)
 rule change(id: Int, @secret old: Pin, @secret new: Pin) = {
   let held = pin_of(accounts[id]);
-  if held != old { fail Wrong(old); }
+  if held != old { fail Wrong(accounts[id].owner); }
   accounts[id] = accounts[id].with(pin: new);
 }
 
@@ -71,7 +71,7 @@ test accepted = {
 
 @given(accounts -> Map(1 -> Account("Ana", pin: "1234", email: "a@b.c")))
 test changed = {
-  change(1, old: "0000", new: "1111") -> fail Wrong("0000");
+  change(1, old: "0000", new: "1111") -> fail Wrong("Ana");
   change(1, old: "1234", new: "1111");
   assert pin_of(accounts[1]) == "1111";
   assert greeting(accounts[1]) == "Dear Ana <a@b.c>";
@@ -94,7 +94,7 @@ test wrong_value = {
 
 @given(accepted)
 test wrong_refusal = {
-  change(1, old: "5555", new: "6666") -> fail Wrong("7777");
+  change(1, old: "5555", new: "6666") -> fail Wrong("Eve");
 }
 
 fn four(t: Text) -> Pin = t;

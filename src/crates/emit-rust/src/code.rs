@@ -171,6 +171,11 @@ pub struct Fx<'c, 'a> {
     pub ends: bool,
     /// Whether an `Int` literal says its type, for nothing around it does: `(2_i128, true).show()`.
     pub spells_ints: bool,
+    /// Whether the place of what is printed says of what type that is: a parameter, a field, a `let`. Where it does not,
+    /// a `none` says it, `Opt::<bool>::None`, as `Vec::<bool>::new()` always does.
+    pub is_told: bool,
+    /// The same of what the statements at hand give back.
+    pub gives_told: bool,
     pub caller: Caller,
     /// The local that stands for a part of a pretend's state and is not copied: what is written to it is written there.
     pub kept: Option<(String, Root)>,
@@ -192,6 +197,8 @@ impl<'c, 'a> Fx<'c, 'a> {
             gives_stored: false,
             ends: false,
             spells_ints: false,
+            is_told: true,
+            gives_told: true,
             caller: Caller::default(),
             kept: None,
             tmp: 0,
@@ -363,6 +370,9 @@ pub fn ok(text: &str) -> String {
     let text = alone(text).unwrap_or(text);
     if let Some(outcome) = text.strip_prefix("return ") {
         return outcome.to_string();
+    }
+    if matches!(syn::parse_str(text), Ok(syn::Expr::ForLoop(_) | syn::Expr::While(_))) {
+        return format!("{{ {text} Ok(()) }}");
     }
     if let Some(statements) = text.trim_end().strip_suffix('}')
         && matches!(syn::parse_str(text), Ok(syn::Expr::Block(b)) if b.label.is_none() && gives_nothing(&b.block))

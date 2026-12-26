@@ -60,7 +60,8 @@ fn advise(project: &Project, edits: &Overlay, stopped: &mut Stopped, config: Con
     let ([error], p) = (&mut errors[..], &loaded.program) else { return };
     let Some(unknown) = unknown(p, error) else { return };
     // `m.has(k)` as `k in m`: more than the word is wrong, and what is meant is known.
-    if error.edits.iter().any(|e| e.span != unknown.word) {
+    let names_a_member = |e: &Edit| unknown.members.iter().any(|(_, edits)| edits.contains(e));
+    if !error.edits.iter().all(names_a_member) {
         return;
     }
     let fate = |(_, edits_of): &(String, Vec<Edit>)| -> Fate {
@@ -118,8 +119,11 @@ fn say(error: &mut Diag, fits: &[Way<'_>], passes: &[Way<'_>], checks: usize) {
     error.edits = if let [(_, edit)] = offered { vec![(*edit).clone()] } else { Vec::new() };
     // What the types alone allow is said, not offered.
     if offered.len() > 1 && checks > 0 {
-        let option =
-            |(member, edit): &Way<'_>| Alternative { does: format!("`{member}`"), edits: vec![(*edit).clone()] };
+        let option = |(member, edit): &Way<'_>| Alternative {
+            does: format!("`{member}`"),
+            edits: vec![(*edit).clone()],
+            is_guess: false,
+        };
         error.alternatives = offered.iter().map(option).collect();
     }
 }
@@ -146,6 +150,14 @@ fn unknown(p: &Program, error: &Diag) -> Option<Unknown> {
         });
     }
     let (whole, ty, other) = found?;
+    // A law that asks a world for a `fn` was told how: none of the states is meant.
+    let is_called = |d: DeclRef| {
+        matches!(d, DeclRef::Fn(_) | DeclRef::Rule(_))
+            && p.name_in(p.info(decl).module, d).is_some_and(|name| name == p.snippet(word))
+    };
+    if matches!(ty, Type::World(_)) && p.own().any(is_called) {
+        return None;
+    }
     let members = members_of(p, ty).into_iter().map(|m| {
         let mut edits = vec![Edit { span: word, text: m.name.clone() }];
         match other {

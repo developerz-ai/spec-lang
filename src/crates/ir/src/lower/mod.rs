@@ -10,7 +10,7 @@
 //! 6. lower signatures: the types first, layouts behind the others, for how a field stands as bytes is read off its type;
 //!    then what words take, which is read off the types too, then everything else, and last what a note means, which can be
 //!    a function;
-//! 7. lower bodies and notes;
+//! 7. lower bodies and notes: what is wrong in one stands in it, and the rest of it is looked at (`told`);
 //! 8. check what needs every body: an app field that names a rule has the
 //!    trigger its library's shape asks for, and no declaration needs itself; find the moves of a flow that a rule is
 //!    known to try before it runs; and give a state that says no start the one that its type has.
@@ -20,8 +20,8 @@
 //!
 //! No pass reads of a declaration what the same pass fills: the order of declarations means nothing.
 //!
-//! Errors are collected per declaration so one bad declaration does not hide
-//! the others; a pass that depends on a failed one is skipped.
+//! Errors are collected per declaration so one bad declaration does not hide the others; a pass that depends on a failed
+//! one is skipped. Where only bodies are wrong the program goes on beside the errors ([`LoadFailure::rest`]).
 
 mod constant;
 pub(crate) mod core;
@@ -41,6 +41,7 @@ mod stmt;
 mod template;
 pub(crate) mod text;
 mod theirs;
+mod told;
 mod ty;
 mod uses;
 mod walk;
@@ -48,6 +49,7 @@ mod writers;
 
 use self::core::{CORE, CoreSource};
 pub use self::decl::variant_written;
+pub(crate) use self::expr::FREE_NAMES;
 pub use self::expr::call::slots_of;
 pub(crate) use self::library::Role;
 pub use self::names::nearest;
@@ -59,7 +61,7 @@ use crate::error::IrError;
 use crate::expand::{self, Opened, Piece};
 use crate::ids::*;
 use crate::library::LibPath;
-use crate::load::LoadFailure;
+use crate::load::{LoadFailure, Rest, what_is_read};
 use crate::names::{NameTarget, NameUse};
 use crate::native::Native;
 use crate::program::*;
@@ -69,6 +71,7 @@ use spec_lang_syntax::{FileId, SourceFile, SourceMap, Span, ast, is_name, parse_
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use told::Told;
 
 /// One file, parsed, and the module it is of. A library is one module made of several.
 #[derive(Debug)]
@@ -127,21 +130,24 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
         files.push((name, path, tree));
     }
     if !errors.is_empty() {
-        return Err(LoadFailure { sources: map, errors });
+        return Err(LoadFailure::of(map, errors));
     }
     let found = library::find_libraries(&mut files, &mut map, libs);
     let found = match found {
         Ok(f) => f,
-        Err(errors) => return Err(LoadFailure { sources: map, errors }),
+        Err(errors) => return Err(LoadFailure::of(map, errors)),
     };
     let core = match CoreSource::read(&mut map) {
         Ok(core) => core,
-        Err(errors) => return Err(LoadFailure { sources: map, errors }),
+        Err(errors) => return Err(LoadFailure::of(map, errors)),
     };
     let mut lw = Lowerer::new(map, libs.clone());
     lw.run(files, found, &core);
     let mut errors = std::mem::take(&mut lw.errors);
     errors.iter_mut().for_each(|e| lw.prog.blame(e));
+    // What a kind writes into more than one declaration is wrong at one place.
+    let (mut told, all) = (BTreeSet::new(), errors.clone());
+    errors.retain(|e| told.insert((e.code, e.span.map(|at| (at.file, at.lo, at.hi)), e.message.clone())));
     lw.errors = errors;
     lw.prog.names = lw.names.into_inner().into_values().collect();
     lw.prog.of_language = lw.of_language.into_inner();
@@ -150,7 +156,12 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
         let asks: Vec<_> = (0..lw.prog.rules.len()).map(|i| entries::asks(&lw.prog, RuleId(next_id(i)))).collect();
         lw.prog.rules.iter_mut().zip(asks).for_each(|(r, asks)| r.asks = asks);
     }
-    if lw.errors.is_empty() { Ok(lw.prog) } else { Err(LoadFailure { sources: lw.prog.sources, errors: lw.errors }) }
+    if lw.errors.is_empty() {
+        return Ok(lw.prog);
+    }
+    let failure = LoadFailure::of(lw.prog.sources.clone(), lw.errors);
+    let rest = lw.is_whole.then_some(Rest { prog: lw.prog, unread: lw.unread, told: all });
+    Err(LoadFailure { rest: rest.map(Box::new), ..failure })
 }
 
 /// The program being built, the module scopes, and the errors so far.
@@ -190,6 +201,16 @@ pub(crate) struct Lowerer {
     pub(crate) functions: bool,
     /// The type in whose braces it stands.
     pub(crate) owner: Option<TypeId>,
+    /// What is wrong in the body that is being lowered, where one mistake does not end it.
+    told: Option<Told>,
+    /// The declaration whose signature is being lowered, where a type that is wrong does not end it.
+    signs: Option<String>,
+    /// How many of the errors are such types.
+    unknown: usize,
+    /// Every declaration is there, and at most a body is wrong, or a type that a signature writes.
+    is_whole: bool,
+    /// Those of which a part that is wrong is missing, with all behind it.
+    unread: Vec<DeclRef>,
 }
 
 impl Lowerer {
@@ -221,6 +242,7 @@ impl Lowerer {
             core: Core { library: core::library([0; 32]), members: CoreTable::default(), ids: CoreIds::default() },
             option_type: TypeId(0),
             result_type: TypeId(1),
+            unknown_type: None,
             libraries: Vec::new(),
             names: Vec::new(),
             of_language: BTreeSet::new(),
@@ -246,13 +268,21 @@ impl Lowerer {
             generics: Vec::new(),
             functions: false,
             owner: None,
+            told: None,
+            signs: None,
+            unknown: 0,
+            is_whole: false,
+            unread: Vec::new(),
         }
     }
 
     fn run(&mut self, files: Vec<(String, String, ast::File)>, libraries: Vec<library::LibSource>, core: &CoreSource) {
+        let mut is_said = false;
         for (name, path, file) in files {
             if let Some(part) = name.split('.').find(|part| !is_name(part)) {
-                self.errors.push(no_module(&path, part));
+                let error = no_module(&path, part);
+                self.errors.push(if is_said { error } else { error.with_note(what_is_read()) });
+                is_said = true;
                 continue;
             }
             if self.prog.modules.iter().any(|m| m.name == name) {
@@ -294,8 +324,7 @@ impl Lowerer {
         if !self.errors.is_empty() {
             return;
         }
-        self.signatures(&trees, &entries, core);
-        if !self.errors.is_empty() {
+        if !self.signatures(&trees, &entries, core) {
             return;
         }
         if !self.natives.is_empty() {
@@ -307,13 +336,18 @@ impl Lowerer {
         }
         // Core's own come last: an error of the program is told before one of the toolchain.
         self.each(&entries, |lw, e| lw.lower_decl_body(e.d, e.decl));
-        if self.errors.is_empty() {
+        self.leave_what_notes_bring();
+        let in_bodies = self.errors.len();
+        if in_bodies == 0 {
             self.check_app_triggers();
-            self.check_decl_cycles();
-            self.find_entry_moves();
-            self.find_writers();
         }
-        if self.errors.is_empty() {
+        let before = self.errors.len();
+        self.check_decl_cycles();
+        let is_in_a_circle = self.errors.len() > before;
+        self.find_entry_moves();
+        self.find_writers(in_bodies == 0);
+        self.is_whole = !is_in_a_circle && (in_bodies > 0 || self.errors.is_empty());
+        if self.is_whole {
             self.start_states();
         }
     }
@@ -379,39 +413,66 @@ impl Lowerer {
         out
     }
 
-    /// Pass 6.
-    fn signatures(&mut self, trees: &[Tree], entries: &[Entry<'_>], core: &CoreSource) {
-        let of = |pick: fn(DeclRef) -> bool| entries.iter().filter(move |e| pick(e.d)).copied().collect::<Vec<_>>();
+    /// Pass 6. Whether every signature is there; at most a type that one writes is wrong ([`Program::unknown_type`]).
+    fn signatures(&mut self, trees: &[Tree], entries: &[Entry<'_>], core: &CoreSource) -> bool {
+        let of = |pick: &dyn Fn(DeclRef) -> bool| entries.iter().filter(|e| pick(e.d)).copied().collect::<Vec<_>>();
         let is_type = |d| matches!(d, DeclRef::Type(_));
         let is_word = |d| matches!(d, DeclRef::Note(_) | DeclRef::Handler(_));
         // First, because a default may call one.
         self.core_members(core);
         let (layouts, types): (Vec<_>, Vec<_>) =
-            of(is_type).into_iter().partition(|e| matches!(e.d, DeclRef::Type(t) if self.prog.layout_of(t).is_some()));
+            of(&is_type).into_iter().partition(|e| matches!(e.d, DeclRef::Type(t) if self.prog.layout_of(t).is_some()));
         self.each(&types, |lw, e| lw.lower_signature(e.d, e.decl));
-        self.each(&layouts, |lw, e| lw.lower_signature(e.d, e.decl));
+        self.cut_alias_cycles();
+        // What a layout and a word take is read off the types, and what a flow and an app take off those two: what is wrong
+        // is not told again for each.
+        let is_typed = self.errors.is_empty();
+        if is_typed {
+            self.each(&layouts, |lw, e| lw.lower_signature(e.d, e.decl));
+        }
         if self.errors.is_empty() {
             self.place_layouts();
         }
-        // What a word takes is read off the types, so one that is wrong is not told again for each word.
-        if self.errors.is_empty() {
-            self.each(&of(is_word), |lw, e| lw.lower_signature(e.d, e.decl));
-            for tree in trees.iter().filter(|t| t.is == Role::Vocabulary) {
-                self.check_shape(tree).unwrap_or_else(|e| self.err(e));
+        let mut is_whole = is_typed || layouts.is_empty();
+        is_whole &= self.read_off_types(|lw| {
+            // An operation of a handler may have a parameter with a note on it.
+            for is_kind in [|d| matches!(d, DeclRef::Note(_)), |d| matches!(d, DeclRef::Handler(_))] {
+                lw.each(&of(&is_kind), |lw, e| lw.lower_signature(e.d, e.decl));
             }
-        }
-        self.each(&of(|d| !matches!(d, DeclRef::Type(_) | DeclRef::Note(_) | DeclRef::Handler(_))), |lw, e| {
-            lw.lower_signature(e.d, e.decl)
+            for tree in trees.iter().filter(|t| t.is == Role::Vocabulary) {
+                lw.check_shape(tree).unwrap_or_else(|e| lw.err(e));
+            }
         });
-        if self.errors.is_empty() {
-            self.own_pretends();
-            self.each(&of(is_word), |lw, e| lw.lower_meaning(e.d, e.decl));
+        let is_read_off = |d| matches!(d, DeclRef::Flow(_) | DeclRef::App(_));
+        self.each(&of(&|d| !(is_type(d) || is_word(d) || is_read_off(d))), |lw, e| lw.lower_signature(e.d, e.decl));
+        is_whole &= self.read_off_types(|lw| {
+            lw.each(&of(&is_read_off), |lw, e| lw.lower_signature(e.d, e.decl));
+        });
+        is_whole &= self.read_off_types(|lw| {
+            lw.own_pretends();
+            lw.each(&of(&is_word), |lw, e| lw.lower_meaning(e.d, e.decl));
             for e in entries {
                 if let DeclRef::Note(n) = e.d {
-                    self.prog.notes[n.index()].repeats = self.may_repeat(e.d, e.decl);
+                    lw.prog.notes[n.index()].repeats = lw.may_repeat(e.d, e.decl);
                 }
             }
+        });
+        is_whole
+    }
+
+    /// Does `f` where at most types that signatures write are wrong. Whether nothing else is: what `f` says beside such a
+    /// type may follow from it, and is not told.
+    fn read_off_types(&mut self, f: impl FnOnce(&mut Self)) -> bool {
+        let before = self.errors.len();
+        if before > self.unknown {
+            return false;
         }
+        f(self);
+        let is_right = self.errors.len() == self.unknown;
+        if before > 0 {
+            self.errors.truncate(before);
+        }
+        is_right
     }
 
     /// `f` for each, where one of core is lowered as core.

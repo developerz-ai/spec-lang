@@ -228,7 +228,7 @@ pub fn passing(g: &Gen<'_>, k: &Kernel) -> String {
         let runs = k.runs.iter().map(|t| t.task).filter(|_| !l.given.is_empty());
         let elsewhere: Vec<RuleId> = runs.filter(elsewhere).collect();
         let elsewhere = if elsewhere.is_empty() { String::new() } else { format!(", {{{}}}", numbers(g, &elsewhere)) };
-        format!("{{{}, {}, {{{}}}{elsewhere}}}", l.timed, l.crash, numbers(g, &l.fires))
+        format!("{{{}, {}, {}, {{{}}}{elsewhere}}}", l.timed, l.prompt, l.crash, numbers(g, &l.fires))
     };
     let laws: Vec<String> = lir.laws.iter().map(law).collect();
     let lengths: Vec<String> = lir.durations.iter().map(|n| value::number(*n, &LTy::Time).at(2)).collect();

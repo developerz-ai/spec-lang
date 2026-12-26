@@ -125,7 +125,9 @@ std::optional<model::TaskNo> parse_task_no(std::string_view text) noexcept {
 
 std::optional<model::Priority> parse_priority(std::string_view text) noexcept {
   for (const auto& [name, priority] : priority_names) {
-    if (name == text) {
+    // The first letter is the one capital of a name.
+    const auto capital = static_cast<char>(name.front() - 'a' + 'A');
+    if (name == text || (text.starts_with(capital) && text.substr(1) == name.substr(1))) {
       return priority;
     }
   }

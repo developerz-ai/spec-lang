@@ -1,0 +1,10 @@
+// A type that nobody knows says nothing of the value: what is wrong in it is told in the same run, and what is made of the
+// name is not told.
+fn one(xs: List[Int]) -> Int = {
+  let x: Missing = 1 + "x"; //~ E-NAME-UNKNOWN E-TYPE-MISMATCH
+  let y: Missing = []; //~ E-NAME-UNKNOWN
+  let z: Missing = none; //~ E-NAME-UNKNOWN
+  var n: List[Missing] = xs.map(it + 1); //~ E-NAME-UNKNOWN
+  n.push(x.size + y.first);
+  return x + y.size + z.of + n.sum() + nobody; //~ E-NAME-UNKNOWN
+}

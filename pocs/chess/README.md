@@ -93,6 +93,8 @@ For each the mistake it is there for was planted. `bin/check planted`, a part of
 | | a capture counts as a quiet move | 5 of 5 | `8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1` |
 | `an_ended_game_takes_no_move` | `play` does not ask whether the game is over | 4 of 5 | `walk.step(0);` from a game of 150 quiet moves. `the_same_position_again` and `nothing_to_take_back` see it always |
 | | `play` does not ask whether the move is legal | 5 of 5 | `E-CLAIM`: `current` takes only a `Lawful` position |
+| `a_move_and_its_taking_back_is_nothing` | a move is kept with the position it led to | 5 of 5 | any move of the first position |
+| | a move taken back is still kept | 5 of 5 | the same |
 | `a_walk_ends_with_its_move` | a walk goes on after its move | 5 of 5 | `walk.step(0);` |
 | | a walk begins again after its move | 5 of 5 | `walk.step(0); walk.begin(0);` |
 | `texts_say_one_thing` | two men are told apart by the file only | 5 of 5 | `4k3/8/8/7N/4n3/n7/P3P3/4K2N w - - 0 1`: `Nhg3`, twice |
@@ -111,8 +113,6 @@ For each the mistake it is there for was planted. `bin/check planted`, a part of
 | `ways_to_move` | a pawn becomes a queen and nothing else | example | expected 264, found 228 |
 | | nobody castles long | example | expected 48, found 47 |
 | | a pawn never goes two squares | example | expected 20, found 12 |
-
-`a_move_and_its_taking_back_is_nothing` has no row: it holds by the way a move is kept, with the position it was played in.
 
 The square a pawn passed needs none: one of the thirteen positions has it, and with a `fen` that does not read it the program is refused. The type `Lawful` of `current` is a law too: a move that leaves its own side in check is refused by it, whatever rule makes the move.
 

@@ -1,0 +1,49 @@
+// A whole call: whoever is asked says yes, says no, or is not heard, and is asked again under the same key.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+type Customer(name: Text);
+
+state paid: Set[Id[Customer]];
+state refused: Set[Id[Customer]];
+
+rule took(who: Id[Customer]) = {
+  paid.insert(who);
+}
+
+rule said_no(who: Id[Customer]) = {
+  refused.insert(who);
+}
+
+@idempotent(who)
+@retry(5, backoff: exponential, on: Unreachable)
+task charge(who: Id[Customer]) = {
+  // `{who.text}` is the number of the customer, `7`; `{who}` would send `Id(7)`.
+  let key = "charge-{who.text}";
+  let reply = http.call(BANK, body: "eur=9", headers: Map("Idempotency-Key" -> key));
+  // An answer that is none for now: the next try asks again.
+  if reply.status >= 500 { fail Unreachable; }
+  if reply.ok() { took(who); } else { said_no(who); }
+}
+
+test the_bank_takes_it = {
+  charge(Id(7));
+  assert paid == Set(Id(7)) and http.calls.first.body == "eur=9";
+}
+
+test the_bank_says_no = {
+  http.reply(402, body: "no money");
+  charge(Id(7));
+  assert refused == Set(Id(7)) and http.calls.size == 1;
+}
+
+test two_answers_get_lost = {
+  net.drop(2);
+  charge.start(Id(7));
+  clock.advance(2s);
+  assert http.calls.size == 2 and paid == Set();
+  clock.advance(1s);
+  assert http.calls.size == 3 and paid == Set(Id(7));
+  assert http.calls.all(it.headers["Idempotency-Key"] == "charge-7");
+}

@@ -273,8 +273,7 @@ impl<'p> Changes<'p> {
                 }
             }
             ExprKind::Text(t) => self.put(Op::Text, e.span, if t.raw.is_empty() { "\"?\"" } else { "\"\"" }),
-            ExprKind::Name(name) if name == "true" => self.put(Op::Bool, e.span, "false"),
-            ExprKind::Name(name) if name == "false" => self.put(Op::Bool, e.span, "true"),
+            ExprKind::Bool(is) => self.put(Op::Bool, e.span, if *is { "false" } else { "true" }),
             ExprKind::Name(_) => self.variant(e.span),
             ExprKind::Field(_, name) => self.variant(name.span),
             ExprKind::Cond(cond, ..) => self.negated(cond),

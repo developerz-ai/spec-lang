@@ -1,0 +1,9 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-OPEN]: it cannot be told whether the next try asks under the same keys: `charge` is too large to be read whole, with all that it calls
+    --> <dir>/main.slg:26:6-26:12  in main.charge
+     |
+  26 | task charge(order: Int) = { //~ E-OPEN
+     |      ^^^^^^
+     = option: a task for each part of it, which a rule starts
+     = is it right each time? `@assume("why that is right")` on `charge` says so, and every report lists it

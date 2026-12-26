@@ -223,14 +223,16 @@ test text_refusal_first = {
   assert ("{head([])} {LIMIT + 1}".size else 1) == 1;
 }
 
+fn ends() -> Bool = true;
+
 test unused_let = {
   let x = LIMIT + 1;
-  assert true;
+  assert ends();
 }
 
 test unused_const = {
   let x = BEYOND;
-  assert true;
+  assert ends();
 }
 
 test let_first = {
@@ -239,7 +241,7 @@ test let_first = {
 
 test unused_statement = {
   LIMIT + head([1]);
-  assert true;
+  assert ends();
 }
 
 test compare_first = {

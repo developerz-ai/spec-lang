@@ -1,0 +1,7 @@
+// A name has one meaning, whatever the call gives.
+fn area(w: Int, h: Int) -> Int = w * h;
+fn area(side: Int) -> Int = area(side, h: side); //~ E-NAME-AMBIG
+
+test areas = {
+  assert area(3) == area(1, h: 9);
+}

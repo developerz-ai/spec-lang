@@ -28,7 +28,7 @@ const failure = (message: string, code: number): Output => ({ stdout: "", stderr
 /** What `game` needs of the `screen` handler: a window. */
 interface Screen extends rt.Handler {
   open(spec: {
-    readonly bin: string;
+    readonly variables: string;
     readonly width: number;
     readonly height: number;
     readonly title: string;
@@ -95,13 +95,13 @@ function typeName(t: rt.Type): string {
   return t instanceof rt.AliasType || t instanceof rt.RecordType || t instanceof rt.SumType ? t.name : t.key;
 }
 
-function help<W>(bin: string, app: rt.App<W>): string {
+function help<W>(app: rt.App<W>): string {
   const commands = Object.entries(FLAGS).map(
     ([c, flags]) => `  ${c}${flags.map((f) => ` [--${f} ${HINTS[f]}]`).join("")}`,
   );
   const how = fn(app, "input").why ?? "the controls";
   return [
-    `usage: ${bin} <command> [options]`,
+    `usage: ${app.executable} <command> [options]`,
     "",
     "commands:",
     ...commands,
@@ -222,14 +222,9 @@ class Game<W extends rt.Machine, V> {
     return fn(this.app, name).call(this.w, []);
   }
 
-  screenSpec(
-    width: number,
-    height: number,
-    hidden: boolean,
-    bin: string,
-    env: Readonly<Record<string, string | undefined>>,
-  ) {
-    return { bin, width, height, title: text(note(this.app, "window")[2]), hidden, env };
+  screenSpec(width: number, height: number, hidden: boolean, env: Readonly<Record<string, string | undefined>>) {
+    const { variables } = this.app;
+    return { variables, width, height, title: text(note(this.app, "window")[2]), hidden, env };
   }
 }
 
@@ -250,18 +245,16 @@ export function run<W extends rt.Machine, V>(
   stdin: () => Uint8Array,
   write: (text: string) => void,
 ): Output {
-  const binNote = note(app, "bin")[0];
-  const bin = binNote === undefined ? app.name : text(binNote);
   const parsed = parse(app, argv);
   if (parsed === "help") {
-    const h = help(bin, app);
+    const h = help(app);
     return argv.length === 0 ? { stdout: "", stderr: h, code: EXIT.usage } : { stdout: h, stderr: "", code: EXIT.ok };
   }
   if (!("name" in parsed)) return parsed;
   const game = new Game(app, program, libraries);
   const [width, height] = note(app, "window");
   if (parsed.name === "play") {
-    const error = game.screen.open(game.screenSpec(int(width), int(height), false, bin, env));
+    const error = game.screen.open(game.screenSpec(int(width), int(height), false, env));
     if (error !== undefined) return failure(error, EXIT.screen);
     const rate = rule(app, "tick").triggers.find((t) => t.library === "game" && t.name === "tick")?.args[0]?.value;
     game.screen.fps(int(rate));
@@ -283,7 +276,7 @@ export function run<W extends rt.Machine, V>(
   }
   game.play(script.script, parsed.level, stopAfter(parsed.at), () => {});
   if (parsed.name === "draw") return printed(linesOf(game.value("dump")));
-  const error = game.screen.open(game.screenSpec(SHOT.width, SHOT.height, true, bin, env));
+  const error = game.screen.open(game.screenSpec(SHOT.width, SHOT.height, true, env));
   if (error !== undefined) return failure(error, EXIT.screen);
   const taken = game.screen.offscreen(SHOT.width, SHOT.height, () => game.frame(), parsed.out, fnv1a64);
   game.screen.close();

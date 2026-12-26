@@ -44,19 +44,20 @@ describe("the parser", () => {
 
   it("refuses the programs that show the parser refusing one", () => {
     // What is wrong inside a literal is read by whoever reads what it stands for. A text inside the braces of a text is
-    // coloured as one: where the outer one ends is what the compiler says.
-    const inLiterals = [
+    // coloured as one: where the outer one ends is what the compiler says. And a keyword in the place of a name is one here.
+    const taken = [
       "E-PARSE-LEX/bytes-escape",
       "E-PARSE-LEX/theirs",
       "E-PARSE/text-inside-a-text",
       "E-PARSE/text-inside-an-argument",
+      "E-PARSE/true-and-false",
     ].map((name) => `src/golden/${name}/main.slg`);
     const cases = programs().filter((s) => s.name.startsWith("src/golden/E-PARSE"));
-    const broken = cases.filter((s) => !inLiterals.includes(s.name));
+    const broken = cases.filter((s) => !taken.includes(s.name));
     expect(broken.length).toBeGreaterThan(0);
-    // README.md, Limits, names these four and no others.
+    // README.md, Limits, names these five and no others.
     expect(refused(cases)).toEqual(broken.map((s) => s.name));
-    expect(cases.length - broken.length).toBe(inLiterals.length);
+    expect(cases.length - broken.length).toBe(taken.length);
   });
 });
 

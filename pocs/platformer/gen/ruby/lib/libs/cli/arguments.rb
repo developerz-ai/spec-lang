@@ -15,10 +15,9 @@ module Libs
 
     # One argument's text as a value of a declared type: an Int is ASCII digits (leading zeros allowed, any
     # length), a Text is the text as given, a Bool is `true` or `false`, a Time, a Date and a Url are as in a literal, a
-    # sum without data is a variant's name in lower case; then the type's claim. A value outside the type is no value.
+    # sum without data is a variant's name or its word; then the type's claim. A value outside the type is no value.
     module Arguments
       DIGITS = /\A-?[0-9]+\z/
-
       module_function
 
       # [value], or nil when the text is not of the type.
@@ -40,20 +39,25 @@ module Libs
           value = type.words.read(text)
           value.nil? ? nil : [value]
         when :sum
-          variant = words(type)[text]
+          variant = type.variants.find { |one| one.variant_name == text } || words(type)[text]
           variant && [variant]
         else raise NoForm, "a #{type.kind} has no command-line form"
         end
       end
 
-      # A sum's variants by their lower-case names; only a sum with no data has a form.
+      # A sum's variants by their words: the name in lower case, or the name itself where two are the same in lower case.
+      # Only a sum with no data has a form.
       def words(type)
         raise NoForm, "a sum with data has no command-line form" if type.data?
 
-        type.variants.to_h { |variant| [variant.variant_name.downcase, variant] }
+        same = type.variants.group_by { |variant| variant.variant_name.downcase }
+        type.variants.to_h do |variant|
+          low = variant.variant_name.downcase
+          [same[low].one? ? low : variant.variant_name, variant]
+        end
       end
 
-      # The type's name in an error: `--tags: not a Tag`.
+      # The type's name in the help: `[--tags <tag>]`.
       def name(type)
         case type.kind
         when :alias then type.name

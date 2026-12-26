@@ -4,6 +4,9 @@
 
 mod support;
 
+use spec_lang_testing::Config;
+use spec_lang_verbs::Overlay;
+use spec_lang_verbs::land::{Verdict, land};
 use spec_lang_wire::Json;
 use support::{Editor, get, json, range};
 
@@ -74,7 +77,7 @@ fn what_is_wrong_is_shown_while_somebody_types() {
 fn a_place_behind_a_rare_character_is_the_editors() {
     let mut e = Editor::open_on("units", &[("m.slg", "")]);
     e.open("m.slg");
-    e.change("m.slg", "fn f() -> Text = \"😀ü\".trim().join(nobody);\n");
+    e.change("m.slg", "fn f() -> Text = \"😀ü\".trim().take(nobody);\n");
     e.shows("m.slg", &["E-NAME-UNKNOWN 0:35-0:41"]);
 }
 
@@ -248,6 +251,74 @@ fn a_new_name_reaches_every_file() {
     }
 }
 
+/// The lock file names what is written: a use of a kind and not what it stands for, a member and not its type.
+#[test]
+fn what_a_new_name_leaves_in_the_lock_file() {
+    let kind = "@allows(module)\nkind lamp(data: List[Field]) {\n  pub state used: Int = 0;\n\n  pub state this: Bool = false;\n}\n";
+    let home = "use lamps;\n\nlamp Hall;\n\ntype Seat(no: Int) {\n  fn free(s: Seat) -> Bool = s.no > 0;\n}\n";
+    let files = [("lamps.slg", kind), ("home.slg", home), ("spec-lang.lock", "{\n  \"format\": 1\n}\n")];
+    let mut e = Editor::open_on("first-names", &files);
+    e.open("home.slg");
+    for (mark, name, moves) in [
+        ("lamp Ha|ll;", "Porch", r#"{"home.Porch":"home.Hall"}"#),
+        ("fn fr|ee(", "open", r#"{"home.Seat.open":"home.Seat.free"}"#),
+        ("type Se|at(", "Chair", r#"{"home.Chair":"home.Seat","home.Chair.free":"home.Seat.free"}"#),
+    ] {
+        let place = e.at("home.slg", mark, &format!(r#","newName":"{name}""#));
+        let edit = e.ask("textDocument/rename", &place).unwrap();
+        let lock = e.applied(&edit)["spec-lang.lock"].split_whitespace().collect::<String>();
+        assert_eq!(lock, format!(r#"{{"format":1,"moves":{moves}}}"#));
+    }
+}
+
+/// `land` knows a declaration by the lock file: that a guard went out is said, though the rule has a new name and nothing
+/// here calls it.
+#[test]
+fn a_guard_that_goes_out_with_the_old_name_is_missed() {
+    let text = "state seats: Map[Int, Text];\n\ntype Board() {\n  @guard(not (no in seats) else Taken)\n  rule put(no: Int, who: Text) = {\n    seats[no] = who;\n  }\n}\n\ntest nobody_sits = {\n  assert seats.size == 0;\n}\n";
+    let files = [("hall.slg", text), ("spec-lang.lock", "{\n  \"format\": 1\n}\n")];
+    let mut e = Editor::open_on("guard-gone", &files);
+    let git = |args: &[&str]| {
+        let mut command = std::process::Command::new("git");
+        // Under a git hook these name the repository of the hook.
+        for of_a_hook in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"] {
+            command.env_remove(of_a_hook);
+        }
+        let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        assert!(command.args(who).args(args).current_dir(&e.dir).status().unwrap().success(), "{args:?}");
+    };
+    git(&["init", "-q", "."]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "one"]);
+    e.open("hall.slg");
+    let edit = e.ask("textDocument/rename", &e.at("hall.slg", "rule pu|t(", r#","newName":"place""#)).unwrap();
+    for (path, text) in e.applied(&edit) {
+        std::fs::write(e.dir.join(path), text.replace("  @guard(not (no in seats) else Taken)\n", "")).unwrap();
+    }
+    let landing = land(&e.dir, "HEAD", &Overlay::new(), Config::default()).unwrap();
+    let weaker: Vec<_> = landing.weaker.iter().map(|w| (w.is.decl.as_str(), w.what.join("\n"))).collect();
+    assert_eq!(weaker, [("hall.Board.place", "`@guard(not (no in seats) else Taken)` is gone".to_string())]);
+    assert_eq!(landing.verdict(), Verdict::Weaker);
+}
+
+/// A parameter of a member is what one of a declaration that stands alone is, wherever somebody points at it.
+#[test]
+fn a_parameter_of_a_member_is_found_at_every_call() {
+    let text = "state seats: Map[Int, Text];\n\ntype Board() {\n  rule put(no: Int, who: Text) = {\n    seats[no] = who;\n  }\n}\n\ntest sits = {\n  Board.put(no: 1, who: \"ana\");\n}\n";
+    let mut e = Editor::open_on("member", &[("hall.slg", text)]);
+    e.open("hall.slg");
+    for mark in ["(no: Int, w|ho", "seats[no] = w|ho", "(no: 1, w|ho"] {
+        let hover = e.ask("textDocument/hover", &e.at("hall.slg", mark, "")).unwrap();
+        let said = get(&hover, "contents/value").as_str().unwrap();
+        assert!(said.ends_with("Of `hall.Board.put`."), "{mark}: {said}");
+        let place = e.at("hall.slg", mark, r#","context":{"includeDeclaration":true}"#);
+        let found = e.ask("textDocument/references", &place).unwrap();
+        assert_eq!(found.as_arr().map(<[_]>::len), Some(3), "{mark}: {found}");
+        let edit = e.ask("textDocument/rename", &e.at("hall.slg", mark, r#","newName":"name""#)).unwrap();
+        assert_eq!(e.applied(&edit)["hall.slg"], text.replace("who", "name"), "{mark}");
+    }
+}
+
 #[test]
 fn a_text_has_an_outline_and_one_layout() {
     let mut e = todo("layout");
@@ -347,7 +418,7 @@ fn a_file_on_disk_counts_when_no_editor_has_it() {
     assert_eq!(get(&e.asked[0], "method"), &Json::from("client/registerCapability"));
     std::fs::write(e.dir.join(MODEL_AT), MODEL.replace("title: Title", "name: Title")).unwrap();
     e.tell("workspace/didChangeWatchedFiles", r#"{"changes":[]}"#);
-    e.shows(BOARD_AT, &["E-TYPE-ARITY 9:22-9:27"]);
+    e.shows(BOARD_AT, &["E-TYPE-ARITY 9:22-9:27", "E-TYPE-MISMATCH 17:40-17:45"]);
 }
 
 #[test]
@@ -369,4 +440,14 @@ fn the_server_begins_and_ends_as_the_protocol_says() {
     e.tell("exit", "null");
     assert!(e.end());
     assert!(!Editor::new("gone", &[("m.slg", "")]).end(), "it was not told to shut down");
+}
+
+#[test]
+fn a_library_above_the_project_is_found() {
+    let library = ("libs/greet/contract.slg", "pub fn hello(who: Text) -> Text = \"hello {who}\";\n");
+    let app = "use greet;\nfn say() -> Text = greet.hello(1);\n";
+    let mut e = Editor::open_on("above", &[library, ("app/app.slg", app)]);
+    e.open("app/app.slg");
+    // It is known what `hello` takes.
+    e.shows("app/app.slg", &["E-TYPE-MISMATCH 1:31-1:32"]);
 }

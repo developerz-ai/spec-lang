@@ -2,7 +2,7 @@
 
 use crate::edit::{Current, Refused, Request, propose};
 use crate::{Overlay, Project};
-use spec_lang_wire::Json;
+use spec_lang_wire::{Json, shown};
 use std::path::{Path, PathBuf};
 
 const MODEL: &str = "\
@@ -87,7 +87,7 @@ fn change(project: &Project, json: &str) -> Result<String, Refused> {
         let same = |a: &mut dyn Iterator<Item = (&&str, &&str)>| a.take_while(|(x, y)| x == y).count();
         let head = same(&mut old.iter().zip(&new));
         let tail = same(&mut old[head..].iter().rev().zip(new[head..].iter().rev()));
-        out += &format!("{}\n", path.display());
+        out += &format!("{}\n", shown(path));
         old[head..old.len() - tail].iter().for_each(|l| out += &format!("-{l}\n"));
         new[head..new.len() - tail].iter().for_each(|l| out += &format!("+{l}\n"));
     }

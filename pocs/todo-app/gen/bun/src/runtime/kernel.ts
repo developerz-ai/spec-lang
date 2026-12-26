@@ -63,7 +63,7 @@ export interface Due {
 export interface Kernel<W> {
   readonly now: Cell<W, bigint>;
   readonly counters: Cell<W, Counters>;
-  /** What may run now, in order: `Asked(at)` in the queue, or `(number, key)` of a run. */
+  /** What may run now, in order: `Asked(number)` of the queue, or `(number, key)` of a run. */
   ready(w: W): readonly Tagged[];
   /** Whose turn it is, by the whole name of the rule. */
   who(w: W, turn: Tagged): string;
@@ -81,6 +81,8 @@ export interface Kernel<W> {
   set(w: W, to: bigint): unknown;
   /** Whatever is still under way is gone. */
   forget(w: W): unknown;
+  /** Makes again what follows from the runs, and what no store has. */
+  readonly index: ((w: W) => unknown) | undefined;
   /** The call that a crash is in a trace. */
   readonly crash: RuleInfo<W> | undefined;
   /** By the kind of a turn. */
@@ -106,8 +108,11 @@ const LAST = 1_000;
 
 const HALF = (1n << 32n) - 1n;
 
-/** The property that a table names. */
-export const read = (v: Tagged, name: string): unknown => (v as unknown as Record<string, unknown>)[name];
+/** The property that a table names. One that is not there is a mistake of the printer, and no value. */
+export const read = (v: Tagged, name: string): unknown => {
+  if (!Object.hasOwn(v, name)) stop("E-RUNTIME", `${v.kind} has no ${name}`);
+  return (v as unknown as Record<string, unknown>)[name];
+};
 
 /** The run whose end a call from outside waits for. */
 interface Awaited<W> {
@@ -197,31 +202,46 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
     this.count("commits", (n) => n + 1n);
   }
 
-  protected called<A extends readonly unknown[], T>(rule: (w: W, ...args: A) => T, args: A): T {
-    const event = this.event(this.kernel.called.get(rule) as RuleInfo<W>, args);
-    const reply = tryCall(() => this.commit(() => rule(this.w, ...args)));
-    this.happened(event, reply);
+  /**
+   * A commit from outside, and the arguments that `call` was made with once all are there. One whose default failed is no
+   * call: it has none, and is no step of a trace.
+   */
+  private filling<T>(rule: RuleInfo<W>, given: readonly unknown[], call: (args: readonly unknown[]) => T) {
+    let args: readonly unknown[] | undefined;
+    const reply = tryCall(() =>
+      this.commit(() => {
+        args = undefined;
+        args = this.fill(rule, given);
+        return call(args);
+      }),
+    );
+    return { reply, args };
+  }
+
+  protected called<A extends readonly unknown[], T>(rule: (w: W, ...args: A) => T, given: A): T {
+    const info = this.kernel.called.get(rule) as RuleInfo<W>;
+    const { reply, args } = this.filling(info, given, (all) => rule(this.w, ...(all as A)));
+    if (args !== undefined) this.happened(this.event(info, args), reply);
     return unwrap(reply);
   }
 
   /** The rule called from outside, and what it came to. */
-  protected outside(rule: RuleInfo<W>, args: readonly unknown[]): Attempt<unknown> {
-    const event = this.event(rule, args);
-    const reply = tryCall(() => this.commit(() => rule.call(this.w, args)));
-    this.happened(event, reply);
+  protected outside(rule: RuleInfo<W>, given: readonly unknown[]): Attempt<unknown> {
+    const { reply, args } = this.filling(rule, given, (all) => rule.call(this.w, all));
+    if (args !== undefined) this.happened(this.event(rule, args), reply);
     return reply;
   }
 
   /** The start of a task from outside; its step in a trace, when a kept reply answers it or it is refused. */
-  protected begin(of: TaskRuns<W>, args: readonly unknown[]): Attempt<unknown> {
-    const event = this.event(of.task, args);
-    const started = tryCall(() => this.commit(() => of.start(this.w, args)));
-    if (started.kind === "Err") {
-      this.happened(event, started);
-    } else if (started.value.kind === "Known") {
-      this.happened(event, { kind: "Ok", value: started.value.reply });
+  protected begin(of: TaskRuns<W>, given: readonly unknown[]): Attempt<unknown> {
+    const { reply, args } = this.filling(of.task, given, (all) => of.start(this.w, all));
+    if (args === undefined) return reply;
+    if (reply.kind === "Err") {
+      this.happened(this.event(of.task, args), reply);
+    } else if (reply.value.kind === "Known") {
+      this.happened(this.event(of.task, args), { kind: "Ok", value: reply.value.reply });
     }
-    return started;
+    return reply;
   }
 
   /** A rule from outside, or the start of a task. */
@@ -231,13 +251,17 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
     else this.begin(task, args);
   }
 
-  /** A call as a trace records it, before it is made: the default of what is not given may read the world. */
-  private event(rule: RuleInfo<W>, given: readonly unknown[]): Event {
+  /** The arguments of a call, before it is made: the default of what is not given may read the world. */
+  private fill(rule: RuleInfo<W>, given: readonly unknown[]): readonly unknown[] {
     const args: unknown[] = [];
     for (const [i, p] of rule.params.entries()) {
       args.push(given[i] === undefined ? (p.default ?? p.fills)?.(this.w, args) : given[i]);
     }
-    // For whom a task does a step is no part of the call.
+    return args;
+  }
+
+  /** A call as a trace records it. For whom a task does a step is no part of it. */
+  private event(rule: RuleInfo<W>, args: readonly unknown[]): Event {
     const step = rule.onBehalf === undefined ? { rule, args } : { rule: rule.onBehalf, args: args.slice(1) };
     return step as unknown as Event;
   }
@@ -290,7 +314,7 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
       this.goOn(of, read(turn, "key"));
       return;
     }
-    const item = this.kernel.take(this.w, read(turn, "at") as bigint);
+    const item = this.kernel.take(this.w, read(turn, "number_") as bigint);
     this.taken(item);
     this.deliver(item);
   }

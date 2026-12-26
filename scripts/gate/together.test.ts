@@ -24,6 +24,12 @@ describe("the tests of several legs", () => {
     const cut = parts(select(["rust-lir"])[0] as Leg);
     expect(together(cut)).toEqual(cut.map((l) => ({ name: l.name, legs: [l], run: l.run })));
     expect(together(LEGS).flatMap((i) => i.legs)).toHaveLength(LEGS.length);
+    // One whose number is not written down yet: that of a run of several would be nobody's.
+    const some = legs("rust-ir", "rust-emit-cpp", "rust-verbs");
+    expect(together(some, (l) => l.name !== "rust-ir").map((i) => i.legs.map((l) => l.name))).toEqual([
+      ["rust-emit-cpp", "rust-verbs"],
+      ["rust-ir"],
+    ]);
   });
 
   it("are red by what failed in each, and all of them when the run does not say", () => {

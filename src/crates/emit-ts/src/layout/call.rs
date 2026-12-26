@@ -193,6 +193,8 @@ pub struct Arrow<'a, 't> {
     body: Doc,
     /// The body opens on the line of the last `=>`.
     opens: bool,
+    /// The body is `a ? b : c`: where it goes on a line of its own, a column stays free behind the `=>`.
+    asks: bool,
     /// It stands on lines of its own between the parentheses it is called by.
     shown: bool,
 }
@@ -220,7 +222,8 @@ impl<'a, 't> Arrow<'a, 't> {
                 (doc, matches!(e, Expr::Object { .. } | Expr::Array(_)))
             }
         };
-        Some(Arrow { sigs, body: doc, opens, shown: *shown })
+        let asks = matches!(body, ArrowBody::Expr(Expr::Cond { .. }));
+        Some(Arrow { sigs, body: doc, opens, asks, shown: *shown })
     }
 
     /// Where no list of arguments decides its layout.
@@ -262,7 +265,8 @@ impl<'a, 't> Arrow<'a, 't> {
         if self.opens {
             return seq([signature, " => ".into(), self.body.clone()]);
         }
-        seq([signature, " =>".into(), group(seq([indented_line(self.body.clone()), end]))])
+        let free = if self.asks { if_broken(free_column(), nil()) } else { nil() };
+        seq([signature, " =>".into(), group(seq([free, indented_line(self.body.clone()), end]))])
     }
 
     /// The body after the last `=>` of several.

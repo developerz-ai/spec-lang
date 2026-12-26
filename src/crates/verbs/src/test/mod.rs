@@ -1,5 +1,6 @@
 //! `test`: the `@cases` rows, scenarios, properties and laws of a program, all or some.
 
+mod ages;
 mod choice;
 mod coverage;
 mod find;
@@ -8,7 +9,9 @@ mod mutants;
 mod no_law;
 mod nothing;
 mod on;
+mod one_answer;
 mod pending;
+mod reads;
 mod seldom;
 mod special;
 mod trial;
@@ -27,17 +30,19 @@ use special::special;
 pub(crate) use trial::{ALLOWED, Trial, is_red, like};
 use vacuous::vacuous;
 
+use crate::build::{foretold, said_of};
 use crate::repair::{Among, repair};
 use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, Project, Stage};
+use ages::ages;
 use spec_lang_cache::{Follow, Replayed, Stops, Store, Tested, run_heard};
 use spec_lang_diag::Diag;
 use spec_lang_ir::laws::Narrowing;
-use spec_lang_ir::{DeclRef, LawId, Program};
+use spec_lang_ir::{DeclRef, LawId, Program, stand_ins};
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Broke, Check, CheckResult, Config, Evidence, Kind, Status, checks};
 use spec_lang_types::Checked;
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::{Json, Object, shown};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
@@ -54,6 +59,7 @@ impl Suite {
     pub fn of(loaded: Loaded<Checked>, deny_warnings: bool) -> Suite {
         let mut warnings = spec_lang_check::lint(&loaded.program.prog, &loaded.program.typed);
         warnings.extend(nothing_asked(&loaded));
+        warnings.extend(foretold(&loaded.program.prog));
         Suite { loaded, warnings, deny_warnings }
     }
 
@@ -124,6 +130,7 @@ impl Suite {
         }
         self.warnings.extend(special(project, &self.loaded, tested, config, store));
         self.warnings.extend(vacuous(project, &self.loaded, tested, config, store, mends));
+        self.warnings.extend(ages(&self.loaded, tested, self.not_chosen(tested) == 0, config, store));
         self.warnings.extend(pending(&self.loaded, tested));
     }
 
@@ -132,13 +139,24 @@ impl Suite {
         checks(&self.loaded.program.prog).len().saturating_sub(tested.report.checks.len() + tested.left)
     }
 
-    /// Whether a warning fails the program.
-    pub fn denied(&self) -> bool {
-        self.deny_warnings && !self.warnings.is_empty()
+    /// The warnings that fail the program: `red: 3 warnings are denied (--deny warnings): E-VACUOUS, W-LINT-WHY (2 times)`.
+    pub fn denied(&self) -> Option<String> {
+        if !self.deny_warnings || self.warnings.is_empty() {
+            return None;
+        }
+        let mut codes: BTreeMap<&str, usize> = BTreeMap::new();
+        self.warnings.iter().for_each(|d| *codes.entry(d.code).or_default() += 1);
+        let code = |(code, n): (&str, usize)| if n == 1 { code.to_string() } else { format!("{code} ({n} times)") };
+        let codes: Vec<String> = codes.into_iter().map(code).collect();
+        let warnings = match self.warnings.len() {
+            1 => "1 warning is".to_string(),
+            n => format!("{n} warnings are"),
+        };
+        Some(format!("red: {warnings} denied (--deny warnings): {}", codes.join(", ")))
     }
 
     pub fn green(&self, tested: &Tested) -> bool {
-        tested.report.green() && !self.denied()
+        tested.report.green() && self.denied().is_none()
     }
 
     /// The warnings come first in the diagnostics; every other one is what a check found, and the check says which.
@@ -188,33 +206,38 @@ impl Suite {
             p.assumed().map(|(decl, reason)| Object::new().set("decl", decl).set("reason", reason)).collect();
         let stated: Vec<Object> =
             p.stated().map(|(decl, claim)| Object::new().set("decl", decl).set("claim", claim)).collect();
-        let left_out: Vec<String> = self.loaded.not_read.iter().map(|dir| dir.display().to_string()).collect();
+        let left_out: Vec<String> = self.loaded.not_read.iter().map(shown).collect();
         let result = Object::new()
             .set("stage", Stage::Test.as_str())
             .set("settings", settings)
             .set("counts", counts)
+            .set_opt("says", self.denied())
             .set("checks", checks.into_iter().collect::<Json>())
             .set("cost", Object::new().set("ran", tested.cost.ran).set("cached", tested.cost.cached))
             .set_opt("noLawRuns", Some(&self.rules_without_a_law(tested)).filter(|rules| !rules.is_empty()))
+            .set_opt("alwaysAnswered", Some(self.always_answered(tested)).filter(|asked| !asked.is_empty()))
             .set_opt("seldomAccepted", Some(self.rules_seldom_accepted(tested)).filter(|rules| !rules.is_empty()))
             .set_opt("assumed", Some(assumed).filter(|a| !a.is_empty()))
             .set_opt("stated", Some(stated).filter(|s| !s.is_empty()))
             .set_opt("cache", tested.cache.json())
-            .set_opt("notRead", Some(&left_out).filter(|dirs| !dirs.is_empty()));
+            .set_opt("notRead", Some(&left_out).filter(|dirs| !dirs.is_empty()))
+            .set_opt("ownLibraries", said_of(&stand_ins(&p.sources)));
         Reply::about(&self.loaded, "test", self.green(tested), result, diagnostics)
     }
 }
 
 /// One check that has ended, for whoever does not wait for the others: as in the reply, but its diagnostic is in it, and
-/// has no mends yet.
+/// has no mends yet and no guess at one.
 pub fn ended(c: &CheckResult, sources: &SourceMap) -> Object {
+    let mut diag = c.diag.clone();
+    diag.as_mut().and_then(Diag::take_guess);
     Object::new()
         .set("event", "check")
         .set("check", &c.name)
         .set("kind", c.kind.as_str())
         .set("status", c.status.as_str().to_lowercase())
         .set_opt("vacuous", c.vacuous.then_some(true))
-        .set_opt("diagnostic", c.diag.as_ref().map(|d| d.json(sources)))
+        .set_opt("diagnostic", diag.map(|d| d.json(sources)))
 }
 
 /// One that is red, before it has ended: a smaller case is looked for, and [`ended`] follows.

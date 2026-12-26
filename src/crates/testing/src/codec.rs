@@ -140,7 +140,7 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
         return Some(Value::list(all(xs)?));
     }
     if let Some(xs) = j.get("array") {
-        return Some(Value::Array(Rc::new(all(xs)?)));
+        return Some(Value::Array(all(xs)?.into()));
     }
     if let Some(xs) = j.get("tuple") {
         return Some(Value::Tuple(Rc::from(all(xs)?)));

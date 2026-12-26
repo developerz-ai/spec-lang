@@ -4,14 +4,16 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, 
 import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { openToOthers } from "../corpus/files.ts";
+import { endOf } from "../corpus/process.ts";
 import { App } from "./app.ts";
 import type { Certificates } from "./certificates.ts";
 import { HEAD, OK, REPLIES } from "./replies.ts";
+import { table } from "./requests.ts";
 import { CALLER, leaks, MARKS } from "./secrets.ts";
-import { listening, stranger } from "./stranger.ts";
+import { listener, listening, stranger } from "./stranger.ts";
 
 /** What one program is asked, and where its answers go. */
-type Judge = {
+export type Judge = {
   app: () => App;
   certificates: Certificates;
   is: (name: string, got: unknown, want: unknown) => void;
@@ -97,7 +99,7 @@ async function room({ app, certificates, is }: Judge): Promise<void> {
 
 /** The bytes of a request, a signature that others can check, and a key for each call that is no other's. */
 async function requests({ app, is }: Judge): Promise<void> {
-  const { port, heard, close } = await stranger((socket) => socket.end(OK));
+  const { port, heard, close } = await listener((socket) => socket.end(OK));
   const own = `Host: 127.0.0.1:${port}\r\nConnection: close\r\nUser-Agent: spec-lang\r\n`;
   const [first, second] = [app(), app()];
 
@@ -186,6 +188,7 @@ async function refusals({ app, is }: Judge): Promise<void> {
   is("nobody was asked", heard, []);
   is("nobody is there", await one.call(["get", `http://127.0.0.1:1${HIDDEN}`, "--inside"]), "connect");
   is("a name of nobody", await one.call(["get", `https://nobody.invalid${HIDDEN}`, "--inside"]), "address");
+  is("a name of digits and dots that is no address", await one.call(["get", "http://8.8.8.8../", "--inside"]), "address");
   close();
 }
 
@@ -305,6 +308,29 @@ async function times({ app, certificates, is }: Judge): Promise<void> {
   for (const it of [silent, drops]) it.close();
 }
 
+/** So long an app waits by `within`, and so late an answer comes that is too late. */
+const [IN_TIME_S, LATE_S] = [10, 40];
+
+/**
+ * A race of a call and a time: an answer in time wins it, and one that is late is not waited for. The same for a run without a
+ * key, whose key is its number, and for runs that have one: the two are told apart where a run is woken.
+ */
+async function races({ app, is }: Judge): Promise<void> {
+  const one = async (keyed: string, after: number, comes: string) => {
+    const { port, close } = await stranger((socket) => {
+      const answer = setTimeout(() => socket.end(OK), after * 1000);
+      socket.on("close", () => clearTimeout(answer));
+    });
+    const from = performance.now();
+    is(`an answer after ${after} s, key: ${keyed}`, await app().call(["within", at(port), keyed, "--inside"]), comes);
+    const seconds = (performance.now() - from) / 1000;
+    if (after > 0) is(`it is over at its time, not after ${seconds.toFixed(1)} s`, seconds >= IN_TIME_S && seconds < LATE_S, true);
+    close();
+  };
+  const runs = ["nothing", "number", "pair"].flatMap((keyed) => [one(keyed, 0, "200 ok"), one(keyed, LATE_S, "504 too late")]);
+  await Promise.all(runs);
+}
+
 /** Killed while its call is out, it asks again, and whoever is asked can tell. */
 async function kills({ app, is }: Judge): Promise<void> {
   let answers = false;
@@ -329,6 +355,19 @@ async function kills({ app, is }: Judge): Promise<void> {
   close();
 }
 
+/** Does it while the program stands still: one that looks between two steps finds no lock, and makes one that is free. */
+async function halted(program: Bun.Subprocess, doing: () => void): Promise<void> {
+  program.kill("SIGSTOP");
+  const stands = () =>
+    Bun.spawnSync(["ps", "-o", "stat=", "-p", `${program.pid}`])
+      .stdout.toString()
+      .trim()
+      .startsWith("T");
+  while (program.exitCode === null && program.signalCode === null && !stands()) await Bun.sleep(5);
+  doing();
+  program.kill("SIGCONT");
+}
+
 /** One that stays goes on where nobody can say whether the maker of a call lives, and tries now and then to write its store. */
 async function stays({ app, is }: Judge): Promise<void> {
   const one = app();
@@ -345,12 +384,16 @@ async function stays({ app, is }: Judge): Promise<void> {
   // It looks every second.
   await Bun.sleep(2_000);
   const lock = join(one.dir, ".hooks.json.call.1.lock");
-  renameSync(lock, `${lock}.away`);
-  mkdirSync(lock);
+  await halted(stays, () => {
+    renameSync(lock, `${lock}.away`);
+    mkdirSync(lock);
+  });
   await Bun.sleep(3_000);
   is("the lock of a maker that nobody can look at ends nobody", stays.exitCode, null);
-  rmdirSync(lock);
-  renameSync(`${lock}.away`, lock);
+  await halted(stays, () => {
+    rmdirSync(lock);
+    renameSync(`${lock}.away`, lock);
+  });
 
   answers = true;
   asked = Promise.withResolvers();
@@ -360,7 +403,7 @@ async function stays({ app, is }: Judge): Promise<void> {
   chmodSync(one.dir, 0o700);
   await Bun.sleep(3_000);
   stays.kill("SIGTERM");
-  is("the end of one whose store took nothing for a while", await stays.exited, 0);
+  is("the end of one whose store took nothing for a while", await endOf(stays, "one that stays", 60), 0);
   is("what it was told is kept", await one.said(1), "200 ok");
   const seconds = Number(stays.resourceUsage()?.cpuTime.total ?? 0) / 1e6;
   is(`it did not try all the time: less than 2.5 s of a processor, not ${seconds.toFixed(1)}`, seconds < 2.5, true);
@@ -379,7 +422,8 @@ async function failures({ app, is }: Judge): Promise<void> {
   });
   const post = ["post", at(port), ...SECRETS, "--inside"];
   const full = await one.run(post);
-  is("a store that takes no reply", [full.code, full.err], [3, "error: store .hooks.json: unwritable\n"]);
+  // Root writes everywhere.
+  if (process.getuid?.() !== 0) is("a store that takes no reply", [full.code, full.err], [3, "error: store .hooks.json: unwritable\n"]);
   chmodSync(one.dir, 0o700);
 
   const store = join(one.dir, ".hooks.json");
@@ -402,15 +446,23 @@ async function failures({ app, is }: Judge): Promise<void> {
   is("an app with a task writes no log of its calls", [code, existsSync(join(logs.dir, "log"))], [0, false]);
 }
 
-/** Gives how many of its answers are right, and says which are not. */
-export async function judge(program: string, work: string, certificates: Certificates): Promise<{ all: number; wrong: string[] }> {
+/** Counts what is asked by `ask`, and says which answers are not right. */
+export async function answers(ask: (is: Judge["is"]) => Promise<void>): Promise<{ all: number; wrong: string[] }> {
   let all = 0;
   const wrong: string[] = [];
   const short = (value: unknown) => String(JSON.stringify(value)).slice(0, 300);
-  const is: Judge["is"] = (name, got, want) => {
+  await ask((name, got, want) => {
     all++;
     if (!Bun.deepEquals(got, want)) wrong.push(`${name}: ${short(got)}\n    want ${short(want)}`);
-  };
+  });
+  return { all, wrong };
+}
+
+/** Gives how many of its answers are right, and says which are not. */
+export const judge = (program: string, work: string, certificates: Certificates) =>
+  answers((is) => played(program, work, certificates, is));
+
+async function played(program: string, work: string, certificates: Certificates, is: Judge["is"]): Promise<void> {
   const apps: App[] = [];
   const app = () => {
     const one = new App(program, work);
@@ -419,10 +471,11 @@ export async function judge(program: string, work: string, certificates: Certifi
   };
   const by: Judge = { app, certificates, is };
   await Promise.all(
-    [replies, room, requests, addresses, refusals, identities, proxies, times, kills, stays, failures].map((play) => play(by)),
+    [replies, room, requests, addresses, refusals, identities, proxies, times, races, kills, stays, failures, table].map((play) =>
+      play(by),
+    ),
   );
   for (const { dir, wrote } of apps) for (const leak of leaks(dir, wrote, CALLER)) is(`a secret is written down: ${leak}`, true, false);
   const open = apps.flatMap(({ dir }) => openToOthers(dir));
   is("every file is its owner's alone", [...new Set(open)], []);
-  return { all, wrong };
 }

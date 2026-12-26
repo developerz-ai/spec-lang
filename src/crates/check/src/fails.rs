@@ -1,14 +1,15 @@
 //! What each `fn` and `rule` can fail with, and `E-FAIL-UNDECLARED` for a `pub` one that does not say it.
 
+use crate::budget::at;
 use crate::flows::refusals;
 use spec_lang_diag::Diag;
-use spec_lang_ir::visit::{exprs_of, walk_expr};
+use spec_lang_ir::visit::{block_of, exprs_of, stmts_shallow, walk_expr};
 use spec_lang_ir::{
     AtomicOp, BinOp, Body, Callee, CoreHead, DeclInfo, DeclRef, ErrorRef, Expr, ExprKind, Guard, HandlerId, HandlerOp,
-    OpKind, Over, Param, Program, RuleKind,
+    MutOp, OpKind, Over, Param, Place, PlaceRoot, PlaceStep, Program, RuleDecl, RuleKind, Stmt, StmtKind,
 };
 use spec_lang_syntax::Span;
-use spec_lang_types::{Member, Type, Typed};
+use spec_lang_types::{Member, Type, Typed, erase};
 use std::collections::BTreeSet;
 
 /// How expressions can end beside their value, and the calls in them whose failures nothing there handles.
@@ -24,7 +25,7 @@ pub(crate) struct Ends<'p> {
 pub(crate) struct Fails<'p> {
     p: &'p Program,
     typed: &'p Typed,
-    /// What a call can end with, all that it calls included: the fns, then the rules.
+    /// What a call can end with, all that it calls included: the fns, then the rules, then a start of each of the rules.
     of: Vec<Ends<'p>>,
     /// What the edges of a flow can refuse of what each rule writes itself. It says so on the flow, as guards do.
     moves: Vec<BTreeSet<&'static str>>,
@@ -37,11 +38,12 @@ impl<'p> Fails<'p> {
             p.fns.iter().map(|f| fails.own(&f.body, fails.of_fn(f), &[&f.access], &f.fails)).collect();
         of.extend(p.rules.iter().zip(&fails.moves).map(|(r, moves)| {
             let mut ends = fails.own(&r.body, fails.of_rule(r), &[&r.access, &r.guards], &r.fails);
-            ends.names.extend(r.idempotent.iter().filter(|key| !is_whole_call(key, &r.params)).map(|_| "KeyReused"));
+            ends.names.extend(reused(r));
             ends.names.extend(r.budget.within.iter().filter(|w| w.over == Over::Refuse).map(|_| "Overrun"));
             ends.names.extend(moves);
             ends
         }));
+        of.extend(p.rules.iter().map(|r| fails.of_start(r)));
         let mut callers = vec![Vec::new(); of.len()];
         for (i, e) in of.iter().enumerate() {
             e.calls.iter().for_each(|c| callers[*c].push(i));
@@ -78,10 +80,29 @@ impl<'p> Fails<'p> {
     }
 
     /// What the body of a rule ends with, its guards aside: a condition that fails gives the error of its guard. The data
-    /// of that error may fail by itself.
-    fn of_rule(&self, r: &'p spec_lang_ir::RuleDecl) -> Ends<'p> {
-        let data = r.guards.iter().flat_map(|g| g.error.args.iter().flatten()).collect();
+    /// of that error may fail by itself, and so may the key.
+    fn of_rule(&self, r: &'p RuleDecl) -> Ends<'p> {
+        let data = r.guards.iter().flat_map(|g| g.error.args.iter().flatten()).chain(&r.idempotent).collect();
         self.look(&run(&r.params, &r.body, data))
+    }
+
+    /// What `r.start(..)` ends with: whoever starts a task is asked for `@access` and the key there and then, and hears
+    /// nothing of how the run goes.
+    fn of_start(&self, r: &'p RuleDecl) -> Ends<'p> {
+        let mut ends = self.look(&defaults(&r.params).chain(&r.idempotent).collect::<Vec<_>>());
+        ends.names.extend(r.access.iter().map(|g| g.error.error.name.as_str()).chain(reused(r)));
+        ends
+    }
+
+    /// The place in [`Fails::of`] of what `x` calls or starts.
+    fn called(&self, x: &Expr) -> Option<usize> {
+        let rules = self.p.fns.len();
+        match &x.kind {
+            ExprKind::Call { callee: Callee::Fn(f), .. } => Some(f.index()),
+            ExprKind::Call { callee: Callee::Rule(r), .. } => Some(rules + r.index()),
+            ExprKind::Start { task, .. } => Some(rules + self.p.rules.len() + task.index()),
+            _ => None,
+        }
     }
 
     pub(crate) fn look(&self, exprs: &[&'p Expr]) -> Ends<'p> {
@@ -98,14 +119,46 @@ impl<'p> Fails<'p> {
                     ExprKind::Else { value, .. } | ExprKind::TryCall(value) | ExprKind::Premise(value) => {
                         handled = Some(value.span);
                     }
-                    ExprKind::Call { callee: Callee::Fn(f), .. } => out.calls.push(f.index()),
-                    ExprKind::Call { callee: Callee::Rule(r), .. } => out.calls.push(self.p.fns.len() + r.index()),
                     ExprKind::CallValue { .. } => out.open = true,
-                    _ => self.failures(x, &mut out.names),
+                    _ => match self.called(x) {
+                        Some(at) => out.calls.push(at),
+                        None => self.failures(x, &mut out.names),
+                    },
+                }
+                if let Some(b) = block_of(self.p, x) {
+                    stmts_shallow(b, &mut |s| out.names.extend(self.misses(s).then_some("Missing")));
                 }
             });
         }
         out
+    }
+
+    /// Whether a write may find nothing where it goes: each key on the way is one of a map or a list, and the last one too,
+    /// but for `m[k] = v`, which adds it. Of a `var` without a written type nobody here knows what it is.
+    fn misses(&self, s: &Stmt) -> bool {
+        let is_key = |step: &PlaceStep| matches!(step, PlaceStep::Index(_));
+        let held = |place: &Place, path: &[PlaceStep]| {
+            let root = match &place.root {
+                PlaceRoot::State(s) => &self.p.state(*s).ty,
+                PlaceRoot::Local { ty, .. } => ty.as_ref()?,
+                PlaceRoot::Device(_) => return None,
+            };
+            at(self.p, erase(self.p, root, &[]), path)
+        };
+        match &s.kind {
+            StmtKind::Assign { place, .. } => match place.path.split_last() {
+                Some((last, before)) if is_key(last) => {
+                    before.iter().any(is_key) || !matches!(held(place, before), Some(Type::Map(..)))
+                }
+                _ => place.path.iter().any(is_key),
+            },
+            StmtKind::Mutate { place, op, .. } => {
+                let is_at = matches!(op, MutOp::Insert | MutOp::Remove);
+                let of_list = || !matches!(held(place, &place.path), Some(Type::Set(_) | Type::Map(..)));
+                place.path.iter().any(is_key) || is_at && of_list()
+            }
+            _ => false,
+        }
     }
 
     /// What `x` can fail with by itself.
@@ -153,17 +206,12 @@ impl<'p> Fails<'p> {
 
     /// Whether `x`, its parts apart, can end in a failure: by itself, or by what it calls.
     pub(crate) fn may(&self, x: &'p Expr) -> bool {
-        let fails = |i: usize| self.of[i].open || !self.of[i].names.is_empty();
-        match &x.kind {
-            ExprKind::Call { callee: Callee::Fn(f), .. } => fails(f.index()),
-            ExprKind::Call { callee: Callee::Rule(r), .. } => fails(self.p.fns.len() + r.index()),
-            ExprKind::CallValue { .. } => true,
-            _ => {
-                let mut names = BTreeSet::new();
-                self.failures(x, &mut names);
-                !names.is_empty()
-            }
+        if let Some(at) = self.called(x) {
+            return self.of[at].open || !self.of[at].names.is_empty();
         }
+        let mut names = BTreeSet::new();
+        self.failures(x, &mut names);
+        matches!(x.kind, ExprKind::CallValue { .. }) || !names.is_empty()
     }
 
     /// `E-FAIL-UNDECLARED`. `Missing` owes nothing: an index in the body says it, as the edges of a flow say what they
@@ -317,9 +365,14 @@ impl<'p> Fails<'p> {
     fn info(&self, at: usize) -> &'p DeclInfo {
         match self.p.fns.get(at) {
             Some(f) => &f.info,
-            None => &self.p.rules[at - self.p.fns.len()].info,
+            None => &self.p.rules[(at - self.p.fns.len()) % self.p.rules.len()].info,
         }
     }
+}
+
+/// `KeyReused`, where another call can come with the same key.
+fn reused(r: &RuleDecl) -> Option<&'static str> {
+    r.idempotent.as_ref().filter(|key| !is_whole_call(key, &r.params)).map(|_| "KeyReused")
 }
 
 /// Whether the key of `@idempotent` has every parameter in it, so that no other call can come with the same one.
@@ -330,5 +383,9 @@ fn is_whole_call(key: &Expr, params: &[Param]) -> bool {
 
 /// What a call of a declaration runs.
 fn run<'a>(params: &'a [Param], body: &'a Body, checked: Vec<&'a Expr>) -> Vec<&'a Expr> {
-    params.iter().filter_map(|x| x.default.as_ref()).chain(body.expr()).chain(checked).collect()
+    defaults(params).chain(body.expr()).chain(checked).collect()
+}
+
+fn defaults(params: &[Param]) -> impl Iterator<Item = &Expr> {
+    params.iter().filter_map(|x| x.default.as_ref())
 }

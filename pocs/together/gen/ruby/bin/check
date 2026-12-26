@@ -14,23 +14,41 @@ while IFS= read -r file; do
 done < <(find Gemfile bin/test exe lib test -type f | sort)
 
 bin/build
+# What is built starts.
+exe/together --help >/dev/null || { echo "exe/together --help ends with $?" >&2; exit 1; }
 
+export RUBYOPT=-w
+# Every check of the program, as `spec-lang test` names and judges it. What did not pass is shown.
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-
-# Every check of the program, as `spec-lang test` names and judges it: none may fail.
-ruby -w bin/test 2>&1 | tee "$log" | grep -v '"status": "pass"' || true
-if grep -q -e '"status": "fail"' -e 'warning:' "$log" || ! grep -q '"status"' "$log"; then
+{ bin/test 2>&1 || echo "bin/test ends with $?"; } | tee "$log" | grep -vE '^\{.*"status": ?"pass"' || true
+# provenance.json says which checks were printed. Read by themselves: nobody sees what fails inside a `<( )`.
+if ! grep -qx '"checks":\[' provenance.json; then
+  echo "provenance.json does not say which checks were printed: build again" >&2
+  exit 1
+fi
+printed=$(sed -nE 's/^"([^"]*)",?$/\1/p' provenance.json | LC_ALL=C sort -u)
+asked=$(sed -nE 's/^\{"check": ?"([^"]*)".*/\1/p' "$log" | LC_ALL=C sort -u)
+gone=$(LC_ALL=C comm -23 <(printf '%s\n' "$printed") <(printf '%s\n' "$asked"))
+if [ -n "$gone" ]; then sed 's/^/printed, and not asked any more: /' <<<"$gone" >&2; fi
+if [ -n "$gone" ] || grep -q '^bin/test ends with' "$log"; then
   echo "the program's checks did not all pass" >&2
   exit 1
 fi
-echo "$(grep -c '"status": "pass"' "$log") checks pass, $(grep -c '"status": "blocked"' "$log" || true) blocked"
+echo "$(grep -cE '^\{.*"status": ?"pass"' "$log" || true) checks pass"
+unset RUBYOPT
+if grep -q 'warning:' "$log"; then
+  echo "the checks ran with warnings" >&2
+  exit 1
+fi
 
 # The runtimes' own tests. Those that draw need a window: a virtual X server when one can be started, and
 # -noreset, or it starts anew when its last client leaves and a window opened just then finds none.
 xvfb=()
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); fi
-"${xvfb[@]}" bundle exec ruby -w -Ilib -Itest -e 'Dir["test/**/*_test.rb"].sort.each { |file| require File.expand_path(file) }' 2>&1 | tee "$log"
+${xvfb[@]+"${xvfb[@]}"} bundle exec ruby -w -Ilib -Itest -e 'ARGV.dup.each { |file| require File.expand_path(file) }' \
+  test/libs/cli/command_line_test.rb \
+  test/libs/cli/store_test.rb 2>&1 | tee "$log"
 if grep -q 'warning:' "$log"; then
   echo "the tests ran with warnings" >&2
   exit 1

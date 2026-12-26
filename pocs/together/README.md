@@ -54,7 +54,7 @@ The paper asks the network for causal order: nobody hears a change before everyt
 
 ## Laws
 
-[`laws.slg`](src/together/laws.slg) asks each of 200 histories of up to 40 calls: three people edit, undo and redo, and a network brings any change to anybody at any time, again, or all at once with the last one first. Half of the histories start with nothing said and half from a world that was drawn. For every law a mistake is planted ([`mistakes/table.json`](mistakes/table.json)), and `bin/check planted`, a part of the gate, prints after what it is seen. On seeds 0 to 9 each was seen every time by the check that is asked. That is the one beside it here but for one: `undo_leaves_the_others_alone` saw its own on two of the ten, so `nothing_typed_is_lost`, which saw it on all, is asked.
+[`laws.slg`](src/together/laws.slg) asks each of 200 histories of up to 40 calls: three people edit, undo and redo, and a network brings any change to anybody at any time, again, or all at once with the last one first. Half of the histories start with nothing said and half from a world that was drawn. For every law a mistake is planted ([`mistakes/table.json`](mistakes/table.json)), and `bin/check planted`, a part of the gate, prints after what it is seen. On seeds 0 to 9 each was seen every time by the check that is asked, which is the one beside it here.
 
 | Law | Planted mistake |
 |---|---|
@@ -65,8 +65,8 @@ The paper asks the network for causal order: nobody hears a change before everyt
 | `a_change_waits_for_what_it_speaks_of`, an example in [`terminal.slg`](src/together/terminal.slg): what is typed behind a letter shows when that letter is there | a change goes in before what it speaks of |
 | `nothing_waits_for_ever`: who was told everything has it all in | one look at what waits, not as many as it takes |
 | `an_edit_does_what_it_says`: what a person does, they see | a place is counted in the line, erased characters too |
-| `nothing_typed_is_lost`: what is read is what was typed, less what was erased | undo of typing leaves the letters |
-| `undo_leaves_the_others_alone`: what others typed stays, what others erased stays erased | undo brings back what anybody erased |
+| `nothing_typed_is_lost`: what is read is what was typed, less what was erased | undo of typing leaves the letters; undo brings back what anybody erased |
+| `undo_leaves_the_others_alone`: what others typed stays, what others erased stays erased | an edit that is undone is known by its number alone, whoever made it |
 | `typed_onward_stays_together`: definition 4 (1) of the paper | the walk does not stop where its branch ends |
 | `typed_backward_stays_together`: definition 4 (2) | the walk never takes back a step |
 | `a_tie_goes_to_the_lower_number`: definition 4 (3) | first come, first served |
@@ -76,6 +76,11 @@ The paper asks the network for causal order: nobody hears a change before everyt
 | `everybody_has_their_own`: what a person did is in their own text at once | a change is sent and not taken in |
 | `a_history_ends`: nobody is stopped before the seventh change, and everybody after it | `undo` goes on after the seventh |
 | `nothing_comes_from_nothing`: the network has nothing to bring exactly when nothing is on its way | it does not ask |
+| `wire.what_is_said_is_heard`: what one program writes another reads | the two ends of an edit change places when a line is read |
+| `wire.a_change_is_one_line` | what was typed is written as it is |
+| `page.a_splice_gives_what_the_box_holds`: the text comes out as the box has it | the caret is believed, whatever the text says |
+| `tests.page.joined_they_read_the_same`: while the wire is whole, both sides read alike | the wire is whole again and nothing comes |
+| `tests.page.a_caret_stands_in_the_text`: a caret is where somebody pointed | it stands before its character |
 
 What comes back is a history, shortened to what it takes: two people type at one place, each hears of the other, and of two characters the one that came first stands first.
 

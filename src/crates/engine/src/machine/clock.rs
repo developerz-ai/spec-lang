@@ -6,11 +6,13 @@ use super::follows::Follows;
 use super::policy::Timers;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
-use crate::value::Value;
+use crate::value::{Event, Value};
 use crate::world::{FlowPlace, Run, RunKey};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{EngineOp, ModuleId, RuleId, RuleKind, Timer};
 use spec_lang_syntax::Span;
+use spec_lang_world::ring;
+
 use std::rc::Rc;
 
 /// Something that happens by itself, and when.
@@ -180,7 +182,31 @@ impl<'p> Interp<'p> {
         Ok(at)
     }
 
+    /// On the way there it is still due then: a `fn` that counts from when it is asked, or that leaves out a time, would ring
+    /// at another one wherever it is asked again. Core's own do neither.
     fn first_after(&mut self, timer: &'p Timer, after: i128) -> Halted<i128> {
+        let at = self.asked_after(timer, after)?;
+        let next = &self.prog.func(timer.next).info;
+        if self.prog.is_core(next) {
+            return Ok(at);
+        }
+        let mut other = None;
+        let is_own = self.prog.module(next.module).library.is_none();
+        for later in ring::again(after, at, is_own) {
+            let again = self.asked_after(timer, later)?;
+            if again != at {
+                other = Some((later, again));
+                break;
+            }
+        }
+        let Some((later, again)) = other else { return Ok(at) };
+        let [at, after, again, late] =
+            [at, after, again, later].map(|t| crate::display::show(self.prog, &Value::Time(t)));
+        let what = format!("`{}` gave {at} as the next time after {after}, and {again} after {late}", next.name);
+        Err(Diag::error("E-CLAIM-NEXT", next.name_span, what).with_note(ring::ONE_TIME).into())
+    }
+
+    fn asked_after(&mut self, timer: &'p Timer, after: i128) -> Halted<i128> {
         let mut args = vec![Some(Value::Time(after))];
         for a in &timer.args {
             args.push(Some(self.eval_closed(a)?));
@@ -222,6 +248,7 @@ impl<'p> Interp<'p> {
         }
         let noted = self.machine.log.as_ref().map(Vec::len);
         let under_way = self.under_way();
+        self.begins(|| Event::call(rule, Vec::new()));
         self.rings(rule, |it| it.call_by_itself(rule, vec![None; it.prog.rule(rule).params.len()]))?;
         // A timer that finds nothing to do is no step: five minutes of `every(1s)` would be 300 of nothing. One whose rule
         // changes no state and makes something else run has done something.
@@ -232,6 +259,7 @@ impl<'p> Interp<'p> {
             && log.last().is_some_and(StepRecord::is_nothing)
         {
             log.pop();
+            self.machine.kept.drops_last();
         }
         Ok(true)
     }

@@ -27,6 +27,14 @@ class OutPretend implements OutHandler {
   restore(saved: unknown): void {
     [this.#sent] = saved as [readonly string[]];
   }
+
+  told(): readonly unknown[] {
+    return [];
+  }
+
+  copy(): OutPretend {
+    return new OutPretend();
+  }
 }
 
 /** `http` of library `http` in the checks. */
@@ -34,9 +42,9 @@ class HttpPretend implements HttpHandler {
   #came: readonly http.Call[] = [];
   #said: readonly http.Reply[] = [];
 
-  send(request: http.Call): null {
+  send(request: http.Permitted): null {
     let came = this.#came;
-    came = [...came, request];
+    came = [...came, request.call];
     this.#came = came;
     return null;
   }
@@ -47,7 +55,7 @@ class HttpPretend implements HttpHandler {
     })();
   }
 
-  answer(_request: http.Call): http.Reply {
+  answer(_request: http.Permitted): http.Reply {
     const said = this.#said;
     return rt.orElse(
       () => rt.last(said),
@@ -73,6 +81,16 @@ class HttpPretend implements HttpHandler {
 
   restore(saved: unknown): void {
     [this.#came, this.#said] = saved as [readonly http.Call[], readonly http.Reply[]];
+  }
+
+  told(): readonly unknown[] {
+    return [this.#said];
+  }
+
+  copy(): HttpPretend {
+    const other = new HttpPretend();
+    other.#said = this.#said;
+    return other;
   }
 }
 

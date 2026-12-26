@@ -4,6 +4,7 @@ use super::Body;
 use crate::ty::Type;
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Word;
+use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{BinOp, Expr, ExprKind, Pattern, Scale, dim_text};
 use spec_lang_syntax::Span;
 
@@ -126,6 +127,9 @@ impl<'p> Body<'_, 'p> {
     /// `e` is a `found` where a `want` belongs.
     #[inline(never)]
     pub(super) fn mismatch(&mut self, e: &'p Expr, want: &Type, found: &Type, why: Why<'p>) -> Type {
+        if self.is_wrong_in(e) {
+            return Type::Error;
+        }
         if let Some(d) = self.differ(e, want, found) {
             return self.wrong(d);
         }
@@ -153,6 +157,13 @@ impl<'p> Body<'_, 'p> {
             d = d.with_note(format!("the date stands first: `{} + ..`", self.p.snippet(e.span)));
         }
         self.wrong(d)
+    }
+
+    /// Whether something in `e` is told to be wrong already, so that nobody knows what `e` would be without it.
+    pub(super) fn is_wrong_in(&self, e: &Expr) -> bool {
+        let mut found = false;
+        walk_expr(self.p, e, &mut |x| found |= x.is_wrong());
+        found
     }
 
     /// How an Option becomes the value in it.

@@ -1,3 +1,6 @@
+# On Windows too a checkout has the bytes that are here: a spec-lang that is built there carries files of this repository and prints them.
+* -text
+
 # How GitHub shows the files. Written by a tool: folded in a pull request, and in no count of languages.
 pocs/*/gen/** linguist-generated
 pocs/*/docs/views/** linguist-generated

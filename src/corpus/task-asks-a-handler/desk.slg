@@ -1,0 +1,70 @@
+// A question of a task to a handler is a step of its run: asked once, and its answer is written down. What the task does
+// next goes by that answer, whatever would be said when the run goes on.
+
+@why("somebody outside who has a number of places, and gives one away without waiting")
+@uses(house.read, house.write)
+handler house {
+  @uses(house.read)
+  fn free -> Int;
+
+  @uses(house.read)
+  fn takes(n: Int) -> Bool;
+
+  @uses(house.write)
+  rule book(n: Int);
+
+  test booked -> List[Int];
+}
+
+handler Small(places: Int = 2, booked: mut List[Int] = []) = {
+  house.free -> places - booked.size;
+  house.takes(n) -> n <= places and booked.size < places;
+  house.book(n) -> booked.push(n);
+  house.booked -> booked;
+}
+
+state came: Map[1..=3, Int];
+state sent_away: Set[1..=3];
+
+@uses(came[n].write, house.write)
+rule let_in(n: 1..=3, free: Int) = {
+  came[n] = free;
+  house.book(n);
+}
+
+rule send_away(n: 1..=3) = {
+  sent_away.insert(n);
+}
+
+@idempotent(n)
+task arrive(n: 1..=3) = {
+  if house.takes(n) { let_in(n, free: house.free); } else { send_away(n); }
+}
+
+test there_is_a_place = {
+  arrive(1);
+  arrive(2);
+  assert came == Map(1 -> 2, 2 -> 1);
+  house.booked -> [1, 2];
+}
+
+test nobody_has_that_number = {
+  arrive(3);
+  assert sent_away == Set(3);
+}
+
+@given(Small(places: 3))
+law who_came_was_not_sent_away(t: Trace[arrive]) =
+  t.states.all(w => w.came.keys.all(n => not (n in w.sent_away)));
+
+@given(there_is_a_place)
+law nobody_has_that_place_too(t: Trace[arrive]) =
+  t.states.all(w => w.came.size == 2);
+
+law some_day_all_are_answered(t: Trace[arrive]) =
+  t.steps.all(s => s.event.is(arrive(_)) and s.reply.is(Ok(_)) implies
+    t.eventually(s.event.n in it.came or s.event.n in it.sent_away));
+
+// False: two that ask at once hear the same.
+law no_two_hear_the_same(t: Trace[arrive]) =
+  t.steps.all(s => s.after.came.values.distinct().size == s.after.came.size);

@@ -8,7 +8,7 @@ module Sheet
     # @why the shortest way from a cell through what it reads back to itself, the first in the order of cells when several are as short; none when it does not need itself
     def self.through(start, reads)
       ways = [[start]]
-      met = Spec::Sets::EMPTY
+      met = Spec::Sets::EMPTY.dup
       while ways.size > 0
         Spec.turn
         longer = []
@@ -18,8 +18,8 @@ module Sheet
               return way
             end
             if !met.include?(to)
-              met = Spec::Sets.add(met, to)
-              longer = longer + [way + [to]]
+              met.insert(to)
+              longer.push(way + [to])
             end
           end
         end

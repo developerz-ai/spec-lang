@@ -13,6 +13,7 @@ use spec_lang_testing::{Allowance, Config, Runner, Status, checks};
 use spec_lang_types::Checked;
 use spec_lang_verbs::diff::diff;
 use spec_lang_verbs::{Loaded, Overlay, Project};
+use spec_lang_wire::shown;
 use spec_lang_world::parallel::{RunResult, first_failure};
 use std::path::{Path, PathBuf};
 
@@ -35,7 +36,7 @@ fn programs() -> Vec<(String, PathBuf)> {
     dirs.extend(["pocs/todo-app/src", "pocs/platformer/src"].map(|d| repo.join(d)));
     dirs.sort();
     assert!(dirs.len() > 200, "found only {} programs", dirs.len());
-    let named = |d: PathBuf| (d.strip_prefix(&repo).unwrap().display().to_string(), d);
+    let named = |d: PathBuf| (shown(d.strip_prefix(&repo).unwrap()), d);
     let only = std::env::var("DIFF_ONLY").unwrap_or_default();
     dirs.into_iter().map(named).filter(|(name, _)| name.contains(&only)).collect()
 }

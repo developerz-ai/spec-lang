@@ -74,10 +74,10 @@ pub struct ShapeParam {
 }
 
 impl Program {
-    /// The trigger of `d` that somebody outside pulls.
+    /// The trigger of `d` that somebody outside pulls, as it is written.
     pub fn pulled(&self, d: DeclRef) -> Option<String> {
         self.triggers(d).iter().find_map(|t| match t {
-            Trigger::Word { word, timer: None } => Some(format!("`@on({word})`")),
+            Trigger::Word { word, timer: None } => Some(format!("`@on({})`", self.snippet(word.span))),
             Trigger::Word { .. } | Trigger::Event { .. } => None,
         })
     }

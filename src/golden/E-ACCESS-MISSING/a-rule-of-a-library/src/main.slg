@@ -1,0 +1,5 @@
+// The rule is a library's, and nobody can write a note on it here: the app that opens it is what can be changed.
+use post;
+
+@target(rust)
+app Box(rules: [post.send]); //~ E-ACCESS-MISSING

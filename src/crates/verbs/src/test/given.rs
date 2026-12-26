@@ -255,7 +255,7 @@ mod tests {
     const PROGRAM: &str = "type Seat = 1..=40;
 state sold: Map[Seat, Bool];
 state level: Int = 0;
-@guard(x > 5 and x < 3 else Never)
+@guard(x * 2 > 10 and x < 3 else Never)
 rule open(x: 0..=9) = { level = x; }
 @guard(sold.size == 40 else NotFull)
 rule begin() = { sold = Map(); }
@@ -263,12 +263,12 @@ rule sell(n: Seat) = { sold[n] = true; }
 rule leave() = { level = 0; }
 test one = { sell(1); }
 test full = { for n in 1..=40 { sell(n); } }
-law wide(t: Trace[open | sell]) = t.states.all(w => w.sold.size >= 0);
-law narrow(t: Trace[open]) = t.states.all(w => w.sold.size >= 0);
+law wide(t: Trace[open | sell]) = t.states.all(w => w.sold.size <= 40);
+law narrow(t: Trace[open]) = t.states.all(w => w.sold.size <= 40);
 @given(one)
-law from_a_test(t: Trace[sell | open]) = t.states.all(w => w.sold.size >= 0);
-law wider(t: Trace[open | sell | leave]) = t.states.all(w => w.sold.size >= 0);
-law of_both(t: Trace[open | begin]) = t.states.all(w => w.sold.size >= 0);
+law from_a_test(t: Trace[sell | open]) = t.states.all(w => w.sold.size <= 40);
+law wider(t: Trace[open | sell | leave]) = t.states.all(w => w.sold.size <= 40);
+law of_both(t: Trace[open | begin]) = t.states.all(w => w.sold.size <= 40);
 ";
 
     /// How many tests were tried in vain for each of these laws, and how often a program was asked for all of them.

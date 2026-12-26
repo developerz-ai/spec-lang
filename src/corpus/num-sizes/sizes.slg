@@ -33,11 +33,12 @@ test every_seat_is_taken_once = {
   take(16) -> fail Taken;
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn is_inside(n: Int, lo: Int, hi: Int) -> Bool = lo <= n <= hi;
+
 test a_drawn_value_is_inside(s: Seat, d: Depth, h: Half, b: Bit, slot: Slot) = {
-  assert s >= 1 and s <= 16;
-  assert d >= -5 and d <= 0;
-  assert h >= 0 and h < 12;
-  assert b >= 0 and b < 3;
+  assert is_inside(s, lo: 1, hi: 16) and is_inside(d, lo: -5, hi: 0);
+  assert is_inside(h, lo: 0, hi: 11) and is_inside(b, lo: 0, hi: 2);
   assert slot < 48 and limits.row(slot) * 12 <= slot;
 }
 

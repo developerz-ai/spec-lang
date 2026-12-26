@@ -3,12 +3,13 @@
 
 use super::Suite;
 use crate::build::{self, Target};
+use crate::doctor::{APPS_RUN, RUN_ELSEWHERE};
 use crate::{Project, Reply};
 use spec_lang_cache::{Cache, Store, Tested};
 use spec_lang_diag::Diag;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{CheckResult, Config, Status};
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::{Json, Object, shown};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io;
@@ -52,9 +53,12 @@ impl From<String> for NoParity {
 
 /// Compare a report that has digests with the same checks as `target`'s code.
 pub fn on(project: &Project, suite: &Suite, tested: &Tested, target: Target) -> Result<Parity, NoParity> {
+    if !APPS_RUN {
+        return Err(RUN_ELSEWHERE.to_string().into());
+    }
     let cache = Cache::of_user()?;
     let place = cache.workshop(&project.place(), target.name);
-    let at = |e: io::Error| format!("{}: {e}", place.display());
+    let at = |e: io::Error| format!("{}: {e}", shown(&place));
     fs::create_dir_all(&place).map_err(at)?;
     // One at a time builds here.
     let _held = held(&place.join(".lock")).map_err(at)?;
@@ -85,14 +89,14 @@ fn run(dir: &Path, c: &Config) -> Result<Said, String> {
     counts.iter().for_each(|(flag, n)| {
         test.args([*flag, &n.to_string()]);
     });
-    let output = test.output().map_err(|e| format!("{}: {e}", program.display()))?;
+    let output = test.output().map_err(|e| format!("{}: {e}", shown(&program)))?;
     let lines = String::from_utf8_lossy(&output.stdout);
     let said: Option<Said> = lines.lines().filter(|l| !l.is_empty()).map(line).collect();
     // A red check makes it exit 1, so only what it printed tells a run from a failed build.
     said.filter(|said| !said.is_empty()).ok_or_else(|| {
         let why = String::from_utf8_lossy(&output.stderr);
         let last: Vec<&str> = why.lines().rev().take(20).collect();
-        format!("{} gave no report:\n{}", program.display(), last.into_iter().rev().collect::<Vec<_>>().join("\n"))
+        format!("{} gave no report:\n{}", shown(&program), last.into_iter().rev().collect::<Vec<_>>().join("\n"))
     })
 }
 
@@ -153,7 +157,7 @@ impl Parity {
         let differ = |d: &Divergence| Object::new().set("check", &d.check).set("here", &d.here).set("there", &d.there);
         Object::new()
             .set("target", self.target)
-            .set("dir", self.dir.display().to_string())
+            .set("dir", shown(&self.dir))
             .set("same", self.same)
             .set("diverges", self.diverges.iter().map(differ).collect::<Json>())
             .set("notTransferable", &self.not_transferable)

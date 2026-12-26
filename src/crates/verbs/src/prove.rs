@@ -12,8 +12,9 @@ use spec_lang_ledger::{Ledger, Level as Known, Row, With};
 use spec_lang_lir::{GenericArg, LTy, Lir, lower};
 use spec_lang_prove::draw::Decl;
 use spec_lang_prove::{law, run};
+use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
-use spec_lang_wire::{Json, Object, Sha256};
+use spec_lang_wire::{Json, Object, Sha256, shown};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
@@ -21,7 +22,7 @@ use std::path::Path;
 
 pub use spec_lang_prove::audit::{Branches, Side};
 pub use spec_lang_prove::encode::NotSeen;
-pub use spec_lang_prove::law::{Beside, Bound, Break, LawReport, Open, Standing, Where};
+pub use spec_lang_prove::law::{Beside, Bound, Break, Lack, LawReport, Open, Standing, Where};
 pub use spec_lang_prove::rests::Rest;
 pub use spec_lang_prove::run::{Counter, Level, Options, Report, Ruling};
 pub use spec_lang_prove::{ENCODE, KERNEL};
@@ -218,7 +219,7 @@ pub fn keep(project: &Project, proved: &Proved, ledger: &Ledger) -> Result<Kept,
     }
     match fs::write(&path, ledger.to_string()) {
         Ok(()) => Ok(Kept::Written { lost, unread }),
-        Err(e) => Err(Diag::load(format!("{}: {e}", path.display()))),
+        Err(e) => Err(Diag::load(format!("{}: {e}", shown(path)))),
     }
 }
 
@@ -262,7 +263,7 @@ pub fn compare(project: &Project, ledger: &Ledger) -> Result<(), Diag> {
 }
 
 pub(crate) fn stale(path: &Path, why: String) -> Diag {
-    Diag::new(Severity::Error, "E-LEDGER", format!("{}: {why}", path.display()))
+    Diag::new(Severity::Error, "E-LEDGER", format!("{}: {why}", shown(path)))
 }
 
 /// Why the evidence that was kept is not `ledger`.
@@ -321,7 +322,7 @@ impl Proved {
                 let why = match &l.standing {
                     Standing::Proven { .. } => continue,
                     Standing::Refuted(b) => b.says(),
-                    Standing::Bounded { why, .. } | Standing::Unknown { why, .. } => why.clone(),
+                    Standing::Bounded { lack, .. } | Standing::Unknown { lack, .. } => lack.why.clone(),
                 };
                 let why = because(new.rows.get(key).map(|row| &row.hash), &why);
                 out.push(Lost { claim: key.clone(), may_be_new: false, why });
@@ -329,7 +330,7 @@ impl Proved {
             }
             let name = key.strip_suffix("#claims").unwrap_or(key);
             let Some(r) = self.reports.iter().find(|r| r.name == name) else {
-                let why = "no declaration has this name any more".into();
+                let why = "it is gone".into();
                 out.push(Lost { claim: name.into(), may_be_new: false, why });
                 continue;
             };
@@ -356,8 +357,9 @@ impl Proved {
                 };
                 out.push(Lost { claim: c.key.clone(), may_be_new, why: because(hash.as_ref(), &why) });
             }
-            if open.is_empty() && is_same && now < was as usize {
-                let why = format!("{was} claims were proven, and {now} are");
+            // The file has no names, and what is deleted from the text has none here either.
+            if (was as usize).saturating_sub(now) > open.len() {
+                let why = format!("{was} of its claims were proven, now {now}");
                 out.push(Lost { claim: name.into(), may_be_new: false, why: because(hash.as_ref(), &why) });
             }
         }
@@ -369,6 +371,10 @@ impl Proved {
         let counter = |c: &Counter| {
             let world: Object = c.world.iter().fold(Object::new(), |o, (state, value)| o.set(state, value));
             Object::new().set("call", &c.call).set("world", world).set("says", &c.says).set("own", c.own)
+        };
+        let places = |all: &mut dyn Iterator<Item = Span>| {
+            let all: Vec<String> = all.map(|at| sources.location(at).to_string()).collect();
+            (!all.is_empty()).then_some(all)
         };
         let rests = |all: &BTreeSet<Rest>| {
             let one = |r: &Rest| {
@@ -395,6 +401,7 @@ impl Proved {
                 .set("level", c.level.as_str())
                 .set_opt("over", c.over.clone())
                 .set_opt("refused", c.denied.then_some("Missing"))
+                .set_opt("untested", places(&mut c.untested()))
                 .set("reached", c.reached)
                 .set_opt("certificate", steps)
                 .set_opt("neverReached", never)
@@ -403,13 +410,17 @@ impl Proved {
                 .set_opt("run", broken)
         };
         let branches = |b: &Branches| {
-            let missed = b
-                .missed()
-                .map(|(at, side)| Object::new().set("at", sources.location(at).to_string()).set("side", side.as_str()));
-            Object::new().set("all", b.count()).set("missed", missed.collect::<Json>())
+            let one = |(at, side): (Span, Side)| {
+                Object::new().set("at", sources.location(at).to_string()).set("side", side.as_str())
+            };
+            let untold = b.untold().map(one).collect::<Json>();
+            Object::new()
+                .set("all", b.count())
+                .set("missed", b.missed().map(one).collect::<Json>())
+                .set("untold", untold)
         };
         let piece = |n: &NotSeen| {
-            Object::new().set("what", &n.what).set_opt("at", n.span.map(|s| sources.location(s).to_string()))
+            Object::new().set("what", n.says()).set_opt("at", n.span.map(|s| sources.location(s).to_string()))
         };
         let report = |r: &Report| {
             Object::new()
@@ -441,6 +452,9 @@ impl Proved {
             let writers = all.iter().map(|b| Object::new().set("name", &b.name).set("writes", b.writes.clone()));
             Some(Object::new().set("says", Beside::says(all)?).set("writers", writers.collect::<Json>()))
         };
+        let lacks = |o: Object, lack: &Lack| {
+            o.set("why", &lack.why).set_opt("helps", (!lack.helps.is_empty()).then_some(&lack.helps))
+        };
         let law = |l: &LawReport| {
             let o = Object::new()
                 .set("name", &l.name)
@@ -448,6 +462,8 @@ impl Proved {
                 .set("level", l.standing.as_str())
                 .set("rules", l.rules.clone())
                 .set_opt("beside", beside(&l.beside))
+                .set_opt("untested", places(&mut l.untested()))
+                .set("looked", l.looked)
                 .set("held", l.held)
                 .set("branches", branches(&l.branches));
             match &l.standing {
@@ -456,13 +472,13 @@ impl Proved {
                     o.set("trusts", trusted(true))
                 }
                 Standing::Refuted(b) => o.set("run", broken(b)),
-                Standing::Bounded { bound, why, open: all } => {
+                Standing::Bounded { bound, lack, open: all } => {
                     let of = Object::new().set("steps", bound.steps).set("values", i128::from(bound.values));
                     let of = of.set("closed", bound.closed);
-                    o.set("bound", of).set("why", why).set("open", all.iter().map(open).collect::<Json>())
+                    lacks(o.set("bound", of), lack).set("open", all.iter().map(open).collect::<Json>())
                 }
-                Standing::Unknown { why, open: all } => {
-                    o.set("why", why).set("open", all.iter().map(open).collect::<Json>())
+                Standing::Unknown { lack, open: all } => {
+                    lacks(o, lack).set("open", all.iter().map(open).collect::<Json>())
                 }
             }
         };

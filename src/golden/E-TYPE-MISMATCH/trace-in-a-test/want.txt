@@ -1,0 +1,8 @@
+parse   ok       
+check   error    1 error
+  error[E-TYPE-MISMATCH]: a trace is the type of a parameter of a `law`, or of a `fn` that a law calls, and of nothing else
+    --> <dir>/main.slg:6:30-6:48  in main.never_less_than_none
+    |
+  6 | test never_less_than_none(t: Trace[add | clear], n: 0..=9) = { //~ E-TYPE-MISMATCH
+    |                              ^^^^^^^^^^^^^^^^^^
+     = a `test` goes the one way that it writes; what is so in every order is a law: `law never_less_than_none(t: Trace[add | clear]) = t.states.all(w => ..);`

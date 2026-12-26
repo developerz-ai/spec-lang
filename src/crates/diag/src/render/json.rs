@@ -2,8 +2,9 @@
 //! for `span`, `edits`, `alternatives` and `notes`, which are always there.
 
 use super::range;
+use super::text::no_test;
 use crate::contract::{Cost, Counterexample, Fix, Reached, Replay};
-use crate::{Alternative, Diag, Edit, Lesson, Saw, Was, family};
+use crate::{Alternative, Diag, Edit, Lesson, Limit, Saw, Was, family};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_wire::{Json, Object};
 
@@ -15,6 +16,7 @@ impl Diag {
             .set("code", self.code)
             .set("family", family(self.code))
             .set("message", &self.message)
+            .set_opt("limit", self.limit.map(Limit::as_str))
             .set("span", self.span.and_then(|s| span(map, s)))
             .set_opt("decl", self.decl.as_ref())
             .set_opt("at", self.at.as_ref())
@@ -95,7 +97,8 @@ fn counterexample(c: &Counterexample) -> Object {
         .set("brokeAt", c.broke_at)
         .set("changed", &c.changed)
         .set("with", values(&c.with))
-        .set("test", &c.test)
+        .set_opt("test", c.test.as_ref())
+        .set_opt("noTest", no_test(c))
 }
 
 fn saw(s: &Saw) -> Object {

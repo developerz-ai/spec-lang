@@ -1,0 +1,6 @@
+// `self` in a claim is the value, and a name that a `use` brings is one of the module.
+use counted.self;
+
+type Even = Int where self mod 2 == 0; //~ E-NAME-SHADOW
+
+fn three() -> Int = self;

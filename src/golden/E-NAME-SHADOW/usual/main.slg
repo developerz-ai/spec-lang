@@ -1,0 +1,10 @@
+state count: Int = 0;
+
+rule set(count: Int) = { //~ E-NAME-SHADOW
+  count = count;
+}
+
+test sets = {
+  set(3);
+  assert count == 3;
+}

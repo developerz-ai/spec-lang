@@ -23,7 +23,9 @@ impl<'p> Body<'_, 'p> {
         let ends = self.block(b);
         let seen = self.returns.pop().is_some_and(|r| r.seen);
         if ends {
-            if !self.unify(&want, &Type::Unit) {
+            // What a statement does that is told to be wrong nobody knows: it may leave.
+            let is_known = !b.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Expr(e) if e.is_wrong()));
+            if !self.unify(&want, &Type::Unit) && is_known {
                 let close = Span { lo: b.span.hi.saturating_sub(1), ..b.span };
                 let d = Diag::error("E-TYPE-MISMATCH", close, "the block can end here without a value")
                     .with_expected(self.text(&want), "()")

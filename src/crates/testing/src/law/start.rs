@@ -156,7 +156,7 @@ pub(super) fn other_params(ctx: &Ctx<'_>, law: &LawDecl, run: &TraceRun, rng: &m
 /// and that has its labels: the set is shown.
 pub(super) fn with_arguments(ctx: &Ctx<'_>, law: &LawDecl, mut set: Others, call: &Event) -> Others {
     let Ok(mut it) = ctx.interp() else { return set };
-    let labels = |p: &Param| ctx.prog.labels_of(&p.labels, &p.ty);
+    let labels = |p: &Param| ctx.prog.labels_of_param(p);
     let params = call.rule().map(|r| &ctx.prog.rule(r).params[..]).unwrap_or_default();
     let mut left: Vec<_> = params.iter().map(labels).zip(&call.args).collect();
     for (p, (_, drawn)) in law.others().zip(&mut set) {

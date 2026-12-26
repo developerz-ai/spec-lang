@@ -89,7 +89,7 @@ fn args<'t>(args: &'t [Arg], found: Found<'_, 't>) {
 pub(super) fn expr<'t>(e: &'t Expr, found: Found<'_, 't>) {
     found(e);
     match &e.kind {
-        ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Text(_) | ExprKind::Hole(_) => {}
+        ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Bool(_) | ExprKind::Text(_) | ExprKind::Hole(_) => {}
         ExprKind::Group { args: items, .. } | ExprKind::List(items) => args(items, found),
         ExprKind::Field(x, _) | ExprKind::Unary(_, x) | ExprKind::Sup(x, _) | ExprKind::Fail(x) => expr(x, found),
         ExprKind::Call(x, items) | ExprKind::Index(x, items) => {

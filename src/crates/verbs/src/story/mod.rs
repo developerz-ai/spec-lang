@@ -94,7 +94,7 @@ pub fn told(loaded: &Loaded<Checked>, check: Check, config: Config) -> Story {
 /// The story of a check that was run.
 pub(crate) fn story(program: &Checked, check: Check, judged: &Judged, config: Config) -> Story {
     let p = &program.prog;
-    let e = English::of(p);
+    let e = English::of(program);
     let result = &judged.check;
     let info = p.info(check.decl());
     let mut out = Story {
@@ -114,7 +114,7 @@ pub(crate) fn story(program: &Checked, check: Check, judged: &Judged, config: Co
         Check::Row(Table::Fn(f), i) => out.lines = row(e, f, i),
         Check::Row(Table::Test(t), _) | Check::Test(t) | Check::Property(t) => {
             let test = p.test(t);
-            (out.lines, rules) = Scene::of(p, t).lines();
+            (out.lines, rules) = Scene::of(program, t).lines();
             out.claims = match check {
                 Check::Row(_, i) => with(e, &test.params, &test.cases[i]),
                 _ => test.params.iter().map(|x| format!("for {} {}", words(&x.name), e.any(&x.ty))).collect(),
@@ -187,7 +187,7 @@ fn row(e: English<'_>, f: FnId, i: usize) -> Vec<Line> {
     let mut out: Vec<Line> = with(e, &f.params, case).into_iter().map(|text| line(Word::Where, text)).collect();
     let gives = match &case.expect {
         Expect::Value(v) => format!("{} is {}", words(&f.info.name), e.expr(v)),
-        Expect::Fail(x) => e.refused(&x.error.name, &[]),
+        Expect::Fail(x) => e.expected(x),
     };
     out.push(line(Word::Then, gives));
     out

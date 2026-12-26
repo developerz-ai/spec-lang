@@ -1,3 +1,4 @@
 state books: Int = 0;
 
+@uses(books.write)
 pub rule add() = { books = books + 1; }

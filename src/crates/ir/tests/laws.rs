@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use spec_lang_ir::laws::{binds_stored, narrowing, start_rules, whole_decides};
+use spec_lang_ir::laws::{binds_stored, narrowing, start_rules, whole_decides, writers, writers_of_each};
 use spec_lang_ir::*;
 
 fn program(modules: &[(&str, &str)]) -> Program {
@@ -429,4 +429,27 @@ fn a_law_over_the_trace_of_what_it_reads_narrows_every_other() {
         law other(t: Trace[c]) = t.steps.all(s => s.after.n > 0);";
     let p = program(&[("m", text)]);
     assert_eq!(names(&p, narrowing(&p, law(&p, "m.other"))), ["m.l"]);
+}
+
+/// Who writes each of several states is what is said of it when it is asked for alone, and nobody is left out.
+#[test]
+fn the_writers_of_each_state_are_those_of_it_alone() {
+    let more = "
+        state idle: Int = 0;
+        rule both(k: Int) = { up(k); flip(); }
+        @on(every(1s)) rule reset() = { n = 0; }
+    ";
+    let p = program(&[("m", &format!("{COUNTER}{more}"))]);
+    let states = (0..).map(StateId).take(p.states.len()).collect();
+    let each = writers_of_each(&p, &states);
+    let named = |rules: &[RuleId]| rules.iter().map(|r| p.rule(*r).info.name.to_string()).collect::<Vec<_>>();
+    let [n, on, idle] = ["m.n", "m.on", "m.idle"].map(|name| match p.find_decl(name) {
+        Ok(DeclRef::State(s)) => named(&each[&s]),
+        other => panic!("{name}: {other:?}"),
+    });
+    // `up` and `flip` are only called by `both`, which writes it for them.
+    assert_eq!([n, on, idle].map(|names| names.join(" ")), ["both reset", "both", ""]);
+    for (s, rules) in &each {
+        assert_eq!(*rules, writers(&p, &[*s].into()), "{s:?}");
+    }
 }

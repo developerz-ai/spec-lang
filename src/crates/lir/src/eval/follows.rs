@@ -2,7 +2,7 @@
 
 use super::machine::{Halted, Machine};
 use super::value::Value;
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_world::turns::{LAST, MOST, endless};
 use std::collections::BTreeSet;
 
@@ -32,11 +32,13 @@ impl<'l> Machine<'l> {
             self.counts(call)?;
             if call.turns <= MOST - LAST {
                 self.perform(turn)?;
+                self.steps_fit()?;
                 continue;
             }
             let who = self.call_fn(k.who, vec![Some(turn.clone())])?;
             let before = self.call_fn(k.unfinished, Vec::new())?;
             self.perform(turn)?;
+            self.steps_fit()?;
             if let Value::Text(who) = who
                 && self.call_fn(k.unfinished, Vec::new())? >= before
             {
@@ -51,6 +53,6 @@ impl<'l> Machine<'l> {
             call.turns += 1;
             return Ok(());
         }
-        Err(Diag::new(Severity::Error, "E-RUNTIME", endless(&call.going)).into())
+        Err(Diag::new(Severity::Error, "E-RUNTIME", endless(&call.going)).with_limit(Limit::Turns).into())
     }
 }

@@ -1,0 +1,29 @@
+// `staff` is named by the state and `texts` has an `@access`: both stay, and ask one over the value.
+type Note(owner: Int, text: Text);
+state crew: Set[Int] = Set(9);
+
+@access(owner -> all, staff -> read)
+state notes: Map[Int, Note];
+
+fn staff(by: Int) -> Bool = by in crew;
+fn seen(by: Int) -> List[Note] = notes.values.filter(it.owner == by or staff(by));
+
+@access(true)
+fn texts(by: Int) -> List[Text] = notes.values.map(it.text);
+
+rule put(no: Int, of: Int) = {
+  notes[no] = Note(of, text: "a");
+}
+
+law their_own(t: Trace[put], who: Int) =
+  t.states.all(w => seen(who).all(it.owner == who or who in w.crew)); //~ E-EFFECT-KIND
+
+law few(t: Trace[put], who: Int) =
+  t.states.all(w => texts(who).size <= w.notes.size); //~ E-EFFECT-KIND
+
+// This one is over the value, and the query asks it: a law does so too.
+fn small(all: Map[Int, Note], by: Int) -> Bool = all.size < 99 or by == 9;
+fn may(by: Int) -> Bool = small(notes, by: by);
+
+law always_may(t: Trace[put], who: Int) =
+  t.states.all(w => may(who)); //~ E-EFFECT-KIND

@@ -125,9 +125,32 @@ pub struct Accepted {
     pub after: Result<Loaded<Checked>, Stopped>,
 }
 
+impl Accepted {
+    /// What nobody gets written who only pointed at a place and may not see what else it does, as in an editor: a program
+    /// that checked and would not any more, or one with mistakes in which a name would mean nothing, so that no edit could
+    /// take it back.
+    pub fn breaks(&self) -> Option<&Stopped> {
+        match (&self.before, &self.after) {
+            (Ok(_), Err(stopped)) | (Err(Stopped::Checking { .. }), Err(stopped @ Stopped::Loading { .. })) => {
+                Some(stopped)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// [`propose`], and nothing means something else after it but what the request names.
 pub fn accept(project: &Project, unwritten: &Overlay, request: &Request, store: &Store) -> Result<Accepted, Refused> {
-    let proposal = propose(project, unwritten, request)?;
+    accepted(project, unwritten, propose(project, unwritten, request)?, store)
+}
+
+/// The same of what is proposed already.
+pub(crate) fn accepted(
+    project: &Project,
+    unwritten: &Overlay,
+    proposal: Proposal,
+    store: &Store,
+) -> Result<Accepted, Refused> {
     let before = project.check_known(unwritten, store);
     let after = project.check_and_advise(&proposal.edits, Config::default(), store);
     // Every file on both sides is read for it, so only where something differs.

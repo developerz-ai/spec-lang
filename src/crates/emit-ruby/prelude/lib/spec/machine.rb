@@ -110,8 +110,33 @@ module Spec
     def install(pretend, args)
       index = @program.handlers.fetch(pretend.handler).index
       told, state = pretend.start(args)
-      @answers = put(@answers, index, [pretend, told])
+      @answers = put(@answers, index, [pretend, told, state])
       @handlers = put(@handlers, index, state)
+    end
+
+    # The handlers are as they were at the end of another run, `ended`, but for those of the numbers `own`, whose pretend a
+    # `@given` names. False where something was told here too and says otherwise. `began`: a machine at its beginning.
+    def take_over(ended, began, own)
+      @program.handlers.each_value.all? do |handler|
+        index = handler.index
+        next true if own.include?(index)
+
+        stands, left, first = [self, ended, began].map { |machine| machine.told_to(index) }
+        next true if left == first || left == stands
+        next false unless stands == first
+
+        @answers = put(@answers, index, left.first)
+        @handlers = put(@handlers, index, left.last)
+      end
+    end
+
+    # The pretend that answers for the handler of this number, with what it was told and what it began with, and what it
+    # holds. A record is as it began.
+    def told_to(index)
+      answers = @answers[index]
+      pretend, _told, begins = answers
+      holds = @handlers[index]
+      [answers, pretend ? holds.each_index.map { |i| (pretend.records.include?(i) ? begins : holds)[i] }.freeze : holds]
     end
 
     def extern(symbol, decl, args)

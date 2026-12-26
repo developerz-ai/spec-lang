@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Tasks that lose answers and are tried again, in shops drawn from a seed. `src/bin/hunt-tries --help`.
+exec "$(dirname "$0")/../../scripts/setup/bun" hunt/tries/run.ts "$@"

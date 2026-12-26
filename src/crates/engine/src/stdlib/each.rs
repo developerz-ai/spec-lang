@@ -7,7 +7,7 @@
 use super::seq::Seq;
 use crate::display::show;
 use crate::error::{Halt, Halted};
-use crate::eval::{Env, Flow, runtime};
+use crate::eval::{Env, Flow, runtime, too_large};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
@@ -157,7 +157,7 @@ impl<'p> Interp<'p> {
                 for x in items {
                     match f(self, x)? {
                         Value::List(ys) => {
-                            room::cost(out.len() + ys.len(), false).map_err(|why| runtime(span, why))?;
+                            room::cost(out.len() + ys.len(), false).map_err(|why| too_large(span, why))?;
                             out.extend(ys.iter().cloned());
                         }
                         other => {

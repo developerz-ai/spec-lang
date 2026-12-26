@@ -38,6 +38,12 @@ impl LabelSet {
         LabelSet { pii: self.pii || other.pii, secret: self.secret || other.secret }
     }
 
+    /// What is in both.
+    #[must_use]
+    pub fn meet(self, other: LabelSet) -> LabelSet {
+        LabelSet { pii: self.pii && other.pii, secret: self.secret && other.secret }
+    }
+
     #[must_use]
     pub fn without(self, other: LabelSet) -> LabelSet {
         LabelSet { pii: self.pii && !other.pii, secret: self.secret && !other.secret }
@@ -102,6 +108,11 @@ impl Program {
     pub fn labels_of(&self, on: &[Label], ty: &Ty) -> LabelSet {
         let named = self.named_in(ty);
         named.into_iter().fold(LabelSet::of(on), |out, t| out.join(LabelSet::of(&self.ty(t).info.labels)))
+    }
+
+    /// The labels of what a parameter gets, as far as its declaration says: those written there, and those of its default.
+    pub fn labels_of_param(&self, x: &Param) -> LabelSet {
+        self.labels_of(&x.labels, &x.ty).join(x.by_default)
     }
 
     /// Every claim that a value of `ty` is held to, but for those of a record's fields.

@@ -42,6 +42,11 @@ impl How {
         }
     }
 
+    /// A limit ended it.
+    pub(super) fn is_at_a_limit(&self) -> bool {
+        matches!(self, How::Stopped(d) if d.limit.is_some())
+    }
+
     /// Whether two breaks are the same one, for whoever makes a counterexample smaller.
     pub(super) fn is_like(&self, other: &How) -> bool {
         match (self, other) {

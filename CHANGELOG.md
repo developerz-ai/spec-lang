@@ -4,57 +4,78 @@ What changes for whoever writes a program, builds one or reads what the tools sa
 
 ## [1.0.0] - unreleased
 
-The first release of a programming language for AI authors: write rules, tests and laws, see what breaks them before anything is built, and let the compiler print the software. [What runs](https://github.com/developerz-ai/spec-lang/blob/main/docs/idea/README.md#what-runs) says it form by form, each with the program that shows it. What 1.x promises begins with this version.
+spec-lang is a programming language for AI authors, and an instant feedback loop. The author writes logic: types with claims, rules, tests, and laws, which say what must always hold. An interpreter runs all of it in memory after every change, so a mistake is caught before there is software: nothing is compiled, started or installed for it. What holds, the compiler prints as a project in Rust, TypeScript, Ruby or C++.
+
+A test asks what somebody thought of. A law is asked after every step of random sequences of calls, and finds the case nobody wrote: in a program that moves money, an account that pays itself. The report has the two calls that break the law, the same as a test to keep, and the line that mends the rule, tried on every check. In the [to-do app](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/pocs/todo-app/README.md) a counter that does not move is told 7 ms after the save, and a value of the wrong type after 5 ms: one small app, on a runner of GitHub with four threads, medians of three ([how it was measured](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/scripts/loop/README.md)).
+
+**What you can do with it**
+
+- **Write** the rules of a program with orders, money, deadlines, access, retries or crashes, by the names of its parts, and call them at once, without a build.
+- **Check** them after every change, without a database, a network or a container; and prove a claim or a law for every input, where the prover finds how.
+- **Change** them safely: see what two versions do differently by the smallest input that shows it, and what a change makes weaker before it goes in.
+- **Print** a command-line app, a server or a small game, with a `bin/build` and a `bin/check` of its own, and give it to people. It answers each call as the interpreter does.
+- **Work with an agent**, through a plugin, an MCP server or `--json`, or in an editor, through a language server.
+
+**What is promised.** A program that uses only the core and the library `cli` keeps its meaning through every later 1.x, in the interpreter and in each printed language. The grammar, the codes of messages, the commands, the keys of `--json` and the store file of a printed app stay too. The other libraries, `game` and `http` among them, may change in a minor version, and a later version may find an old mistake with other draws. [Stability](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/docs/STABILITY.md) has the whole list, and what may move.
+
+**What it does not do.** Nothing is printed for a database or a phone; web pages, jobs, storage and payments can be checked and have no runtime. Libraries of other people have no registry. `test` samples: a green run is no proof. `prove` leaves loops, `Float` and bytes open. Printed code is slower than what a person would write by hand, and on Windows it runs in WSL 2 only. Whether a model writes better software with it than with the same ideas in TypeScript has not been measured. The rest is under Limits, below.
+
+**How to begin**, on Linux and macOS:
+
+```bash
+curl -fsSL https://github.com/developerz-ai/spec-lang/releases/latest/download/install.sh | sh
+spec-lang init hello && cd hello
+spec-lang test          # green; `init` has said which line to take out, and then a law breaks
+spec-lang explain 1     # the first of ten short lessons
+```
+
+In PowerShell the first line is `irm https://github.com/developerz-ai/spec-lang/releases/latest/download/install.ps1 | iex`. In Claude Code, `/plugin install spec-lang --marketplace developerz-ai/spec-lang` gives an agent the language, the tools and a test after each change.
 
 ### Added
 
-- **The language**: types with claims, functions, rules that are atomic, state, tests, laws over random sequences of calls, properties, tasks that wait and are tried again, events, flows, access rules, and kinds and notes that a library adds. It is on [one page](https://github.com/developerz-ai/spec-lang/blob/main/docs/idea/01-language-card.md).
-- **`spec-lang test`** checks a program and runs its examples, tests and laws in an interpreter: nothing is built, started or installed for it. A law that breaks comes with a short run of calls that breaks it, as a test to keep.
-- **Commands to write with**: `init`, `run`, `repl`, `edit` by the names of a program's parts, `diff` and `edges` by what a program does, `fill` for the short bodies that a hole can have, `laws` for what was always true of the program and stands nowhere, `story`, `ask`, `retrace` of what an app wrote down, `view`, `explain`, `fmt`, `bench`, `doctor`.
-- **`spec-lang land`** says whether a change may go in: its checks pass, and what it guarantees less than before is listed with an input that shows it, unless a commit says why.
-- **`spec-lang prove`**: claims of types, operations, indexes, contracts and laws, for every input and not only the drawn ones. A small kernel checks each proof; what is wrong comes as a call that breaks it, and the rest is said to be open.
-- **`spec-lang build`** prints the software: Rust, TypeScript, Ruby and C++, each as a project with a `bin/build` and a `bin/check` of its own. A form that a language cannot take is refused with `E-UNSUPPORTED` and its place. Of an app that keeps nothing between two runs it says which states are forgotten, and the note that would keep them.
-- **Libraries**: `cli`, and `game` with `raylib`, in all four languages; `http`, a server that answers with the rules of a program and `http.call`, by which a task asks another machine, in all four languages. The others (web pages, jobs, storage, payments, science and more) are there to check and test with, and have no runtime yet.
-- **For agents and editors**: `spec-lang mcp`; `spec-lang lsp`, with edits that mend a mistake and the run that breaks a law as a story; a VS Code extension with a test explorer, coverage and diagrams; a tree-sitter grammar, and what Neovim, Helix and Zed need for it.
-- **To install**: a program without dependencies for Linux, macOS and Windows, by `install.sh`, `install.ps1`, `cargo binstall --git` or the action for GitHub workflows, with the licences of what it holds, sums, an SBOM and a signed statement of which workflow built each file. The one for Linux runs on every distribution and is as fast as one built on yours.
+- **The language**, on [one page](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/docs/idea/01-language-card.md): types with claims, functions, rules that happen whole or not at all, state, tests, laws over random sequences of calls and over values, tasks that wait and are tried again, events, timers, flows with deadlines, access rules, units, money and dates, and the kinds and notes that a library adds. What is missing is refused with a code and its place, never guessed. [What runs](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/docs/idea/README.md#what-runs) goes through it form by form, each with the program that shows it.
+- **`spec-lang test`** checks the program and runs its examples, tests and laws. One run says every wrong name and type, the first thing first; what passed runs again only when something it reads has changed, and `--watch` does so at every save. A law that breaks comes with the shortest run found that breaks it. Where a task calls the outside, replies are lost, machines crash and calls come twice without a test that says so. The same seed gives the same answer.
+- **Checks are checked too.** One that can say nothing, as `assert n == n` or a `@guard` that lets everybody in, is an error. `--mutate` plants small mistakes and names those that no check notices; `--coverage` names the ways that none went.
+- **To write with**: `init`; `run` and `repl` for a call without a build; `edit`, a change by the names of the parts, with what it broke; `fill`, the short bodies that the checks leave for a hole; `edges`, the inputs beside each guard; `laws`, what was always true and stands nowhere; `ask`, what no check can decide, as a question to a person; `fmt`.
+- **To read with**: `story`, a check in plain words for whoever approves and reads no code; `view`, a declaration with what checks it, as text or a diagram; `explain`, each word, each message and ten lessons; `diff`, what two versions do differently, by the smallest input that shows it.
+- **`spec-lang land`** says whether a change may go in: every check passes, and what is weaker than before is named with an input that shows it, unless a commit says why. What it only asks to be looked at, as a new way round a guard, ends with 0. `init --ci github` writes a workflow that runs `fmt --check` and `test` on each pull request, and not `land`.
+- **`spec-lang prove`** proves claims of types, operations, indexes, contracts and laws for every input, where it finds how; the rest it calls `unknown`. A small kernel checks each proof, and runs are held against it. What is wrong comes as a call that breaks it. What a proof leans on is named, and so is what nobody looked into. A ledger in the project keeps what is proven, and says what a change has lost.
+- **`spec-lang build`** prints a program as Rust, TypeScript on Bun, Ruby and C++. The project has the tests and laws of the program with it, a `bin/test` that is red when one fails, and a `bin/check` that is red when one is gone. One in Rust builds with the versions of its `Cargo.lock` or not at all. Every program of [the corpus](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/src/corpus/README.md) and every [proof of concept](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/README.md#proofs-of-concept) is run in the interpreter and in the four languages, and the answers are compared. A form that a language cannot take is refused with its place.
+- **Apps**: a command line, a game in a window over raylib, and a server that keeps its data in a file and answers by the rules of the program, in all four languages. A task can ask another machine over TLS, again after a loss, with a key by which the other side knows the request; a task that the next try would do otherwise, so that somebody pays twice or never, is refused, as far as the text shows it. A secret over plain `http://` and a header line that the text of another one makes are refused. `retrace` makes the calls that an app wrote down again, and says which law they break.
+- **[Libraries](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/libs/README.md)** for web pages, jobs, storage, payments, science, control and more, to check and test with. What in them needs a world outside has no runtime yet, and an app that comes to it is refused.
+- **For agents**: `spec-lang mcp`, answers as `--json`, a [plugin](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/plugins/spec-lang/README.md) for Claude Code and a skill for the others.
+- **For editors**: `spec-lang lsp`, with edits that mend a mistake and the run that breaks a law as a story; a VS Code extension with a test explorer, coverage and diagrams; a tree-sitter grammar, and what Neovim, Helix and Zed need for it.
+- **To install**: one program without dependencies for Linux and macOS, on x86-64 and arm64, and for Windows on x86-64; by the installers above, `cargo binstall --git`, npm (`npx @developerz.ai/spec-lang init hello`) or an action for GitHub workflows. Each release has the licences of what it holds, sums, an SBOM and a signed statement of which workflow built each file.
 
-### Fixed
+### What it takes
 
-- **`spec-lang prove` could call a false law or promise `proven`**, in every build so far, where no drawn run came to the mistake. The programs it could be wrong about:
-  - A function value that is kept in a name, a list or a map, or given to a function, writes a state, and is called in a loop, for each member of a list, in the condition of a `while`, before a failure that is handled, or by a `@pre` or `@post`. Also a rule that is called in the condition of a `while`. A claim inside such a function was shown for its first call only.
-  - A function asks a library twice, and the two answers were taken to be one.
-  - A call or a law is stopped on its way: by a promise that the default of a parameter breaks, or by a range of more than ten million numbers that is made a list.
-  - A type has no value at all, as `Int where self > 3 and self < 2`: whatever stands beside a call that promises one, or beside a law with a parameter of it, was called proven.
-  - The law leans on another one, which a rule of another module or the deadline of a flow breaks.
-  - Private rules that call only each other, and that nobody else calls yet, write what the law reads. `spec-lang test` did not begin a trace behind them either; both do now.
-  - `fits` of `xs.sum()` said nothing of the sums on the way to it.
-  - A function reads a state with an `@access`, and its promise leans on a `where` about all the rows, as `self.size >= 1`: whoever asks sees only some of them. It is now proven for these too, or the report says over whose rows it is not.
+| To | Takes |
+|---|---|
+| run `spec-lang` | nothing else: Linux or macOS on x86-64 or arm64, or Windows on x86-64 |
+| print C++ | `clang-format` |
+| build what it prints | one of Rust 1.89, Bun 1.4, Ruby 4.0, or CMake 3.28 with g++ 13 or clang 19, each or newer; `spec-lang doctor` says which of them a machine has |
+| run what it prints | Linux or macOS, or WSL 2 on Windows |
 
-  A call that runs out of room is no part of any proof, and the report says so now: numbers of 128 bits, 64 MiB of text, ten million items. No proof of an earlier build counts any more: `spec-lang prove --check` refuses its `spec-lang.ledger`, and `spec-lang prove` writes it anew.
-- **`spec-lang prove` names what a proof does not cover, wherever the proof stands.** One that leans on a promise which is not proven, or which a `foreign` body makes, says which, and the ledger's row of a law says who else writes the states it speaks of. The ledger is format 3 for it; `spec-lang prove` writes one of format 2 anew.
-- **`spec-lang prove` said "0 pieces not looked into" where it had not looked.** A `@pre` or the type of an argument that is owed by an event, a timer, a user, the arm of a handler or a question of an `@access` is named now, and so are a `machine` body, a `foreign` one, the arms of a handler and a generic function that nothing calls; in the text, in `--json` and in the ledger. A rule that writes rows with an `@access` is held to what it asks of its callers.
-- **A proof that leans on a promise which a call breaks is not called `proven` any more**, but `unknown`, with the promise. And where a row is there and an `@access` may refuse the write, the report says so.
-- **`spec-lang prove` says what the ledger loses**: each claim that stood there as proven and is not any more, and why. A ledger of a later version stays as it is, and a key that nobody knows is refused.
-- **`spec-lang prove` runs every branch it can.** It asks its own search for inputs that lead where no drawn run came, holds a run against the proof there, and breaks claims that way which it used to leave open: a date before the first day of the calendar, a factorial that no longer fits. The report counts the branches that no run came to. A run that breaks a claim with a proof was overlooked where a part of the declaration was not looked into; now it counts, and the claim is not proven.
-- **A law with a parameter that has no value turned the laws beside it red.** `spec-lang test` said `E-GEN` of each of them and had tried none. Now the law that asks for the value is red, and the others are tried.
-- **`spec-lang prove` called itself wrong where a program was right**: `E-PROVE-UNSOUND`, and claims without the proof that they have, where a rule has a loop and a run failed at something else with the same error: a write that an `@access` refuses, a `fail` of the text, an operation in a function that it calls. In a large rule, or with a small `--budget`, also where one of its claims was not looked into.
-- **`spec-lang prove` ran a function that never ends twenty times as often as it was asked to**, each time to the last step it allows.
-- **Printed Ruby could read a state called `it` as `nil`**, in a block without parameters: a wrong answer, with nothing said. Other words that one of the four languages keeps for itself (`async`, `BEGIN`, `_1`, `SIGTERM` and more) did not build or load. Each of them is a name now, in every place that takes one. Print such a program again.
-- **`bin/test` of a printed TypeScript or C++ project ended with 0 when a check failed.** Whoever has it in a CI has been green whatever was wrong: print the project again. In all four languages it ends with 1 now when a check fails, or meets a hole (`?name`), which Ruby let pass too. In TypeScript the line of a check that did not pass says why. `bin/check` of an app was red for a check that failed all along.
-- **A printed server could be stopped from outside, or held for minutes, by one request or a few**: a body of many names, a variant with a value it does not have, large bodies at the same time, a connection that stays silent; in Ruby and TypeScript a store that could not be written ended it too. Print a server again that an earlier build has printed. The log of calls (`<BIN>_LOG`) could be read by other users of the machine, and the lock files of a store be held by them: new ones are their owner's alone, and one that is there keeps its mode, so `chmod 600` it, or delete it while the app does not run. An app that was killed while it wrote its store left a copy of it, `<store>.<pid>.tmp`; the first write of one that is printed again removes those. An app in C++ wrote the keys of its TLS connections to the file that `SSLKEYLOGFILE` names, and does not any more.
-- **A type took over the labels of what its `decode` gives.** Logs and reports hid values that nobody had marked as private. The other way round, a marked value that is shown, was looked for and not found.
-- **A default could read a state behind a name that it binds itself**, as in `fn left(n: Int = sold.filter(it > 0).size)`, though one that reads a state is refused, `E-EFFECT-KIND`. Now this one is, too: ask the state in the body, or name another parameter in the default.
-- **`spec-lang test` ended with a stack overflow** where a `fn` reads rows whose own `@access` asks that `fn`. An `@access` is asked of all the rows there too now, as in what is printed. A `fn` that can only be answered by asking itself is `E-DECL-CYCLE`.
-- **`edges`, `laws`, `test --coverage` and a warning could answer otherwise the next time**, or with another number of threads. The same question has the same answer.
-- **Tasks that start or await each other for ever** had no answer. After 100,000 turns that follow one call the run ends and names them.
-- **A pretend changes only what it remembers itself.** One that wrote a `state` of the program is refused with `E-STATE-FOREIGN`: no law knew of that write.
-- **`spec-lang test` ruled out starts by a law that time breaks**: a law about a record that a deadline moves says where the traces of another law start only if time passes in its own.
+### Limits
 
-### Known gaps
+- A law is asked of 200 random sequences of up to 40 calls, unless told otherwise. A mistake that needs several calls in one order, or one moment to the nanosecond, can stay unseen.
+- `prove` leaves open what a loop keeps from round to round, claims on `Float` and bytes, and laws about a sequence as a whole. A proof speaks of runs that do not run out of room: numbers of 128 bits, texts of 64 MiB, collections of ten million items.
+- A printed server speaks HTTP/1.1 without TLS and does not count who asks how often: put a proxy in front of it. It serves no files, streams or websockets.
+- The data of a printed app is one file, written whole at each change. A number past 2^53 in it is refused.
+- That file fits only the version of the app that wrote it. With a state more, less or under another name, or a field more in a record, the next version stops and leaves the file as it is; [by hand](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/libs/cli/real/README.md#an-old-file-and-a-new-version) the data can be moved.
+- An app takes no key or address from `env` or a file of settings, reads no JSON but the fields that the program names, and cannot be asked for the signature of a request that comes in.
+- What the check of repeated tries does not see is named in [decision 023](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/docs/decisions/023-a-call-is-known-by-its-number.md): where money moves, give the call a key of its own.
+- Printed code is not optimised, but that `xs = xs + [x]` on a list of a body is a push in all four languages; [the to-do app](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/pocs/todo-app/README.md#results) has the measurement beside hand-written programs.
+- A library of somebody else is a folder in `libs/`, and no lock file pins it.
+- Nobody has run the extension for Zed. The one for VS Code installs from the file of the release, the others from a checkout.
 
-- A printed app refuses a number past 2^53 in its store file.
-- Printed code is slower than what a person would write by hand; [the to-do app](https://github.com/developerz-ai/spec-lang/blob/main/pocs/todo-app/README.md) has the measurement.
-- `prove` leaves open what a loop keeps from round to round, and claims on `Float` and bytes.
-- Nobody has run the extension for Zed.
+### If you have built spec-lang from the source before
+
+- Print your apps again. Earlier ones could be stopped or held up by a single request to their server, kept a green `bin/check` where a check had been taken out, and in Ruby read a state called `it` as empty.
+- A task with `@retry` or `@idempotent` can be `E-OPEN` now; the message says why, and what to write. Look at what such an app has charged: a key made of `random.token()` or `now()` was another one in each try.
+- The file of an app with timers, deadlines or runs has names now where it had places, and one of an earlier build is `unreadable`: finish its runs with the old app, then put `"due_next":[]` there. The keys of its calls change once, too.
+- Run `spec-lang prove` anew. No proof of an earlier build counts: some were wrong, and `prove --check` refuses their ledger.
+- The log of calls (`<BIN>_LOG`) and the lock files of a store were readable by other users of the machine. New ones are their owner's alone; `chmod 600` those that are there.
+- Whoever renamed a `fn`, a rule or a law inside a type in an editor looks at `moves` in `spec-lang.lock`: each line is the name today and the first one.
 
 [1.0.0]: https://github.com/developerz-ai/spec-lang/releases/tag/v1.0.0

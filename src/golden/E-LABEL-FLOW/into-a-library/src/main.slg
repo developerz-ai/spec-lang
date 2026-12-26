@@ -1,0 +1,56 @@
+// A library shows what it gets: the mistake is the argument here, not the line of the library that shows it.
+use post;
+
+type User(name: Text, @secret key: Text, @pii mail: Text = "");
+state users: Map[Int, User];
+
+@fails(Missing)
+@uses(users.read, post.sent.write)
+rule tells(no: Int) = {
+  post.send(users[no].key);             //~ E-LABEL-FLOW
+  post.send(post.twice(users[no].key)); //~ E-LABEL-FLOW E-LABEL-FLOW
+  post.send(users[no].name, key: users[no].key);
+}
+
+// What is in the value goes with it, though only the program knows that there is something in it.
+@fails(Missing)
+@uses(users.read)
+fn whole(no: Int) -> Int = post.shown(users[no]).size; //~ E-LABEL-FLOW
+
+@fails(Missing)
+@uses(users.read)
+fn itself(no: Int) -> Int = post.shown(users[no].key).size; //~ E-LABEL-FLOW
+
+// `many` looks at how many there are and at none of them. The calls that are right are not told beside the one that is not.
+@uses(users.read)
+fn how_many(no: Int) -> Int = post.many([1, 2].filter(it < users[no].key.size)).size; //~ E-LABEL-FLOW
+
+@uses(users.read)
+fn all_of_them() -> Int = post.many(users.values).size + post.many([users.values]).size;
+
+// By another function of the library: `both` shows its first argument, and says how many the second one has.
+@fails(Missing)
+@uses(users.read)
+fn two(no: Int) -> Int = post.both(users[no], all: users.values).size; //~ E-LABEL-FLOW
+
+@fails(Missing)
+@uses(users.read)
+fn none(no: Int) -> Int = post.both(users[no].name, all: [users[no].name]).size;
+
+// Two that are wrong, each for a label of its own, and one between them that is right.
+@fails(Missing)
+@uses(users.read, post.knocks.write)
+rule counts(no: Int) = {
+  post.count([1, 2].filter(it < users[no].mail.size)); //~ E-LABEL-FLOW
+  post.count([1, 2].filter(it < users.size));
+  post.count([1, 2].filter(it < users[no].key.size)); //~ E-LABEL-FLOW
+}
+
+// That the library is called says something too.
+@fails(Missing)
+@uses(users.read, post.knocks.write)
+rule knows(no: Int, guess: Text) = {
+  if users[no].key == guess {
+    post.knock(); //~ E-LABEL-FLOW
+  }
+}

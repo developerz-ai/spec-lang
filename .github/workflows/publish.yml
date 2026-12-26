@@ -1,6 +1,6 @@
 # A release that a person has published goes on to npm and to the Homebrew tap, each only once the owner has switched it on:
 #
-#   npm   the variable PUBLISH_NPM is `true`, and npm trusts this workflow for each package (npmjs.com, Trusted publishing)
+#   npm   the variable PUBLISH_NPM is `true`, and npm trusts this workflow for each package (`npm trust`)
 #   tap   the variable HOMEBREW_TAP names the repository, like `developerz-ai/homebrew-tap`, and the secret HOMEBREW_TAP_KEY is
 #         a deploy key that may write to it
 #
@@ -24,7 +24,7 @@ env:
 jobs:
   npm:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 60 # npm takes minutes until it serves what it took, and the script waits for it twice
     environment: npm
     permissions:
       contents: read
@@ -33,13 +33,20 @@ jobs:
       - if: vars.PUBLISH_NPM != 'true'
         run: echo "::notice title=not published to npm::The variable PUBLISH_NPM is not true. scripts/release/README.md, npm."
       - if: vars.PUBLISH_NPM == 'true'
-        run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.tgz'
-          for package in *.tgz; do
-            gh attestation verify "$package" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
-          done
-          # What it depends on first: whoever installs it in between would get no program.
-          for package in spec-lang-*-*-*.tgz "spec-lang-${TAG#v}.tgz"; do npm publish "./$package" --access public --provenance; done
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # To publish without a password takes npm 11.5.1, and the npm of the machine is older. No `registry-url`: what it writes
+      # goes before that way.
+      - if: vars.PUBLISH_NPM == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - if: vars.PUBLISH_NPM == 'true'
+        run: scripts/release/publish-npm.sh "$TAG"
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
 
   tap:
     runs-on: ubuntu-24.04

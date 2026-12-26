@@ -3,6 +3,7 @@
 //! whether or not any run shows it.
 
 use super::pair::{Pairs, Which};
+use spec_lang_check::effects::{Effects, infer};
 use spec_lang_ir::entries::Named;
 use spec_lang_ir::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,6 +119,76 @@ pub(super) fn said(pairs: &Pairs<'_>, [old, new]: [DeclRef; 2]) -> Vec<String> {
     }
     if let (Some(old), Some(new)) = (&old.fails, &new.fails) {
         out.extend(others(old, new, ["may fail", "too"], ["fails", "no more"]));
+    }
+    out
+}
+
+/// What the bodies of both programs do.
+pub(crate) struct Done([(Vec<Effects>, Vec<Effects>); 2]);
+
+impl Done {
+    pub(crate) fn of(pairs: &Pairs<'_>) -> Done {
+        Done([Which::Old, Which::New].map(|w| infer(pairs.program(w))))
+    }
+
+    /// What `d` may use: what its note says, else what its body does. Who writes a state may read it.
+    fn uses(&self, pairs: &Pairs<'_>, which: Which, d: DeclRef) -> BTreeSet<String> {
+        let (p, (fns, rules)) = (pairs.program(which), &self.0[which.i()]);
+        let Some(notes) = notes(p, d) else { return BTreeSet::new() };
+        let done = match d {
+            DeclRef::Fn(f) => fns.get(f.index()),
+            DeclRef::Rule(r) => rules.get(r.index()),
+            _ => None,
+        };
+        let labels: BTreeSet<String> = if notes.uses.is_empty() {
+            done.map(|e| e.labels(p, notes.info.module)).unwrap_or_default()
+        } else {
+            let label =
+                |text: &String| notes.entries.iter().find(|n| n.text == *text).map_or(text, |n| &n.label).clone();
+            notes.uses.iter().map(label).collect()
+        };
+        let named = labels.iter().map(|label| match label.rsplit_once('.') {
+            Some((what, effect)) => format!("{}.{effect}", now(pairs, which, notes.info.module, what)),
+            None => label.clone(),
+        });
+        let mut out: BTreeSet<String> = named.collect();
+        let read: Vec<String> =
+            out.iter().filter_map(|label| Some(format!("{}.read", label.strip_suffix(".write")?))).collect();
+        out.extend(read);
+        out
+    }
+}
+
+/// What the new one may do that the old one might not: use something else, write more of a state, fail otherwise.
+pub(crate) fn wider(pairs: &Pairs<'_>, done: &Done, [old, new]: [DeclRef; 2]) -> Vec<String> {
+    let (was, is) = (done.uses(pairs, Which::Old, old), done.uses(pairs, Which::New, new));
+    let more: Vec<&String> = is.difference(&was).collect();
+    // Whoever writes a state now reads it too, and that is said once.
+    let is_said = |label: &&String| {
+        let writes = label.strip_suffix(".read").map(|state| format!("{state}.write"));
+        !writes.is_some_and(|writes| more.contains(&&writes))
+    };
+    let new_ones: Vec<&String> = more.iter().copied().filter(|label| is_said(label)).collect();
+    let mut out = Vec::new();
+    out.extend((!new_ones.is_empty()).then(|| format!("uses {} too", listed(new_ones))));
+    let (old, new) = (Promise::of(pairs, Which::Old, old), Promise::of(pairs, Which::New, new));
+    if let (Some(old), Some(new)) = (&old.uses, &new.uses) {
+        for (state, entries) in &new.writes {
+            let is_more = match (old.writes.get(state), entries) {
+                (Some(Some(was)), Some(now)) => !now.is_subset(was),
+                (Some(Some(_)), None) => true,
+                _ => false,
+            };
+            out.extend(wrote(state, old.writes.get(state), Some(entries)).filter(|_| is_more));
+        }
+    }
+    if let (Some(old), Some(new)) = (&old.fails, &new.fails) {
+        out.extend(
+            others(old, new, ["may fail", "too"], ["fails", "no more"])
+                .into_iter()
+                .filter(|_| !new.is_subset(old))
+                .take(1),
+        );
     }
     out
 }

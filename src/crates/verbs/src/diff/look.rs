@@ -3,9 +3,10 @@
 
 use super::ask::{Apart, Asked, Asks, Call, Case, Duo, ENOUGH, drawn_of, pretends};
 use super::carry::Lost;
+use super::limits::{self, limits, of_one, sizes, written};
 use super::pair::Which;
 use super::smaller::smallest;
-use crate::gave::{Gave, Kind};
+use crate::gave::{Gave, Kind, lets_in, shuts_out};
 use crate::less::less;
 use spec_lang_engine::{Interp, Value};
 use spec_lang_ir::laws::called;
@@ -40,6 +41,8 @@ pub(super) struct Looked {
     /// How many of them said nothing, and why the first did not.
     pub(super) silent: u32,
     pub(super) why: Option<String>,
+    /// They part by a state or a field that only one of the two has.
+    pub(super) beyond: bool,
 }
 
 /// Makes two lists of declarations lean the draws of both programs: what one is written with is worth trying on the
@@ -148,11 +151,45 @@ pub(super) fn look(duo: &mut Duo<'_>, d: [DeclRef; 2], name: &str, most: usize, 
             let mut rng = Rng::new(seed_for(cfg.seed, &format!("diff {name}"), u64::from(i)));
             seen.put(duo, drawn(duo, d, &ground, i, &mut rng, cfg));
         }
-        if !seen.found.is_empty() {
+        // Who is refused now is found sooner than who gets in, and tells nothing of the others.
+        let is_one_way = seen.found.keys().any(shuts_out) && !seen.found.keys().any(lets_in);
+        if !seen.found.is_empty() && !is_one_way {
             break;
         }
     }
+    if seen.found.is_empty() {
+        sized(duo, d, &mut Rng::new(seed_for(cfg.seed, &format!("size {name}"), 0)), &mut seen);
+    }
     Looked { found: shown(duo, seen.found.into_values().collect(), most), ..seen.looked }
+}
+
+/// Calls with a text or a list that has as many characters or items as a limit says, one less and one more. What is drawn
+/// is never as long. Each is asked before the next is made: a program may have a thousand limits, each of a long text.
+fn sized(duo: &Duo<'_>, d: [DeclRef; 2], rng: &mut Rng, seen: &mut Seen) {
+    let all = limits(duo, d);
+    // Where both have the same, they may still hold different things against them.
+    let one = of_one(&all);
+    let sizes = sizes(&if one.is_empty() { written(&all[1]) } else { one });
+    let (side, to) = (Which::New, d[1]);
+    let params = drawn_of(duo.pairs.program(side), to).unwrap_or_default();
+    if sizes.is_empty() || matches!(to, DeclRef::Law(_)) {
+        return;
+    }
+    let until = duo.spent() + ENOUGH;
+    let places: Vec<_> = params.iter().map(|x| duo.samplers[side.i()].place(x)).collect();
+    for i in 0..params.len() {
+        for n in sizes.iter().take_while(|_| duo.spent() < until) {
+            let drawn = duo.interp(side).and_then(|mut it| {
+                let all = duo.samplers[side.i()].values(&mut it, rng, params[i].span, &places);
+                all.map_err(|d| Lost(d.message))
+            });
+            let Some(mut args) = drawn.ok() else { continue };
+            let Some(arg) = limits::sized(&args[i], *n) else { continue };
+            args[i] = arg;
+            let asks = Asks::Call(Call { to, args: known(duo, side, to, args) });
+            seen.put(duo, Ok(Case { side, given: Vec::new(), world: None, before: Vec::new(), now: 0, asks }));
+        }
+    }
 }
 
 /// What the questions came to so far: of each kind of difference the first, or the first after calls.
@@ -169,6 +206,14 @@ impl Seen {
             Ok((Asked::Same, _)) => return,
             Ok((Asked::Apart(apart), case)) => {
                 let kinds = apart.kinds();
+                // What a new parameter is there for is no difference, but where it lets somebody in; nor what a new state
+                // or a new field is, but where who passed is refused or the other way round.
+                let (is_new, goes_beyond) = (duo.gives_more(&case), duo.goes_beyond(&case));
+                let is_told = lets_in(&kinds) || !is_new && (shuts_out(&kinds) || !goes_beyond);
+                self.looked.beyond |= goes_beyond;
+                if !is_told {
+                    return;
+                }
                 // Where calls lead there, somebody can get there.
                 if self.found.get(&kinds).is_none_or(|f| f.case.world.is_some() && case.world.is_none()) {
                     self.found.insert(kinds, Found { case, apart: *apart });
@@ -290,13 +335,17 @@ fn drawn(duo: &Duo<'_>, d: [DeclRef; 2], ground: &Ground, i: u32, rng: &mut Rng,
             before.extend(next(duo, &mut it, side, &ground.callable[side.i()], rng)?);
         }
     } else if ground.has_world {
-        let of_a_law = matches!(d, DeclRef::Law(_));
-        let drawn = if of_a_law { sampler.any_world(rng).map(Some) } else { sampler.world(rng) };
+        let drawn = if duo.pairs.asks_of_any(matches!(d, DeclRef::Law(_))) {
+            sampler.any_world(rng).map(Some)
+        } else {
+            sampler.world(rng)
+        };
         let drawn = drawn.map_err(|d| Lost(d.message))?;
         let mut drawn = drawn.ok_or_else(|| Lost("the laws leave no drawn world".into()))?;
-        // What only this program keeps, the other knows nothing of.
+        // What only this program keeps, the other knows nothing of. A law would ask of it, and a call may be let in by it.
+        let is_law = matches!(d, DeclRef::Law(_));
         for (i, (slot, initial)) in (0..).zip(drawn.states.iter_mut().zip(&it.world.states)) {
-            if duo.pairs.state(side, StateId(i)).is_none() {
+            if duo.pairs.state(side, StateId(i)).is_none() && (is_law || rng.chance(1, 2)) {
                 *slot = initial.clone();
             }
         }
@@ -308,7 +357,7 @@ fn drawn(duo: &Duo<'_>, d: [DeclRef; 2], ground: &Ground, i: u32, rng: &mut Rng,
         let (mut own, at) = (duo.interp(side)?, p.info(d).name_span);
         own.world = it.world.clone();
         let all = sampler.values(&mut own, rng, at, &places).map_err(|d| Lost(d.message))?;
-        Ok(known(duo, side, d, all))
+        Ok(all)
     };
     // Half of what reads the clock is asked at another time than the beginning.
     if let Some(times) = ground.times.as_ref().filter(|_| rng.chance(1, 2)) {
@@ -323,9 +372,20 @@ fn drawn(duo: &Duo<'_>, d: [DeclRef; 2], ground: &Ground, i: u32, rng: &mut Rng,
         for _ in 0..rng.below(TRACE + 1) {
             calls.extend(next(duo, &mut it, side, &both, rng)?);
         }
-        Asks::Law { law, calls, others: values(&it, rng)? }
+        Asks::Law { law, calls, others: known(duo, side, d, values(&it, rng)?) }
     } else {
-        Asks::Call(Call { to: d, args: values(&it, rng)? })
+        let all = values(&it, rng)?;
+        let is_more = |i: usize| side == Which::New && !duo.has_place(side, d, i);
+        // Nobody who called before gives what is new, and whoever does may get past what refused them.
+        let args: Vec<Option<Value>> = if (0..all.len()).any(is_more) && rng.chance(1, 2) {
+            all.into_iter().map(Some).collect()
+        } else {
+            known(duo, side, d, all)
+        };
+        // Who gives nothing gets something else.
+        let is_left = |i: usize, rng: &mut Rng| duo.has_another_default(side, d, i) && rng.chance(1, 2);
+        let args = args.into_iter().enumerate().map(|(i, v)| if is_left(i, rng) { None } else { v }).collect();
+        Asks::Call(Call { to: d, args })
     };
     Ok(Case { side, given, world, before, now, asks })
 }

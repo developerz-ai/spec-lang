@@ -1,0 +1,78 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does): what whoever is refused reads.
+bin refusals
+store .refusals.json
+app rust RefusalsRust
+app ts RefusalsBun
+app ruby RefusalsRuby
+app cpp RefusalsCpp
+
+# case: a refusal says its sentence, and the log of the calls the name alone
+& REFUSALS_LOG=calls.log
+$ ["leave","2"]
+! error: NotPaid: ticket 2 is not paid
+? 1
++ {"world":{"version":1,"paid":[]}}
++ {"rule":"refusals.leave","args":{"no":2},"fails":"NotPaid","from":"cbf29ce484222325"}
+= absent
+$ ["pay","2"]
++ {"rule":"refusals.pay","args":{"no":2},"ok":null,"from":"cbf29ce484222325"}
+= {"version":1,"paid":[2]}
+$ ["leave","2"]
++ {"rule":"refusals.leave","args":{"no":2},"ok":null,"from":"510b622b5a064416"}
+
+# case: values of every kind stand in it as in a text of the program
+$ ["buy","5.00EUR"]
+! error: Short: 5.00EUR short, none, Small
+? 1
+$ ["buy","19.99EUR","--near","3"]
+! error: Short: 19.99EUR short, Some(3), Of(3)
+? 1
+$ ["fill","41"]
+! error: Full: 41 of 40, it is late
+? 1
+$ ["fill","3","--most","2"]
+! error: Full: 3 of 2, it is small
+? 1
+$ ["sit","2026-12-25","--names","b","--names","a"]
+! error: Held: row 2, seat 7 until 2026-12-25, first by a
+? 1
+
+# case: a control character begins no line and moves nothing on the screen
+$ ["say","a\nb\tc\r\u001b[2Jd\u007f\u0085\u009b2Je"]
+! error: Said: nobody says a\nb\tc\u{D}\u{1B}[2Jd\u{7F}\u{85}\u{9B}2Je
+? 1
+$ ["say","1\u202e2\u2028\u20293\u2066\u200f4\u061c5\u200b\u2027\u202f\u2065"]
+!j "error: Said: nobody says 1\\u{202E}2\\u{2028}\\u{2029}3\\u{2066}\\u{200F}4\\u{61C}5\u200b\u2027\u202f\u2065"
+? 1
+$ ["say","\\n \"ü\" € 🎄 \u00a0."]
+!j "error: Said: nobody says \\n \"ü\" € 🎄 \u00a0."
+? 1
+
+# case: one that stops, or is empty, is left out
+$ ["share","7","2"]
+! error: Shared: each has 3
+? 1
+$ ["share","7","0"]
+! error: Shared
+? 1
+$ ["sit","2026-12-25"]
+! error: Held
+? 1
+$ ["hush"]
+! error: Silent
+? 1
+
+# case: without data, and with data that the sentence does not say
+$ ["enter"]
+! error: Shut: the house is closed
+? 1
+$ ["book","ana"]
+! error: Booked: seat 3 is booked
+? 1
+
+# case: a store that an earlier build left goes on, and the file keeps its form
+< {"version":1,"paid":[2]}
+$ ["leave","2"]
+= {"version":1,"paid":[2]}
+$ ["pay","1"]
+= {"version":1,"paid":[1,2]}

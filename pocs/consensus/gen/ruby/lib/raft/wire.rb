@@ -115,9 +115,9 @@ module Raft
         ))
       end
       parts = Spec::Texts.split(word, "=")
-      of = Spec::Type.set(Raft::Model::ServerNo).check(Spec::Sets::EMPTY, "`of`")
+      of = (Spec::Type.set(Raft::Model::ServerNo).check(Spec::Sets::EMPTY, "`of`")).dup
       Spec::Texts.split(Spec::Lists.at(parts, 1), ",").each do |one|
-        of = Spec::Type.set(Raft::Model::ServerNo).check(Spec::Sets.add(of, server_of(one)), "`of`")
+        of.insert(Raft::Model::ServerNo.check(server_of(one), "`of`"))
       end
       Raft::Model::Entry.new(
         term: number_of(Spec::Lists.at(parts, 0)),

@@ -1,7 +1,9 @@
 //! A sorted map whose copies share what they hold: a copy costs nothing, and a write to one of them copies one part and
 //! the list of parts, never every entry.
 
+use crate::list::with_room;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::rc::Rc;
 
@@ -20,12 +22,22 @@ pub struct Table<K, V> {
 type Place = (usize, usize);
 
 impl<K, V> Table<K, V> {
+    /// Where it is in memory, as [`crate::List::address`].
+    pub fn address(&self) -> usize {
+        Rc::as_ptr(&self.parts).addr()
+    }
+
     pub fn len(&self) -> usize {
         self.len
     }
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// How many tables share the list of parts, this one with them: 1 when a write to it copies nothing whole.
+    pub fn holders(&self) -> usize {
+        Rc::strong_count(&self.parts)
     }
 
     pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&K, &V)> {
@@ -57,7 +69,7 @@ impl<K, V> Table<K, V> {
 
     /// The entries from the first on whose key does not come before what is looked for. `comes_before` holds of the first
     /// keys and of no later one.
-    pub fn from(&self, comes_before: impl Fn(&K) -> bool) -> impl Iterator<Item = (&K, &V)> {
+    pub fn beginning(&self, comes_before: impl Fn(&K) -> bool) -> impl Iterator<Item = (&K, &V)> {
         let part = self.parts.partition_point(|part| part.last().is_some_and(|(k, _)| comes_before(k)));
         let at = self.parts.get(part).map_or(0, |part| part.partition_point(|(k, _)| comes_before(k)));
         self.parts.iter().skip(part).flat_map(|part| part.iter()).skip(at).map(|(k, v)| (k, v))
@@ -105,7 +117,7 @@ impl<K: Ord + Clone, V: Clone> Table<K, V> {
         let parts = Rc::make_mut(&mut self.parts);
         let is_last = part + 1 >= parts.len();
         match parts.get_mut(part) {
-            Some(entries) if entries.len() < PART => Rc::make_mut(entries).insert(at, (key, v)),
+            Some(entries) if entries.len() < PART => with_room(entries, 1).insert(at, (key, v)),
             // Keys that come in their order fill each part.
             Some(entries) if !(is_last && at == entries.len()) => {
                 let entries = Rc::make_mut(entries);
@@ -162,11 +174,21 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for Table<K, V> {
 }
 
 /// A later value of a key replaces an earlier one.
-impl<K: Ord + Clone, V: Clone> FromIterator<(K, V)> for Table<K, V> {
+impl<K: Ord, V> FromIterator<(K, V)> for Table<K, V> {
     fn from_iter<T: IntoIterator<Item = (K, V)>>(entries: T) -> Self {
-        let mut table = Table::default();
-        table.extend(entries);
-        table
+        Table::from(entries.into_iter().collect::<BTreeMap<K, V>>())
+    }
+}
+
+impl<K, V> From<BTreeMap<K, V>> for Table<K, V> {
+    fn from(entries: BTreeMap<K, V>) -> Self {
+        let len = entries.len();
+        let mut entries = entries.into_iter();
+        let parts = std::iter::from_fn(|| {
+            let part: Vec<(K, V)> = entries.by_ref().take(PART).collect();
+            (!part.is_empty()).then(|| Rc::new(part))
+        });
+        Table { parts: Rc::new(parts.collect()), len }
     }
 }
 
@@ -200,7 +222,6 @@ impl<K: Ord, V: Ord> Ord for Table<K, V> {
 mod tests {
     use super::*;
     use crate::rng::Rng;
-    use std::collections::BTreeMap;
 
     fn same(table: &Table<u64, u64>, map: &BTreeMap<u64, u64>) {
         assert_eq!(table.len(), map.len());
@@ -225,7 +246,7 @@ mod tests {
                 assert_eq!(table.get(&key), map.get(&key));
                 let n = (rng.next_u64() % 2_000) as usize;
                 assert_eq!(table.nth(n), map.iter().nth(n));
-                assert_eq!(table.from(|k| *k < key).next(), map.range(key..).next());
+                assert_eq!(table.beginning(|k| *k < key).next(), map.range(key..).next());
             }
             same(&table, &map);
         }
@@ -250,5 +271,17 @@ mod tests {
         assert_eq!((table.get(&500), table.get(&7), table.len()), (Some(&0), None, 999));
         let shared = |i: usize| Rc::ptr_eq(&table.parts[i], &before.parts[i]);
         assert_eq!((0..before.parts.len()).filter(|i| !shared(*i)).count(), 2, "only what was written is copied");
+    }
+
+    /// Who writes to a table that somebody else keeps leaves no room behind that nobody uses.
+    #[test]
+    fn a_copy_of_a_part_has_no_room_to_spare() {
+        for size in [5, 100, 1_000] {
+            let kept: Table<u64, u64> = (0..size).map(|n| (n, n)).collect();
+            let mut table = kept.clone();
+            table.insert(size, 0);
+            let last = table.parts.last().map(|part| (part.len(), part.capacity()));
+            assert!(last.is_some_and(|(len, room)| room == len), "{last:?} of {size}");
+        }
     }
 }

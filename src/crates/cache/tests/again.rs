@@ -18,6 +18,7 @@ const FEW: Config = Config {
     verdict_only: false,
     jobs: 2,
     closures_after: Some(12),
+    kept: 256 << 20,
     digests: false,
 };
 
@@ -93,7 +94,7 @@ fn what_was_found_once_is_not_lost_to_another_seed_or_an_edit() {
     // An edit that does not help, then one that does: then all is drawn anew.
     let edited = check(&rare("n < 7 or n mod 40 != 7 or m > 7"), other, &store);
     assert!(edited.status == Status::Fail && has_note(&edited, "kept from an earlier run: run "), "{edited:?}");
-    let fixed = check(&rare("n < 7 or n mod 40 != 7 or m >= 0"), other, &store);
+    let fixed = check(&rare("n < 7 or n mod 40 != 7 or m + n >= 0"), other, &store);
     assert_eq!((fixed.status, fixed.diag), (Status::Pass, None));
 }
 
@@ -173,10 +174,10 @@ fn a_case_of_other_types_is_not_tried() {
     let store = cache("types");
     assert_eq!(check(&rare("n < 500"), FEW, &store).status, Status::Fail);
     for text in [
-        "test holds(n: 0..=99, m: 0..=9) = { assert n < 500; }",
-        "test holds(n: 0..=9999) = { assert n >= 0; }",
-        "test holds(n: Text, m: 0..=9) = { assert n == n; }",
-        "type N(of: Int);\ntest holds(n: N, m: 0..=9) = { assert n.of == n.of; }",
+        "test holds(n: 0..=99, m: 0..=9) = { assert n + m < 500; }",
+        "test holds(n: 0..=9999) = { assert n + 1 > 0; }",
+        "test holds(n: Text, m: 0..=9) = { assert \"{n}\" == n; }",
+        "type N(of: Int);\ntest holds(n: N, m: 0..=9) = { assert N(n.of) == n; }",
     ] {
         let c = check(text, FEW, &store);
         assert_eq!(c.status, Status::Pass, "{text}: {:?}", c.diag);

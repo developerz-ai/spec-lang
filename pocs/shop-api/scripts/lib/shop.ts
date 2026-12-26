@@ -53,6 +53,7 @@ export interface Order {
   /** In nanoseconds. */
   readonly until: string;
   readonly status: "Open" | "Paid" | "Cancelled" | "Expired";
+  readonly note: string | null;
 }
 
 /** `12.50EUR` in cents. */

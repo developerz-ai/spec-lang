@@ -4,6 +4,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -56,7 +57,12 @@ class TempDir {
 void the_initial_world_round_trips() {
   const auto& app = program::app();
   const program::Machine machine;
-  const std::string bytes = lib::cli::encode_world(app, app.world(machine));
+  std::string bytes;
+  try {
+    bytes = lib::cli::encode_world(app, app.world(machine));
+  } catch (const lib::cli::Full&) {
+    return;  // A state may begin with a value that no store takes.
+  }
   expect(bytes.ends_with("}\n") && bytes.starts_with("{\"version\":1"), "the store is one line, version first");
   const auto json = lib::cli::read_json(bytes);
   expect(json.has_value(), "what was written is JSON");
@@ -175,7 +181,9 @@ void help_and_usage_need_no_store() {
   expect(help.code == 0 && help.err.empty() && help.out == none.err,
          "--help: the same text on standard output, exit 0");
   const auto unknown = lib::cli::run(app, {"no-such-command"}, "/nonexistent/dir/store.json");
-  expect(unknown.code == lib::cli::kUsage && unknown.err == "error: unknown command \"no-such-command\"\n",
+  const bool hides = std::ranges::any_of(lib::cli::commands(app), &lib::cli::Command::hides);
+  const std::string said = hides ? "argument 1: unknown command" : "unknown command \"no-such-command\"";
+  expect(unknown.code == lib::cli::kUsage && unknown.err == "error: " + said + "\n",
          "an unknown command is a usage error");
 }
 

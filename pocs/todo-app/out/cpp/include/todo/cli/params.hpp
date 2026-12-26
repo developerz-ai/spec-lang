@@ -15,21 +15,22 @@ namespace todo::cli {
 // The parameter types a command line can carry, each checked at the edge.
 enum class ValueType : std::uint8_t { TaskNo, Title, Tag, Priority };
 
+// For "not a ...": the type, of a sum with no data the words that are right, and of a number one of them.
 [[nodiscard]] constexpr std::string_view type_name(ValueType t) noexcept {
   switch (t) {
     case ValueType::TaskNo:
-      return "TaskNo";
+      return "TaskNo, such as 7";
     case ValueType::Title:
       return "Title";
     case ValueType::Tag:
       return "Tag";
     case ValueType::Priority:
-      return "Priority";
+      return "Priority: low, normal, high";
   }
   return "";
 }
 
-// type Priority = Low | Normal | High: a sum with no data is its variant names in lower case.
+// type Priority = Low | Normal | High: a sum with no data is its variant names in lower case, or as they are.
 inline constexpr std::array<std::pair<std::string_view, model::Priority>, 3> priority_names{{
     {"low", model::Priority::Low},
     {"normal", model::Priority::Normal},

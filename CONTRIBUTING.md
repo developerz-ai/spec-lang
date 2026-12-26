@@ -24,13 +24,14 @@ bin/check docs     # one area; `bin/check --list` says what each leg proves
 
 `bin/setup` ends with an error while Bun, uv, Rust, cargo-nextest, a C compiler, clang-format or ShellCheck is missing (`✗`): run the lines it gives, and it again. What only some legs need, Ruby, CMake, raylib's headers, it names too (`!`); go on without, and `bin/check` leaves those legs to CI. Prose needs Bun and uv alone.
 
-From a bare Debian 13 with git to the first test took two minutes: 17 s for the lines of `bin/setup`, 84 for `bin/toolchain`, 3 for `bin/check docs`, 13 for `bin/test engine timer`. That was once, on 2026-12-25, on a machine of GitHub with four cores and its network; [a workflow](.github/workflows/clone.yml) does it every week there and on Ubuntu 24.04. On macOS and Windows nobody has tried to work on the repository.
+From a bare Debian 13 with git to the first test took two minutes: 17 s for the lines of `bin/setup`, 84 for `bin/toolchain`, 3 for `bin/check docs`, 13 for `bin/test engine timer`. The whole gate, without `same`, took 35 minutes there, and 89 on Ubuntu 24.04 with every tool that `bin/setup` names but Docker. That was once, on 2026-12-25, on a machine of GitHub with four cores and its network; [a workflow](.github/workflows/clone.yml) does it every week there and on Ubuntu 24.04. On macOS and Windows nobody has tried to work on the repository.
 
 ## Make a change
 
 | You change | Read first | Ask while you work |
 |---|---|---|
 | the toolchain, `src/` | [its rules and its map](src/CLAUDE.md) | `bin/test <crate> <filter>`, then `src/bin/corpus <program>` |
+| what a message says | [the codes](src/crates/diag/codes.md), then [how a case is written](src/golden/README.md): the message stands in `src/crates/`, in words you can search for | `GOLDEN=<CODE> bin/test cli golden`, then `bin/check docs rust-lint`. CI asks the rest, which takes long: every leg that runs the toolchain reads it |
 | what a form means | [the language card](docs/idea/01-language-card.md): it is changed first, then the docs that use it | `src/bin/corpus <program>` |
 | a printed language | the README of its printer, `src/crates/emit-*/` | `src/bin/corpus <program> --target rust` |
 | a library, `libs/` | [how a library is made](libs/README.md) | `src/bin/corpus <a program that uses it>` |

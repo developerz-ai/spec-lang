@@ -3,6 +3,7 @@
 
 use crate::{Project, Stopped};
 use spec_lang_ir::{LibPath, source_dirs};
+use spec_lang_wire::shown;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     files: BTreeMap<PathBuf, String>,
+    pub(crate) libraries: BTreeMap<PathBuf, String>,
     /// Why there are no files of the project.
     trouble: Option<String>,
 }
@@ -18,28 +20,28 @@ pub struct Reading {
 impl Reading {
     /// What `project`, opened at `root`, was read from.
     pub fn of(root: &Path, project: &Result<Project, Stopped>) -> Reading {
-        let (mut files, trouble) = match project {
+        let (files, trouble) = match project {
             Ok(project) => (project.files(), None),
             Err(stopped) => {
                 let errors = stopped.errors().iter().map(|d| d.human(stopped.sources()));
                 (BTreeMap::new(), Some(errors.collect()))
             }
         };
-        for dir in library_dirs(root) {
-            for file in LibPath::FILES {
-                let path = dir.join(file);
-                // One that cannot be read has no text that could be another; loading the program says why.
-                files.extend(fs::read_to_string(&path).ok().map(|text| (path, text)));
-            }
-        }
-        Reading { files, trouble }
+        let of_libraries = library_dirs(root).into_iter().flat_map(|dir| LibPath::FILES.map(|file| dir.join(file)));
+        // One that cannot be read has no text that could be another; loading the program says why.
+        let libraries = of_libraries.filter_map(|path| Some((fs::read_to_string(&path).ok()?, path)));
+        Reading { files, libraries: libraries.map(|(text, path)| (path, text)).collect(), trouble }
     }
 
     /// The files that say something else than in `before`, are new or are gone.
     pub fn changed(&self, before: &Reading) -> Vec<String> {
-        let paths: BTreeSet<&PathBuf> = self.files.keys().chain(before.files.keys()).collect();
-        let changed = paths.into_iter().filter(|path| self.files.get(*path) != before.files.get(*path));
-        changed.map(|path| path.display().to_string()).collect()
+        let (now, then) = (self.all(), before.all());
+        let paths: BTreeSet<&PathBuf> = now.keys().chain(then.keys()).copied().collect();
+        paths.into_iter().filter(|path| now.get(*path) != then.get(*path)).map(shown).collect()
+    }
+
+    fn all(&self) -> BTreeMap<&PathBuf, &String> {
+        self.files.iter().chain(&self.libraries).collect()
     }
 }
 

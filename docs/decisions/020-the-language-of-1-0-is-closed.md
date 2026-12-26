@@ -37,7 +37,7 @@ What was promised and does not run has gone one of two ways.
 | `fn f[T: Ord]`, a type parameter of a `rule` | no bound; the type | every value is compared and ordered, so a bound says nothing |
 | a function in a record, a `state` or a `rule`'s parameter | an argument or the result of a `fn`; a variant for each choice | what is kept is compared, shown, drawn and written down, and a function is none of these |
 | a `state` or a `type` inside the braces of a `type`, a `test` or a `law` inside a generic one | beside it | a place belongs to a module; a test runs at one type |
-| `Trace[lines]` in a record, a state in a named set of rules | a parameter of a `law` or a `fn`; the rules by name | [014](014-a-trace-of-a-state.md) |
+| `Trace[..]` in a record or a `test`, a state in a named set of rules | a parameter of a `law` or a `fn`; the rules by name | a `test` goes one way, and what is so of every way is a law; [014](014-a-trace-of-a-state.md) |
 | `t.eventually(..)` in a `fn`, over an index of steps, over one of two traces | in the `law` itself, of the steps, of one trace | the step it is asked from would silently be the first |
 | `after:` where the record sits in an `Option`, a variant or a tuple, a flow of a record in a list, a set or a key | a map from an id to the record | which record moved is said by its key |
 | `@alloc` on a `task`, `over:` on a `rule` | on what it calls | a journal takes memory; a rule that has written cannot be stopped half way |

@@ -1,0 +1,36 @@
+parse   ok       1 file
+check   error    5 errors
+  error[E-TYPE-MISMATCH]: a world has no `some_of`
+    --> <dir>/main.slg:14:23-14:30  in main.by_name body
+     |
+  14 |   t.states.all(w => w.some_of(n: 2) <= 2); //~ E-TYPE-MISMATCH
+     |                       ^^^^^^^
+     = edit: replace `w.some_of(` with `some_of(w.rows, `
+     = a world has the states alone, and `some_of` is a `fn`: `some_of(w.rows, n: 2)`
+  error[E-TYPE-MISMATCH]: a world has no `some_of`
+    --> <dir>/main.slg:17:23-17:30  in main.by_place body
+     |
+  17 |   t.states.all(w => w.some_of(2) <= 2); //~ E-TYPE-MISMATCH
+     |                       ^^^^^^^
+     = edit: replace `w.some_of(` with `some_of(w.rows, `
+     = a world has the states alone, and `some_of` is a `fn`: `some_of(w.rows, 2)`
+  error[E-TYPE-MISMATCH]: a world has no `some_of`
+    --> <dir>/main.slg:20:23-20:30  in main.with_all body
+     |
+  20 |   t.states.all(w => w.some_of(2, flag: 1) <= 3); //~ E-TYPE-MISMATCH
+     |                       ^^^^^^^
+     = edit: replace `w.some_of(` with `some_of(w.rows, `
+     = a world has the states alone, and `some_of` is a `fn`: `some_of(w.rows, 2, flag: 1)`
+  error[E-TYPE-MISMATCH]: a world has no `some_from`
+    --> <dir>/main.slg:23:23-23:32  in main.behind body
+     |
+  23 |   t.states.all(w => w.some_from(n: 2) <= 9); //~ E-TYPE-MISMATCH
+     |                       ^^^^^^^^^
+     = edit: replace `w.some_from(` with `some_from(all: w.rows, `
+     = a world has the states alone, and `some_from` is a `fn`: `some_from(all: w.rows, n: 2)`
+  error[E-TYPE-MISMATCH]: a world has no `some_from`
+    --> <dir>/main.slg:26:23-26:32  in main.behind_by_place body
+     |
+  26 |   t.states.all(w => w.some_from(2) <= 9); //~ E-TYPE-MISMATCH
+     |                       ^^^^^^^^^
+     = a world has the states alone, and `some_from` is a `fn`: `some_from(..)`

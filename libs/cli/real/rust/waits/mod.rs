@@ -12,9 +12,10 @@ pub mod turn;
 
 use crate::libs::cli::args;
 use crate::libs::cli::log::unlogged;
-use crate::libs::cli::shell::{Failure, bin_of, emit, store_path, variable};
+use crate::libs::cli::shell::{Failure, emit, store_path, variable};
 use crate::libs::cli::store::lock::PATIENCE;
 use crate::libs::cli::store::{Store, StoreError};
+use crate::rt::Failure as Refusal;
 use crate::rt::app::App as Manifest;
 use crate::rt::data::Data;
 use crate::rt::live::{Came, Waits};
@@ -34,6 +35,7 @@ use turn::{App, Call, Command, Left, Turns};
 
 /// The command that stays.
 const SERVE: &str = "serve";
+const USAGE: &str = "serve  stays, and does what falls due at its time; without it the next command does";
 
 /// The longest it sleeps before it looks at the clock and the file again.
 const LONGEST_MS: u64 = 1000;
@@ -48,13 +50,13 @@ pub const LAST: Duration = Duration::from_secs(5);
 #[derive(Debug)]
 pub struct Own<P: Program> {
     pub name: &'static str,
-    /// With its arguments, for `--help`.
+    /// Its line in `--help`: with its arguments, and what it does.
     pub usage: &'static str,
     pub run: fn(&App<P>, &[String]) -> Result<ExitCode, Failure>,
 }
 
 pub fn main<P: Program>(manifest: &'static Manifest<P>, waits: &'static Waits<P>) -> ExitCode {
-    let own: &[Own<P>] = &[Own { name: SERVE, usage: SERVE, run: serve }];
+    let own: &[Own<P>] = &[Own { name: SERVE, usage: USAGE, run: serve }];
     main_of(manifest, waits, if waits.falls { own } else { &[] })
 }
 
@@ -77,7 +79,7 @@ pub fn main_of<P: Program>(manifest: &'static Manifest<P>, waits: &'static Waits
 fn run<P: Program>(app: &App<P>, own: &[Own<P>], arguments: Vec<OsString>) -> Result<ExitCode, Failure> {
     let commands = args::commands(app.manifest);
     let usages: Vec<&str> = own.iter().map(|o| o.usage).collect();
-    let help = args::help(bin_of(app.manifest), &commands, &usages);
+    let help = args::help(app.manifest.executable, &commands, &usages);
     let other = own.iter().find(|o| arguments.first().is_some_and(|name| name == o.name));
     let words: Vec<String> = arguments.iter().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     match args::parse(arguments, &commands) {
@@ -160,7 +162,7 @@ fn call<P: Program>(app: &App<P>, mut call: Command<P>) -> Result<(), Failure> {
         desk.sender.turns.look(&mut call, false)?;
         if let Some(reply) = &call.reply {
             say(&reply.answer)?;
-            return reply.refused.map_or(Ok(()), |name| Err(Failure::Refused(name)));
+            return ended(app, reply.refused.as_ref());
         }
     }
     let mut answered = None;
@@ -168,7 +170,7 @@ fn call<P: Program>(app: &App<P>, mut call: Command<P>) -> Result<(), Failure> {
         let left = if call.reply.is_none() { desk.turn(&mut [&mut call])? } else { desk.turn(&mut [])? };
         if let (None, Some(reply)) = (&answered, &call.reply) {
             say(&reply.answer)?;
-            answered = Some(reply.refused);
+            answered = Some(reply.refused.clone());
         }
         desk.sender.turns.calls.go_out();
         desk.sender.send(left.lines)?;
@@ -180,7 +182,11 @@ fn call<P: Program>(app: &App<P>, mut call: Command<P>) -> Result<(), Failure> {
             break;
         }
     }
-    answered.flatten().map_or(Ok(()), |name| Err(Failure::Refused(name)))
+    ended(app, answered.flatten().as_ref())
+}
+
+fn ended<P: Program>(app: &App<P>, refused: Option<&Refusal>) -> Result<(), Failure> {
+    refused.map_or(Ok(()), |refusal| Err(Failure::refused(app.manifest, refusal)))
 }
 
 /// Turns whenever something is due, a reply came or another process wrote, until a signal ends it between two of them.

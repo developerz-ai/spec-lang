@@ -63,7 +63,7 @@ test isolated(n: Who, id: No, mine: List[Row], some: List[Row], more: List[Row])
 enum Theirs {
     /// Those that they own.
     Own,
-    /// Those of two owners, which a `fn` says.
+    /// Those of an owner or two, which a `fn` says: of the second caller theirs are not among them.
     Seats,
     /// Those of their organisation, which a row of another state says.
     Org,
@@ -73,7 +73,7 @@ impl Theirs {
     fn world(self) -> String {
         let (caller, own, is_own, owner) = match self {
             Theirs::Own => ("n", "by", "r.whose == by", "r.whose"),
-            Theirs::Seats => ("n", "if r.done then by + 10 else by", "r.whose in seats_of(by)", "r.whose"),
+            Theirs::Seats => ("n", "if r.done or by == 2 then by + 10 else by", "r.whose in seats_of(by)", "r.whose"),
             Theirs::Org => ("n * 1s", "n", "people[by].org == \"{r.whose}\"", "\"{r.whose}\""),
         };
         let world =
@@ -82,7 +82,7 @@ impl Theirs {
         match self {
             Theirs::Own => world,
             Theirs::Seats => {
-                let of = "fn seats_of(who: Int) -> Set[Int] = Set(who, who + 10);\n\n@tenant(owner, of: seats_of)";
+                let of = "fn seats_of(who: Int) -> Set[Int] = if who == 2 then Set(12) else Set(who, who + 10);\n\n@tenant(owner, of: seats_of)";
                 world.replace("@tenant(owner)", of)
             }
             Theirs::Org => {
@@ -144,6 +144,7 @@ struct Rule {
 struct Draw {
     rng: Rng,
     names: u32,
+    has_seats: bool,
     /// The names that stand for a row here, for a number, and for the key of one.
     rows: Vec<String>,
     numbers: Vec<String>,
@@ -215,10 +216,20 @@ impl Draw {
         }
     }
 
+    /// Whether the row in `x` is of `by` themselves, who may be among those whose rows they may have or not.
+    fn own(&mut self, x: &str) -> String {
+        match self.rng.below(4) {
+            0 => format!("{x}.owner == (by)"),
+            1 => format!("({x}.owner == (by) and by in seats_of(by))"),
+            _ => format!("(by in seats_of(by) and {x}.owner == (by))"),
+        }
+    }
+
     /// Something asked of the row in `x`.
     fn of_a_row(&mut self, x: &str, deep: u32) -> String {
         let more = deep.saturating_sub(1);
         match self.rng.below(if deep == 0 { 6 } else { 15 }) {
+            0..=2 if self.has_seats && self.either() => self.own(x),
             0..=2 => format!("{x}.owner == by"),
             3 => format!("{x}.done"),
             4 => format!("{x}.n > 1"),
@@ -238,6 +249,10 @@ impl Draw {
     fn condition(&mut self, deep: u32) -> String {
         let more = deep.saturating_sub(1);
         match self.rng.below(if deep == 0 { 5 } else { 14 }) {
+            0 | 1 if self.has_seats && self.either() => {
+                let key = self.key();
+                self.own(&format!("tasks[{key}]"))
+            }
             0 | 1 => format!("tasks[{}].owner == by", self.key()),
             2 => format!("owns(by, id: {})", self.key()),
             3 => format!("{} in tasks", self.key()),
@@ -381,6 +396,7 @@ impl Draw {
 
     fn body(&mut self) -> String {
         let access = match self.rng.below(4) {
+            0 if self.has_seats => format!("@access({})\n", self.own("tasks[id]")),
             0 | 1 => "@access(tasks[id].owner == by)\n".into(),
             2 => format!("@access({})\n", self.condition(2)),
             _ => String::new(),
@@ -429,8 +445,15 @@ fn judged(world: &str, rule: &Rule, rng: &mut Rng) -> ([bool; 2], Option<String>
 fn what_passes_tells_nobody_of_the_rows_of_others() {
     let (mut passed, mut told) = (0, 0);
     for seed in 0..PROGRAMS {
-        let draw = Draw { rng: Rng::new(seed), names: 0, rows: Vec::new(), numbers: Vec::new(), keys: Vec::new() };
         let theirs = [Theirs::Own, Theirs::Own, Theirs::Org, Theirs::Seats][usize::try_from(seed % 4).unwrap()];
+        let draw = Draw {
+            rng: Rng::new(seed),
+            names: 0,
+            has_seats: theirs == Theirs::Seats,
+            rows: Vec::new(),
+            numbers: Vec::new(),
+            keys: Vec::new(),
+        };
         let Rule { checked, run } = { draw }.rule();
         let rule = Rule { checked: theirs.asked(&checked), run: theirs.asked(&run) };
         match judged(&theirs.world(), &rule, &mut Rng::new(seed)) {
@@ -446,4 +469,40 @@ fn what_passes_tells_nobody_of_the_rows_of_others() {
     }
     // Both sides are looked at: enough gets through, and the runs do find what does not.
     assert!(passed > 12 && told > 50, "{passed} passed, {told} of the others told of somebody else's rows");
+}
+
+/// `row.owner == by` says that a row is of the caller, and `by in seats_of(by)` that the caller may have those. The second of
+/// the two callers may not: whoever asks the first alone tells them of a row that is not theirs.
+#[test]
+fn a_row_of_the_caller_is_theirs_where_the_set_has_the_caller() {
+    let is_theirs = "ROW.owner in seats_of(by)";
+    let asks = [
+        ("ROW.owner == (by)", false),
+        ("by in seats_of(by) and ROW.owner == (by)", true),
+        ("ROW.owner == (by) and by in seats_of(by)", true),
+        ("ROW.owner in seats_of(by) and ROW.owner == (by)", true),
+        ("by in seats_of(by) or ROW.owner == (by)", false),
+        ("ROW.owner == (by) and ROW.n > 0", false),
+        (is_theirs, true),
+    ];
+    let bodies = [
+        "@access(ASKS[tasks[id]])\nrule ask(by: Int, id: Int) -> Int = tasks[id].n;",
+        "rule ask(by: Int, id: Int) -> Int = tasks.values.filter(ASKS[it]).size;",
+        "rule ask(by: Int, id: Int) -> Int = if id in tasks and ASKS[tasks[id]] then 1 else 0;",
+        "@access(ASKS[tasks[id]])\nrule inner(by: Int, id: Int) = { tasks[id].n = 2; }\nrule ask(by: Int, id: Int) -> Int = { inner(by, id: id); return 1; }",
+    ];
+    let mut told = 0;
+    for (ask, passes) in asks {
+        for body in bodies {
+            let row = if body.contains("ASKS[it]") { "it" } else { "tasks[id]" };
+            let text = body.replace(&format!("ASKS[{row}]"), &format!("({})", ask.replace("ROW", row)));
+            let rule = Rule { checked: text.clone(), run: text };
+            let (found, how) = judged(&Theirs::Seats.world(), &rule, &mut Rng::new(1));
+            assert_eq!(found, [passes; 2], "{}\n{how:?}", rule.checked);
+            assert!(!passes || how.is_none(), "the check lets it through\n{}\n{how:?}", rule.checked);
+            told += usize::from(how.is_some());
+        }
+    }
+    // Twelve are refused, and the few runs of each do find what most of them tell.
+    assert!(told > 6, "{told}");
 }

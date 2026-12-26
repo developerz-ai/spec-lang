@@ -106,6 +106,16 @@ if (values.list) {
   writeFileSync(values.result, JSON.stringify({ asked: [], red: [], mended, due }));
   process.exit(0);
 }
+// How much leg toy asked, where that is new: run.ts writes it here, and on GitHub.
+if (word("COUNTS").length > 0 && !values.quick && positionals.concat("toy")[0] === "toy") {
+  const file = "scripts/gate/asked/toy.txt";
+  const text = word("COUNTS").length + " texts\\n";
+  if (!existsSync(file) || readFileSync(file, "utf8") !== text) {
+    mkdirSync("scripts/gate/asked", { recursive: true });
+    writeFileSync(file, text);
+    mended.push(file);
+  }
+}
 const known = values.known && JSON.parse(readFileSync(values.known, "utf8"));
 const [asked, red] = [[], []];
 mkdirSync("tmp", { recursive: true });
@@ -134,6 +144,7 @@ export let home = "";
 export let n = 0;
 export const env = {
   ...withoutGit(),
+  CI: "1", // no toy tidies the disk of whoever runs it: lib/disk.ts
   GIT_AUTHOR_NAME: "a",
   GIT_AUTHOR_EMAIL: "a@example.com",
   GIT_COMMITTER_NAME: "a",
@@ -218,7 +229,9 @@ const NEEDS = [
   "scripts/queue",
   "scripts/tidy.ts",
   "scripts/gate/again.ts",
+  "scripts/gate/numbers.ts",
   "scripts/lib",
+  "scripts/claude/saved.ts",
   "scripts/try",
   "scripts/pr",
   "scripts/docs/private.ts",

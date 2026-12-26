@@ -27,7 +27,12 @@ pub struct Reads<'p> {
 
 impl<'p> Reads<'p> {
     pub fn of(prog: &'p Program, config: &Config) -> Self {
-        let is_seen = |d: &DeclRef| acts_unnamed(prog, *d) || config.digests && matches!(d, DeclRef::State(_));
+        let moves = prog.moved_by_time();
+        let is_seen = |d: &DeclRef| match d {
+            // Its records move once their time has come, whoever lets it pass.
+            DeclRef::State(s) => config.digests || moves.contains(s),
+            _ => acts_unnamed(prog, *d),
+        };
         Reads {
             prog,
             always: declared(prog).filter(is_seen).collect(),
@@ -102,9 +107,10 @@ fn acts_unnamed(prog: &Program, d: DeclRef) -> bool {
         }),
         // A flow judges every write to its field; a pretend answers for its handler; a device is a part of the world.
         DeclRef::Flow(_) | DeclRef::Handler(_) | DeclRef::Pretend(_) | DeclRef::Device(_) => true,
+        // A state does where time moves its records ([`Reads::of`]).
+        DeclRef::State(_) => false,
         DeclRef::Type(_)
         | DeclRef::Const(_)
-        | DeclRef::State(_)
         | DeclRef::Fn(_)
         | DeclRef::Test(_)
         | DeclRef::Law(_)

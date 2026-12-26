@@ -26,10 +26,19 @@ impl Steps {
         })
     }
 
+    /// The steps up to `last`, the last one first.
+    fn back(&self, last: Option<usize>) -> impl Iterator<Item = usize> {
+        std::iter::successors(last, |i| self.all.get(*i).and_then(|s| s.before))
+    }
+
+    /// Whether what came to `last` did so by `step`.
+    pub(crate) fn passes(&self, last: Option<usize>, step: usize) -> bool {
+        self.back(last).any(|i| i == step)
+    }
+
     /// The steps up to `last`, the first one first.
     pub(crate) fn to(&self, last: Option<usize>) -> Vec<(Span, &str)> {
-        let step = |i: &usize| self.all.get(*i).and_then(|s| s.before);
-        let mut path: Vec<_> = std::iter::successors(last, step).filter_map(|i| self.all.get(i)).collect();
+        let mut path: Vec<_> = self.back(last).filter_map(|i| self.all.get(i)).collect();
         path.reverse();
         path.into_iter().map(|s| (s.at, s.how.as_str())).collect()
     }

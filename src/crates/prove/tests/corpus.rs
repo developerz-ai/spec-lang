@@ -2,16 +2,18 @@
 //! `laws.tsv` each law; `BLESS=1` writes them anew. A count that falls is a prover that got worse, one that rises a table
 //! to write anew, and so is a program or a law without a row, or a row that nothing has the name of. No program may show a
 //! defect of the toolchain, and no law that is shown may be one that `test` does not pass. No row mends that. The other
-//! proofs of concept take minutes each and are in no test.
+//! proofs of concept take minutes each and are in no test. `ONLY=<program>,<program>` asks these alone and holds or writes
+//! their rows, in seconds: for whoever has written one.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
 
 use spec_lang_lir::eval::{Config, Status, run_all};
-use spec_lang_lir::{CheckKind, Lir};
+use spec_lang_lir::node::Via;
+use spec_lang_lir::{CheckKind, Lir, Prim};
 use spec_lang_prove::law::{self, LawReport, Standing};
-use spec_lang_prove::run::{Options, Report, declarations, prove};
+use spec_lang_prove::run::{Level, Options, Report, declarations, prove};
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,6 +26,11 @@ fn here(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
 }
 
+/// The programs that `ONLY` names.
+fn only() -> Option<Vec<String>> {
+    Some(std::env::var("ONLY").ok()?.split(',').map(String::from).collect())
+}
+
 /// Each program with its name.
 fn programs() -> Vec<(String, PathBuf)> {
     let read = std::fs::read_dir(here("../../corpus")).unwrap().map(|e| e.unwrap());
@@ -32,6 +39,10 @@ fn programs() -> Vec<(String, PathBuf)> {
     assert!(all.len() > 200, "found only {} programs", all.len());
     all.sort();
     all.push(("todo-app".into(), here("../../../pocs/todo-app/src")));
+    if let Some(only) = only() {
+        all.retain(|(name, _)| only.contains(name));
+        assert_eq!(all.len(), only.len(), "ONLY={} names what is no program", only.join(","));
+    }
     all
 }
 
@@ -110,6 +121,39 @@ fn against_test(lir: &Lir, laws: &[LawReport]) -> Vec<String> {
         .collect()
 }
 
+/// What is said to a person with a name that stands nowhere in the program: of something that the LIR made, or of an
+/// operation as the LIR calls it.
+fn unwritten(lir: &Lir, said: impl Iterator<Item = String>) -> Vec<String> {
+    let bodies = || lir.fns.iter().map(|f| &f.info).chain(lir.rules.iter().map(|r| &r.info));
+    let made = bodies().filter(|i| i.via != Via::default()).flat_map(|i| [&i.qualified, &i.name]);
+    let operations = Prim::ALL.iter().map(|op| op.name()).filter(|op| op.contains('.'));
+    // A backend has a name of its own for a method and for an instance: `Page_encode`, `length_int`.
+    let mangled = bodies().filter(|i| !i.qualified.ends_with(&i.name)).map(|i| &i.name);
+    // The rule of a flow's deadlines has the name of the flow.
+    let written = bodies().chain(lir.flows.iter().map(|f| &f.info)).filter(|i| i.via == Via::default());
+    let written: BTreeSet<&str> =
+        written.filter(|i| i.qualified.ends_with(&i.name)).flat_map(|i| [&*i.qualified, &*i.name]).collect();
+    let names: BTreeSet<&str> =
+        made.chain(mangled).map(String::as_str).chain(operations).filter(|name| !written.contains(name)).collect();
+    let is_named = |said: &str| said.split('`').skip(1).step_by(2).any(|name| names.contains(name));
+    said.filter(|said| is_named(said)).map(|said| format!("a name that the program does not have: {said}")).collect()
+}
+
+fn said_of_claims(r: &Report) -> Vec<String> {
+    let whys = r
+        .claims
+        .iter()
+        .filter_map(|c| if let Level::Unknown { why, .. } = &c.level { Some(why.clone()) } else { None });
+    whys.chain(r.not_seen.iter().map(|n| n.says())).collect()
+}
+
+fn said_of_law(l: &LawReport) -> Vec<String> {
+    let (Standing::Unknown { lack, open } | Standing::Bounded { lack, open, .. }) = &l.standing else {
+        return Vec::new();
+    };
+    open.iter().map(|o| o.why.clone()).chain([lack.why.clone(), lack.helps.clone()]).collect()
+}
+
 fn row(name: &str, of: &[Report]) -> String {
     let count = |level| of.iter().map(|r| r.count(level)).sum::<usize>();
     let not_seen: usize = of.iter().map(|r| r.not_seen.len()).sum();
@@ -142,15 +186,27 @@ fn differences(kept: &str, now: &str) -> Vec<String> {
     changed.chain(gone).collect()
 }
 
+/// The rows that a file keeps, with those of some programs as they are now, by the names of the programs.
+fn with(kept: &str, now: &str, programs: &[String]) -> String {
+    let program = |row: &str| row.split(['\t', '/']).next().unwrap().to_string();
+    let (head, rows) = kept.split_once('\n').unwrap();
+    let others = rows.lines().filter(|row| !programs.contains(&program(row)));
+    let mut all: Vec<&str> = others.chain(now.lines().skip(1)).collect();
+    all.sort_by_key(|row| program(row));
+    all.iter().fold(format!("{head}\n"), |table, row| table + row + "\n")
+}
+
 /// The file has these rows and no others. With `BLESS=1` it is written first.
 fn holds(file: &str, table: &str, defects: &[String]) {
     assert!(defects.is_empty(), "the prover is wrong here, and no row mends that:\n{}", defects.join("\n"));
     let path = here("tests").join(file);
+    let table = &only().map_or(table.to_string(), |only| with(&std::fs::read_to_string(&path).unwrap(), table, &only));
     if std::env::var_os("BLESS").is_some_and(|v| v == "1") {
         std::fs::write(&path, table).unwrap();
     }
     let other = differences(&std::fs::read_to_string(&path).unwrap(), table);
     let how = "BLESS=1 cargo test -p spec-lang-prove --test corpus";
+    let how = only().map_or(how.to_string(), |only| format!("ONLY={} {how}", only.join(",")));
     assert!(other.is_empty(), "if {file} should say this, `{how}` in src/ writes it:\n{}", other.join("\n"));
 }
 
@@ -163,10 +219,26 @@ fn a_table_says_what_changed_what_has_no_row_and_what_is_gone() {
 }
 
 #[test]
+fn a_table_takes_the_rows_of_some_programs_in_their_places() {
+    let kept = "law\tknown\na/m.z\t1\na/m.b\t2\nc/m.x\t3\nd/m.x\t4\n";
+    let now = |rows: &str| format!("law\tknown\n{rows}");
+    let of =
+        |names: &[&str], rows: &str| with(kept, &now(rows), &names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+    assert_eq!(of(&["b"], "b/m.y\t9\n"), now("a/m.z\t1\na/m.b\t2\nb/m.y\t9\nc/m.x\t3\nd/m.x\t4\n"));
+    assert_eq!(of(&["a", "c"], "a/m.z\t7\n"), now("a/m.z\t7\nd/m.x\t4\n"));
+    assert_eq!(of(&["a"], "a/m.z\t1\na/m.b\t2\n"), kept);
+}
+
+#[test]
 fn every_program_is_known_as_the_table_says() {
-    let all = each_program(|dir| reports(dir, 1));
-    let table: String = all.iter().map(|(name, of)| row(name, of)).collect();
-    let wrong = all.iter().flat_map(|(name, of)| of.iter().flat_map(defects).map(move |d| format!("{name}: {d}")));
+    let all = each_program(|dir| {
+        let of = reports(dir, 1)?;
+        let mut wrong: Vec<String> = of.iter().flat_map(defects).collect();
+        wrong.extend(unwritten(&lowered(dir)?.1, of.iter().flat_map(said_of_claims)));
+        Some((of, wrong))
+    });
+    let table: String = all.iter().map(|(name, (of, _))| row(name, of)).collect();
+    let wrong = all.iter().flat_map(|(name, (_, wrong))| wrong.iter().map(move |d| format!("{name}: {d}")));
     holds("corpus.tsv", &(HEAD.to_string() + &table), &wrong.collect::<Vec<_>>());
 }
 
@@ -175,15 +247,17 @@ fn every_law_is_known_as_the_table_says() {
     let all = each_program(|dir| {
         let laws = law_reports(dir, 1)?;
         let mut wrong: Vec<String> = laws.iter().flat_map(law_defects).collect();
-        wrong.extend(against_test(&lowered(dir)?.1, &laws));
+        let lir = lowered(dir)?.1;
+        wrong.extend(against_test(&lir, &laws));
+        wrong.extend(unwritten(&lir, laws.iter().flat_map(said_of_law)));
         Some((laws, wrong))
     });
     let mut table = LAWS.to_string();
     for (name, l) in all.iter().flat_map(|(name, (of, _))| of.iter().map(move |l| (name, l))) {
         table += &law_row(name, l);
         print!("{}", law_row(name, l));
-        if let Standing::Unknown { why, open } | Standing::Bounded { why, open, .. } = &l.standing {
-            println!("    {why} {open:?}");
+        if let Standing::Unknown { lack, open } | Standing::Bounded { lack, open, .. } = &l.standing {
+            println!("    {lack:?} {open:?}");
         }
         if let Standing::Refuted(broken) = &l.standing {
             println!("    {broken:?}");

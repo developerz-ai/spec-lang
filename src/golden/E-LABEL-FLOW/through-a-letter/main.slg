@@ -1,0 +1,40 @@
+// A `fn` with a type parameter does not know what is in the value it is given: whoever calls it does, and the text that it
+// makes of all of it has the labels of all that is in there.
+use cli;
+use errors;
+
+type Person(name: Text, @pii mail: Text);
+type Card(no: Int, @secret pin: Text);
+type Contact(@pii mail: Text, n: Int);
+type Boxed[T](of: T, n: Int);
+
+fn shown[T](x: T) -> Text = "{x}";
+fn boxed[T](x: T) -> Text = shown(Boxed(x, n: 1));
+fn lined[T](all: List[T]) -> List[Text] = all.map(x => "{x}");
+fn asked[T](x: T, by: (T) -> Text) -> Text = by(x);
+fn way[T](x: T) -> Text = asked(x, y => "{y}");
+fn alike[T](a: T, b: T) -> Bool = a == b;
+fn first[T](a: T, b: T) -> T = a;
+fn told[T](x: T) -> Text = "{x}"; //~ E-LABEL-FLOW
+fn which[T](of: Id[T], n: Int) -> Text = "{of} {n}";
+
+state people: Map[Int, Person];
+state last: Text = "";
+
+error Known(c: Contact) = "known: {shown(c)}"; //~ E-LABEL-FLOW
+error Said(t: Text) = "{t}";
+
+@uses(people.read, out.write, last.write)
+rule go(no: Int, of: Id[Person]) = {
+  let p = people[no];
+  out.line(shown(p)); //~ E-LABEL-FLOW
+  out.line(boxed(p)); //~ E-LABEL-FLOW
+  out.line(way(p)); //~ E-LABEL-FLOW
+  last = lined([p]).join(", "); //~ E-LABEL-FLOW
+  if alike(p, p) { out.line("the same"); } //~ E-LABEL-FLOW
+  out.line(shown(first(p, p).name)); // nothing of the rest is in it
+  out.line(which[Person](of, no));
+  out.line(told(Card(no, pin: "1234"))); //~ E-LABEL-FLOW
+  if no == 7 { fail Known(Contact("a@x", n: 1)); }
+  fail Said(shown(p)); //~ E-LABEL-FLOW
+}

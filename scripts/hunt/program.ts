@@ -2,6 +2,7 @@
 // rules by itself, and checks that keep what each gives in the world, where the digest of a check has it.
 import { Body } from "./body.ts";
 import { Exprs, type Fn, LENDS, type May, SAYS, type Scope, type Var, type World } from "./expr.ts";
+import { HEAD } from "./mend.ts";
 import { Rng } from "./rng.ts";
 import { guarded, type Kit, type Known, tenants } from "./rows.ts";
 import { list, type Node, render } from "./tree.ts";
@@ -39,6 +40,8 @@ class Program {
   private outside: { pretend: string; heard: string; keep: string } | undefined;
   /** Whether it is about people: then some values have a label, and what is told has it too. */
   private readonly isPersonal: boolean;
+  /** Whether others may call some of it: then each of these says what it uses and how it fails. */
+  private readonly isPublic: boolean;
   /** The records that may have members, each with the end of its declaration. */
   private readonly open: { ty: T.Of<"record">; end: Node[] }[] = [];
 
@@ -57,6 +60,7 @@ class Program {
       clock: r.chance(0.3),
     };
     this.isPersonal = r.chance(0.12);
+    this.isPublic = r.chance(0.2);
     this.x = new Exprs(r, this.world);
     this.body = new Body(r, this.x);
   }
@@ -81,7 +85,7 @@ class Program {
     for (let i = r.int(3, 6); i > 0; i--) this.fn();
     if (r.chance(0.4)) this.descent();
     // Rows of somebody come before all that may use them.
-    const kit: Kit = { r, x: this.x, body: this.body, decl: (...of) => this.decl(...of) };
+    const kit: Kit = { r, x: this.x, body: this.body, decl: (...of) => this.decl(...of), head: () => this.head() };
     if (r.chance(0.15)) {
       // Hardly a place may have what is made of a tenant's row, so a program that hands them round loses most of itself.
       const rows = tenants(kit);
@@ -120,6 +124,17 @@ class Program {
 
   private decl(...of: Node[]): void {
     this.decls.push(of);
+  }
+
+  /** What stands right before `fn` or `rule`: `pub` now and then, and the checker says what it owes (mend.ts). */
+  private head(...notes: string[]): Node {
+    const items = [...notes, ...(this.isPublic && this.r.chance(0.5) ? ["pub "] : [])];
+    // A part of its own each, for one of them may be what the checker points at.
+    return list(
+      HEAD,
+      "",
+      items.map((x) => [x]),
+    );
   }
 
   /** The types the program is about. A type that some printer lacks is in few programs, or no program would be printed. */
@@ -494,8 +509,15 @@ class Program {
     const { r, x } = this;
     return r.many(0, 3, (i): T.Field => {
       const ty = x.any();
-      return { name: x.fresh("n"), ty, ...this.label(), ...(i > 0 && r.chance(0.2) ? { start: T.literal(ty, r, 1) } : {}) };
+      return { name: x.fresh("n"), ty, ...this.label(), ...(i > 0 && r.chance(0.2) ? { start: this.start(ty) } : {}) };
     });
+  }
+
+  /** What a parameter is that nobody gives: a value, or what is worked out at each call and may fail. */
+  private start(ty: Ty): Node {
+    const { r, x } = this;
+    if (r.chance(0.6)) return T.literal(ty, r, 1);
+    return x.val(ty, { vars: [], deep: 2, may: { ...NONE, fail: true }, it: false });
   }
 
   private fn(): void {
@@ -519,7 +541,9 @@ class Program {
     // Before anybody can call it: a contract that calls its own function has no end.
     const contract = this.contract(params, result, reads);
     this.world.fns.push({ ...whole, params, result, fails, reads, asks: render(contract) !== "" });
-    return [contract, memo, `fn ${name}(`, written(params), `) -> ${result.name} = `, body];
+    // The checker points at what takes memory after all, and that is cut out.
+    const budget = memo === "" && T.isSmall(result) && r.chance(0.15) ? ["@alloc(none)\n"] : [];
+    return [contract, memo, this.head(...budget), `fn ${name}(`, written(params), `) -> ${result.name} = `, body];
   }
 
   /** Now and then what a declaration asks of its arguments and says of what it gives. One that is false stops the check. */
@@ -617,6 +641,7 @@ class Program {
       access,
       this.contract(params, result, true),
       guard,
+      this.head(...((result === undefined || T.isSmall(result)) && r.chance(0.06) ? ["@alloc(none)\n"] : [])),
       `rule ${name}(`,
       written(params),
       ")",
@@ -637,6 +662,7 @@ class Program {
     const contract = this.contract([place, ...more], result, true);
     this.decl(
       contract,
+      this.head(),
       `rule ${name}(${place.name}: mut ${place.ty.name}`,
       more.length > 0 ? ", " : "",
       written(more),
@@ -671,7 +697,7 @@ class Program {
     const isLaw = r.chance(0.6);
     const says = isLaw ? x.fresh("l") : name;
     const post = isLaw ? "" : `@post(${state.name} == old(${state.name}))\n`;
-    this.decl(post, `rule ${name}(`, written([a, b]), `) -> Int = {\n`, body, `\nreturn ${b.name};\n}`);
+    this.decl(post, this.head(), `rule ${name}(`, written([a, b]), `) -> Int = {\n`, body, `\nreturn ${b.name};\n}`);
     if (isLaw) this.decl(`law ${says}(t: Trace[${name}]) = t.steps.all(z => z.after.${state.name} == z.before.${state.name});`);
     const [was, first] = [x.fresh("g"), a.ty === T.INT ? size : `"${"ab".repeat(20).slice(0, size)}"`];
     const call = `let ${x.fresh("g")} = try_call(${name}(${first}, ${b.name}: ${other}));`;
@@ -690,14 +716,12 @@ class Program {
     if (held.length === 0 || !r.chance(0.6)) return;
     const { of, variants } = r.one(held);
     const some = () => r.one(variants).name;
-    const edges = new Set(
-      r.many(
-        2,
-        6,
-        () =>
-          `@edge(${some()} -> ${some()}, ${r.chance(0.3) ? `after: ${r.one(["6s", "7s", "1min"])}` : `via: ${r.one(world.rules).name}`})`,
-      ),
-    );
+    // Time says no data, and moves on from each once.
+    const bare = variants.filter((v) => v.fields.length === 0);
+    const left = new Map<string, string>();
+    for (const from of bare.length > 0 && r.chance(0.6) ? r.many(1, 3, some) : [])
+      left.set(from, `@edge(${from} -> ${r.one(bare).name}, after: ${r.one(["6s", "7s", "1min"])})`);
+    const edges = new Set([...left.values(), ...r.many(2, 4, () => `@edge(${some()} -> ${some()}, via: ${r.one(world.rules).name})`)]);
     this.decl([...edges].join("\n"), `\nflow ${x.fresh("L")}(at: ${of});`);
   }
 
@@ -707,6 +731,10 @@ class Program {
     const [name, params] = [x.fresh("e"), this.params().map(({ name, ty }) => ({ name, ty }))];
     this.decl(`event ${name}(`, written(params), ");");
     for (let i = r.int(1, 2); i > 0; i--) this.ruled(`@on(${name})\n`, params, { ...ALL, emit: false });
+    if (r.chance(0.3)) {
+      this.world.rules.push(this.ruled("", this.params(), { ...ALL, emit: false }, x.any()));
+      this.task({ name, params });
+    }
     this.world.events.push({ name, params, result: T.BOOL, fails: false, reads: false });
   }
 
@@ -774,15 +802,19 @@ class Program {
     (isRule ? world.rules : world.fns).push({ name, params, result, fails: isRule, reads: isRule });
   }
 
-  /** A task: rules and tasks one after the other, each rule a commit of its own. */
-  private task(): void {
+  /**
+   * A task: rules and tasks one after the other, each rule a commit of its own. `heard`: the event it listens to; then it
+   * calls nothing that emits one, or it would be called for ever.
+   */
+  private task(heard?: Pick<Fn, "name" | "params">): void {
     const { r, x, world } = this;
-    const [name, params] = [x.fresh("j"), this.params()];
+    const [name, params] = [x.fresh("j"), heard?.params ?? this.params()];
+    const rules = heard === undefined ? world.rules : world.rules.filter((f) => f.emits !== true);
     const scope: Scope = { vars: [...params], deep: 1, may: NONE, it: false };
     const steps = r.many(1, 4, (): Node => {
-      const f = r.one(world.rules);
+      const f = r.one(rules);
       const got = x.fresh("v");
-      const like = world.rules.filter((g) => g.result.name === f.result.name);
+      const like = rules.filter((g) => g.result.name === f.result.name);
       const [ty, call] = r.weighted<() => [Ty, Node]>([
         [6, () => [f.result, x.call(f, scope)]],
         [
@@ -799,7 +831,7 @@ class Program {
         [
           1,
           () => {
-            const g = r.one(world.rules);
+            const g = r.one(rules);
             return [T.tupleOf([f.result, g.result]), ["all(", x.call(f, scope), ", ", x.call(g, scope), ")"]];
           },
         ],
@@ -808,7 +840,7 @@ class Program {
       scope.vars.push({ name: got, ty });
       return [`let ${got} = `, call, ";"];
     });
-    const result = r.chance(0.5) ? T.UNIT : x.any();
+    const result = heard !== undefined || r.chance(0.5) ? T.UNIT : x.any();
     const gives = result === T.UNIT ? "" : ["\nreturn ", x.val(result, { ...scope, deep: 2 }), ";"];
     // With one of these it has a run of its own, which whoever calls it starts, or joins by its key, and waits for.
     const again = r.chance(0.4)
@@ -820,7 +852,8 @@ class Program {
       ? `@within(${r.one(["1s", "5s"])}, over: ${result === T.UNIT ? r.one(["stop", "refuse"]) : "refuse"})\n`
       : "";
     const type = result === T.UNIT ? "" : ` -> ${result.name}`;
-    this.decl(once, again, ends, `task ${name}(`, written(params), `)${type} = {\n`, list("stmt", "\n", steps), gives, "\n}");
+    const on = heard === undefined ? "" : `@on(${heard.name})\n`;
+    this.decl(on, once, again, ends, `task ${name}(`, written(params), `)${type} = {\n`, list("stmt", "\n", steps), gives, "\n}");
     this.tasks.push({ name, params, result, fails: true, reads: true });
   }
 

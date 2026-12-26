@@ -6,7 +6,7 @@ use super::flow::Flow;
 use super::{Pass, grow};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::{
-    Args, DeclInfo, DeclRef, EventId, Failure, Field, LabelSet, Param, Place, PlaceRoot, PlaceStep, StateId, Ty,
+    Args, DeclInfo, DeclRef, EventId, Expr, Failure, Field, LabelSet, Param, Place, PlaceRoot, PlaceStep, StateId, Ty,
     TypeDef, TypeId,
 };
 use spec_lang_syntax::Span;
@@ -27,6 +27,11 @@ impl Holds {
     }
 }
 
+/// How a declaration is called whose body is in another language.
+pub(super) fn foreign(of: &DeclInfo) -> String {
+    format!("the foreign `{}`", of.name)
+}
+
 impl Pass<'_> {
     /// The parameter `x` of `of`, as a caller sees it. `decl` is whose it is: the author can write a label only on what is
     /// no library's.
@@ -37,6 +42,19 @@ impl Pass<'_> {
             says: self.p.labels_of(&x.labels, &x.ty),
             written: own.then_some(x.span),
         }
+    }
+
+    /// What `x` has where nobody gives it: its default is a `flow` of the parameters `before` it.
+    pub(super) fn left_out(&mut self, x: &Param, flow: Flow, before: &[Flow], under: Flow) -> Flow {
+        let Some(default) = &x.default else { return Flow::NONE };
+        let how = || format!("`{}` is `{}` where nobody gives it", x.name, self.p.snippet(default.span));
+        flow.called(before, under).step(&mut self.steps, default.span, how)
+    }
+
+    /// What a pretend keeps as `x`.
+    pub(super) fn kept(&self, x: &Param) -> Holds {
+        let says = self.p.labels_of(&x.labels, &x.ty);
+        Holds { name: format!("the parameter `{}`", x.name), says, written: Some(x.span) }
     }
 
     /// What stands in a place that has the labels `set`, which is called `name`.
@@ -74,7 +92,7 @@ impl Pass<'_> {
 
     /// A value declared to be a `ty`, written at `at`.
     pub(super) fn typed_as(&mut self, ty: &Ty, at: Span) -> Flow {
-        self.from(self.p.labels_of(&[], ty), at, || format!("its type `{}`", self.p.snippet(at)))
+        self.from(self.p.labels_of(&[], ty), at, || format!("the type of `{}`", self.p.snippet(at)))
     }
 }
 
@@ -88,7 +106,7 @@ impl<'p> Walk<'_, 'p> {
             let edit = Edit { span: Span { hi: on.lo, ..on }, text: format!("{set} ") };
             d = d.with_alternative(format!("{name} is `{set}` too, and what it holds is shown to nobody"), vec![edit]);
         }
-        self.pass.errors.push(d);
+        self.says(d, set, flow);
     }
 
     /// What nobody may know hangs on `flow`; `what` says it of the labels that has.
@@ -108,7 +126,8 @@ impl<'p> Walk<'_, 'p> {
         }
         let what = what(extra);
         // The body of a loop is read more than once.
-        if self.pass.errors.iter().any(|d| d.span == Some(at) && d.message == what) {
+        let is_told = self.pass.errors.iter().any(|d| d.span == Some(at) && d.message == what);
+        if is_told || self.pass.leaks.iter().any(|x| x.is(at, &what)) {
             return None;
         }
         let mut d = Diag::error("E-LABEL-FLOW", at, what);
@@ -137,6 +156,10 @@ impl<'p> Walk<'_, 'p> {
             Some(TypeDef::Record(fields)) => fields,
             _ => &[],
         };
+        if let Some(t) = f.error.ty {
+            self.pass.changed |= !self.pass.raised.contains_key(&t);
+            self.pass.raised.entry(t).or_insert(f.error.span);
+        }
         for (i, x) in f.args.iter().enumerate() {
             let Some(x) = x else { continue };
             let flow = self.expr(x);
@@ -144,10 +167,12 @@ impl<'p> Walk<'_, 'p> {
             if let Some(field) = fields.get(i) {
                 let says = self.pass.field(field);
                 self.pass.changed |= grow(&mut self.pass.dead, says);
+                // No field of an error may say that it is secret.
+                let secret = self.pass.settled(self.decl, flow).set().secret;
                 place = Holds {
                     name: format!("the field `{}` of {}", field.name, place.name),
                     says: p.labels_of(&field.labels, &field.ty),
-                    written: Some(field.span),
+                    written: (!secret).then_some(field.span),
                 };
             }
             self.goes(flow, x.span, &place);
@@ -157,15 +182,29 @@ impl<'p> Walk<'_, 'p> {
     /// What leaves the body for somebody else: an event, a task that waits, a library, a body in another language. It stands
     /// there under the names of these parameters.
     pub(super) fn sent(&mut self, decl: &DeclInfo, params: &'p [Param], args: &'p Args, to: &str) -> Vec<Flow> {
-        let mut out = Vec::new();
+        let mut out: Vec<Flow> = Vec::new();
         for (i, x) in params.iter().enumerate() {
             let given = args.get(i).and_then(Option::as_ref);
-            let flow = given.or(x.default.as_ref()).map_or(Flow::NONE, |a| self.expr(a));
+            let flow = match (given, &x.default) {
+                (Some(a), _) => self.expr(a),
+                (None, Some(default)) => self.default(default, &params[..i], &out),
+                (None, None) => Flow::NONE,
+            };
             let place = self.pass.taken(x, decl, to);
             self.goes(flow, given.map_or(x.span, |a| a.span), &place);
             out.push(flow);
         }
         out
+    }
+
+    /// What a parameter gets that is left out: its default names those before it, and nothing that the caller has.
+    fn default(&mut self, default: &'p Expr, before: &'p [Param], given: &[Flow]) -> Flow {
+        let written: Vec<Flow> = before.iter().map(|x| self.pass.param(x)).collect();
+        let env = before.iter().zip(given.iter().zip(written)).map(|(x, (flow, on))| (x.name.as_str(), flow.join(on)));
+        let around = std::mem::replace(&mut self.env, env.collect());
+        let flow = self.expr(default);
+        self.env = around;
+        flow
     }
 
     /// Whoever listens to `event` gets its parameters by name, and is shown with them.
@@ -215,13 +254,10 @@ impl<'p> Walk<'_, 'p> {
             }
             PlaceRoot::Local { name, .. } => match self.kept.iter().find(|x| x.name == *name) {
                 Some(x) => {
-                    let says = inside.join(p.labels_of(&x.labels, &x.ty));
+                    let kept = self.pass.kept(x);
+                    let says = inside.join(kept.says);
                     self.pass.out.add(place.span, says);
-                    self.goes(
-                        flow,
-                        at,
-                        &Holds { name: format!("the parameter `{name}`"), says, written: Some(x.span) },
-                    );
+                    self.goes(flow, at, &Holds { says, ..kept });
                 }
                 None => {
                     let how = || format!("it is put into `{name}`");

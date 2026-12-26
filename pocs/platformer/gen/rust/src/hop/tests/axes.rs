@@ -56,7 +56,7 @@ pub fn boxes_meet_on_every_axis(_m: &mut Machine) -> R<()> {
         lo: crate::hop::geom::Vec3::new(0, 0, 0)?,
         hi: crate::hop::geom::Vec3::new(2, 2, 2)?,
     };
-    for d in [-3, -2, -1, 1, 2, 3] {
+    for d in [-3_i128, -2_i128, -1_i128, 1_i128, 2_i128, 3_i128] {
         let beside: crate::hop::geom::Box_ = crate::hop::geom::shifted(
             &one,
             &crate::hop::geom::Vec3::new(d, 0, 0)?,

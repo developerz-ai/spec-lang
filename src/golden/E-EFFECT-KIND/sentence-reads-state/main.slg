@@ -1,0 +1,31 @@
+// The sentence of an error is made of its data. It is told after the refusal took its writes back, and once more by
+// whoever finds the error later: what it read would have changed.
+use errors;
+
+type Car(no: Int, paid: Bool = false);
+state cars: Map[Int, Car];
+const HOUSE: Text = "the car park";
+
+fn bill(no: Int) -> Text = if cars[no].paid then "paid" else "open";
+fn ticket(no: Int) -> Text = "ticket {no} of {HOUSE}";
+
+error Unpaid(no: Int) = "ticket {no} is one of {cars.size}"; //~ E-EFFECT-KIND
+error Gone(no: Int) = "ticket {no} is {bill(no)}"; //~ E-EFFECT-KIND
+error Late(no: Int) = "ticket {no} is of {now()}"; //~ E-EFFECT-KIND
+error Full(most: Int) = "{HOUSE} has room for {most}";
+error Twice(no: Int) = "{ticket(no)} is there already";
+
+@uses(cars[no].write)
+@guard(not (no in cars) else Twice(no))
+@guard(cars.size < 3 else Full(cars.size))
+rule enter(no: Int) = {
+  cars[no] = Car(no);
+}
+
+@uses(cars[no].write)
+@guard(no in cars else Gone(no))
+@guard(cars[no].paid else Unpaid(no))
+@guard(no > 0 else Late(no))
+rule leave(no: Int) = {
+  cars.remove(no);
+}

@@ -43,23 +43,23 @@ std::optional<Output> load(const rt::meta::App& app, program::Machine& machine, 
   return unreadable;
 }
 
-// What the rule gave; nothing, and the name of the error, when it was refused.
+// What the rule gave; nothing, and the failure, when it was refused.
 struct Reply {
   std::optional<rt::Data> value = {};
-  std::string failed = {};
+  rt::Failure failed = {};
 };
 
 Reply invoke(const Call& call, program::Machine& machine) {
   try {
     return {.value = call.command->rule->call(machine, call.values)};
   } catch (const rt::Failure& refused) {
-    return {.failed = refused.name};
+    return {.failed = refused};
   }
 }
 
 // Lines are printed only of a call that ended well.
-Output answer(const Reply& reply, program::Machine& machine) {
-  return reply.value ? Output{text_of(take_lines(machine)), {}, 0} : failure(reply.failed, kRefused);
+Output answer(const rt::meta::App& app, const Reply& reply, program::Machine& machine) {
+  return reply.value ? Output{text_of(take_lines(machine)), {}, 0} : refused(app, reply.failed);
 }
 
 Output with_store(const rt::meta::App& app, const Call& call, program::Machine& machine, const std::string& path) {
@@ -92,9 +92,18 @@ Output with_store(const rt::meta::App& app, const Call& call, program::Machine& 
       wrote = std::move(encoded);
     }
   }
-  Output out = answer(reply, machine);
+  Output out = answer(app, reply, machine);
   // The call was made and the store has it: what is wrong is the log alone.
-  if (!log.add(app, {*call.command->rule, call.values, reply.value, reply.failed, *bytes, std::move(wrote)})) {
+  const auto initial = [&app]() -> std::optional<std::string> {
+    program::Machine fresh;
+    try {
+      return encode_world(app, app.world(fresh));
+    } catch (const Full&) {
+      return {};
+    }
+  };
+  if (!log.add(app,
+               {*call.command->rule, call.values, reply.value, reply.failed.name, *bytes, std::move(wrote), initial})) {
     out.err = log.unwritable() + "\n" + out.err;
   }
   return out;
@@ -103,7 +112,7 @@ Output with_store(const rt::meta::App& app, const Call& call, program::Machine& 
 }  // namespace
 
 Output run(const rt::meta::App& app, const std::vector<std::string_view>& args, const std::string& store_override) {
-  const std::string bin = bin_of(app);
+  const std::string& bin = app.executable;
   const auto all = commands(app);
   const Parsed parsed = parse(all, args);
   if (const auto* help = std::get_if<Help>(&parsed)) {
@@ -117,7 +126,7 @@ Output run(const rt::meta::App& app, const std::vector<std::string_view>& args, 
   const auto file = store_file(app);
   try {
     if (file) return with_store(app, call, machine, store_override.empty() ? *file : store_override);
-    Output out = answer(invoke(call, machine), machine);
+    Output out = answer(app, invoke(call, machine), machine);
     out.err = unlogged(app) + out.err;
     return out;
   } catch (const rt::Stop& stopped) {

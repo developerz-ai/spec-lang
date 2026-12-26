@@ -1,5 +1,6 @@
 //! Which declaration of one program is which of the other, and which of its fields, variants and parameters.
 
+use super::alike::{Guess, alike};
 use spec_lang_engine::display::show_ty;
 use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::*;
@@ -37,11 +38,37 @@ pub(crate) struct Pairs<'p> {
     /// A declaration has the same identity in both, also one that somebody renamed without a word in the lock file.
     pub(super) indexes: [Index; 2],
     there: [BTreeMap<DeclRef, DeclRef>; 2],
+    /// What is taken for one declaration, though it says something else and nobody wrote down that it was renamed.
+    pub(super) guessed: Vec<Guess>,
+    in_any_world: bool,
 }
 
 impl<'p> Pairs<'p> {
+    /// The same two, asked in any world.
+    pub(super) fn in_any_world(self) -> Self {
+        Pairs { in_any_world: true, ..self }
+    }
+
+    /// Whether something is asked in any world, also in one that the laws rule out: a law is there to find those, and
+    /// what a check asks by.
+    pub(super) fn asks_of_any(&self, is_law: bool) -> bool {
+        self.in_any_world || is_law
+    }
+
     pub(crate) fn of(programs: [&'p Program; 2], old: &Index, new: &Index) -> Self {
-        let found = Moves::found(old, new);
+        Pairs::with(programs, old, new, Vec::new())
+    }
+
+    /// The same, and what is gone is what is new where the two look alike and like nothing else.
+    pub(super) fn guessing(programs: [&'p Program; 2], old: &Index, new: &Index) -> Self {
+        let sure = Pairs::of(programs, old, new);
+        let guessed: Vec<Guess> = alike(&sure, &|_| false).into_iter().filter(|g| g.is_only).collect();
+        if guessed.is_empty() { sure } else { Pairs::with(programs, old, new, guessed) }
+    }
+
+    fn with(programs: [&'p Program; 2], old: &Index, new: &Index, guessed: Vec<Guess>) -> Self {
+        let mut found = Moves::found(old, new);
+        found.extend(guessed.iter().map(|g| (g.then.clone(), g.now.clone())));
         let new = if found.is_empty() {
             new.clone()
         } else {
@@ -58,7 +85,7 @@ impl<'p> Pairs<'p> {
         let pairs = a.iter().filter_map(|(d, id)| Some((*d, *of_new.get(&(p.kind_of(*d), id.as_str()))?)));
         let there: BTreeMap<DeclRef, DeclRef> = pairs.collect();
         let back = there.iter().map(|(a, b)| (*b, *a)).collect();
-        Pairs { programs, indexes, there: [there, back] }
+        Pairs { programs, indexes, there: [there, back], guessed, in_any_world: false }
     }
 
     pub(crate) fn program(&self, which: Which) -> &'p Program {

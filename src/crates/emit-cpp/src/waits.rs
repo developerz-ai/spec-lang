@@ -10,7 +10,7 @@ use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::{self, UNPRINTED};
 use spec_lang_lir::program::{Fall, Kernel, OpKind, Since, TaskRuns, Wait};
-use spec_lang_lir::{GuardKind, LTy, Lir, Module, Param, TypeDef, Variant};
+use spec_lang_lir::{GuardKind, LTy, Lir, Module, Param, TypeDef, Variant, walk};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -163,7 +163,7 @@ fn called_by_number(lir: &Lir, k: &Kernel) -> BTreeSet<RuleId> {
     all.extend(k.waits.iter().map(|w| w.rule).chain(k.timers.iter().map(|t| t.rule)));
     let tasks = lir.rules.iter().filter(|r| r.kind == RuleKind::Task);
     for body in tasks.filter_map(|r| r.body.expr()) {
-        spec_lang_lir::walk::exprs(body, &mut |e| {
+        walk::exprs(body, &mut |e| {
             if let ExprKind::CallRule { rule, .. } = &e.kind {
                 all.insert(*rule);
             }
@@ -186,8 +186,8 @@ pub fn waits(g: &Gen<'_>) -> Option<Unit> {
         reach.modules.insert(lir.rule(*r).info.module);
     });
     for r in &lir.rules {
-        r.params.iter().filter_map(|p| p.default.as_ref()).for_each(|d| reach.expr(lir, d));
-        r.guards.iter().filter(|x| x.kind == GuardKind::Access).for_each(|x| reach.expr(lir, &x.cond));
+        r.params.iter().filter_map(|p| p.default.as_ref()).for_each(|d| reach.expr(g, d));
+        r.guards.iter().filter(|x| x.kind == GuardKind::Access).for_each(|x| reach.expr(g, &x.cond));
     }
     for t in &k.runs {
         reach.modules.insert(lir.rule(t.task).info.module);
@@ -395,11 +395,44 @@ fn member(roles: &Roles<'_, '_>, name: &str, rules: &BTreeSet<RuleId>) -> String
     }
 }
 
+/// The name of a function beside what stands for the task `name`: another task may be called `foo_given`.
+fn beside(g: &Gen<'_>, name: &str, what: &str) -> String {
+    let is_free = |s: &String| !g.names.rule_numbers.contains(s);
+    let numbered = (2..).map(|n| format!("{name}_{what}{n}"));
+    std::iter::once(format!("{name}_{what}")).chain(numbered).find(is_free).unwrap_or_default()
+}
+
+/// Prints the function that gives the arguments of a run, which keeps a record of them; gives its name.
+fn given(g: &Gen<'_>, t: &TaskRuns, name: &str, out: &mut String) -> String {
+    let lir = g.lir;
+    let LTy::Map(_, run) = &lir.state(t.runs).ty else { return UNPRINTED.into() };
+    let LTy::Named(run) = **run else { return UNPRINTED.into() };
+    let TypeDef::Record { fields } = &lir.ty(run).def else { return UNPRINTED.into() };
+    let Some(LTy::Named(kept)) = fields.iter().find(|f| f.name == "args").map(|f| &f.ty) else {
+        return UNPRINTED.into();
+    };
+    let info = &lir.rule(t.task).info;
+    let all: Vec<String> = (0..)
+        .zip(&lir.rule(t.task).params)
+        .map(|(i, _)| format!("rt::Dyn{{{}}}", g.field("of", *kept, None, i)))
+        .collect();
+    let given = beside(g, name, "given");
+    let _ = writeln!(
+        out,
+        "// What a run of {} was given.\nrt::Task::Args {given}(const {}&{}) {{\nreturn {{{}}};\n}}\n",
+        info.qualified,
+        g.ty(&LTy::Named(*kept)),
+        if all.is_empty() { "" } else { " of" },
+        all.join(", ")
+    );
+    given
+}
+
 /// What `rt::TaskOf` is told of a task.
 fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
     let rule = g.lir.rule(t.task);
     let name = &g.names.rule_numbers[t.task.index()];
-    let mut parts = vec![format!("&Kernel::{}", g.state_field(t.runs))];
+    let mut parts = vec![format!("&Kernel::{}", g.state_field(t.runs)), given(g, t, name, out)];
     parts.extend([t.start, t.began, t.note, t.well, t.failed, t.task].map(|r| g.rule_name(r)));
     let has_access = rule.guards.iter().any(|x| x.kind == GuardKind::Access);
     if has_access {
@@ -408,9 +441,10 @@ fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
         let plain = params(g, &mut fx, &rule.params, Some(&machine_param())).plain;
         let mut body = String::new();
         guards(&mut fx, &rule.guards, GuardKind::Access, &mut body);
-        let head = format!("// Who may call {} from outside.\nvoid {name}_access({plain})", rule.info.qualified);
+        let access = beside(g, name, "access");
+        let head = format!("// Who may call {} from outside.\nvoid {access}({plain})", rule.info.qualified);
         let _ = writeln!(out, "{}\n", fx.resolve(&format!("{head} {{\n{body}}}")));
-        parts.push(format!("{name}_access"));
+        parts.push(access);
     }
     // Null for each that it lacks, up to the last that it has.
     let more = [
@@ -444,6 +478,11 @@ fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
 
 // ---- nodes ----
 
+/// A name or a number: whatever stands beside it takes nothing out of it.
+fn is_a_word(text: &str) -> bool {
+    text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// `head` with `call` as its last argument, which it evaluates when it is time, or more than once.
 fn wrapped(head: &str, call: &Code) -> Code {
     match call.s.strip_suffix(", rt::unit") {
@@ -462,13 +501,23 @@ impl Fx<'_, '_> {
         let mut args = Vec::new();
         self.push_scope();
         let names = different(rule.params.iter().map(|p| p.name.as_str()));
+        let read: BTreeSet<String> = (rule.params.iter().zip(given).filter(|(_, given)| given.is_none()))
+            .filter_map(|(p, _)| p.default.as_ref())
+            .flat_map(|d| walk::locals(d).read)
+            .collect();
         for ((p, given), name) in rule.params.iter().zip(given).zip(names) {
+            let mut named = |fx: &mut Self, value: &str| {
+                let name = fx.fresh(&name);
+                let _ = writeln!(before, "const {} {name} = {value};", g.ty(&p.ty));
+                name
+            };
             let text = match (given, &p.default) {
+                // A default says it as a part of something larger: `b + 1` times two is not `b + 1 * 2`.
+                (Some(text), _) if read.contains(&p.name) && !is_a_word(text) => named(self, text),
                 (Some(text), _) => text.clone(),
                 (None, Some(d)) => {
-                    let name = self.fresh(&name);
-                    let _ = writeln!(before, "const {} {name} = {};", g.ty(&p.ty), self.expr_typed(d));
-                    name
+                    let value = self.expr_typed(d);
+                    named(self, &value)
                 }
                 (None, None) => UNPRINTED.into(),
             };

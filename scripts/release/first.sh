@@ -9,7 +9,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 url=$1
-line=$(grep -hm1 '^curl .*/install\.sh | sh$' ../../README.md README.md | head -1)
+# No pipe to `head`: with the line in both files it ends the grep of Alpine, and this script with it.
+line=$(grep -m1 '^curl .*/install\.sh | sh$' ../../README.md || grep -m1 '^curl .*/install\.sh | sh$' README.md || true)
 published=https://github.com/developerz-ai/spec-lang/releases/latest/download
 [[ $line == *"$published"* ]] || { echo "error: README.md has no line that installs from $published" >&2; exit 1; }
 

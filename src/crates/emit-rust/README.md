@@ -62,7 +62,6 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | `@memo(size: n)` | `rt::memo::kept`, per thread: the last `n` arguments with what they gave |
 | `fits` | `a + b` where `lir::facts` says the result is an `Int`; else `rt::int::add(a, b)?` |
 | What clippy is asked | of the runtimes everything. Of the program what the printer can get wrong: `src/lints.rs` prints what is off into `src/lib.rs`, each with its reason. That something is always so, said twice or read by nobody is the author's, whom `spec-lang` tells |
-| Clippy's limit | a sum or a call larger than 200 bytes is as its author made it: `clippy.toml` then says the program's own number |
 | The machine | `m: &mut Machine` first, only where a declaration needs it (a state, a rule, an effect, a function value) |
 | A rule | what `facts` says it needs. One that never refuses after a write is a plain function; any other is `rt::undo::atomic`: each write pushes the old part on a log, and a halt puts the parts back, last first. A rule inside a rule shares the log |
 | `@pre`, `@post` | a line each around the body, `rt::contract::pre(n >= 0, "..")?`, which stops with `E-CLAIM-PRE` or `E-CLAIM-POST`; an `old(..)` is a local before the body. Where a trace draws calls of a rule, its `@pre` asks whether this is the drawn call: that one is then not made (`Program::drawn`), and one that a body makes stops |
@@ -129,7 +128,7 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 - **The budget is per kind of work, not the engine's count.** A program near the engine's own limit can stop there and pass here, or the reverse.
 - **Lint-clean is measured, not guaranteed.** `bin/check` asks clippy, and not `cargo fmt` ([what a printed gate asks](../emit/README.md#what-a-printed-gate-asks)). The judge asks it of every program of the corpus and the hunt, as printed; `tests/printer.rs` asks it of a dozen programs with next to nothing off. What clippy's `style` and `complexity` would say of the others is not looked at.
 - A state's initial value that needs the machine, and a state whose type's claim does, are `E-UNSUPPORTED`; no program of the corpus has one. A call of a function that takes a function needs it, `lends(3, f: x => x + 1)`, for what it is handed may read a state; the core's own `map` and `fold` do not.
-- An app's executable cannot be named `checks`: the project has that binary already.
+- An app's executable cannot be named `checks`: the project has that binary already. Nor `build`, `deps`, `examples`, `incremental`, `checks.d` and what begins with `libprogram.`, which Cargo has or writes beside it. One with a `.` in its name is built with a `-` there, for Cargo takes no other, and `bin/build` gives the file its name.
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.
 - Provenance is per item, not per expression.

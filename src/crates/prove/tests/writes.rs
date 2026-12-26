@@ -286,10 +286,10 @@ fn a_call_that_cannot_fail_is_no_branch() {
                  type Tree = Leaf | Fork(a: Tree, b: Tree);";
     assert_eq!(of(forks), (2, none.clone()));
     let first = "pub fn first(n: 0..=9, xs: List[Int]) -> Int = if n == 0 then xs[0] else first(n - 1, xs);";
-    assert_eq!(of(first), (4, none));
+    assert_eq!(of(first), (6, none));
     // The search does not look into products.
     let fails = "pub fn f(n: Int, xs: List[Int]) -> Int = if n * n == 956662004281 then xs[7] else 0;";
-    assert_eq!(of(fails), (3, vec!["xs[7]: runs".into(), "xs[7]: fails".into()]));
+    assert_eq!(of(fails), (4, vec!["xs[7]: runs".into(), "xs[7]: fails".into(), "xs[7]: passes".into()]));
     let skips = "state m: Int = 0;\n@uses(m.write)\npub rule r(n: Int) = { if n * n != 956662004281 { m = n; } }";
     assert_eq!(of(skips), (2, vec!["if n * n != 956662004281 { m = n; }: skips".into()]));
 }

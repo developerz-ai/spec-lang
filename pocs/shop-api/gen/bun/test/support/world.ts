@@ -37,6 +37,22 @@ export class TestEngine<W extends rt.Machine> extends rt.Engine<W> {
   /** How much may fall due in one advance: it ends at the time of the last. */
   protected readonly most: number = Number.POSITIVE_INFINITY;
 
+  /** In a world that a test left, what it asked for is still to come. */
+  constructor(w: W, kernel: rt.Kernel<W>) {
+    super(w, kernel);
+    const { engine: before } = w as { readonly engine?: unknown };
+    if (before instanceof TestEngine) Object.assign(this.faults, before.faults);
+  }
+
+  /** What was still to go wrong where another run ended is to come here too; false where something is already. */
+  takeOver(end: TestEngine<W>): boolean {
+    const none = Object.values(end.faults).every((n) => n === 0n);
+    if (none || rt.equal(this.faults, end.faults)) return true;
+    if (Object.values(this.faults).some((n) => n > 0n)) return false;
+    Object.assign(this.faults, end.faults);
+    return true;
+  }
+
   protected pick(n: number): number {
     return n > 1 ? (this.order?.below(n) ?? 0) : 0;
   }
@@ -70,10 +86,15 @@ export class TestEngine<W extends rt.Machine> extends rt.Engine<W> {
   }
 
   protected override answer(canFail: boolean): rt.Answer {
-    if (!canFail) return "replies";
+    return this.askedFor(canFail) ?? "replies";
+  }
+
+  /** What a test asked for comes first, also in a trace that starts where the test ended. */
+  protected askedFor(canFail: boolean): rt.Answer | undefined {
+    if (!canFail) return undefined;
     if (this.takes("requests")) return "loses the request";
     if (this.takes("replies")) return "loses the reply";
-    return this.takes("twice") ? "comes twice" : "replies";
+    return this.takes("twice") ? "comes twice" : undefined;
   }
 
   private takes(fault: keyof Faults): boolean {

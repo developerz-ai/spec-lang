@@ -11,3 +11,11 @@ rule set(m: Int) = {
   mine = mine; //~ E-VACUOUS
   if mine > 1 { n = mine; } else { n = m; }
 }
+
+// The spaces of a text are what it says: these are two texts, and two places.
+state words: Map[Text, Int];
+fn gap(wide: Bool) -> Text = if wide then "a  b" else "a b";
+rule count(m: Int) = {
+  words["a b"] = m;
+  words["a  b"] = m;
+}

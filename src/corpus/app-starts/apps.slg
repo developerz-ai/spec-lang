@@ -1,0 +1,28 @@
+// One app, once for each language.
+
+use cli;
+use starts;
+
+@why("starts as one static binary")
+@target(rust)
+@bin("starts")
+@store(file(".starts.json"))
+app StartsRust(rules: [starts.ring, starts.list, starts.on_the_hour]);
+
+@why("starts as a Bun program")
+@target(bun)
+@bin("starts")
+@store(file(".starts.json"))
+app StartsBun(rules: [starts.ring, starts.list, starts.on_the_hour]);
+
+@why("starts as a Ruby program")
+@target(ruby)
+@bin("starts")
+@store(file(".starts.json"))
+app StartsRuby(rules: [starts.ring, starts.list, starts.on_the_hour]);
+
+@why("starts as one static binary")
+@target(cpp)
+@bin("starts")
+@store(file(".starts.json"))
+app StartsCpp(rules: [starts.ring, starts.list, starts.on_the_hour]);

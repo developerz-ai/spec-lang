@@ -21,7 +21,20 @@ module Checks
       given: [SUITE.after("hop.world.at_the_third_gem")]
     )
 
-    # test a_gem_is_not_taken_from_below (hop/tests/touches.slg:19)
+    # test a_gem_gives_no_life (hop/tests/touches.slg:19)
+    def self.a_gem_gives_no_life
+      Hop::World.step(Hop::Tests::Touches.rest)
+      Spec.assert(Hop::World.taken == Spec::Sets.of([3]))
+      Spec.assert(Hop::World.lives == 1)
+      nil
+    end
+    SUITE.test(
+      "hop.tests.touches.a_gem_gives_no_life",
+      method(:a_gem_gives_no_life),
+      given: [SUITE.after("hop.world.at_the_third_gem_with_one_life")]
+    )
+
+    # test a_gem_is_not_taken_from_below (hop/tests/touches.slg:26)
     # @why a gem hangs above the floor: whoever runs under it leaves it there
     def self.a_gem_is_not_taken_from_below
       Hop::World.step(Hop::Tests::Touches.rest)
@@ -34,7 +47,7 @@ module Checks
       given: [SUITE.after("hop.world.under_the_first_gem")]
     )
 
-    # test a_fall_keeps_the_gems (hop/tests/touches.slg:26)
+    # test a_fall_keeps_the_gems (hop/tests/touches.slg:33)
     # @why a life lost keeps the gems taken
     def self.a_fall_keeps_the_gems
       Hop::World.step(Hop::Tests::Touches.rest)
@@ -49,7 +62,7 @@ module Checks
       given: [SUITE.after("hop.world.about_to_fall_out_holding_a_gem")]
     )
 
-    # test rising_into_a_crawler_hurts (hop/tests/touches.slg:35)
+    # test rising_into_a_crawler_hurts (hop/tests/touches.slg:42)
     # @why only a falling body stomps; rising into a crawler hurts
     def self.rising_into_a_crawler_hurts
       Hop::World.step(Hop::Tests::Touches.rest)
@@ -63,7 +76,7 @@ module Checks
       given: [SUITE.after("hop.world.rising_beside_the_crawler")]
     )
 
-    # test a_stomp_removes_the_crawler (hop/tests/touches.slg:43)
+    # test a_stomp_removes_the_crawler (hop/tests/touches.slg:50)
     # @why falling onto the upper half of a crawler removes it and bounces
     def self.a_stomp_removes_the_crawler
       Hop::World.step(Hop::Tests::Touches.rest)
@@ -79,7 +92,7 @@ module Checks
       given: [SUITE.after("hop.world.falling_on_the_crawler")]
     )
 
-    # test a_crawler_hurts_from_the_side (hop/tests/touches.slg:53)
+    # test a_crawler_hurts_from_the_side (hop/tests/touches.slg:60)
     # @why walking into a crawler costs a life and restarts the hero
     def self.a_crawler_hurts_from_the_side
       Hop::World.step(Hop::Model::Pad.new(right: true))
@@ -94,7 +107,7 @@ module Checks
       given: [SUITE.after("hop.world.running_at_the_crawler")]
     )
 
-    # test one_tick_costs_one_life (hop/tests/touches.slg:62)
+    # test one_tick_costs_one_life (hop/tests/touches.slg:69)
     # @why two at once cost one life, and beside the flag the hit counts and not the flag
     def self.one_tick_costs_one_life
       Hop::World.step(Hop::Tests::Touches.rest)
@@ -108,7 +121,7 @@ module Checks
       given: [SUITE.after("hop.world.between_two_crawlers_at_the_flag")]
     )
 
-    # test the_line_itself_is_no_fall (hop/tests/touches.slg:70)
+    # test the_line_itself_is_no_fall (hop/tests/touches.slg:77)
     # @why the hero is lost below the line, not on it
     def self.the_line_itself_is_no_fall
       Hop::World.step(Hop::Tests::Touches.rest)
@@ -123,7 +136,7 @@ module Checks
       given: [SUITE.after("hop.world.falling_onto_the_line")]
     )
 
-    # test falling_out_costs_a_life (hop/tests/touches.slg:79)
+    # test falling_out_costs_a_life (hop/tests/touches.slg:86)
     def self.falling_out_costs_a_life
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.lives == 2)
@@ -136,7 +149,7 @@ module Checks
       given: [SUITE.after("hop.world.about_to_fall_out")]
     )
 
-    # test the_last_life_ends_the_game (hop/tests/touches.slg:86)
+    # test the_last_life_ends_the_game (hop/tests/touches.slg:93)
     def self.the_last_life_ends_the_game
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.mode == Hop::Model::Mode::Lost)
@@ -151,7 +164,7 @@ module Checks
       given: [SUITE.after("hop.world.about_to_fall_out_for_the_last_time")]
     )
 
-    # test reaching_the_flag_wins (hop/tests/touches.slg:95)
+    # test reaching_the_flag_wins (hop/tests/touches.slg:102)
     def self.reaching_the_flag_wins
       Hop::World.step(Hop::Tests::Touches.rest)
       Spec.assert(Hop::World.mode == Hop::Model::Mode::Won)
@@ -165,7 +178,7 @@ module Checks
       given: [SUITE.after("hop.world.beside_the_flag")]
     )
 
-    # test starting_again_resets_everything (hop/tests/touches.slg:103)
+    # test starting_again_resets_everything (hop/tests/touches.slg:110)
     def self.starting_again_resets_everything
       Hop::World.start(1)
       Spec::Ranges.list((1..5)).each do |i|
@@ -184,6 +197,7 @@ module Checks
     )
 
     SUITE.scenario("hop.tests.touches.a_gem_is_taken_once")
+    SUITE.scenario("hop.tests.touches.a_gem_gives_no_life")
     SUITE.scenario("hop.tests.touches.a_gem_is_not_taken_from_below")
     SUITE.scenario("hop.tests.touches.a_fall_keeps_the_gems")
     SUITE.scenario("hop.tests.touches.rising_into_a_crawler_hurts")

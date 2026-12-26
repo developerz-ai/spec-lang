@@ -1,0 +1,97 @@
+// A task is read whole, with all that it calls, as often as it calls it. Behind 20,000 expressions nobody looks.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+type Price(cents: Int);
+
+fn add(p: Price) -> Price = Price(p.cents + 1);
+fn add1(p: Price) -> Price = Price(add(p).cents + add(p).cents);
+fn add2(p: Price) -> Price = Price(add1(p).cents + add1(p).cents);
+fn add3(p: Price) -> Price = Price(add2(p).cents + add2(p).cents);
+fn add4(p: Price) -> Price = Price(add3(p).cents + add3(p).cents);
+fn add5(p: Price) -> Price = Price(add4(p).cents + add4(p).cents);
+fn add6(p: Price) -> Price = Price(add5(p).cents + add5(p).cents);
+fn add7(p: Price) -> Price = Price(add6(p).cents + add6(p).cents);
+fn add8(p: Price) -> Price = Price(add7(p).cents + add7(p).cents);
+fn add9(p: Price) -> Price = Price(add8(p).cents + add8(p).cents);
+fn add10(p: Price) -> Price = Price(add9(p).cents + add9(p).cents);
+fn add11(p: Price) -> Price = Price(add10(p).cents + add10(p).cents);
+fn add12(p: Price) -> Price = Price(add11(p).cents + add11(p).cents);
+fn add13(p: Price) -> Price = Price(add12(p).cents + add12(p).cents);
+fn add14(p: Price) -> Price = Price(add13(p).cents + add13(p).cents);
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task charge(order: Int) = { //~ E-OPEN
+  let price = add14(Price(order));
+  http.call(BANK, body: "{order}: {price.cents}");
+}
+
+// It asks nobody, so its size is nobody's business.
+@retry(5)
+@idempotent(order)
+task counts(order: Int) = {
+  let price = add14(Price(order));
+}
+
+// What is as large as this is not remembered, or no memory would do. It is made of the argument all the same.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task doubles(order: Int) = {
+  let t0 = "{order}";
+  let t1 = "{t0}{t0}";
+  let t2 = "{t1}{t1}";
+  let t3 = "{t2}{t2}";
+  let t4 = "{t3}{t3}";
+  let t5 = "{t4}{t4}";
+  let t6 = "{t5}{t5}";
+  let t7 = "{t6}{t6}";
+  let t8 = "{t7}{t7}";
+  let t9 = "{t8}{t8}";
+  let t10 = "{t9}{t9}";
+  let t11 = "{t10}{t10}";
+  let t12 = "{t11}{t11}";
+  let t13 = "{t12}{t12}";
+  let t14 = "{t13}{t13}";
+  let t15 = "{t14}{t14}";
+  let t16 = "{t15}{t15}";
+  let t17 = "{t16}{t16}";
+  let t18 = "{t17}{t17}";
+  let t19 = "{t18}{t18}";
+  let t20 = "{t19}{t19}";
+  let t21 = "{t20}{t20}";
+  let t22 = "{t21}{t21}";
+  let t23 = "{t22}{t22}";
+  let t24 = "{t23}{t23}";
+  let t25 = "{t24}{t24}";
+  let t26 = "{t25}{t25}";
+  let t27 = "{t26}{t26}";
+  let t28 = "{t27}{t27}";
+  let t29 = "{t28}{t28}";
+  let t30 = "{t29}{t29}";
+  let t31 = "{t30}{t30}";
+  let t32 = "{t31}{t31}";
+  let t33 = "{t32}{t32}";
+  let t34 = "{t33}{t33}";
+  let t35 = "{t34}{t34}";
+  let t36 = "{t35}{t35}";
+  let t37 = "{t36}{t36}";
+  let t38 = "{t37}{t37}";
+  let t39 = "{t38}{t38}";
+  let t40 = "{t39}{t39}";
+  let p0 = order;
+  let p1 = (p0, p0);
+  let p2 = (p1, p1);
+  let p3 = (p2, p2);
+  let p4 = (p3, p3);
+  let p5 = (p4, p4);
+  let p6 = (p5, p5);
+  let p7 = (p6, p6);
+  let p8 = (p7, p7);
+  let p9 = (p8, p8);
+  let p10 = (p9, p9);
+  let p11 = (p10, p10);
+  let p12 = (p11, p11);
+  http.call(BANK, body: "{order}", headers: Map("Idempotency-Key" -> t40, "x-pair" -> "{p12}"));
+}

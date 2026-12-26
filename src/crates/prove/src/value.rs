@@ -141,7 +141,7 @@ pub fn value<'l>(sorts: &mut Sorts<'l>, terms: &mut Terms, v: &Val, t: &LTy) -> 
             let (keys, values): (Vec<Val>, Vec<Val>) = m.iter().map(|(k, v)| (k.clone(), v.clone())).unzip();
             let keys = all(sorts, terms, &keys, &vec![(**k).clone(); m.len()])?;
             let values = all(sorts, terms, &values, &vec![(**e).clone(); m.len()])?;
-            keys.zip(values).map(|(k, v)| Value::Map(Rc::new(k.into_iter().zip(v).collect())))
+            keys.zip(values).map(|(k, v)| Value::Map(k.into_iter().zip(v).collect()))
         }
         (Val::Data(_, xs), LTy::Tuple(ts)) => all(sorts, terms, xs, ts)?.map(|xs| Value::Tuple(Rc::new(xs))),
         (Val::Data(_, xs), LTy::Range(x)) => {

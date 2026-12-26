@@ -2,7 +2,7 @@
 
 use super::{Args, wrong_args};
 use crate::error::Halted;
-use crate::eval::runtime;
+use crate::eval::too_large;
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_syntax::Span;
@@ -42,7 +42,7 @@ impl Interp<'_> {
             }
             ("replace", 2) if texts.len() == 2 && !texts[0].is_empty() => {
                 let size = room::replaced(&t, texts[0], texts[1]);
-                room::cost(size, true).map_err(|why| runtime(span, why))?;
+                room::cost(size, true).map_err(|why| too_large(span, why))?;
                 Value::text(&t.replace(texts[0], texts[1]))
             }
             ("take", 1) if n.is_some() => Value::text(&t.chars().take(count(n.unwrap_or(0))).collect::<String>()),

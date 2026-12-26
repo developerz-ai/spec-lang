@@ -22,13 +22,13 @@ module Sheet
 
       # fn as_cells (sheet/tests/circles.slg:24)
       def self.as_cells(who)
-        found = Spec::Maps::EMPTY
+        found = Spec::Maps::EMPTY.dup
         who.keys.each do |s|
-          those = Spec::Sets::EMPTY
+          those = Spec::Sets::EMPTY.dup
           Spec::Maps.at(who, s).to_a.each do |to|
-            those = Spec::Sets.add(those, Sheet::Tests::Corner.at(to))
+            those.insert(Sheet::Tests::Corner.at(to))
           end
-          found = Spec::Maps.put(found, Sheet::Tests::Corner.at(s), those)
+          found[Sheet::Tests::Corner.at(s)] = those
         end
         found
       end

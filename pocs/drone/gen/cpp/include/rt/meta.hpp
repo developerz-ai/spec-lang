@@ -40,6 +40,10 @@ struct Field {
 struct Variant {
   std::string name;
   std::vector<Field> fields;
+  // The name in lower case where it is more than ASCII: the printer has the table of the other letters.
+  std::string low = {};
+
+  std::string lowered() const;
 };
 
 // The data of an error: by the names of a record's fields, or by places.
@@ -66,6 +70,8 @@ struct Journal {
 struct Type {
   Kind kind = Kind::Unit;
   std::string name = {};
+  // As of a variant.
+  std::string low = {};
   // As whoever has to send a value of it reads it, its names taken apart: `Text[1..=20]`.
   std::string wanted = {};
   // Option, List, Set: the item; Map: key and value; Tuple: each item.
@@ -83,6 +89,7 @@ struct Type {
 
   // The name a message uses: the declared one, or the shape's.
   std::string shown() const;
+  std::string lowered() const;
 };
 
 struct NoteArg;
@@ -157,8 +164,11 @@ struct State {
 struct Hidden {
   // A state that it stores.
   bool world = false;
-  // Of a rule, by its whole name: the parameters, and `reply` for what it gives.
+  // Of a rule or a `fn`, by its whole name: the parameters, and `reply` for what it gives.
   std::map<std::string, std::vector<std::string>, std::less<>> calls = {};
+
+  // Whether this parameter of it has one.
+  bool has(std::string_view qualified, std::string_view name) const;
 };
 
 // An error that says more than its name.
@@ -169,6 +179,8 @@ struct ErrorInfo {
   // What `fail` gives it, in order, and the schema of an object with that.
   std::vector<Field> fields;
   std::string schema;
+  // It has a sentence: `App::sentence`.
+  bool says;
   // Those values of a failure with this name.
   std::vector<Data> (*data)(const Failure&);
 };
@@ -193,6 +205,10 @@ struct Answers {
 // One `app`.
 struct App {
   std::string name;
+  // The file that somebody starts: `book-shelf`.
+  std::string executable;
+  // What the names of its environment variables begin with: `BOOK_SHELF`.
+  std::string variables;
   std::string qualified;
   std::string module;
   std::string target;
@@ -208,6 +224,13 @@ struct App {
   // The states it stores between its runs, in declared order.
   std::vector<State> states;
   Hidden hidden = {};
+  // Of a rule that somebody calls by words, by its whole name: what is said of a wrong one for a parameter, and of the right
+  // ones, `Price, such as 2.50EUR`.
+  std::map<std::string, std::map<std::string, std::string>> wanted = {};
+  // What the program has for whoever is refused so, made of the data of the error; empty where it has nothing to say.
+  Text (*sentence)(const Failure&) = [](const Failure&) {
+    return Text{};
+  };
   // Those states of the world as a record, in their order, and back.
   std::function<Data(const program::Machine&)> world;
   std::function<void(program::Machine&, const Data&)> set_world;
@@ -219,6 +242,8 @@ struct App {
   const Note* note(std::string_view library, std::string_view name) const;
   // A rule or a fn by its qualified name.
   const Callable* find(std::string_view qualified) const;
+  // The sentence of a refusal. One that stops is none: the call was refused for a reason of its own, and that is told.
+  std::optional<Text> sentence_of(const Failure& failure) const;
   // The one declaration an app parameter names (`tick: world.step`).
   const Callable* named(std::string_view param) const;
 };

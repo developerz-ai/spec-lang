@@ -23,6 +23,8 @@ import type * as rt from "./runtime/index.ts";
 
 export const app: rt.App<World> = {
   name: "ChessBun",
+  executable: "chess",
+  variables: "CHESS",
   qualified: "apps.bun.ChessBun",
   target: "bun",
   shape: undefined,
@@ -83,4 +85,13 @@ export const app: rt.App<World> = {
     { state: "chess.game.past", key: "past" },
     { state: "chess.game.claimed", key: "claimed" },
   ],
+  wanted: {
+    "chess.table.new": { from: "Text" },
+    "chess.table.moves_of": { from: "Text" },
+    "chess.table.play": { move: "Text" },
+    "chess.table.answer": { depth: "Depth: 1 to 6" },
+    "chess.table.claim": { before: "Text" },
+    "chess.table.count": { depth: "Int: 0 to 9", from: "Text" },
+    "chess.table.best": { depth: "Depth: 1 to 6", from: "Text" },
+  },
 };

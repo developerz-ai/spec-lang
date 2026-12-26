@@ -27,6 +27,8 @@ fn data_world(w: World, _d: &Data) -> Option<World> {
 /// The app `apps.rust.DroneRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "DroneRust",
+    executable: "drone",
+    variables: "DRONE",
     qualified: "apps.rust.DroneRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -90,6 +92,9 @@ pub static APP: App<Machine> = App {
     externs: &[],
     states: &[],
     hidden: Hidden { world: false, calls: &[] },
+    wanted: &[
+        ("drone.log.fly", &[("points", "Text"), ("wind", "Seed: 1 to 2147483646")]),
+    ],
     reads: &[
         Read {
             library: "cli",
@@ -98,6 +103,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: |_| None,
     answers: None,
     world_data,
     data_world,

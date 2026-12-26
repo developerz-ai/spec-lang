@@ -395,7 +395,7 @@ impl<'a, 'l> Trial<'a, 'l> {
         let mut wrong = Vec::new();
         let ways = std::mem::take(&mut room.enc.ways);
         let mut model = Model::new(&mut room.enc, self.at, vars, self.looks);
-        truth_of_facts(&mut model, &log, &others, &mut wrong);
+        let tried = truth_of_facts(&mut model, &log, &others, &mut wrong);
         if let (Place::Step(s), Some(ran)) = (&room.place, ran) {
             same(&mut model, &s.outcome, &ran.ended, gave, &after, (lir.has_labels(), &mut wrong));
         }
@@ -416,16 +416,15 @@ impl<'a, 'l> Trial<'a, 'l> {
                 continue;
             }
             let goes = goes(&mut model, &ways[w]);
-            self.ways[w].told |= goes.is_some();
             // Of a member the terms do not say it, and the evaluation of the law does.
-            let is_past =
-                ways[w].runs.is_some_and(|at| self.past.get(&l).is_some_and(|past| past.contains(&place(at))));
-            self.ways[w].gone = goes == Some(true) || goes.is_none() && is_past;
+            let had_a_value = |at| self.past.get(&l).is_some_and(|past| past.contains(&place(at)));
+            self.ways[w].note(&ways[w], goes, true, had_a_value);
             if goes == Some(true) && self.ways[w].never {
                 wrong.push(format!("`{}` goes where the terms say that no run does", lir.law(l).info.name));
             }
         }
         self.looks = model.looks;
+        self.looked.tried.extend(tried);
         (room.enc.log, room.enc.ways) = (log, ways);
         if self.looks == 0 {
             // What was not worked out to the end shows nothing.

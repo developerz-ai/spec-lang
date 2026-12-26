@@ -31,7 +31,7 @@ pub fn show_state(p: &Program, state: &StateDecl, v: &Value) -> String {
 
 /// An argument for `param`.
 pub fn show_param(p: &Program, param: &Param, v: &Value) -> String {
-    show_as(p, p.labels_of(&param.labels, &param.ty), v)
+    show_as(p, p.labels_of_param(param), v)
 }
 
 /// `v` as the module `from` writes it: with the names it has for them, `cards.Ana` where it says `use cards;`, and as
@@ -49,6 +49,16 @@ pub fn is_written(p: &Program, labels: LabelSet, v: &Value) -> bool {
 /// Whether [`show_as`] says all of it. No text says which function one is.
 pub fn is_said(p: &Program, labels: LabelSet, v: &Value) -> bool {
     !has_function(v) && show_as(p, labels, v) == exact(p, v)
+}
+
+/// Whether the module `from` has a name for each type of which [`show_in`] writes a value.
+pub fn is_named(p: &Program, v: &Value, from: ModuleId) -> bool {
+    let is_here = match v {
+        Value::Record(t, _) | Value::Variant(t, ..) => p.name_in(from, DeclRef::Type(*t)).is_some(),
+        Value::Failure(f) => f.data.iter().all(|x| is_named(p, x, from)),
+        _ => true,
+    };
+    is_here && each_part(v, &mut |x| is_named(p, x, from).then_some(())).is_some()
 }
 
 fn has_function(v: &Value) -> bool {
@@ -294,7 +304,6 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
     }
 }
 
-/// How a tuple of `n` items closes: `(2)` would read back as `2`, so a tuple of one keeps its comma, `(2,)`.
 /// An expression that gives `v`, a number whose text is no literal: an infinity, NaN, a third, the least `Int`.
 fn worked_out(v: &Value) -> Option<String> {
     let (v, unit) = match v {
@@ -321,6 +330,7 @@ fn worked_out(v: &Value) -> Option<String> {
     Some(format!("({of}.0{unit} / {by}.0)"))
 }
 
+/// How a tuple of `n` items closes: `(2)` would read back as `2`, so a tuple of one keeps its comma, `(2,)`.
 fn tuple_end(n: usize) -> &'static str {
     if n == 1 { ",)" } else { ")" }
 }
@@ -366,7 +376,7 @@ fn called(n: &Names<'_>, e: &Event, name: impl Fn(&RuleDecl) -> String, named: N
         Source::Rule(r) => n.p.rule(r),
         Source::Deadline { flow, stand, .. } => return expired(n, flow, stand, &e.args),
     };
-    let places: Vec<_> = r.params.iter().map(|x| (x.name.as_str(), n.p.labels_of(&x.labels, &x.ty))).collect();
+    let places: Vec<_> = r.params.iter().map(|x| (x.name.as_str(), n.p.labels_of_param(x))).collect();
     let mut arg = |(i, a): (usize, &Value)| {
         let (name, labels) = places.get(i).copied().unwrap_or(("?", LabelSet::NONE));
         let a = named(i, a).unwrap_or_else(|| n.labelled(labels, a));
@@ -407,6 +417,27 @@ pub fn quote(t: &str, out: &mut String) {
     }
     out.push('"');
 }
+
+/// The sentence of an error as a printed app says it on its one line: a sign that begins another line, or moves or turns
+/// what is on the screen, stands there as in a literal.
+pub fn on_one_line(sentence: &str) -> String {
+    let mut out = String::with_capacity(sentence.len());
+    for c in sentence.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() || TURNS.contains(&c) => out.push_str(&format!("\\u{{{:X}}}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// What breaks a line or changes its direction and is no control character.
+const TURNS: [char; 14] = [
+    '\u{61C}', '\u{200E}', '\u{200F}', '\u{2028}', '\u{2029}', '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}',
+    '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+];
 
 /// A type as written in source: `Set[Tag]`, `Text where ...`.
 pub fn show_ty(p: &Program, t: &Ty) -> String {

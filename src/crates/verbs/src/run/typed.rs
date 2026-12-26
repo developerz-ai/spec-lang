@@ -167,7 +167,7 @@ impl Typed {
         Ok(Ran { module: own.name.clone(), did, stopped, sources })
     }
 
-    fn did(&self, s: &Stmt, Looked { answer, changed }: Looked) -> Did {
+    fn did(&self, s: &Stmt, Looked { answer, why, changed }: Looked) -> Did {
         let text = self.text_of(s.span).trim_end_matches(';').to_string();
         let says = matches!(&s.kind, StmtKind::Expr(e) if !matches!(e.kind, ExprKind::Arrow(..)));
         let step = match &answer {
@@ -175,7 +175,7 @@ impl Typed {
             _ if text.ends_with('}') => text.clone(),
             _ => format!("{text};"),
         };
-        Did { text, answer, changed, step }
+        Did { text, answer, why, changed, step }
     }
 }
 
@@ -211,7 +211,12 @@ fn visit(s: &Stmt, see: &mut dyn FnMut(&Expr)) {
             ExprKind::Cond(a, b, c) => [a, b, c].into_iter().for_each(|e| of(e, see)),
             ExprKind::Field(a, _) | ExprKind::Unary(_, a) | ExprKind::Fail(a) | ExprKind::Sup(a, _) => of(a, see),
             ExprKind::Lambda(_, LambdaBody::Expr(e)) => of(e, see),
-            ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Text(_) | ExprKind::Hole(_) | ExprKind::Lambda(..) => {}
+            ExprKind::Name(_)
+            | ExprKind::Num(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Text(_)
+            | ExprKind::Hole(_)
+            | ExprKind::Lambda(..) => {}
         }
     }
     match &s.kind {

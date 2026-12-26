@@ -120,7 +120,7 @@ module Spec
     def drop(text, count) = text[count.clamp(0, text.size)..]
   end
 
-  # List is an Array, never changed in place.
+  # List is an Array. Only a local that nobody shares it with changes it in place.
   module Lists
     module_function
 
@@ -203,6 +203,18 @@ module Spec
       list.dup.insert(index, item)
     end
 
+    # `xs[i] = v` of a list that nobody else has.
+    def put(list, index, item)
+      Spec.missing! unless index >= 0 && index < list.size
+      list[index] = item
+    end
+
+    # Takes an item out of a list that nobody else has.
+    def take_out(list, index)
+      Spec.missing! unless index >= 0 && index < list.size
+      list.delete_at(index)
+    end
+
     def remove(list, index)
       Spec.missing! unless index >= 0 && index < list.size
       list[0, index] + list[(index + 1)..]
@@ -212,6 +224,8 @@ module Spec
   # What a Set and a Map have in common: a table to look up in, frozen, and beside it its keys in ascending order when they
   # did not come in that order. With a new key in the middle both are copied whole, which is a copy of memory; a table
   # that has the key in its place would have to be built again, entry by entry.
+  #
+  # Its `dup` is one that its owner may change in place: it puts new keys last, and in order when somebody asks for that.
   class Ordered
     include Enumerable
 
@@ -220,6 +234,11 @@ module Spec
       @table = table.freeze
       @order = order&.freeze
       freeze
+    end
+
+    def initialize_copy(other)
+      super
+      @table = @table.dup
     end
 
     def size = @table.size
@@ -232,23 +251,42 @@ module Spec
 
     def hash = @table.hash
 
+    # `xs.remove(key)` of one that nobody else has.
+    def delete(key)
+      @table.delete(key)
+      @unsorted = true if @order
+    end
+
     protected
 
     attr_reader :table
 
+    # nil when the table has its keys in ascending order.
+    def order
+      return @order unless @unsorted
+
+      came = keys_as_they_came
+      @order = Spec.sort(came)
+      @order = nil if @order == came
+      @unsorted = false
+      @order
+    end
+
     private
 
-    def ascending = @order || (@table.is_a?(::Set) ? @table.to_a : @table.keys)
+    def ascending = order || keys_as_they_came
+
+    def keys_as_they_came = @table.is_a?(::Set) ? @table.to_a : @table.keys
 
     # This with another table, that has the new `key`.
     def with(table, key)
       keys = ascending
       at = Spec.place(keys, key)
-      self.class.new(table, @order || at < keys.size ? keys.dup.insert(at, key) : nil)
+      self.class.new(table, order || at < keys.size ? keys.dup.insert(at, key) : nil)
     end
 
     # This with another table, that has no key but those the block keeps.
-    def only(table, &) = self.class.new(table, @order&.select(&))
+    def only(table, &) = self.class.new(table, order&.select(&))
   end
 
   # A Set over a ::Set.
@@ -258,13 +296,19 @@ module Spec
     def each(&)
       return to_enum(:each) { size } unless block_given?
 
-      (@order || @table).each(&)
+      (order || @table).each(&)
       self
     end
 
     def to_a = ascending.dup
 
     def add(item) = include?(item) ? self : with(@table | [item], item)
+
+    # `s.insert(item)` of a Set that nobody else has.
+    def insert(item)
+      @unsorted = true if @table.add?(item)
+      self
+    end
 
     # Without the items of another Set or of a List.
     def -(other)
@@ -287,31 +331,134 @@ module Spec
     def union(left, right) = right.subset?(left) ? left : of(left.to_a + right.to_a)
   end
 
-  # A Map over a Hash.
+  # A Map over a Hash. A small one is copied whole by each write. A larger one shares its table with its copies, and what
+  # was written since stands beside it, until that is much: then both become one table.
   class Map < Ordered
-    def key?(key) = @table.key?(key)
+    # A table of so many entries is copied faster than it is shared.
+    SMALL = 64
+    # What stands beside the table for a key that was taken out.
+    GONE = Object.new.freeze
+    private_constant :SMALL, :GONE
 
-    def fetch(...) = @table.fetch(...)
+    # `late` is what was written since the table was made, `size` how many entries both have together.
+    def initialize(table, order = nil, late = nil, size = nil)
+      @late = late&.freeze
+      @size = size
+      super(table, order)
+    end
 
-    def keys = ascending
+    # The owner's copy is one table, whatever stands beside the other's.
+    def initialize_copy(other)
+      map = other.whole
+      @table = map.table
+      @order = map.order
+      @late = nil
+      super
+    end
 
-    def values = @order ? @table.values_at(*@order) : @table.values
+    def size = @late ? @size : @table.size
+
+    def empty? = size.zero?
+
+    def hash = table.hash
+
+    def key?(key)
+      return @table.key?(key) if @late.nil?
+
+      late = @late.fetch(key) { return @table.key?(key) }
+      !late.equal?(GONE)
+    end
+
+    def fetch(key, ...)
+      return @table.fetch(key, ...) if @late.nil?
+
+      late = @late.fetch(key) { return @table.fetch(key, ...) }
+      late.equal?(GONE) ? {}.fetch(key, ...) : late
+    end
+
+    def keys = whole.ascending
+
+    def values = whole.in_order
 
     def each
       return to_enum(:each) { size } unless block_given?
 
-      ascending.each { |key| yield [key, @table.fetch(key)] }
+      map = whole
+      map.ascending.each { |key| yield [key, map.fetch(key)] }
       self
     end
 
     # The Map in which `key` has this value.
     def put(key, value)
+      return beside(key, value, key?(key) ? size : size + 1) if shares?
+
       table = @table.merge(key => value)
-      key?(key) ? Map.new(table, @order) : with(table, key)
+      key?(key) ? Map.new(table, order) : with(table, key)
+    end
+
+    # `m[key] = value` of a Map that nobody else has.
+    def []=(key, value)
+      @unsorted = true unless @table.key?(key)
+      @table[key] = value
     end
 
     # The Map without `key`.
-    def except(key) = key?(key) ? only(@table.except(key)) { |other| !other.eql?(key) } : self
+    def except(key)
+      return self unless key?(key)
+
+      shares? ? beside(key, GONE, size - 1) : only(@table.except(key)) { |other| !other.eql?(key) }
+    end
+
+    protected
+
+    def table = @late ? whole.table : @table
+
+    def ascending = order || @table.keys
+
+    # Its values, when nothing stands beside its table.
+    def in_order = order ? @table.values_at(*order) : @table.values
+
+    # The same in one table.
+    def whole
+      return self if @late.nil?
+
+      gone, set = @late.partition { |_, value| value.equal?(GONE) }.map(&:to_h)
+      new = Spec.sort(set.keys.reject { |key| @table.key?(key) })
+      # The new ones come behind the others, in their order.
+      table = @table.merge(set.except(*new), set.slice(*new))
+      gone.each_key { |key| table.delete(key) }
+      Map.new(table, order_with(new, gone))
+    end
+
+    private
+
+    # The table of one that is changed in place is its owner's alone.
+    def shares? = frozen? && (!@late.nil? || @table.size > SMALL)
+
+    # A larger table is made again after more writes: each of them copies what is late, and the table is copied for all.
+    def beside(key, value, size)
+      late = (@late || {}).merge(key => value)
+      made = Map.new(@table, order, late, size)
+      late.size > SMALL + Integer.sqrt(@table.size) ? made.whole : made
+    end
+
+    # The keys in ascending order when `new` have come and `gone` have gone; nil when the table has them so.
+    def order_with(new, gone)
+      keys = ascending
+      return if order.nil? && (new.empty? || keys.empty? || Spec.compare(keys.last, new.first).negative?)
+
+      merged(keys, new).reject { |key| gone.key?(key) }
+    end
+
+    # `keys` with each of `new` in its place, both ascending.
+    def merged(keys, new)
+      from = 0
+      new.each_with_object([]) do |key, out|
+        at = Spec.place(keys, key)
+        out.concat(keys[from...at]) << key
+        from = at
+      end.concat(keys[from..])
+    end
   end
 
   module Maps

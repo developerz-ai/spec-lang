@@ -220,10 +220,13 @@ fn shrink(
     says: Says<'_>,
 ) -> (Vec<Value>, Diag) {
     let (mut budget, mut steps) = (SHRINK_BUDGET, SHRINK_STEPS);
-    if subject.with(ctx, args.clone()).steps >= SLOW {
+    if d.limit.is_some() || subject.with(ctx, args.clone()).steps >= SLOW {
         says(Broke { on: on.into(), calls: None, diag: d.clone() });
     }
     let tys: Vec<Ty> = subject.params(ctx.prog).iter().map(|p| p.ty.clone()).collect();
+    if d.limit.is_some() {
+        return smallest_at_once(ctx, subject, &tys, args, d);
+    }
     'outer: loop {
         for i in 0..args.len() {
             for c in candidates(&args[i], ctx.fits.tables()) {
@@ -249,6 +252,30 @@ fn shrink(
             }
         }
         break;
+    }
+    (args, d)
+}
+
+/// The same for a run that came to a limit, as each that fails like it does: one more is made for each argument, with the
+/// smallest value there is instead of it.
+fn smallest_at_once(
+    ctx: &mut Ctx<'_>,
+    subject: Subject,
+    tys: &[Ty],
+    mut args: Vec<Value>,
+    mut d: Diag,
+) -> (Vec<Value>, Diag) {
+    for (i, ty) in tys.iter().enumerate() {
+        let Ok(mut it) = ctx.interp() else { break };
+        let smallest = candidates(&args[i], ctx.fits.tables()).into_iter().find(|c| conforms(&mut it, c, ty));
+        let Some(smallest) = smallest else { continue };
+        let mut next = args.clone();
+        next[i] = smallest;
+        if let Some(nd) = subject.with(ctx, next.clone()).failure
+            && nd.limit.is_some()
+        {
+            (args, d) = (next, nd);
+        }
     }
     (args, d)
 }

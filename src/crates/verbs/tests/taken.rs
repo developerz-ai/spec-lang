@@ -49,7 +49,7 @@ test each = {
   assert both(Queued, w: Up) == 3 and of(Task()) == 1;
   match Some(Done) {
     Some(Running(_)) => { assert false; }
-    Some(_) => { assert true; }
+    Some(_) => { assert left(Done) == 0; }
     none => { assert false; }
   }
 }
@@ -96,7 +96,7 @@ fn the_arms_that_take_a_new_variant_are_named() {
             "m.Life.Paused m.left other => 0;",
             "m.Life.Paused m.both (_, Down) => 2;",
             "m.Life.Paused m.both _ => 4;",
-            "m.Life.Paused m.each Some(_) => { assert true; }",
+            "m.Life.Paused m.each Some(_) => { assert left(Done) == 0; }",
         ]
     );
 }

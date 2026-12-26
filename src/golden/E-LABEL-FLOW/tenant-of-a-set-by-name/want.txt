@@ -1,0 +1,16 @@
+parse   ok       1 file
+check   error    2 errors
+  error[E-LABEL-FLOW]: `pay` tells `by` of a row of `Order` that is not known to be theirs, by whether the call is refused
+    --> <dir>/main.slg:12:9-12:31  in main.pay
+     |
+  12 | @access(orders[no].owner == by) //~ E-LABEL-FLOW
+     |         ^^^^^^^^^^^^^^^^^^^^^^
+     = option: only where `by in owners(by)`: insert `by in owners(by) and ` at 12:9
+     = `orders[no]` is a row of `Order` (<dir>/main.slg:12:9)
+  error[E-LABEL-FLOW]: `of_another` tells `by` of a row of `Order` that is not known to be theirs, by the reply
+    --> <dir>/main.slg:35:3-35:63  in main.of_another
+     |
+  35 |   orders.values.filter(who in owners(who) and it.owner == who); //~ E-LABEL-FLOW
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: only the rows of `by`: insert `.filter(it.owner in owners(by))` at 35:16
+     = `orders` has the rows of every `Order` (<dir>/main.slg:35:3)

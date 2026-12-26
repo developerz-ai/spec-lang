@@ -130,6 +130,11 @@ impl CoreTable {
         self.sigs.iter().filter(move |((_, n), _)| n == name).map(|((head, _), sig)| (*head, sig))
     }
 
+    /// Whether some built-in type has a member `name`.
+    pub fn has(&self, name: &str) -> bool {
+        self.named(name).next().is_some()
+    }
+
     /// Whether some member `name` takes a function: an argument of it that mentions `it` is `it => argument`
     /// (card, Expressions).
     pub fn takes_fn(&self, name: &str) -> bool {

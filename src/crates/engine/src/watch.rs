@@ -15,7 +15,7 @@ use crate::interp::DEFAULT_BUDGET;
 use crate::machine::Installed;
 use crate::value::Value;
 use crate::world::World;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Limit};
 use spec_lang_ir::{CmpOp, DeclRef, HandlerId, Program, RuleDecl};
 use spec_lang_syntax::Span;
 use std::cell::{Cell, RefCell};
@@ -23,14 +23,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-
-/// What is said of a run that was stopped for want of steps.
-const OUT_OF_STEPS: &str = "the evaluation budget ran out (a loop that does not end?)";
-
-/// Whether a run was stopped for want of steps, by what is said of it.
-pub fn is_out_of_steps(d: &Diag) -> bool {
-    d.code == "E-RUNTIME" && d.message == OUT_OF_STEPS
-}
 
 /// Where a choice stands in the text: file, first and last byte. A comparison is the place of its right operand.
 pub type Place = (u32, u32, u32);
@@ -226,7 +218,8 @@ impl Fuel {
     #[cold]
     pub(crate) fn ran_out(&self, at: Span) -> Diag {
         self.ran_out.set(true);
-        Diag::error("E-RUNTIME", at, OUT_OF_STEPS)
+        let what = "the evaluation budget ran out (a loop that does not end?)";
+        Diag::error("E-RUNTIME", at, what).with_limit(Limit::Steps)
     }
 
     /// `false`, and nothing is spent, where there is not so much.

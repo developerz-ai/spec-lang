@@ -49,10 +49,13 @@ export type Text = { name: string; bytes: Uint8Array };
 
 const utf8 = new TextEncoder();
 
+/** Tasks that start each other for ever: each answer takes seconds, so a limit on a slow machine would say nothing of a text. */
+const ENDLESS = "src/corpus/world-no-end/";
+
 /** The programs of the repository that texts are made of. */
 export const sources = (): string[] =>
   treeFiles()
-    .filter((f) => /^(src\/(corpus|golden)|docs\/learn|libs|pocs\/[^/]+\/src)\/.*\.slg$/.test(f))
+    .filter((f) => /^(src\/(corpus|golden)|docs\/learn|libs|pocs\/[^/]+\/src)\/.*\.slg$/.test(f) && !f.startsWith(ENDLESS))
     .map((f) => readFileSync(join(ROOT, f), "utf8"))
     .filter((text) => text.length < 20_000);
 

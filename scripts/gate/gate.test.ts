@@ -11,8 +11,9 @@ import { matching, reads, shardOf, Tree } from "./inputs.ts";
 import { asked, COMMANDS, isLong, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
 import { changedSince, sinceMain } from "./main.ts";
 import { mends } from "./mends.ts";
+import { howLong } from "./run.ts";
 import { cachedKeys, compilerKey, counts, type Job, pack, scope } from "./scope.ts";
-import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
+import { COMMON_INPUTS, COMPILER_INPUTS, compilerWithout, PRINTERS } from "./sources.ts";
 import { keep, reuse, withoutTests } from "./target.ts";
 import { type Cache, left, superseded } from "./tidy.ts";
 import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
@@ -40,6 +41,14 @@ function embedded(file: string, tests: boolean): string[] {
 }
 
 describe("a leg's inputs", () => {
+  it("have the settings of every runtime, which `test` reads, and nothing else of a printer left out", () => {
+    const read = matching(compilerWithout(Object.values(PRINTERS)), treeFiles());
+    const of = (glob: string) => matching([glob], read);
+    expect(of(`src/crates/{${Object.values(PRINTERS).join(",")}}/**`)).toEqual([]);
+    expect(of("libs/*/real/{rust,ts,ruby,cpp}/**").every((f) => f.endsWith("/runtime.conf"))).toBe(true);
+    expect(of("libs/*/real/*/runtime.conf")).toEqual(matching(["libs/*/real/*/runtime.conf"], treeFiles()));
+  });
+
   it("a glob names files, and `!` takes some out again", () => {
     const files = ["src/a.rs", "src/tests/a.rs", "docs/a.md", ".github/x.yml"];
     expect(matching(["src/**", "!src/tests/**"], files)).toEqual(["src/a.rs"]);
@@ -130,6 +139,21 @@ describe("a leg's inputs", () => {
     for (const l of judges) expect([l.name, files.filter((f) => !matching(reads(l), [f]).length)]).toEqual([l.name, []]);
   });
 
+  it("a leg reads each file of scripts/ that its commands source or run by its path", () => {
+    const files = new Set(treeFiles());
+    const inText = (text: string) => (text.match(/scripts\/[\w./-]+\.(?:sh|ts)\b/g) ?? []).filter((f) => files.has(f));
+    // A script of the shell says itself what it sources, by its path from here or from its own folder.
+    const sourced = (f: string) =>
+      (f.endsWith(".sh") ? readFileSync(join(ROOT, f), "utf8").split("\n") : []).filter((l) => /^\s*(source|\.) /.test(l)).flatMap(inText);
+    const named = (l: Leg) => new Set(l.run.flatMap(inText).flatMap((f) => [f, ...sourced(f)]));
+    const lacks = LEGS.flatMap((l) => {
+      const read = new Set([...matching(l.inputs, [...files]), ...matching(COMMON_INPUTS, [...files])]);
+      return [...named(l)].filter((f) => !read.has(f)).map((f) => `${l.name} does not name ${f}`);
+    });
+    expect(lacks).toEqual([]);
+    expect(LEGS.filter((l) => named(l).has("scripts/lib/asked.sh")).length).toBeGreaterThan(2);
+  });
+
   it("every glob of every leg names something", () => {
     const files = treeFiles();
     const mayBeEmpty = (g: string) => g.startsWith("!pocs/"); // not every proof of concept has docs/ or out/
@@ -187,6 +211,16 @@ describe("proofs of concept", () => {
         "scripts/poc/planted.ts",
       ]);
     }
+  });
+
+  it("a table of mistakes outside pocs/ is planted too", () => {
+    const tables = matching(["**/mistakes/table.json", "!pocs/**", "!scripts/**"], treeFiles()).map((f) =>
+      f.replace("/mistakes/table.json", ""),
+    );
+    const [leg] = select(["planted"]);
+    expect(tables.length).toBeGreaterThan(1);
+    expect(leg?.run.map((command) => command.replace(/^cd (\S+) .*/, "$1")).sort()).toEqual(tables.sort());
+    expect(leg?.run[0]).toBe("cd libs/control && bun ../../scripts/poc/planted.ts");
   });
 
   it("one with library runtimes of its own has its Rust and C++ type-checked and its Ruby called before every landing that prints them anew", () => {
@@ -406,6 +440,24 @@ describe("what cargo built in an earlier run", () => {
     rmSync(join(root, "src/target"), { recursive: true });
   });
 
+  it("has nothing in it that a test of an earlier run wrote, neither when it is kept nor when it is taken up", () => {
+    const written = "src/target/tmp/printed/clippy.toml";
+    for (const step of [keep, reuse]) {
+      write(written, "enum-variant-size-threshold = 9000");
+      write("src/target/debug/x", "");
+      step(new Tree([], root), root);
+      expect([existsSync(join(root, written)), existsSync(join(root, "src/target/debug/x"))]).toEqual([false, true]);
+    }
+    rmSync(join(root, "src/target"), { recursive: true });
+  });
+
+  it("names no folder of the cache that it leaves out: that does nothing where the one above it is taken", () => {
+    for (const file of matching([".github/**/*.yml"], treeFiles())) {
+      const left = readFileSync(join(ROOT, file), "utf8").match(/^ *!\S+$/gm) ?? [];
+      expect([file, left]).toEqual([file, []]);
+    }
+  });
+
   it("stays good for the files with the same content, and for the folders with the same files", () => {
     const [first, second] = [new Date("2020-01-01"), new Date("2020-01-02")];
     const files = ["src/a/one.rs", "src/a/two.rs", "src/b/one.rs", "src/c/one.rs"];
@@ -494,11 +546,18 @@ describe("what earlier runs built", () => {
 
 describe("a leg before a landing", () => {
   it("is asked always, never, or when the landing changes the files it names", () => {
-    const [always, never, some] = [leg({ landing: true }), leg({}), leg({ landing: ["src/crates/{a,b}/**"] })];
+    // `strangers` has its numbers, as every leg of the table has once it has landed.
+    const name = "strangers";
+    const [always, never, some] = [leg({ name, landing: true }), leg({ name }), leg({ name, landing: ["src/crates/{a,b}/**"] })];
     const of = (changed?: string[]) => [always, never, some].map((l) => asked(l, changed));
     expect(of(["docs/x.md"])).toEqual([true, false, false]);
     expect(of(["docs/x.md", "src/crates/b/src/lib.rs"])).toEqual([true, false, true]);
     expect(of()).toEqual([true, false, true]);
+  });
+
+  it("is asked by the next landing, whatever that changes, when nobody has written down how much it asks", () => {
+    const fresh = leg({ name: "not-asked-yet" });
+    expect([fresh, ...parts({ ...fresh, shards: 2 })].map((l) => asked(l, ["docs/x.md"]))).toEqual([true, true, true]);
   });
 
   it("names files that are there", () => {
@@ -534,6 +593,11 @@ describe("select", () => {
 
 it("only a leg that nobody would wait for is left to CI for its length", () => {
   expect(LEGS.filter(isLong).map((l) => l.name)).toEqual(["same"]);
+});
+
+it("the time it will take is said with the machine it was measured on, and as a span where nothing has run yet", () => {
+  expect(howLong(12, true)).toBe("about 12 minutes by what they last took here");
+  expect(howLong(27, false)).toBe("27 to 41 minutes on a machine of GitHub with four cores");
 });
 
 describe("a machine without a tool", () => {

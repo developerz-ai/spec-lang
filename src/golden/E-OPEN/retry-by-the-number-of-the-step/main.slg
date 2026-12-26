@@ -1,0 +1,40 @@
+// Without a key of its own a call is known by its number among the steps of the try. Here the next try counts otherwise.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+const PEOPLE: Url = url"https://bank.example/customers";
+
+state asked: Set[Int];
+state open: Set[Int];
+
+rule mark(order: Int) = {
+  asked.insert(order);
+}
+
+rule close(order: Int) = {
+  open.remove(order);
+}
+
+// The first try has the step `mark`, the next one has not: the money is taken twice.
+@retry(5, on: Unreachable)
+task marks_once(order: Int) = {
+  if not (order in asked) { mark(order); }
+  http.call(BANK, body: "{order}"); //~ E-OPEN
+}
+
+// The next try begins with the second order, under the key of the first: the bank says "paid", and takes nothing.
+@retry(5, on: Unreachable)
+task each_open() = {
+  for order in open {
+    http.call(BANK, body: "{order}"); //~ E-OPEN
+    close(order);
+  }
+}
+
+// The next try finds the customer, and charges under the key by which it was made: "done", and nothing is taken.
+@retry(5, on: Unreachable)
+task customer_first(order: Int) = {
+  let found = http.call(PEOPLE, method: http.Get);
+  if found.status == 404 { http.call(PEOPLE, body: "{order}"); }
+  http.call(BANK, body: "{order}"); //~ E-OPEN
+}

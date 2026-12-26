@@ -1,9 +1,29 @@
-//! `App::ANSWERS`: what whoever asks an app from outside is told, for a library that answers. Its errors that say more than
-//! their name, and of each call the errors it can end with, the schemas of its parameters and what it gives.
+//! What whoever asks an app is told. `App::SENTENCES`: what the program has for whoever is refused. `App::ANSWERS`, for a
+//! library that answers from outside: its errors that say more than their name, and of each call the errors it can end with,
+//! the schemas of its parameters and what it gives.
 
 use crate::code;
+use crate::expr::{keyword, keywords_from};
 use crate::gen_::{Fx, Gen, R};
-use spec_lang_emit::model::{Answers, AppModel};
+use crate::names;
+use spec_lang_emit::model::{Answers, AppModel, Sentence};
+
+/// `{"Taken" => ->(data) { Seats.taken_cause(data[0]) }}`: by the name of an error, its sentence from its data.
+pub(crate) fn sentences(g: &Gen<'_>, model: &AppModel) -> String {
+    let fx = Fx::outside(g);
+    let one = |(name, s): (&String, &Sentence)| {
+        let told = g.lir.func(s.told);
+        let by_name = keywords_from(&told.params);
+        let datum = |(i, name): (usize, String)| {
+            let datum = format!("data[{i}]");
+            if i < by_name { datum } else { keyword(&name, &datum) }
+        };
+        let data: Vec<String> = names::params(&told.params).into_iter().enumerate().map(datum).collect();
+        let told = code::call(&fx.callee(&told.info, !data.is_empty()), &data).s;
+        format!("{} => ->({}) {{ {told} }}", code::string(name), if data.is_empty() { "_data" } else { "data" })
+    };
+    code::list("SENTENCES = ", "{", &model.sentences.iter().map(one).collect::<Vec<_>>(), "}.freeze")
+}
 
 /// `{errors: {"Taken" => {status: 409, data: [["seat", -> { .. }]], schema: ".."}}, calls: {..}, schemas: ".."}`
 pub(crate) fn constant(g: &Gen<'_>, model: &AppModel, answers: &Answers) -> R<String> {
@@ -18,6 +38,7 @@ pub(crate) fn constant(g: &Gen<'_>, model: &AppModel, answers: &Answers) -> R<St
         let mut says: Vec<String> = e.status.map(|n| format!("status: {n}")).into_iter().collect();
         says.push(code::list("data: ", "[", &data, "]"));
         says.push(format!("schema: {}", code::string(&e.schema)));
+        says.extend(e.says.then(|| "says: true".to_string()));
         errors.push(entry(&e.name, &says));
     }
     let mut calls = Vec::new();

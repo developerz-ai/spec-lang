@@ -1,0 +1,73 @@
+// What an item of `@given` is told may be worked out by a rule of the program: that is a call from outside, as in a test.
+event added(n: Int);
+
+state sum: Int = 0;
+state heard: Int = 0;
+state done: Int = 0;
+
+handler gate {
+  test opens(n: Int);
+  test widens(n: Int);
+  test wide -> Int;
+}
+
+handler Gate(told: mut List[Int] = []) = {
+  gate.opens(n) -> told.push(n);
+  gate.widens(n) -> told.push(n);
+  gate.wide -> told.sum();
+}
+
+@why("adds")
+@uses(added.emit, sum.write)
+pub rule add(n: 0..=9) -> Int = {
+  sum = sum + n;
+  added.emit(n);
+  return sum;
+}
+
+@on(added)
+@uses(heard.write)
+rule hear(n: Int) = {
+  heard = heard + n;
+}
+
+@uses(done.write)
+rule finish(n: Int) = {
+  done = done + n;
+}
+
+@assume("nothing")
+@uses(done.write)
+task work(n: Int) -> Int = {
+  finish(n);
+  return n;
+}
+
+@given(gate.opens(add(1)))
+test it_is_heard = {
+  assert heard == 1;
+  assert sum == 1;
+  assert gate.wide == 1;
+}
+
+@given(gate.opens(add(1)), gate.widens(add(2)))
+test both_are_heard = {
+  assert heard == 3;
+  assert gate.wide == 4;
+}
+
+@given(gate.opens(work(3)))
+test a_task_is_done = {
+  assert done == 3;
+  assert gate.wide == 3;
+}
+
+@given(both_are_heard)
+test and_behind_a_test = {
+  let _ = add(4);
+  assert heard == 7;
+}
+
+@given(it_is_heard)
+law it_starts_with_one(t: Trace[add]) =
+  t.steps.all(s => s.before.heard >= 1);

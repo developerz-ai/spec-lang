@@ -19,7 +19,7 @@ use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::machine::Frame;
 use crate::value::{Closure, Failure, Value};
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Limit};
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{Arg, Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
 use spec_lang_types::{ElseKind, Member, Type};
@@ -37,6 +37,11 @@ pub use stmt::Flow;
 
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {
     Diag::error("E-RUNTIME", span, msg).into()
+}
+
+/// The value is larger than any may be: `why`.
+pub(crate) fn too_large(span: spec_lang_syntax::Span, why: &str) -> Halt {
+    Diag::error("E-RUNTIME", span, why).with_limit(Limit::Size).into()
 }
 
 /// Arguments, those with a name by it.
@@ -75,7 +80,7 @@ impl Interp<'_> {
                         InterpPart::Expr(x) => {
                             let v = self.eval(env, x)?;
                             s.push_str(&interpolate(self.prog, &v));
-                            room::cost(s.len(), true).map_err(|why| runtime(x.span, why))?;
+                            room::cost(s.len(), true).map_err(|why| too_large(x.span, why))?;
                         }
                     }
                 }
@@ -157,7 +162,7 @@ impl Interp<'_> {
             ExprKind::List(xs) => {
                 let items = self.eval_all(env, xs)?;
                 let is_array = matches!(self.typed.ty(e), Some(Type::Array(..)));
-                Ok(if is_array { Value::Array(Rc::new(items)) } else { Value::list(items) })
+                Ok(if is_array { Value::Array(items.into()) } else { Value::list(items) })
             }
             ExprKind::SetOf(xs) => {
                 let vals = self.eval_all(env, xs)?;

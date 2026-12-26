@@ -7,16 +7,12 @@ module Sheet
     # fn readers (sheet/plain.slg:15)
     # @why for each block that is read, the cells that read it
     def self.readers(cells)
-      found = Spec::Maps::EMPTY
+      found = Spec::Maps::EMPTY.dup
       cells.keys.each do |at|
         blocks_of(Spec::Maps.at(cells, at)).each do |b|
-          found = Spec::Maps.put(
-            found,
-            b,
-            Spec::Sets.union(
-              Spec.try { Spec::Maps.get(found, b) }.or { Spec::Sets::EMPTY },
-              Spec::Sets.of([at])
-            )
+          found[b] = Spec::Sets.union(
+            Spec.try { Spec::Maps.get(found, b) }.or { Spec::Sets::EMPTY },
+            Spec::Sets.of([at])
           )
         end
       end
@@ -26,16 +22,16 @@ module Sheet
     # fn reads (sheet/plain.slg:24)
     # @why which cells each cell reads, of those that hold anything
     def self.reads(cells)
-      found = Spec::Maps::EMPTY
+      found = Spec::Maps::EMPTY.dup
       cells.keys.each do |at|
-        those = Spec::Sets::EMPTY
+        those = Spec::Sets::EMPTY.dup
         blocks_of(Spec::Maps.at(cells, at)).each do |b|
           cells.keys.select { |it| Sheet::Cell.holds(b, it) }.each do |to|
-            those = Spec::Sets.add(those, to)
+            those.insert(to)
           end
         end
         if those.size > 0
-          found = Spec::Maps.put(found, at, those)
+          found[at] = those
         end
       end
       found
@@ -67,15 +63,11 @@ module Sheet
     # @why first what goes in a circle, then, time after time, whatever reads only cells that are known
     def self.values(cells)
       known = reads(cells)
-      found = Spec::Maps::EMPTY
+      found = Spec::Maps::EMPTY.dup
       cells.keys.each do |at|
         way = Sheet::Circle.through(at, known)
         if way.size > 0
-          found = Spec::Maps.put(
-            found,
-            at,
-            Sheet::Value::Value::Bad.new(is: Sheet::Value::Trouble::Circle.new(through: way))
-          )
+          found[at] = Sheet::Value::Value::Bad.new(is: Sheet::Value::Trouble::Circle.new(through: way))
         end
       end
       while found.size < cells.size
@@ -83,11 +75,11 @@ module Sheet
         cells.keys.select(&->(found2) { ->(it) { !found2.key?(it) } }.call(found)).each do |at|
           needed = (Spec.try { Spec::Maps.get(known, at) }.or { Spec::Sets::EMPTY }).to_a
           if needed.all?(&->(found2) { ->(it) { found2.key?(it) } }.call(found))
-            sight = Spec::Maps::EMPTY
+            sight = Spec::Maps::EMPTY.dup
             needed.each do |c|
-              sight = Spec::Maps.put(sight, c, Spec::Maps.at(found, c))
+              sight[c] = Spec::Maps.at(found, c)
             end
-            found = Spec::Maps.put(found, at, worth(Spec::Maps.at(cells, at), sight))
+            found[at] = worth(Spec::Maps.at(cells, at), sight)
           end
         end
       end

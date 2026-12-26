@@ -327,6 +327,8 @@ fn data_world(w: World, d: &Data) -> Option<World> {
 /// The app `apps.rust.RaftRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "RaftRust",
+    executable: "raft",
+    variables: "RAFT",
     qualified: "apps.rust.RaftRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -600,6 +602,12 @@ pub static APP: App<Machine> = App {
         },
     ],
     hidden: Hidden { world: false, calls: &[] },
+    wanted: &[
+        ("raft.node.start", &[("no", "ServerNo: 1 to 5")]),
+        ("raft.node.hear", &[("line", "Text")]),
+        ("raft.node.ask", &[("value", "Value: 0 to 9")]),
+        ("raft.node.change", &[("who", "ServerNo: 1 to 5")]),
+    ],
     reads: &[
         Read {
             library: "cli",
@@ -608,6 +616,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: |_| None,
     answers: None,
     world_data,
     data_world,

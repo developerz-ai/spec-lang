@@ -36,6 +36,7 @@ use crate::claim::{Claim, End, Kind, Owed};
 use crate::sorts::Sorts;
 use crate::term::{Made, Terms};
 use crate::value;
+use crate::words;
 use list::View;
 use spec_lang_ir::{ConstId, FnId, RuleId, StateId, TypeId};
 use spec_lang_lir::eval::value::Value;
@@ -49,7 +50,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The version of the encoding, part of every `proven` row as `encode@VERSION`.
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 10;
 
 /// How many calls may be unfolded for one declaration.
 const UNFOLD: u32 = 400;
@@ -171,11 +172,15 @@ pub enum Meaning {
 pub enum Entry {
     Fact {
         term: TermId,
+        /// When a run is where it was learned, all of these. Of every other run it holds, and that shows nothing.
+        path: Vec<TermId>,
         since: Since,
         /// The members it speaks of.
         each: Vec<TermId>,
         /// The claim it is, where somebody else answers for it.
         owed: Option<Owed>,
+        /// Where the code is that says it.
+        at: Option<Span>,
     },
     Claim(Claim),
 }
@@ -191,12 +196,33 @@ pub struct Way {
     pub runs: Option<Span>,
     /// What it leaves, for the report.
     pub from: Option<Span>,
-    /// It is a way out: what it leaves fails there, or refuses.
-    pub fails: bool,
+    pub to: To,
+    /// It is a guard that stands there, which has a value either way.
+    pub asks: bool,
+    /// What has a value in every run that goes there, and in others: the condition of the branch that it is or is in.
+    pub needs: Option<Span>,
     /// It is in the text of the declaration that is looked at, and not in what that calls.
     pub own: bool,
     /// It is a refusal that no text says: of an `@access`, to a write.
     pub refuses: bool,
+}
+
+impl Way {
+    /// What has a value, or is done, in a run that goes there, and in no other.
+    pub(crate) fn text(&self) -> Option<Span> {
+        self.runs.or(self.from.filter(|_| self.to == To::On && !self.asks))
+    }
+}
+
+/// Where a way leads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum To {
+    /// Into a branch, or past it.
+    Branch,
+    /// Out: what stands there fails, or refuses.
+    Failure,
+    /// On, behind what could have failed or refused there.
+    On,
 }
 
 /// From when on a fact holds.
@@ -206,7 +232,8 @@ pub enum Since {
     Always,
     /// On a run that is not ended before here: a check that somebody else answers for has passed.
     Here,
-    /// On every run of a machine, whose memory has an end. Only for [`Kind::Fits`] and [`Kind::Room`].
+    /// On every run of a machine, whose memory has an end, for it speaks of what the run began with. Only for
+    /// [`Kind::Fits`] and [`Kind::Room`].
     Machine,
 }
 
@@ -235,12 +262,17 @@ pub struct Encoder<'l> {
     pub ways: Vec<Way>,
     /// Those of the branches that were entered of which nothing was looked at yet.
     entered: Vec<usize>,
-    /// What is looked at.
+    /// The condition of the branch around here, where a text says one.
+    decided: Option<Span>,
+    /// What is looked at, and when a run comes to it that is on the path.
     now: Option<Span>,
+    live: TermId,
     /// How a run may end in what is called without a fact that says so: a number that does not fit is no broken promise.
     pub elsewhere: Vec<End>,
     /// How many pieces, also of what is called, a run may be stopped in without an entry that says so.
     pub hidden: u32,
+    /// The first of them since somebody took it, for a person.
+    pub(crate) first_hidden: Option<NotSeen>,
     /// What stands for the arguments and the world, as far as it came.
     pub inputs: Inputs,
     machine: Machine<'l>,
@@ -287,6 +319,11 @@ pub(crate) struct Stated {
     unfolded_types: BTreeSet<(TermId, TypeId)>,
 }
 
+/// Every write of a state, in a program that has a `flow` anywhere: whether that forbids it nobody looks into.
+pub(crate) const FLOW_WRITES: &str = "a write that a `flow` may forbid";
+/// `random.int(..)`, `Id.fresh()`.
+pub(crate) const CORE_CALLS: &str = "an operation of the kernel";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Callee {
     Fn(FnId),
@@ -327,9 +364,12 @@ impl<'l> Encoder<'l> {
             holes: Vec::new(),
             ways: Vec::new(),
             entered: Vec::new(),
+            decided: None,
             now: None,
+            live: Terms::TRUE,
             elsewhere: Vec::new(),
             hidden: 0,
+            first_hidden: None,
             inputs: Inputs::default(),
             machine: Machine::new(lir).ok()?,
             consts: BTreeMap::new(),
@@ -402,7 +442,8 @@ impl<'l> Encoder<'l> {
             if term != Terms::TRUE {
                 let says = format!("argument `{}`: ", p.name);
                 let owed = of.map(|span| Owed { at: None, end: End::Stop { code: "E-CLAIM", span, says } });
-                self.log.push(Entry::Fact { term, since: Since::Always, each: Vec::new(), owed });
+                let (path, each) = (Vec::new(), Vec::new());
+                self.log.push(Entry::Fact { term, path, since: Since::Always, each, owed, at: of });
             }
             inputs.args.push(v);
         }
@@ -420,20 +461,15 @@ impl<'l> Encoder<'l> {
         Ok((flow, inputs))
     }
 
-    /// What is known where so many entries of the log are, each with the promise it is. `of_a_machine`: also what holds for
-    /// want of memory.
-    pub(crate) fn known_at(&mut self, at: usize, of_a_machine: bool) -> Made<Vec<(TermId, Option<Owed>)>> {
+    /// What is known where so many entries of the log are, each with its place there. `of_a_machine`: also what holds for want
+    /// of memory.
+    pub(crate) fn known_at(&mut self, at: usize, of_a_machine: bool) -> Made<Vec<(TermId, usize)>> {
         let mut known = Vec::new();
         for n in 0..at.min(self.log.len()) {
             match &self.log[n] {
-                Entry::Fact { term, since, owed, .. } if *since != Since::Machine || of_a_machine => {
-                    known.push((*term, owed.clone()));
-                }
+                Entry::Fact { term, since, .. } if *since != Since::Machine || of_a_machine => known.push((*term, n)),
                 // A run that broke one did not get here. Of numbers that is not so: a machine holds more than is asked for.
-                Entry::Claim(c) if c.kind != Kind::Fits => {
-                    let owed = Owed { at: Some(c.span), end: c.end.clone() };
-                    known.push((self.terms.implies(c.path, c.goal)?, c.kind.promised().then_some(owed)));
-                }
+                Entry::Claim(c) if c.kind != Kind::Fits => known.push((self.terms.implies(c.path, c.goal)?, n)),
                 Entry::Fact { .. } | Entry::Claim(_) => {}
             }
         }
@@ -521,7 +557,9 @@ impl<'l> Encoder<'l> {
 
     fn fact(&mut self, term: TermId, since: Since) {
         if term != Terms::TRUE {
-            self.log.push(Entry::Fact { term, since, each: self.under.clone(), owed: None });
+            let (mut path, each) = (self.path.clone(), self.under.clone());
+            path.push(self.live);
+            self.log.push(Entry::Fact { term, path, since, each, owed: None, at: self.now });
         }
     }
 
@@ -547,8 +585,8 @@ impl<'l> Encoder<'l> {
         if !self.own {
             if kind.promised() {
                 let term = self.terms.implies(path, goal)?;
-                let owed = Some(Owed { at: Some(span), end });
-                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
+                let (each, owed) = (self.under.clone(), Some(Owed { at: Some(span), end }));
+                self.log.push(Entry::Fact { term, path: vec![path], since: Since::Here, each, owed, at: Some(span) });
             } else {
                 self.elsewhere.push(end);
             }
@@ -590,8 +628,9 @@ impl<'l> Encoder<'l> {
         if when != Terms::FALSE {
             if holds != Terms::FALSE && can {
                 self.path.push(when);
-                self.way(true);
+                self.way(To::Failure);
                 self.path.pop();
+                self.goes_on(fl, holds)?;
             }
             let left = Left { when, value: Sv::T(failure), locals: fl.locals.clone(), world: fl.world.clone() };
             fl.fails.push(left);
@@ -693,10 +732,10 @@ impl<'l> Encoder<'l> {
             work.extend(&term.args);
             let Op::App(n, _) = term.op else { continue };
             match self.meanings.get(&n) {
-                Some(Meaning::Prim(op, ..)) => _ = out.insert(format!("`{}`", op.name())),
+                Some(Meaning::Prim(op, ..)) => _ = out.insert(words::operation(*op)),
                 Some(Meaning::Show(_) | Meaning::Joined) => _ = out.insert("the text made here".to_string()),
                 Some(Meaning::Fn(f) | Meaning::FnFails(f) | Meaning::FnFailure(f)) => {
-                    out.insert(format!("what `{}` gives", self.lir.func(*f).info.name));
+                    out.insert(words::given_by(self.lir, *f));
                 }
                 Some(Meaning::Claim(c)) => _ = out.insert(format!("`{}`", self.lir.claim(*c).text)),
                 Some(Meaning::Is(_)) | None => {}
@@ -707,19 +746,42 @@ impl<'l> Encoder<'l> {
 
     // ---- branches
 
+    /// Whether the kernel's index is being kept now. No program says that text and none of it fails, so it has no branch.
+    /// What a start refuses is one: whoever calls it declares `KeyReused`.
+    fn is_upkeep(&self) -> bool {
+        let keeps = |c: &Callee| match (c, &self.lir.kernel) {
+            (Callee::Rule(r), Some(k)) => k.keeps_index(*r),
+            _ => false,
+        };
+        self.calls.iter().any(keeps)
+    }
+
     /// The one that is on the path now.
-    fn way(&mut self, fails: bool) {
+    fn way(&mut self, to: To) {
+        if self.is_upkeep() {
+            return;
+        }
         let (at, when) = (self.log.len(), self.path.clone());
-        self.ways.push(Way { at, when, runs: None, from: self.now, fails, own: self.own, refuses: false });
+        let (from, needs, own) = (self.now, self.decided, self.own);
+        self.ways.push(Way { at, when, runs: None, from, to, asks: false, needs, own, refuses: false });
+    }
+
+    /// The way behind what may fail or refuse. A run that has the value of what stands here went there.
+    fn goes_on(&mut self, fl: &Flow<'l>, holds: TermId) -> R<()> {
+        let on = self.terms.and(&[fl.live, holds])?;
+        self.path.push(on);
+        self.way(To::On);
+        self.path.pop();
+        Ok(())
     }
 
     /// The flow inside a branch that is taken when `when` holds.
     fn enter(&mut self, fl: &Flow<'l>, when: TermId) -> R<Flow<'l>> {
         let entry = self.terms.and(&[fl.live, when])?;
         self.path.push(entry);
-        if when != Terms::TRUE && entry != Terms::FALSE {
+        if when != Terms::TRUE && entry != Terms::FALSE && !self.is_upkeep() {
             self.entered.push(self.ways.len());
-            self.way(false);
+            self.way(To::Branch);
         }
         let live = if entry == Terms::FALSE { Terms::FALSE } else { Terms::TRUE };
         Ok(Flow { live, ..fl.place() })

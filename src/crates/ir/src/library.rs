@@ -20,8 +20,10 @@
 
 use crate::ids::ModuleId;
 use crate::libfiles;
-use crate::load::LoadFailure;
-use std::collections::BTreeMap;
+use crate::load::{LoadFailure, dir_of};
+use spec_lang_syntax::{SourceFile, SourceMap};
+use spec_lang_wire::shown;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Where `use <name>;` looks for `<name>/`, in order.
@@ -49,9 +51,9 @@ impl LibPath {
     /// (the project's own directory is not searched: its files are modules);
     /// then [`LibPath::from_env`].
     pub fn for_project(project: &Path) -> Self {
-        let start = if project.is_file() { project.parent() } else { Some(project) };
-        let absolute = start.map(|s| std::fs::canonicalize(s).unwrap_or_else(|_| s.to_path_buf()));
-        let above = absolute.iter().flat_map(|s| s.ancestors().skip(1)).map(|dir| dir.join("libs"));
+        let start = if project.is_file() { dir_of(project) } else { project };
+        let absolute = std::fs::canonicalize(start).unwrap_or_else(|_| start.to_path_buf());
+        let above = absolute.ancestors().skip(1).map(|dir| dir.join("libs"));
         let mut path = Self::from_env();
         path.dirs = above.filter(|libs| libs.is_dir()).chain(path.dirs).collect();
         path
@@ -87,10 +89,9 @@ impl LibPath {
 
     /// The text of a file that a library found here has.
     pub(crate) fn read(&self, from: &LibFrom, name: &str, file: &str) -> Result<String, LoadFailure> {
-        let path = PathBuf::from(from.path(name)).join(file);
-        let held = match from {
-            LibFrom::Bundled => libfiles::bundled(&format!("{name}/{file}")),
-            LibFrom::Dir(_) => self.files.get(&path).map(String::as_str),
+        let (path, held) = match from {
+            LibFrom::Bundled => (Path::new(name).join(file), libfiles::bundled(&format!("{name}/{file}"))),
+            LibFrom::Dir(dir) => (dir.join(file), self.files.get(&dir.join(file)).map(String::as_str)),
         };
         held.map_or_else(|| crate::load::read(&path), |text| Ok(text.to_string()))
     }
@@ -130,7 +131,7 @@ impl LibPath {
 
     /// The places, for a `use` that found nothing.
     pub(crate) fn places(&self) -> String {
-        let dirs = self.dirs.iter().map(|d| d.display().to_string());
+        let dirs = self.dirs.iter().map(shown);
         let own = self.bundled.then(|| format!("the toolchain ({})", libfiles::names().join(", ")));
         dirs.chain(own).collect::<Vec<_>>().join(", ")
     }
@@ -155,6 +156,27 @@ impl Library {
     }
 }
 
+/// A library that has the name of one of the toolchain's and is another: `use` takes it, for a directory goes before the
+/// toolchain. Whoever has an older copy above the project should hear of it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StandIn {
+    pub name: String,
+    /// The directory it was found in.
+    pub from: String,
+}
+
+/// Those among the texts of a program that say something else than the toolchain's.
+pub fn stand_ins(sources: &SourceMap) -> Vec<StandIn> {
+    let own = libfiles::names();
+    let of = |f: &SourceFile| {
+        let (name, (from, file)) = (f.library.as_deref()?, f.path.rsplit_once('/')?);
+        let is_other = own.contains(&name) && libfiles::bundled(&format!("{name}/{file}")) != Some(&f.text);
+        is_other.then(|| StandIn { name: name.into(), from: from.into() })
+    };
+    let all: BTreeSet<StandIn> = sources.files().iter().filter_map(of).collect();
+    all.into_iter().collect()
+}
+
 /// Where a library's files are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibFrom {
@@ -168,7 +190,7 @@ impl LibFrom {
     pub fn path(&self, name: &str) -> String {
         match self {
             LibFrom::Bundled => format!("libs/{name}"),
-            LibFrom::Dir(dir) => dir.display().to_string(),
+            LibFrom::Dir(dir) => shown(dir),
         }
     }
 }

@@ -9,7 +9,7 @@ use visits;
 @store(file(".visits.json"))
 app VisitsRust(rules: [
   visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
-  visits.lengths,
+  visits.lengths, visits.greet,
 ]);
 
 @why("the visits as a Bun program")
@@ -18,7 +18,7 @@ app VisitsRust(rules: [
 @store(file(".visits.json"))
 app VisitsBun(rules: [
   visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
-  visits.lengths,
+  visits.lengths, visits.greet,
 ]);
 
 @why("the visits as a Ruby program")
@@ -27,7 +27,7 @@ app VisitsBun(rules: [
 @store(file(".visits.json"))
 app VisitsRuby(rules: [
   visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
-  visits.lengths,
+  visits.lengths, visits.greet,
 ]);
 
 @why("the visits as one static binary")
@@ -36,5 +36,5 @@ app VisitsRuby(rules: [
 @store(file(".visits.json"))
 app VisitsCpp(rules: [
   visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
-  visits.lengths,
+  visits.lengths, visits.greet,
 ]);

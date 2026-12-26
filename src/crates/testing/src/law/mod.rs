@@ -4,6 +4,7 @@
 mod again;
 mod paste;
 pub(crate) mod render;
+mod replays;
 mod retold;
 mod runs;
 mod says;
@@ -23,7 +24,6 @@ use crate::scenario::{Ctx, Run};
 use crate::trace::{Choice, Moves, Next, Pair, Start, TraceRun, generate, is_close, stops_on_the_way};
 use crate::watched::Together;
 pub(crate) use again::{again, run_with};
-pub use paste::UNSAID;
 pub use retold::{Retold, RetoldStep, retold};
 use runs::{Places, Runs};
 pub(crate) use says::{says, says_of_values};
@@ -36,6 +36,7 @@ use spec_lang_engine::{Value, World};
 use spec_lang_ir::laws::{narrowing, whole_decides};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use spec_lang_world::kept::watched_enough;
 use spec_lang_world::parallel::{Merged, RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{Admitted, Begins, admits, began, lawful_world, other_params, sets, with_arguments};
@@ -84,6 +85,7 @@ impl<'p> Law<'p> {
         Traces {
             judged: 1,
             steps: u32::try_from(runs.steps()).unwrap_or(u32::MAX),
+            lasted: runs.lasted(),
             lawful: u32::from(start.drawn().is_some()),
             given: matches!(start, Start::Given).then(|| render::given_text(prog, self.decl)),
             ..Traces::default()
@@ -244,7 +246,8 @@ impl<'p> Question<'p> for OverTraces<'p> {
             Judged::Broke(set, b) => (tally(&t), t.refused_by, Some(Failure::Law(set, b.how.weight()))),
             // Of a trace that stopped nothing more is known.
             Judged::Held => {
-                let stopped = t.runs.stopped().cloned().or_else(|| t.is_open(ctx, law).then(|| undecided(law)));
+                let stopped =
+                    t.runs.stopped().cloned().or_else(|| t.is_open(ctx, law).then(|| undecided(ctx, law, &t.runs)));
                 let stopped = stopped.map(|d| Failure::Stopped(d.with_note(t.at())));
                 (tally(&t), t.refused_by, stopped)
             }
@@ -299,11 +302,13 @@ impl<'p> Question<'p> for OverTraces<'p> {
 
 /// Of a trace after which something goes on for ever: what the law asks for may still come, so it is neither shown nor
 /// ruled out.
-fn undecided(law: &Law<'_>) -> Diag {
+fn undecided(ctx: &Ctx<'_>, law: &Law<'_>, runs: &Runs) -> Diag {
     let what = format!("what law {} asks of the time after a trace is neither shown nor ruled out", law.decl.info.name);
-    Diag::new(Severity::Failure, "F-BLOCKED", what)
-        .with_span(law.decl.body.span)
-        .with_note("things went on falling due after it for as long as anybody looks, and something may still change")
+    let d = Diag::new(Severity::Failure, "F-BLOCKED", what).with_span(law.decl.body.span);
+    if runs.all().any(|run| run.tail.full) {
+        return watched_enough(ctx.cfg.kept).into_iter().fold(d, Diag::with_note);
+    }
+    d.with_note("things went on falling due after it for as long as anybody looks, and something may still change")
         .with_note("where that is a timer that never rests, say by when it has to be so: `t.within(d, ..)`")
 }
 
@@ -534,7 +539,15 @@ fn stops_sooner(ctx: &Ctx<'_>, law: &Law<'_>, points: &[Point], i: u32, says: Sa
     }
     let (run, d) = shrink_stopped(ctx, law, run, d);
     let halted = run.halted.as_ref()?;
-    let d = d.with_note(render::way_to_the_stop(ctx, &run, halted));
+    let before = run.before.choices().len() + run.after.choices().len();
+    let way = if d.limit.is_some() && before > 0 {
+        format!(
+            "{before} calls and other choices came before it; nobody looked for a shorter run that comes to the limit"
+        )
+    } else {
+        render::way_to_the_stop(ctx, &run, halted)
+    };
+    let d = d.with_note(way);
     let d = match &run.start {
         Start::Drawn(w) => crate::missing::offer(ctx, law.id, w, d),
         _ => d,

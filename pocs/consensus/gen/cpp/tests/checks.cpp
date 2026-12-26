@@ -1048,7 +1048,7 @@ void steps_raft_tests_lines_a_server_leads_and_agrees(program::Machine& ctx) {
 // test raft.tests.lines.it_changes_the_cluster_once_at_a_time (raft/tests/lines.slg:17)
 void given_raft_tests_lines_it_changes_the_cluster_once_at_a_time([[maybe_unused]] Checks& suite,
                                                                   [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+  suite.starts_from(ctx, {}, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
                     steps_raft_tests_lines_a_server_leads_and_agrees);
 }
 void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machine& ctx) {
@@ -1063,7 +1063,7 @@ void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machi
 // test raft.tests.lines.it_tells_the_others_that_it_leads (raft/tests/lines.slg:26)
 void given_raft_tests_lines_it_tells_the_others_that_it_leads([[maybe_unused]] Checks& suite,
                                                               [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+  suite.starts_from(ctx, {}, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
                     steps_raft_tests_lines_a_server_leads_and_agrees);
 }
 void steps_raft_tests_lines_it_tells_the_others_that_it_leads(program::Machine& ctx) {
@@ -1085,7 +1085,7 @@ void steps_raft_tests_lines_a_server_that_stands_for_election_changes_nothing(pr
 // test raft.tests.lines.it_comes_back_with_what_it_stored (raft/tests/lines.slg:40)
 void given_raft_tests_lines_it_comes_back_with_what_it_stored([[maybe_unused]] Checks& suite,
                                                               [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+  suite.starts_from(ctx, {}, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
                     steps_raft_tests_lines_a_server_leads_and_agrees);
 }
 void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& ctx) {
@@ -1099,7 +1099,7 @@ void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& 
 // test raft.tests.lines.only_a_message_to_it_is_heard (raft/tests/lines.slg:50)
 void given_raft_tests_lines_only_a_message_to_it_is_heard([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+  suite.starts_from(ctx, {}, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
                     steps_raft_tests_lines_a_server_leads_and_agrees);
 }
 void steps_raft_tests_lines_only_a_message_to_it_is_heard(program::Machine& ctx) {

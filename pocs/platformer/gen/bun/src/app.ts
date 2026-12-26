@@ -23,6 +23,8 @@ import type * as rt from "./runtime/index.ts";
 
 export const app: rt.App<World> = {
   name: "SkyhopBun",
+  executable: "skyhop",
+  variables: "SKYHOP",
   qualified: "apps.bun.SkyhopBun",
   target: "bun",
   shape: "game",

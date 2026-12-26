@@ -68,16 +68,20 @@ module Sheet
           i = i + 1
         elsif c == "\""
           size = closing(rest.drop(1))
-          found = found + [Word::Quoted.new(is: Spec::Texts.replace(Spec::Lists.take(rest.drop(1), size).join, "\"\"", "\""))]
+          found.push(
+            Word::Quoted.new(is: Spec::Texts.replace(Spec::Lists.take(rest.drop(1), size).join, "\"\"", "\""))
+          )
           i = Spec.int(Spec.int(i + size) + 2)
         elsif in_word(c)
           word = Spec::Lists.take(rest, run(rest)).join
           is_figure = c == "." || "0" <= c && c <= "9"
-          found = found + [if is_figure
-            Word::Figure.new(is: Spec.try { Sheet::Number.unsigned(word) }.or { Spec.fail!("Unreadable") })
-          else
-            Word::Letters.new(is: word)
-          end]
+          found.push(
+            if is_figure
+              Word::Figure.new(is: Spec.try { Sheet::Number.unsigned(word) }.or { Spec.fail!("Unreadable") })
+            else
+              Word::Letters.new(is: word)
+            end
+          )
           i = Spec.int(i + word.size)
         elsif c == "#"
           here = Spec::Texts.drop(typed, i)
@@ -86,7 +90,7 @@ module Sheet
           end.or do
             Spec.fail!("Unreadable")
           end
-          found = found + [Word::Wrong.new(code:)]
+          found.push(Word::Wrong.new(code:))
           i = Spec.int(i + Sheet::Formula.code_text(code).size)
         else
           pair = rest.take(2).join
@@ -94,7 +98,7 @@ module Sheet
           if !(long_marks.include?(mark) || short_marks.include?(mark))
             Spec.fail!("Unreadable")
           end
-          found = found + [Word::Mark.new(is: mark)]
+          found.push(Word::Mark.new(is: mark))
           i = Spec.int(i + mark.size)
         end
       end
@@ -239,7 +243,7 @@ module Sheet
       while true
         Spec.turn
         arg = joined(ws, next_, 1)
-        found = found + [arg.expr]
+        found.push(arg.expr)
         next_ = Spec.int(arg.next_ + 1)
         if marked(ws, arg.next_, ")")
           return ReadList.new(exprs: found, next_:)

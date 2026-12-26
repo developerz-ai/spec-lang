@@ -3,7 +3,7 @@
 
 use super::pattern::Of;
 use super::prim::is_word;
-use super::{Encoder, Flow, Fun, Gone, Left, Local, Meaning, NotSeen, R, Sv, lost};
+use super::{CORE_CALLS, Encoder, Flow, Fun, Gone, Left, Local, Meaning, NotSeen, R, Sv, lost};
 use crate::claim::{End, Kind};
 use crate::term::Terms;
 use spec_lang_ir::{ERR_TAG, NONE_TAG, OK_TAG, SOME_TAG};
@@ -25,7 +25,7 @@ impl<'l> Encoder<'l> {
             self.ways[way].refuses =
                 matches!(e.kind, ExprKind::Fail { .. }) && made_for.is_some_and(|name| name == "access");
         }
-        let around = self.now.replace(e.span);
+        let around = (self.now.replace(e.span), std::mem::replace(&mut self.live, fl.live));
         let (path, under, calls) = (self.path.len(), self.under.len(), self.calls.len());
         let (handled, own, caller) = (self.handled, self.own, self.caller);
         let v = match self.expr_kind(fl, e) {
@@ -34,24 +34,30 @@ impl<'l> Encoder<'l> {
                 self.path.truncate(path);
                 self.under.truncate(under);
                 self.calls.truncate(calls);
-                self.now = Some(e.span);
+                (self.now, self.live) = (Some(e.span), fl.live);
                 self.not_known(fl, e, span, what)
             }
             r => r,
         };
-        self.now = around;
+        (self.now, self.live) = around;
         v
     }
 
     /// What `e` leaves behind when nobody knows what it does: any value of its type or any failure, and anything in the
     /// places it may write.
     fn not_known(&mut self, fl: &mut Flow<'l>, e: &'l Expr, span: Option<Span>, what: String) -> R<Sv<'l>> {
+        self.hide(span.or(Some(e.span)), || what.clone());
         self.not_seen(span.or(Some(e.span)), what);
-        self.hidden += 1;
         let written = self.written(&[e.into()]);
         self.forget(fl, &written)?;
         self.may_fail(fl, self.facts.expr(e).can_fail())?;
         if matches!(e.ty, LTy::Func(..)) { Ok(Sv::SomeFun) } else { self.unknown_of(&e.ty).map(Sv::T) }
+    }
+
+    /// A run may be stopped here without an entry that says so.
+    pub(crate) fn hide(&mut self, span: Option<Span>, what: impl FnOnce() -> String) {
+        self.hidden += 1;
+        self.first_hidden.get_or_insert_with(|| NotSeen { span, what: what() });
     }
 
     pub(super) fn not_seen(&mut self, span: Option<Span>, what: String) {
@@ -98,8 +104,23 @@ impl<'l> Encoder<'l> {
         Ok(Some(out))
     }
 
-    /// `f` in a branch that is taken when `when` holds, and `otherwise` in the other.
+    /// `then` in a branch that is taken when `when` holds, and `otherwise` in the other. `by`: the text that decides it,
+    /// where there is one.
     pub(super) fn choose(
+        &mut self,
+        fl: &mut Flow<'l>,
+        (when, by): (TermId, Option<Span>),
+        then: impl FnOnce(&mut Self, &mut Flow<'l>) -> R<Sv<'l>>,
+        otherwise: impl FnOnce(&mut Self, &mut Flow<'l>) -> R<Sv<'l>>,
+    ) -> R<Sv<'l>> {
+        let around = self.decided;
+        self.decided = by.or(around);
+        let value = self.either(fl, when, then, otherwise);
+        self.decided = around;
+        value
+    }
+
+    fn either(
         &mut self,
         fl: &mut Flow<'l>,
         when: TermId,
@@ -202,12 +223,12 @@ impl<'l> Encoder<'l> {
                     self.owed(fl, v, &p.check, span, end, &format!("arg:{name}.{}", p.name))?;
                 }
                 // Whoever answers for the handler may say no.
-                self.hidden += 1;
+                self.hide(Some(span), || format!("what the handler of `{name}` gives"));
                 self.may_fail(fl, self.facts.expr(e).can_fail())?;
                 t(self.unknown_of(&e.ty)?)
             }
             ExprKind::EffectRead { .. } => {
-                self.hidden += 1;
+                self.hide(Some(span), || "what a handler gives".into());
                 self.may_fail(fl, self.facts.expr(e).can_fail())?;
                 t(self.unknown_of(&e.ty)?)
             }
@@ -319,7 +340,7 @@ impl<'l> Encoder<'l> {
             }
             ExprKind::If { cond, then, els } => {
                 let Some(c) = self.value(fl, cond)? else { return Ok(Sv::Dead) };
-                self.choose(fl, c, |s, fl| s.expr(fl, then), |s, fl| s.expr(fl, els))
+                self.choose(fl, (c, Some(cond.span)), |s, fl| s.expr(fl, then), |s, fl| s.expr(fl, els))
             }
             ExprKind::Logic { op, left, right } => {
                 let Some(l) = self.value(fl, left)? else { return Ok(Sv::Dead) };
@@ -328,7 +349,7 @@ impl<'l> Encoder<'l> {
                     Logic::Or => (self.terms.not(l)?, Terms::TRUE),
                     Logic::Implies => (l, Terms::TRUE),
                 };
-                self.choose(fl, when, |s, fl| s.expr(fl, right), |_, _| Ok(Sv::T(decided)))
+                self.choose(fl, (when, Some(left.span)), |s, fl| s.expr(fl, right), |_, _| Ok(Sv::T(decided)))
             }
             ExprKind::Compare { first, links } => {
                 let left = self.expr(fl, first)?;
@@ -445,7 +466,7 @@ impl<'l> Encoder<'l> {
             | ExprKind::Look { .. }
             | ExprKind::All { .. }
             | ExprKind::Race { .. } => lost(span, "a step of a task"),
-            ExprKind::Engine { .. } => lost(span, "an operation of the kernel"),
+            ExprKind::Engine { .. } => lost(span, CORE_CALLS),
             ExprKind::Liveness { .. } => lost(span, "what a trace comes to"),
             ExprKind::ToData(_) | ExprKind::FromData { .. } => lost(span, "a value of any type"),
             ExprKind::Iter { .. } => lost(span, "a chain made one pass"),
@@ -474,7 +495,7 @@ impl<'l> Encoder<'l> {
             return Ok(held);
         }
         let held = self.term(&held)?;
-        self.choose(fl, held, |s, fl| s.links(fl, v, &x.ty, rest), |_, _| Ok(Sv::T(Terms::FALSE)))
+        self.choose(fl, (held, Some(x.span)), |s, fl| s.links(fl, v, &x.ty, rest), |_, _| Ok(Sv::T(Terms::FALSE)))
     }
 
     fn or_else(&mut self, fl: &mut Flow<'l>, value: &'l Expr, fallback: &'l Expr, unwrap: bool) -> R<Sv<'l>> {
@@ -541,7 +562,7 @@ impl<'l> Encoder<'l> {
         fl.locals.truncate(mark);
         self.choose(
             fl,
-            hit,
+            (hit, None),
             |s, fl| {
                 fl.locals.extend(bound);
                 let r = s.expr(fl, &arm.value);

@@ -258,7 +258,9 @@ impl<'p> Interp<'p> {
         self.assign(&mut Env::default(), &at, &keys, to).map_err(|h| self.while_running(h, &event))?;
         self.stays(place.clone(), Some(self.world.now));
         self.machine.edges.insert((stand.flow, n));
+        self.went(edge.span, &Value::Bool(true));
         if let Some(before) = before {
+            self.begins(|| event.clone());
             self.note_step(event, &Ok(Value::Unit), before);
         }
         Ok(())

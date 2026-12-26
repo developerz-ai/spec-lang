@@ -10,7 +10,7 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_ir::num::{Dim, F64, Ratio};
 use spec_lang_ir::*;
 use spec_lang_world::room::{Known, MOST_PARTS, TOO_MANY_PARTS};
@@ -90,7 +90,7 @@ impl Interp<'_> {
         match self.extent(v, self.depth_left) {
             None => Err(self.too_deep(None)),
             Some(of) if of.parts > MOST_PARTS && self.shapes.is_recursive(t) => {
-                Err(Diag::new(Severity::Error, "E-RUNTIME", TOO_MANY_PARTS).into())
+                Err(Diag::new(Severity::Error, "E-RUNTIME", TOO_MANY_PARTS).with_limit(Limit::Size).into())
             }
             Some(_) => Ok(()),
         }

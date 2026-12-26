@@ -33,6 +33,8 @@ pub struct Line {
 pub struct Did {
     pub text: String,
     pub answer: Option<String>,
+    /// What the program says to whoever is refused so.
+    pub why: Option<String>,
     pub changed: Vec<String>,
     /// The same as a step of a test that asks for this answer.
     pub step: String,
@@ -120,8 +122,10 @@ fn module_of(p: &Program, name: &str) -> Result<ModuleId, String> {
 
 impl Ran {
     pub fn reply(&self, loaded: &Loaded<impl Borrow<Program>>) -> Reply {
-        let did =
-            |d: &Did| Object::new().set("ran", &d.text).set_opt("answer", d.answer.as_ref()).set("changed", &d.changed);
+        let did = |d: &Did| {
+            let head = Object::new().set("ran", &d.text).set_opt("answer", d.answer.as_ref());
+            head.set_opt("why", d.why.as_ref()).set("changed", &d.changed)
+        };
         let result = Object::new().set("module", &self.module).set("did", self.did.iter().map(did).collect::<Json>());
         let diagnostics = Diagnostics::of(self.stopped.as_slice(), &self.sources);
         Reply::about(loaded, "run", self.stopped.is_none(), result, diagnostics)

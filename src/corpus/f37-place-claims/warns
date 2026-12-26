@@ -1,0 +1,2 @@
+# A `var` begins with a value of its type, and the next write is held to that.
+W-LINT-IDLE

@@ -1,7 +1,7 @@
 //! What a program declares, a line each: where somebody begins who does not know it.
 
 use crate::called;
-use spec_lang_ir::{DeclRef, Program};
+use spec_lang_ir::{DeclRef, LabelSet, Program};
 use spec_lang_wire::{Json, Object};
 
 /// The characters of a form. A longer one ends in `..`.
@@ -16,6 +16,7 @@ pub struct Listed {
     pub kind: String,
     pub is_pub: bool,
     /// As it is written, without its notes and its body: `hold(n: SeatNo) -> Time`, `Seat = Free | Sold(to: Person)`.
+    /// Its label is there: `@secret key: Option[Token] = none`.
     pub form: String,
     pub why: Option<String>,
 }
@@ -43,7 +44,9 @@ fn listed(p: &Program, d: DeclRef) -> Listed {
     let written = text.get(name_at..).unwrap_or(&info.name);
     // Of a type, a constant and a state what stands behind `=` says what it is; of the others it is the body.
     let end = if ["type", "const", "state"].contains(&kind) { written.find(';') } else { head(written) };
-    let form = written[..end.unwrap_or(written.len())].split_whitespace().collect::<Vec<_>>().join(" ");
+    let label = LabelSet::of(&info.labels).to_string();
+    let written = written[..end.unwrap_or(written.len())].split_whitespace();
+    let form = label.split_whitespace().chain(written).collect::<Vec<_>>().join(" ");
     Listed {
         module: p.module(info.module).name.clone(),
         decl: p.qualified(info),

@@ -19,7 +19,7 @@ module Science
     while gone <= span
       Spec.turn
       now = method.call(now, step)
-      run = run + [now]
+      run.push(now)
       gone = Spec.int(gone + Spec::Ints.abs(step))
     end
     run

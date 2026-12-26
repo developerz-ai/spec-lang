@@ -107,8 +107,25 @@ export function parseRuns(text: string, targets: string[]): Runs {
   return runs;
 }
 
-/** The variable by which an app is told something: `BOOK_SHELF_STORE`. */
-export const variableOf = (bin: string, name: string): string => `${bin.toUpperCase().replaceAll("-", "_")}_${name}`;
+/**
+ * Whether a case begins with a store as an earlier build left it, and holds another that a call makes of it to its bytes:
+ * then a new build reads the old form, and writes what an old one reads. `part`: both stores have it.
+ */
+export function holdsForm(cases: Case[], part = ""): boolean {
+  return cases.some(({ steps }) => {
+    let seed: string | undefined;
+    return steps.some((s) => {
+      if (s.kind === "seed") seed = s.text.includes(part) ? s.text : undefined;
+      return s.kind === "store" && seed !== undefined && s.text !== null && s.text !== seed && s.text.includes(part);
+    });
+  });
+}
+
+/** What the store of an app has when something of it can wait. */
+const KERNEL = '"kernel":{';
+
+/** The variable by which an app is told something: `BOOK_SHELF_STORE`, `_7_UP_STORE`. */
+export const variableOf = (bin: string, name: string): string => `${bin.toUpperCase().replace(/[-.]/g, "_").replace(/^\d/, "_$&")}_${name}`;
 
 /** Runs the executable with these arguments in a directory, with these variables, and kills it once it is to die. */
 export type Shell = (args: string[], cwd: string, env: Record<string, string>, dies?: () => boolean) => Promise<Ran>;
@@ -116,11 +133,13 @@ export type Shell = (args: string[], cwd: string, env: Record<string, string>, d
 const quoted = (text: string | null): string => (text === null ? "no file" : JSON.stringify(text));
 
 /** The first step of a case where the app does something else; undefined when it does as the case says. */
-async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string | undefined> {
+async function play(c: Case, { bin, store, cases: all }: Runs, shell: Shell): Promise<string | undefined> {
   const dir = mkdtempSync(join(tmpdir(), "corpus-app-"));
   const path = join(dir, store);
   const clock = join(dir, ".clock");
   const env: Record<string, string> = {};
+  /** The store as the case has put it there. */
+  let seed = "";
   const logged = (): string => {
     const log = join(dir, env[variableOf(bin, "LOG")] ?? "");
     return log !== dir && existsSync(log) ? readFileSync(log, "utf8") : "";
@@ -130,6 +149,7 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
       if (s.kind === "seed") {
         mkdirSync(join(path, ".."), { recursive: true });
         writeFileSync(path, s.text, { mode: 0o600 });
+        seed = s.text;
       } else if (s.kind === "store") {
         const held = existsSync(path) ? readFileSync(path, "utf8") : null;
         if (held !== s.text) return `the store is ${quoted(held)}, not ${quoted(s.text)}`;
@@ -153,6 +173,9 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
         if (log !== before + s.log) return `the log is ${quoted(log)}, not ${quoted(before + s.log)}`;
       }
     }
+    const left = existsSync(path) ? readFileSync(path, "utf8") : seed;
+    if (left !== seed && left.includes(KERNEL) && !holdsForm(all, KERNEL))
+      return "the store has a `kernel`, and no case begins with one (`<`) and holds what a call makes of it (`=`)";
     // What stands beside the store and the log of its calls have what the store has.
     const own = [basename(path), env[variableOf(bin, "LOG")]].filter((name) => name !== undefined);
     const open = openToOthers(existsSync(dirname(path)) ? dirname(path) : dir);

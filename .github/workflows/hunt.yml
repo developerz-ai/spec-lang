@@ -1,8 +1,10 @@
 # Once a week the hunt (src/README.md, "Generated programs"): programs nobody would write, others each time, asked of the
 # engine, the LIR and every printer, and of the gate that each printed project brings along. The leg `hunt` of bin/check
 # asks a few of every change, always the same ones.
-# With it goes what else only time finds: the prover's fuzzers on 5,000 programs each, and whether the tables of libs/http
-# are still those of IANA. Each job is red when it found something, and when it had nothing to ask.
+# With it goes what else only time finds: the prover's fuzzers on 5,000 programs each; 20,000 tasks that lose answers and are
+# tried again; whether the oldest tools that `doctor` names still build what is printed, and whether the tables of libs/http
+# are still those of IANA; printed servers and what takes them minutes; and printed apps on macOS, where nothing else of the
+# gate runs. Each job is red when it found something, and when it had nothing to ask.
 name: hunt
 
 on:
@@ -13,15 +15,21 @@ on:
       seed:
         description: Which programs; without it, others each time
         type: number
+      only:
+        description: One of the jobs, for whoever has mended what it found
+        type: choice
+        default: all
+        options: [all, hunt, tries, prover, servers, mac, oldest, registries]
 
 permissions: {}
 
 concurrency:
-  group: hunt
+  group: hunt-${{ inputs.only || 'all' }}
   cancel-in-progress: false
 
 jobs:
   hunt:
+    if: contains(fromJSON('["", "all", "hunt"]'), inputs.only || '')
     name: ${{ matrix.of }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -90,7 +98,37 @@ jobs:
           path: tmp/hunt/found
           if-no-files-found: ignore
 
+  # Of what the check of repeated steps lets through, whether a try after a lost answer leaves the world of a run that lost
+  # none. `least` is half of what it let through and could compare of 20,000 on one machine on 2026-12-26.
+  tries:
+    if: contains(fromJSON('["", "all", "tries"]'), inputs.only || '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: ./.github/actions/rust
+        with:
+          target: rust-cli
+      - timeout-minutes: 30
+        run: src/bin/hunt-tries --seed "$SEED" --programs 20000 --jobs 4 --least 1650
+        env:
+          SEED: ${{ inputs.seed || github.run_id }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: found-tries
+          path: tmp/hunt/found
+          if-no-files-found: ignore
+
   prover:
+    if: contains(fromJSON('["", "all", "prover"]'), inputs.only || '')
     name: prover-${{ matrix.test }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -120,7 +158,85 @@ jobs:
           path: tmp/hunt/found
           if-no-files-found: ignore
 
+  # Who takes an answer slowly, and a thousand who hold back the end of what they send (scripts/strangers/long.ts).
+  servers:
+    if: contains(fromJSON('["", "all", "servers"]'), inputs.only || '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: ./.github/actions/rust
+        with:
+          target: rust-cli
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - run: uv tool install --quiet clang-format==22.1.8
+      - timeout-minutes: 45
+        run: src/bin/strangers --long
+
+  # The system's calls that macOS has otherwise: its locks, F_FULLFSYNC, who lives, its TLS roots.
+  mac:
+    if: contains(fromJSON('["", "all", "mac"]'), inputs.only || '')
+    runs-on: macos-15
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - run: rustup toolchain install # the version rust-toolchain.toml pins
+      - timeout-minutes: 45
+        run: src/bin/strangers rust ts
+      # An app at a shell, killed at drawn moments. What the servers say is one thing, and this is another.
+      - if: success() || failure()
+        timeout-minutes: 20
+        run: src/bin/corpus app-remind --target rust --target ts
+
+  # Printed code grows, and `doctor` names the oldest tools that build it.
+  oldest:
+    if: contains(fromJSON('["", "all", "oldest"]'), inputs.only || '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: ./.github/actions/rust
+        with:
+          target: rust-cli
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0.0"
+      - run: uv tool install --quiet clang-format==22.1.8
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends clang-19 clang-20
+      - run: bun scripts/weekly/oldest.ts
+
   registries:
+    if: contains(fromJSON('["", "all", "registries"]'), inputs.only || '')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

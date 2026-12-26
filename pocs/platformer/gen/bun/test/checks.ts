@@ -210,6 +210,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [{ test: "hop.world.at_the_third_gem" }],
     body: (w, _a) => testsTouchesTests.aGemIsTakenOnce(w),
   },
+  "hop.tests.touches.a_gem_gives_no_life": {
+    id: "hop.tests.touches.a_gem_gives_no_life",
+    params: [],
+    result: rt.unit,
+    given: [{ test: "hop.world.at_the_third_gem_with_one_life" }],
+    body: (w, _a) => testsTouchesTests.aGemGivesNoLife(w),
+  },
   "hop.tests.touches.a_gem_is_not_taken_from_below": {
     id: "hop.tests.touches.a_gem_is_not_taken_from_below",
     params: [],
@@ -377,6 +384,17 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
       { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([4608n, 0n, 0n]), undefined, true]) },
     ],
     body: (w, _a) => worldTests.atTheThirdGem(w),
+  },
+  "hop.world.at_the_third_gem_with_one_life": {
+    id: "hop.world.at_the_third_gem_with_one_life",
+    params: [],
+    result: rt.unit,
+    given: [
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      { state: "hop.world.lives", value: () => 1n },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([4608n, 0n, 0n]), undefined, true]) },
+    ],
+    body: (w, _a) => worldTests.atTheThirdGemWithOneLife(w),
   },
   "hop.world.under_the_first_gem": {
     id: "hop.world.under_the_first_gem",
@@ -1749,6 +1767,7 @@ const mentions: Readonly<Record<string, check.Mentions<World>>> = {
 /** The program as the checks run it: pretend handlers, fresh for every check. */
 export const suite: check.Program<World, WorldValue> = {
   fresh: () => program.world(pretend()),
+  pretends: (w) => w.fx as unknown as Record<string, check.Pretend>,
   states: program.states,
   value: program.value,
   tests,
@@ -2194,6 +2213,7 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "hop.tests.runs.the_meadow_can_be_won", run: (r) => r.test("hop.tests.runs.the_meadow_can_be_won") },
   { name: "hop.tests.runs.the_ridge_can_be_won", run: (r) => r.test("hop.tests.runs.the_ridge_can_be_won") },
   { name: "hop.tests.touches.a_gem_is_taken_once", run: (r) => r.test("hop.tests.touches.a_gem_is_taken_once") },
+  { name: "hop.tests.touches.a_gem_gives_no_life", run: (r) => r.test("hop.tests.touches.a_gem_gives_no_life") },
   {
     name: "hop.tests.touches.a_gem_is_not_taken_from_below",
     run: (r) => r.test("hop.tests.touches.a_gem_is_not_taken_from_below"),
@@ -2245,6 +2265,7 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "hop.world.riding_the_mover", run: (r) => r.test("hop.world.riding_the_mover") },
   { name: "hop.world.above_the_mover", run: (r) => r.test("hop.world.above_the_mover") },
   { name: "hop.world.at_the_third_gem", run: (r) => r.test("hop.world.at_the_third_gem") },
+  { name: "hop.world.at_the_third_gem_with_one_life", run: (r) => r.test("hop.world.at_the_third_gem_with_one_life") },
   { name: "hop.world.under_the_first_gem", run: (r) => r.test("hop.world.under_the_first_gem") },
   { name: "hop.world.falling_on_the_crawler", run: (r) => r.test("hop.world.falling_on_the_crawler") },
   { name: "hop.world.running_at_the_crawler", run: (r) => r.test("hop.world.running_at_the_crawler") },

@@ -1,0 +1,16 @@
+state owner: Int = 1;
+state open: Bool = true;
+
+@guard(open else Closed)
+rule close(by: Int) = { //~ E-ACCESS-MISSING
+  open = false;
+}
+
+@target(rust)
+app Shop(rules: [close]);
+
+test only_the_owner_closes = {
+  close(2) -> fail NotFound;
+  close(1);
+  close(1) -> fail Closed;
+}

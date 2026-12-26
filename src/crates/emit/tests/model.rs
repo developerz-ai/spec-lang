@@ -127,7 +127,9 @@ pub rule ring() = { at = now(); rang.emit(kernel); }
 pub rule set(n: Int) = { kernel = n; }
 @bin(\"a\") app A(rules: [ring]);
 @bin(\"b\") app B(rules: [set]);
-@bin(\"c\") app C(rules: [set, ring]);",
+@bin(\"c\") app C(rules: [set, ring]);
+rule by_hand() = { ring(); }
+@bin(\"d\") app D(rules: [by_hand]);",
     ),
     ("b", "use a;\nstate heard: Int = 0;\n@on(a.rang)\nrule hear(n: Int) = { heard = n; }"),
 ];
@@ -152,10 +154,13 @@ fn an_app_in_which_something_waits_keeps_that_too() {
 #[test]
 fn an_app_names_every_timer_of_its_program() {
     let p = over_shell("timers", WAITS);
-    let refused = AppModel::of(&p.lir, &p.facts, &p.lir.apps[1]).expect_err("a refusal");
-    let said: Vec<_> = refused.iter().map(|d| (d.code, d.decl.as_deref(), d.message.as_str())).collect();
-    let why = "unsupported: a timer that the app `B` does not name: its times would pass unseen";
-    assert_eq!(said, [("E-UNSUPPORTED", Some("a.ring"), why)]);
+    // `D` reaches it by a call: the clock begins only what the app names.
+    for (app, name) in [(&p.lir.apps[1], "B"), (&p.lir.apps[3], "D")] {
+        let refused = AppModel::of(&p.lir, &p.facts, app).expect_err("a refusal");
+        let said: Vec<_> = refused.iter().map(|d| (d.code, d.decl.as_deref(), d.message.as_str())).collect();
+        let why = format!("unsupported: a timer that the app `{name}` does not name: its times would pass unseen");
+        assert_eq!(said, [("E-UNSUPPORTED", Some("a.ring"), why.as_str())]);
+    }
     assert!(AppModel::of(&p.lir, &p.facts, &p.lir.apps[2]).is_ok());
 }
 
@@ -170,6 +175,11 @@ task work() = { one(); }
     let refused = AppModel::of(&p.lir, &p.facts, p.app()).expect_err("a refusal");
     let said: Vec<_> = refused.iter().map(|d| (d.decl.as_deref(), d.message.as_str())).collect();
     assert_eq!(said, [(Some("m.work"), "unsupported: a task that a command calls: let a rule start it")]);
+
+    let started = text
+        .replace("@bin(\"a\") app A(rules: [work]);", "rule go() = { work.start(); }\n@bin(\"a\") app A(rules: [go]);");
+    let p = over_shell("task_started", &[("m", &started)]);
+    assert!(AppModel::of(&p.lir, &p.facts, p.app()).is_ok(), "no command calls one that the app does not name");
 }
 
 /// A handler whose replies come from outside.
@@ -306,6 +316,30 @@ app A(rules: [replay]);",
     let errors = AppModel::of(&p.lir, &p.facts, p.app()).unwrap_err();
     assert_eq!((errors.len(), errors[0].code), (1, "E-UNSUPPORTED"));
     assert_eq!(errors[0].span.map(|s| location(&p.lir, s)), Some("m.slg:4".into()));
+}
+
+/// An error is told by its bare name, so an app answers with one of each name: of those that it can raise.
+#[test]
+fn only_errors_that_the_app_raises_are_told_apart() {
+    let of = |test: &str, rules: &str| {
+        let raises = |word: &str| {
+            format!(
+                "use errors;
+error NotPaid(no: Int) = \"{word} {{no}}\";
+@why(\"x\")
+pub rule {word}(no: Int) = {{ if no > 1 {{ fail NotPaid(no: no); }} }}"
+            )
+        };
+        let app = format!("use a;\nuse b;\napp A(rules: [{rules}]);");
+        let libs = directory(test, &[("shell/vocab.slg", SHELL)]);
+        ["errors", "vocab"].iter().for_each(|name| support::copy(&support::libs().join(name), &libs.join(name)));
+        let p = program(libs, &[("a", &raises("ship")), ("b", &raises("post")), ("m", &app)]);
+        let model = AppModel::of(&p.lir, &p.facts, p.app());
+        model.map(|m| m.sentences.len()).map_err(|ds| ds[0].message.clone())
+    };
+    assert_eq!(of("raises_one", "a.ship"), Ok(1));
+    let both = of("raises_both", "a.ship, b.post").unwrap_err();
+    assert!(both.contains("an error with the name of `b.NotPaid`, in an app that answers with both"), "{both}");
 }
 
 #[test]

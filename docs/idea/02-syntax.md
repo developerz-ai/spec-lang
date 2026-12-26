@@ -26,7 +26,7 @@ The [card](01-language-card.md) is the syntax. This file is the argument for it.
 
 ## Grammar facts
 
-[The grammar](25-grammar.md) builds in Lark's strict mode as LALR(1) with zero conflicts and a lexer that needs no parser state. 30 reserved words, 41 nonterminals. Strict mode finds conflicts, not wrong trees: it missed that `x²` lexed as one name (fixed).
+[The grammar](25-grammar.md) builds in Lark's strict mode as LALR(1) with zero conflicts and a lexer that needs no parser state. 32 reserved words, 41 nonterminals. Strict mode finds conflicts, not wrong trees: it missed that `x²` lexed as one name (fixed).
 
 The same file can drive constrained decoding. Mask with the complete base grammar, never with a vocabulary's closed list unless that list is complete: [a 2026 preprint](https://arxiv.org/abs/2606.21619) reports that constrainers rejecting valid programs cut functional correctness by up to 97% (read in summary only).
 

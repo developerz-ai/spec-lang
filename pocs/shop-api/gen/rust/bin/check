@@ -1,11 +1,30 @@
 #!/usr/bin/env bash
-# The gate of this printed app: clippy with warnings denied, the runtimes' own tests, the program's checks, the release
-# build. The printer lays the code out with prettyplease, not rustfmt, so `cargo fmt --check` is not part of it.
+# The gate of this printed app: clippy with warnings denied, the runtimes' own tests, the release build, the program's
+# checks. The printer lays the code out with prettyplease, not rustfmt, so `cargo fmt --check` is not part of it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR=target
-cargo clippy --release --all-targets --quiet -- -D warnings
-cargo test --release --quiet
-# What did not pass is shown; the exit code is that of the checks.
-bash bin/test | { grep -v '"status": "pass"' || true; }
+cargo clippy --release --locked --all-targets --quiet -- -D warnings
+cargo test --release --locked --quiet
 bin/build
+# What is built starts.
+target/release/shop --help >/dev/null || { echo "target/release/shop --help ends with $?" >&2; exit 1; }
+
+# Every check of the program, as `spec-lang test` names and judges it. What did not pass is shown.
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+{ bin/test 2>&1 || echo "bin/test ends with $?"; } | tee "$log" | grep -vE '^\{.*"status": ?"pass"' || true
+# provenance.json says which checks were printed. Read by themselves: nobody sees what fails inside a `<( )`.
+if ! grep -qx '"checks":\[' provenance.json; then
+  echo "provenance.json does not say which checks were printed: build again" >&2
+  exit 1
+fi
+printed=$(sed -nE 's/^"([^"]*)",?$/\1/p' provenance.json | LC_ALL=C sort -u)
+asked=$(sed -nE 's/^\{"check": ?"([^"]*)".*/\1/p' "$log" | LC_ALL=C sort -u)
+gone=$(LC_ALL=C comm -23 <(printf '%s\n' "$printed") <(printf '%s\n' "$asked"))
+if [ -n "$gone" ]; then sed 's/^/printed, and not asked any more: /' <<<"$gone" >&2; fi
+if [ -n "$gone" ] || grep -q '^bin/test ends with' "$log"; then
+  echo "the program's checks did not all pass" >&2
+  exit 1
+fi
+echo "$(grep -cE '^\{.*"status": ?"pass"' "$log" || true) checks pass"

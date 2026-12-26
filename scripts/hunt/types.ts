@@ -109,6 +109,10 @@ export const isKey = (t: Ty): boolean => t.k !== "Float" && inside(t).every((x) 
 export const isOrdered = (t: Ty): boolean =>
   ["Int", "Text", "Float", "Decimal", "Time", "Date", "Bytes", "range", "word", "fixed"].includes(t.k);
 
+/** Whether the type says how much room a value takes: no text and no collection in it. */
+export const isSmall = (t: Ty): boolean =>
+  !["Text", "Bytes", "Url", "List", "Set", "Map", "self"].includes(t.k) && inside(t).every(isSmall);
+
 export type Layout = Of<"record"> & { bytes: number };
 export const isLayout = (t: Ty): t is Layout => t.k === "record" && t.bytes !== undefined;
 

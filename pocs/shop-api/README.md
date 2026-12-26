@@ -61,7 +61,7 @@ $ kill %1
 
 ## Laws
 
-[`mistakes/table.json`](mistakes/table.json) has a mistake for each. `bin/check planted`, a part of the gate, makes one at a time in a copy of the program and prints what the checks answer; every one named here has to be red.
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each, but for two that `libs/web` has of every table ([why](mistakes/unplanted.json)). `bin/check planted`, a part of the gate, makes one at a time in a copy of the program and prints what the checks answer; every one named here has to be red.
 
 | Planted mistake | Seen by |
 |---|---|

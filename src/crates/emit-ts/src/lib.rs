@@ -57,7 +57,7 @@ impl Printer for TypeScript {
         let plan = Plan::new(lir, false);
         let mut files = Project::new();
         project::common(&mut files, "spec-lang-checks", "the program's checks");
-        project::sources(&mut files, program(&plan)?)?;
+        project::sources(&mut files, program(&plan)?, &plan.lir.checks)?;
         project::finish(files)
     }
 

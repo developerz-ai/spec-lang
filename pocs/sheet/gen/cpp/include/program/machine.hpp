@@ -52,6 +52,10 @@ class Out {
   virtual rt::Text text();
   // A copy of the handler as it is now: what a refused rule goes back to.
   virtual std::unique_ptr<Out> clone() const;
+  // Another where a test starts from the end of this one: what it has only written down for the test is as it began.
+  virtual std::unique_ptr<Out> goes_on() const;
+  // Whether the other is the same pretend, was told the same and holds the same.
+  virtual bool same(const Out& other) const;
 };
 
 // pretend PretendOut: what tests run for `out`.
@@ -60,9 +64,12 @@ class PretendOut final : public Out {
   void write(const rt::Text& text) override;
   rt::Text text() override;
   std::unique_ptr<Out> clone() const override;
+  std::unique_ptr<Out> goes_on() const override;
+  bool same(const Out& other) const override;
 
  private:
   rt::List<rt::Text> sent = {};
+  rt::List<rt::Text> sent_at_first = sent;
 };
 
 // The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.
@@ -72,6 +79,10 @@ struct Machine : rt::Atomic {
 
   World world;
   std::unique_ptr<Out> out;
+
+  // The handlers are as they were at the `end` of another run, but for those of the numbers `own`, whose pretends a
+  // `@given` names. False where something was told here too and says otherwise. `began`: as every run begins.
+  bool take_over(const Machine& end, const Machine& began, const std::vector<int>& own);
 };
 
 }  // namespace program

@@ -30,7 +30,7 @@ impl Show for World {
 }
 
 /// The state of `PretendOut`, what tests run for `out`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PretendOut {
     pub sent: Vec<String>,
 }
@@ -46,6 +46,8 @@ pub struct Handlers {
 pub struct Machine {
     pub world: World,
     pub handlers: Handlers,
+    /// What they began with, for a run that goes on from this one.
+    pub begins: Handlers,
     log: rt::undo::Log<Undo>,
 }
 
@@ -129,13 +131,15 @@ impl Program for Machine {
             crate::conform::task_no(&next_no)?,
             "the initial value of todo.board.next_no",
         )?;
+        let begins = Handlers {
+            out: PretendOut {
+                sent: Vec::<String>::new(),
+            },
+        };
         Ok(Machine {
             world: World { tasks, next_no },
-            handlers: Handlers {
-                out: PretendOut {
-                    sent: Vec::<String>::new(),
-                },
-            },
+            handlers: begins.clone(),
+            begins,
             log: rt::undo::Log::default(),
         })
     }
@@ -330,6 +334,23 @@ impl Program for Machine {
             0 => world.tasks.keys().cloned().map(Thing::Of0).collect(),
             _ => Vec::new(),
         }
+    }
+    fn take_over(&mut self, end: &Machine, began: &Machine, own: &[usize]) -> bool {
+        let mut agree = true;
+        if !own.contains(&0) {
+            let mut left = end.handlers.out.clone();
+            left.sent.clone_from(&end.begins.out.sent);
+            agree
+                &= rt::program::takes(
+                    &mut self.handlers.out,
+                    &left,
+                    &began.handlers.out,
+                );
+            if self.handlers.out == left {
+                self.begins.out.clone_from(&end.begins.out);
+            }
+        }
+        agree
     }
 }
 

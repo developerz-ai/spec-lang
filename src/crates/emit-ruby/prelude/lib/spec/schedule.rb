@@ -8,10 +8,10 @@ require_relative "time"
 module Spec
   # Which of the program's states, rules and fns are its clock, its queue and its runs. A state is named by its member of
   # the world, a rule and a fn by its whole name. `entry` gives the type of what a journal keeps, `durations` are the
-  # lengths of time that the program is written with.
+  # lengths of time that the program is written with. `index` makes again what follows from the runs, which no store has.
   Schedule = Data.define(
-    :now, :counters, :ready, :who, :unfinished, :take, :due, :set, :forget, :crash, :waits, :falls, :timers, :runs, :since,
-    :entry, :durations
+    :now, :counters, :ready, :who, :unfinished, :take, :due, :set, :forget, :index, :crash, :waits, :falls, :timers, :runs,
+    :since, :entry, :durations
   ) do
     # The runs of a task, nil of any other rule.
     def runs_of(name) = runs.find { |run| run.task == name }

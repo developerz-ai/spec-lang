@@ -5,6 +5,8 @@
 import { WITHOUT_EMPTY_REFUSED } from "../corpus/refused.ts";
 import { type Poc, pocs } from "../lib/pocs.ts";
 import { packages, testInputs } from "./crates.ts";
+import { wholeOf } from "./inputs.ts";
+import { keptOf } from "./numbers.ts";
 import { APART, COMPILER_INPUTS, compilerWithout, PRINTERS, READMES, SERVERS } from "./sources.ts";
 
 /** What a leg needs installed beyond bun and uv. CI's leg action installs exactly these. */
@@ -117,6 +119,27 @@ function corpus(target: Language, tools: Tool[], seconds: number): Leg {
   };
 }
 
+/** The gates that printed projects bring along, with mistakes planted in what is printed; `landing`: the queue asks it, too. */
+function printed(name: string, languages: Language[], tools: Tool[], seconds: number, landing = false): Leg {
+  const printers = languages.map((l) => PRINTERS[l]);
+  return {
+    name,
+    area: "src",
+    about: `a mistake in an app that is printed as ${languages.join(" or ")} turns the app's own bin/check red, which says where; apps of several shapes are green as they are printed, and go by one name`,
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS).filter((crate) => !printers.includes(crate)), ...APART]),
+      "scripts/printed/**",
+      "scripts/lib/{asked.ts,files.ts,help.sh}",
+      "src/corpus/{app-store,f02-sums}/**",
+    ],
+    tools: ["compiler", ...tools],
+    run: [`bun scripts/printed/run.ts ${languages.join(" ")}`, `bun scripts/printed/apps.ts ${languages.join(" ")}`],
+    // Where a gate is written, and what it asks.
+    ...(landing && { landing: [`src/crates/{emit,${printers.join(",")}}/**`, "libs/cli/**", "scripts/printed/**"] }),
+    seconds,
+  };
+}
+
 export const nextest = (crates: string[], more = ""): string => `cd src && cargo nextest run --no-fail-fast ${packages(crates)}${more}`;
 const PART = ` \${SHARD:+--partition "hash:$SHARD"}`;
 
@@ -210,7 +233,7 @@ export function poc({ name, tools, assets, runtimes, mistakes }: Poc): Leg[] {
             inputs: [
               ...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "view"]),
               `${dir}/{src,libs,mistakes,bin}/**`,
-              "scripts/lib/*.sh",
+              "scripts/lib/{*.sh,asked.ts}",
               "scripts/poc/planted.ts",
             ],
             tools: ["compiler" as const],
@@ -280,6 +303,23 @@ const TEMPLATE = [
   "scripts/lib/{*.sh,asked.ts,pocs.ts}",
 ];
 
+/** What has a table of known mistakes outside `pocs/`: a library, a program of the corpus. */
+const MISTAKEN = [
+  "libs/control",
+  "libs/embedded",
+  "libs/http",
+  "libs/infra",
+  "libs/kernel",
+  "libs/ml",
+  "libs/mobile",
+  "libs/payments",
+  "libs/science",
+  "libs/storage",
+  "libs/text",
+  "libs/web",
+  "src/corpus/p04-task-lifecycle",
+];
+
 /** The pages with quotes that scripts/docs/quotes.ts renews. */
 const QUOTING = ["README.md", "src/README.md", "pocs/todo-app/README.md", "pocs/shop-api/README.md"];
 
@@ -307,12 +347,13 @@ export const LEGS: Leg[] = [
     inputs: ["**"],
     tools: [],
     calls: ["uv"],
+    // The short ones first: whoever wrote one page reads of a dead link before 700 fences are parsed.
     run: [
-      "bin/slg-check docs pocs libs src/corpus src/libs README.md",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
-      "bun scripts/docs/private.ts",
       "bun scripts/docs/llms.ts",
+      "bin/slg-check docs pocs libs src/corpus src/libs README.md",
+      "bun scripts/docs/private.ts",
     ],
     fix: ["bun scripts/docs/llms.ts --write"],
     landing: true,
@@ -324,7 +365,7 @@ export const LEGS: Leg[] = [
     about: "bin/take, bin/land and bin/try, each on a repository made for the test",
     inputs: [
       "scripts/{queue,try,pr,lib}/**",
-      "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/{again,told}.ts,corpus/refused.ts}",
+      "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/{again,told}.ts,corpus/refused.ts,claude/saved.ts}",
       "src/crates/ir/vectors/urltestdata.json", // a file that names addresses and may
       "bin/{take,land,try}",
       "src/.config/nextest.toml",
@@ -340,6 +381,7 @@ export const LEGS: Leg[] = [
     about: "the scripts and commands: shell and TypeScript lint, types",
     inputs: [
       "scripts/**",
+      "!scripts/gate/asked/**",
       "{bin,src/bin,editors/bin,play/bin}/**",
       "pocs/*/{bin,scripts}/**",
       "plugins/*/scripts/**",
@@ -360,8 +402,9 @@ export const LEGS: Leg[] = [
     name: "scripts-tests",
     area: "scripts",
     about: "the tests of the scripts, which hold the tables of the gate against the files that are there",
-    inputs: ["**"],
+    inputs: ["**", "!scripts/gate/asked/**"],
     tools: [],
+    calls: ["uv"],
     run: [
       "cd scripts && bun install --frozen-lockfile --silent && bun test --parallel=4 --timeout 60000 " +
         [...ON_TOYS, TRIALS].map((dir) => `--path-ignore-patterns '${dir}**'`).join(" "),
@@ -389,13 +432,14 @@ export const LEGS: Leg[] = [
     name: "workflows",
     area: "scripts",
     about: "the workflows and actions of .github/: their syntax and shell (actionlint), and what an attacker could do with them (zizmor)",
-    inputs: [".github/**"],
+    inputs: [".github/**", "scripts/lib/asked.sh"],
     tools: [],
     calls: ["uv", "shellcheck"],
     // What uv builds of the first leaves a lock behind in TMPDIR.
     run: [
       "(unset TMPDIR && uvx -q --from actionlint-py==1.7.12.25 actionlint)",
       "uvx -q zizmor==1.33.1 --offline --quiet --persona pedantic .github",
+      'source scripts/lib/asked.sh; asked "$(ls .github/workflows/*.yml .github/actions/*/action.yml | wc -l)" "workflows and actions"',
     ],
     landing: [".github/**"],
     seconds: 5,
@@ -419,6 +463,21 @@ export const LEGS: Leg[] = [
     seconds: 3,
   },
   {
+    name: "planted",
+    area: "src",
+    about: "each known mistake of a library and of a program of the corpus is planted, and the checks that are there for it turn red",
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "view"]),
+      ...MISTAKEN.map((dir) => `${dir}/**`),
+      "scripts/lib/{asked.ts,help.sh}",
+      "scripts/poc/planted.ts",
+    ],
+    tools: ["compiler"],
+    run: MISTAKEN.map((dir) => `cd ${dir} && bun ${dir.replace(/[^/]+/g, "..")}/scripts/poc/planted.ts`),
+    landing: true,
+    seconds: 25,
+  },
+  {
     name: "fences",
     area: "src",
     about: "every slg fence of README.md and docs/ checks and passes, by itself or with what the comment above it holds",
@@ -440,9 +499,13 @@ export const LEGS: Leg[] = [
     name: "rust-lint",
     area: "src",
     about: "rustfmt, clippy with warnings denied",
-    inputs: ["src/crates/**", "src/*.toml", "src/.cargo/**", "src/Cargo.lock", "rust-toolchain.toml"],
+    inputs: ["src/crates/**", "src/*.toml", "src/.cargo/**", "src/Cargo.lock", "rust-toolchain.toml", "scripts/lib/asked.sh"],
     tools: ["rust"],
-    run: ["cd src && cargo fmt --all --check", "cd src && cargo clippy --workspace --all-targets -- -D warnings"],
+    run: [
+      "cd src && cargo fmt --all --check",
+      "cd src && cargo clippy --workspace --all-targets -- -D warnings",
+      'source scripts/lib/asked.sh; asked "$(cd src && cargo tree --workspace --depth 0 --prefix none | grep -c ^spec-lang)" crates',
+    ],
     fix: ["cd src && cargo fmt --all"],
     landing: true,
     seconds: 11,
@@ -454,12 +517,27 @@ export const LEGS: Leg[] = [
     inputs: [
       ...compilerWithout([...Object.values(PRINTERS), ...APART]),
       "scripts/speed/**",
-      "scripts/corpus/process.ts",
+      "scripts/corpus/{process,usage}.ts",
+      "scripts/lib/asked.ts",
       "pocs/{platformer,sheet}/{src,libs}/**",
     ],
     tools: ["compiler", "valgrind"],
     run: ["bun scripts/speed/run.ts"],
     seconds: 40,
+  },
+  {
+    name: "room",
+    area: "src",
+    about: "a trace that never ends is stopped for what its steps hold, within 4 GB and on every thread (scripts/room/)",
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS), ...APART]),
+      "scripts/room/{run.ts,programs/**}",
+      "scripts/corpus/{process,usage}.ts",
+      "scripts/lib/asked.ts",
+    ],
+    tools: ["compiler"],
+    run: ["bun scripts/room/run.ts"],
+    seconds: 60,
   },
   {
     name: "deny",
@@ -590,28 +668,39 @@ export const LEGS: Leg[] = [
     inputs: [
       "src/crates/{syntax,diag,cli}/src/**",
       "{libs,docs/learn,src/corpus,src/libs,play/examples,pocs/*/src,pocs/*/libs}/**/*.{slg,md}",
-      "scripts/lib/help.sh",
+      "scripts/lib/{asked,help}.sh",
     ],
     tools: ["compiler"],
     // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
-    run: ['"$(bin/toolchain)" fmt --check libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples'],
-    fix: ['"$(bin/toolchain)" fmt libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples'],
+    run: [
+      '"$(bin/toolchain)" fmt --check libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples',
+      `source scripts/lib/asked.sh; asked "$(find libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples -name '*.slg' | wc -l)" "programs for their layout"`,
+    ],
+    // A page is written only when it is named.
+    fix: [
+      '"$(bin/toolchain)" fmt libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples $(find libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples -name "*.md")',
+    ],
     landing: true,
     seconds: 1,
   },
   {
     name: "hunt",
     area: "src",
-    about: "programs and texts made from a fixed seed: engine, LIR and layout agree on each, and no command dies of one",
+    about:
+      "programs and texts made from a fixed seed: engine, LIR and layout agree on each, no command dies of one, and a task that is tried again leaves the world of one that never failed",
     inputs: [
       ...compilerWithout(Object.values(PRINTERS)),
-      "src/bin/hunt",
+      "src/bin/{hunt,hunt-tries}",
       "scripts/{hunt,corpus}/**",
       "{src/corpus,src/golden,docs/learn,libs,pocs/*/src}/**/*.slg",
     ],
     tools: ["compiler"],
-    run: ["src/bin/hunt --programs 150 --texts 60 --jobs 4"],
-    seconds: 60,
+    run: [
+      "src/bin/hunt --programs 150 --texts 60 --jobs 4",
+      "src/bin/hunt-tries --seed 1 --programs 1000 --least 100",
+      "src/bin/hunt-tries --refused --programs 100 --least 20",
+    ],
+    seconds: 80,
   },
   {
     name: "same",
@@ -656,16 +745,20 @@ export const LEGS: Leg[] = [
   corpus("ts", [], 80),
   corpus("ruby", ["ruby"], 80),
   corpus("cpp", ["cpp", "curl"], 120),
+  printed("printed", ["ts", "ruby"], ["ruby"], 60, true),
+  // Each mistake is compiled.
+  printed("printed-built", ["rust", "cpp"], ["rust", "cpp"], 100),
   {
     name: "strangers",
     area: "src",
-    about: "an app that calls other machines and one that listens, in every language, and strangers who do as they like",
+    about:
+      "an app that calls other machines, one that listens and one with a label on every value, in every language, and strangers who do as they like",
     inputs: [
       ...compilerWithout(SERVERS),
       "src/bin/strangers",
       "scripts/{strangers,corpus}/**",
       "scripts/hunt/rng.ts",
-      "src/corpus/app-{hooks,seats}/**",
+      "src/corpus/app-{hooks,hush,pays,seats}/**",
       "scripts/lib/{asked,lock,flock}.ts",
     ],
     tools: ["compiler", "rust", "ruby", "cpp", "curl"],
@@ -719,7 +812,7 @@ export const LEGS: Leg[] = [
       "libs/cli/**",
       "README.md",
       "scripts/docs/try-it.sh",
-      "scripts/lib/help.sh",
+      "scripts/lib/{asked,help}.sh",
     ],
     tools: ["compiler"],
     run: ["scripts/docs/try-it.sh"],
@@ -819,6 +912,27 @@ export const LEGS: Leg[] = [
     seconds: 80,
   },
   {
+    // `site` needs a build and a browser, so no landing asks it: this is what a change of its code breaks most.
+    name: "site-lint",
+    area: "scripts",
+    about: "the code of the site: lint, types",
+    inputs: [
+      "site/**",
+      "!site/{README.md,printed/**}",
+      // The compiler reads what the site calls, too.
+      "play/{src,scripts}/**/*.ts",
+      "play/package.json",
+      "scripts/lib/**/*.ts",
+      "scripts/docs/fences.ts",
+      "scripts/{programs/board,corpus/reply,release/licenses}.ts",
+    ],
+    tools: [],
+    run: ["cd site && bun install --frozen-lockfile --silent && bunx biome check --error-on-warnings . && bunx tsc -p ."],
+    fix: ["cd site && bun install --frozen-lockfile --silent && bunx biome check --write ."],
+    landing: true,
+    seconds: 5,
+  },
+  {
     name: "site-printed",
     area: "src",
     about: "the ledger on the front page is what the toolchain prints it as, in every language",
@@ -848,9 +962,14 @@ export const isQuick = (leg: Leg): boolean => leg.seconds <= 5 && leg.tools.leng
 /** A leg that takes longer than a quarter of an hour: `bin/check` without a name leaves it to CI. */
 export const isLong = (leg: Leg): boolean => leg.seconds > 900;
 
-/** Whether the queue asks the leg before a landing that changes these files; not knowing them, it does. */
-export const asked = ({ landing }: Leg, changed?: string[]): boolean =>
-  landing === true || (landing !== undefined && (changed === undefined || matchingAny(landing, changed)));
+/**
+ * Whether the queue asks the leg before a landing that changes these files; not knowing them, it does. One that is written
+ * down nowhere with how much it asks is red in a whole gate, so the next landing asks it, whatever it changes.
+ */
+export const asked = (leg: Leg, changed?: string[]): boolean =>
+  leg.landing === true ||
+  (leg.landing !== undefined && (changed === undefined || matchingAny(leg.landing, changed))) ||
+  Object.keys(keptOf(wholeOf(leg))).length === 0;
 const matchingAny = (globs: string[], files: string[]): boolean => globs.some((g) => files.some((f) => new Bun.Glob(g).match(f)));
 
 /** The parts CI runs a leg in, each with a name and so a verdict of its own; the leg itself when it has one part. */

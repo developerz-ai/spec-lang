@@ -6,7 +6,7 @@ export type Token = { kind: TokenKind; text: string };
 const WORDS = new Set(
   (
     "app const event flow fn handler kind law note pub rule state task test type use " +
-    "and assert band bor bxor else fail foreign for if implies in let machine match mod mut not or own ref return shl shr then var where while"
+    "and assert band bor bxor else fail false foreign for if implies in let machine match mod mut not or own ref return shl shr then true var where while"
   ).split(" "),
 );
 

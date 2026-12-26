@@ -1,0 +1,5 @@
+fn label(n: Int) -> Text = n + " items"; //~ E-TYPE-MISMATCH
+
+test labels = {
+  assert label(2) == "2 items";
+}

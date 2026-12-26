@@ -1,10 +1,10 @@
 //! An edit that a diagnostic offers was tried: over every refused program of `src/golden`, each one mends what it is
-//! offered for and breaks nothing.
+//! offered for, and a program that was taken before is taken with it.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_cache::Store;
-use spec_lang_diag::{Diag, Edit};
+use spec_lang_diag::{Diag, Edit, Severity};
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::Config;
 use spec_lang_verbs::test::Suite;
@@ -75,8 +75,9 @@ fn an_edit_that_is_offered_mends() {
             tried += 1;
             let after = told(&project, made);
             let count = |all: &[Told]| all.iter().filter(|t| is(&t.said) == is(&one.said)).count();
+            let is_taken = |all: &[Told]| all.iter().all(|t| t.said.severity != Severity::Error);
             // A program that gets further can be told of what nobody came to before.
-            if count(&after) >= count(&before) {
+            if count(&after) >= count(&before) || is_taken(&before) && !is_taken(&after) {
                 let after: String = after.iter().map(|t| t.reads.as_str()).collect();
                 wrong.push(format!("{}: {}\n{after}", dir.display(), one.reads));
             }

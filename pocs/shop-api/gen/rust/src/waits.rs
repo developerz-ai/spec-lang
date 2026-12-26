@@ -117,6 +117,7 @@ impl rt::choice::Passes for Machine {
         &[
             rt::choice::Passing {
                 timed: false,
+                prompt: false,
                 crash: false,
                 fires: &[],
                 caused: &[0],
@@ -125,6 +126,7 @@ impl rt::choice::Passes for Machine {
             },
             rt::choice::Passing {
                 timed: false,
+                prompt: false,
                 crash: false,
                 fires: &[],
                 caused: &[0],
@@ -133,6 +135,7 @@ impl rt::choice::Passes for Machine {
             },
             rt::choice::Passing {
                 timed: true,
+                prompt: false,
                 crash: false,
                 fires: &[6],
                 caused: &[3, 4, 5, 6],
@@ -141,6 +144,7 @@ impl rt::choice::Passes for Machine {
             },
             rt::choice::Passing {
                 timed: true,
+                prompt: false,
                 crash: false,
                 fires: &[6],
                 caused: &[3, 4, 5, 6],
@@ -149,6 +153,7 @@ impl rt::choice::Passes for Machine {
             },
             rt::choice::Passing {
                 timed: true,
+                prompt: false,
                 crash: false,
                 fires: &[6],
                 caused: &[3, 4, 5, 6],
@@ -157,6 +162,7 @@ impl rt::choice::Passes for Machine {
             },
             rt::choice::Passing {
                 timed: true,
+                prompt: false,
                 crash: false,
                 fires: &[6],
                 caused: &[3, 4, 5, 6],
@@ -165,6 +171,7 @@ impl rt::choice::Passes for Machine {
             },
             rt::choice::Passing {
                 timed: true,
+                prompt: false,
                 crash: false,
                 fires: &[],
                 caused: &[3, 4, 5, 8],
@@ -173,6 +180,7 @@ impl rt::choice::Passes for Machine {
             },
             rt::choice::Passing {
                 timed: true,
+                prompt: false,
                 crash: false,
                 fires: &[6],
                 caused: &[3, 4, 5, 6],
@@ -194,16 +202,7 @@ impl rt::choice::Passes for Machine {
         &seen.of.times
     }
     fn under_way(&self) -> Vec<(usize, &'static str)> {
-        let runs = [
-            (
-                self
-                    .kernel
-                    .http_call_runs
-                    .values()
-                    .any(|run| matches!(run.end, crate::kernel::HttpCallEnd::Live)),
-                (10, "http.call"),
-            ),
-        ];
+        let runs = [(!self.kernel.http_call_runs.is_empty(), (10, "http.call"))];
         runs.into_iter().filter_map(|(lives, task)| lives.then_some(task)).collect()
     }
 }
@@ -307,7 +306,19 @@ impl rt::task::Task<Machine> for Call {
         )
     }
     fn args(m: &Machine, key: &Self::Key) -> Option<Self::Args> {
-        m.kernel.http_call_runs.get(key).map(|run| run.args.clone())
+        m.kernel
+            .http_call_runs
+            .get(key)
+            .map(|run| (
+                run.args.url.clone(),
+                run.args.method.clone(),
+                run.args.body.clone(),
+                run.args.headers.clone(),
+                run.args.bearer.clone(),
+                run.args.keys.clone(),
+                run.args.sign.clone(),
+                run.args.inside,
+            ))
     }
     fn since(m: &Machine, key: &Self::Key) -> Option<Time> {
         m.kernel.http_call_runs.get(key)?.began.clone().into()
@@ -359,8 +370,13 @@ impl rt::task::Kept<()> for crate::kernel::Entry {
                         gave,
                     }
                 }
-                1 => {
-                    crate::kernel::Entry::Site1 {
+                2 => {
+                    crate::kernel::Entry::Site2 {
+                        gave,
+                    }
+                }
+                3 => {
+                    crate::kernel::Entry::Site3 {
                         gave,
                     }
                 }
@@ -371,7 +387,8 @@ impl rt::task::Kept<()> for crate::kernel::Entry {
     fn kept(self) -> Option<rt::trace::Reply<()>> {
         match self {
             crate::kernel::Entry::Site0 { gave }
-            | crate::kernel::Entry::Site1 { gave } => Some(gave),
+            | crate::kernel::Entry::Site2 { gave }
+            | crate::kernel::Entry::Site3 { gave } => Some(gave),
             _ => None,
         }
     }
@@ -381,8 +398,8 @@ impl rt::task::Kept<crate::http::Reply> for crate::kernel::Entry {
     fn keep(site: u32, gave: rt::trace::Reply<crate::http::Reply>) -> Option<Self> {
         Some(
             match site {
-                2 => {
-                    crate::kernel::Entry::Site2 {
+                1 => {
+                    crate::kernel::Entry::Site1 {
                         gave,
                     }
                 }
@@ -392,7 +409,7 @@ impl rt::task::Kept<crate::http::Reply> for crate::kernel::Entry {
     }
     fn kept(self) -> Option<rt::trace::Reply<crate::http::Reply>> {
         match self {
-            crate::kernel::Entry::Site2 { gave } => Some(gave),
+            crate::kernel::Entry::Site1 { gave } => Some(gave),
             _ => None,
         }
     }

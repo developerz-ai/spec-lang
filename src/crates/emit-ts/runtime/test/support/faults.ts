@@ -39,6 +39,8 @@ class Scene<W extends World<W>, V> extends TraceEngine<W, V> {
     if (this.lossy === undefined) return super.answer(canFail);
     const { from, on, how } = this.plan;
     const number = this.asked.push(canFail) - 1;
+    const asked = this.askedFor(canFail);
+    if (asked !== undefined) return asked;
     const isHit = number === from || (on && number > from);
     return isHit && (canFail || how === "crashes") ? how : "replies";
   }

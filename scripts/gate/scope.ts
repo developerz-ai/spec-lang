@@ -4,8 +4,9 @@
 //
 // It fails closed: when the cache cannot be read, nothing counts as green and every leg runs.
 import { parseArgs } from "node:util";
-import { Tree } from "./inputs.ts";
+import { Tree, wholeOf } from "./inputs.ts";
 import { LEGS, type Leg, parts, select } from "./legs.ts";
+import { readable } from "./numbers.ts";
 import { greenKey, keptIn } from "./verdicts.ts";
 
 /** `here`: legs that the first job runs itself, and then there are no others. */
@@ -126,6 +127,7 @@ async function main(): Promise<void> {
     options: { all: { type: "boolean" }, verdicts: { type: "string", default: "" } },
   });
   const legs = select(positionals);
+  readable(LEGS.map(wholeOf));
   let cached = new Set<string>();
   if (!values.all) {
     try {

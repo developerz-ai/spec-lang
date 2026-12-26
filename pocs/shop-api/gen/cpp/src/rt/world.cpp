@@ -126,35 +126,41 @@ void Waiting::send_one(const char* fails, Thunk<void> call, Thunk<void> again) {
   if (how == CallEnd::crashes) throw PassEnd{PassEnd::How::paused};
 }
 
+// What a test asked for comes first, also in a trace that starts where the test ended.
 CallEnd Waiting::answer(bool can_fail) {
+  const std::optional<CallEnd> asked = can_fail ? between.faults.next() : std::nullopt;
   if (between.traced && between.traced->planned) {
     auto& [plan, made] = *between.traced->planned;
     const std::size_t n = made.size();
     made.push_back(can_fail);
+    if (asked) return *asked;
     const bool is_hit = n == plan.from || (plan.on && n > plan.from);
     return is_hit && (can_fail || plan.how == CallEnd::crashes) ? plan.how : CallEnd::replies;
   }
-  if (between.traced && between.traced->lossy) {
-    switch (pick(8)) {
-      case 5:
-        return can_fail ? CallEnd::loses_reply : CallEnd::replies;
-      case 6:
-        return can_fail ? CallEnd::loses_request : CallEnd::replies;
-      case 7:
-        return between.traced->crashes ? CallEnd::crashes : CallEnd::replies;
-      default:
-        return CallEnd::replies;
-    }
+  if (asked) return *asked;
+  if (!between.traced || !between.traced->lossy) return CallEnd::replies;
+  switch (pick(8)) {
+    case 5:
+      return can_fail ? CallEnd::loses_reply : CallEnd::replies;
+    case 6:
+      return can_fail ? CallEnd::loses_request : CallEnd::replies;
+    case 7:
+      return between.traced->crashes ? CallEnd::crashes : CallEnd::replies;
+    default:
+      return CallEnd::replies;
   }
-  Faults& faults = between.faults;
-  const auto hits = [&](std::uint32_t& left) {
-    if (!can_fail || left == 0) return false;
+}
+
+std::optional<CallEnd> Faults::next() {
+  const auto hits = [](std::uint32_t& left) {
+    if (left == 0) return false;
     --left;
     return true;
   };
-  if (hits(faults.requests)) return CallEnd::loses_request;
-  if (hits(faults.replies)) return CallEnd::loses_reply;
-  return hits(faults.twice) ? CallEnd::twice : CallEnd::replies;
+  if (hits(requests)) return CallEnd::loses_request;
+  if (hits(replies)) return CallEnd::loses_reply;
+  if (hits(twice)) return CallEnd::twice;
+  return std::nullopt;
 }
 
 // ---- the queue ----

@@ -1,0 +1,22 @@
+// The `fn` that a law asks takes the value: of the one world that is there, or of one of the two of a step.
+type Role = Shopper | Staff;
+state roles: Map[Text, Role];
+state open: Bool = true;
+
+fn is_staff(by: Text) -> Bool = by in roles and roles[by] == Staff;
+fn may(by: Text) -> Bool = open and is_staff(by);
+
+@guard(may(by) else Closed)
+rule close(by: Text) = {
+  open = false;
+}
+
+rule hire(by: Text) = {
+  roles[by] = Staff;
+}
+
+law staff_alone(t: Trace[close], by: Text) =
+  t.steps.all(s => s.event.is(close(by)) and s.reply.is(Ok(_)) implies is_staff(by)); //~ E-EFFECT-KIND
+
+law stays_open(t: Trace[hire], by: Text) =
+  t.states.all(w => w.open implies may(by)); //~ E-EFFECT-KIND

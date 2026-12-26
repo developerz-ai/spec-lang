@@ -15,9 +15,9 @@ export interface OutHandler extends rt.Handler {
 
 /** The `http` effects of library `http`. */
 export interface HttpHandler extends rt.Handler {
-  send(request: http.Call): null;
+  send(request: http.Permitted): null;
   refuse(request: http.Call, why: http.Refused): null;
-  answer(request: http.Call): http.Reply;
+  answer(request: http.Permitted): http.Reply;
   calls(): readonly http.Call[];
   reply(status: bigint, body: string): null;
 }
@@ -102,8 +102,9 @@ export class World implements rt.Machine {
   counters: kernel.Counters;
   queue: readonly kernel.Queued[];
   dead: readonly kernel.Dead[];
+  awake: rt.OrdMap<bigint, kernel.Turn>;
   httpCallRuns: rt.OrdMap<bigint, kernel.HttpCallRun>;
-  dueNext: readonly bigint[];
+  dueNext: rt.OrdMap<string, bigint>;
   /** Whoever runs the program: calls it from outside, and performs what waits. */
   engine!: rt.Engine<World>;
 
@@ -118,8 +119,11 @@ export class World implements rt.Machine {
     this.counters = kernel.Counters.make([0n, 0n, 0n, 0n, 0n]);
     this.queue = [];
     this.dead = [];
+    this.awake = rt.OrdMap.empty<bigint, kernel.Turn>(rt.int);
     this.httpCallRuns = rt.OrdMap.empty<bigint, kernel.HttpCallRun>(rt.int);
-    this.dueNext = [kernel.nextEvery(0n, 60_000_000_000n)];
+    this.dueNext = rt.OrdMap.of<string, bigint>(rt.text, [
+      ["shop.expire every(1min)", kernel.nextEvery(0n, 60_000_000_000n)],
+    ]);
     rt.check(rt.map(rt.id("shop.Order"), shop.Order), this.order, "the initial value of shop.Order");
     rt.check(rt.map(shop.Sku, shop.Good), this.goods, "the initial value of shop.goods");
     rt.check(
@@ -147,6 +151,7 @@ export class World implements rt.Machine {
         counters: this.counters,
         queue: this.queue,
         dead: this.dead,
+        awake: this.awake,
         httpCallRuns: this.httpCallRuns,
         dueNext: this.dueNext,
       },
@@ -157,7 +162,7 @@ export class World implements rt.Machine {
   restore(saved: unknown): void {
     const { world, kernel, fx } = saved as {
       world: WorldValue;
-      kernel: Pick<World, "now" | "counters" | "queue" | "dead" | "httpCallRuns" | "dueNext">;
+      kernel: Pick<World, "now" | "counters" | "queue" | "dead" | "awake" | "httpCallRuns" | "dueNext">;
       fx: unknown[];
     };
     this.order = world.order;
@@ -169,6 +174,7 @@ export class World implements rt.Machine {
     this.counters = kernel.counters;
     this.queue = kernel.queue;
     this.dead = kernel.dead;
+    this.awake = kernel.awake;
     this.httpCallRuns = kernel.httpCallRuns;
     this.dueNext = kernel.dueNext;
     this.fx.out.restore(fx[0]);

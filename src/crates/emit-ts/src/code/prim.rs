@@ -69,8 +69,19 @@ impl Code<'_, '_, '_> {
         let arg = |i: usize| a.get(i).cloned().unwrap_or_else(|| Text::atom("undefined"));
         let sides = [written.first().copied(), written.get(1).copied()];
         let numbers = sizes([&arg(0), &arg(1)], sides);
-        let a = match (op, &numbers) {
-            (Prim::IntLt | Prim::IntLe | Prim::IntGt | Prim::IntGe, Some(numbers)) => numbers.as_slice(),
+        // `includes` finds a NaN.
+        let has_includes = is_native(item) || *item.bare() == LTy::Float;
+        // What TypeScript has to know of an argument that it cannot see in its text.
+        let typed: Option<Vec<Text>> = match (op, a, written) {
+            (Prim::ListFold, [xs, start, f], [_, of, _]) => Some(vec![xs.clone(), self.start(of, start), f.clone()]),
+            (Prim::ListContains, [xs, x], [of, _]) if has_includes && xs.s == "[]" => {
+                Some(vec![self.widened(xs, &of.ty), x.clone()])
+            }
+            _ => None,
+        };
+        let a = match (op, &numbers, &typed) {
+            (Prim::IntLt | Prim::IntLe | Prim::IntGt | Prim::IntGe, Some(numbers), _) => numbers.as_slice(),
+            (_, _, Some(typed)) => typed,
             _ => a,
         };
         let form = match op {
@@ -132,8 +143,7 @@ impl Code<'_, '_, '_> {
             Prim::ListMax => By("max", item),
             Prim::ListMinBy => By("minBy", key),
             Prim::ListMaxBy => By("maxBy", key),
-            // `includes` finds a NaN.
-            Prim::ListContains if is_native(item) || *item.bare() == LTy::Float => Method("includes"),
+            Prim::ListContains if has_includes => Method("includes"),
             Prim::ListContains => Runtime("contains"),
             Prim::ListDistinct => By("distinct", item),
             Prim::ListSort => Sorted("sort", item),

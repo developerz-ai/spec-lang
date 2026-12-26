@@ -28,7 +28,7 @@ pub enum RefKind {
     Uses,
     /// Named in a pattern of `match` or `.is(...)`.
     Matches,
-    /// A law or test ranges over traces of this rule.
+    /// A law ranges over traces of this rule.
     Traces,
     /// A test starts from this test's end world, or installs this handler.
     Given,
@@ -66,6 +66,8 @@ pub enum Phase {
     /// A `@guard`, a `@pre` condition: runs before the body, and is with the `@access` all a refused call runs.
     Guard,
     Body,
+    /// A `@post`: asked of what the body leaves.
+    Post,
     /// A `@cases` row: a test of the declaration, not part of what it does.
     Cases,
 }
@@ -200,7 +202,9 @@ impl Collector<'_> {
                 self.contracts(&f.pre);
                 self.phase = Phase::Body;
                 f.body.expr().into_iter().for_each(|e| self.expr(e));
+                self.phase = Phase::Post;
                 self.contracts(&f.post);
+                self.phase = Phase::Body;
                 f.fails.iter().for_each(|e| self.error(e));
                 self.cases(&f.cases);
             }
@@ -218,7 +222,9 @@ impl Collector<'_> {
                 self.phase = Phase::Body;
                 rule.entries.iter().flat_map(|n| keys(&n.place)).for_each(|e| self.expr(e));
                 rule.body.expr().into_iter().for_each(|e| self.expr(e));
+                self.phase = Phase::Post;
                 self.contracts(&rule.post);
+                self.phase = Phase::Body;
                 rule.fails.iter().for_each(|e| self.error(e));
                 rule.retry
                     .iter()

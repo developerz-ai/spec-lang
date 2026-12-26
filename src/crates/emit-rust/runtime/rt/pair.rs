@@ -3,6 +3,7 @@
 
 use super::Show;
 use super::close::Close;
+use super::draw::LONG;
 use super::law::{Executed, Next, Runs, random_event, step};
 use super::program::Program;
 use super::rng::{Rng, seed_for};
@@ -146,6 +147,9 @@ pub fn runs<P: Pairs>(
     // Each with how many steps there were after it.
     let mut made: Vec<(Choice<P::Event>, usize)> = Vec::new();
     for _ in 0..steps {
+        if first.run.steps().len() >= LONG {
+            break;
+        }
         let next = match first.m.chosen(rng, law, close.as_mut()) {
             Ok(Some(next)) => next,
             Ok(None) => break,

@@ -10,12 +10,14 @@ mod commit;
 #[cfg(test)]
 pub(crate) mod drawn;
 mod effects;
+mod grown;
 mod last;
 mod prims;
 mod types;
 
 pub use commit::Commit;
 pub use effects::{Callee, Effects, any_order};
+pub use grown::{Grown, Owner};
 pub use last::LastReads;
 
 use crate::node::*;
@@ -145,6 +147,10 @@ impl Facts {
             // A call of a task finds or makes its run first, and that can refuse the key.
             let runs = lir.kernel.iter().flat_map(|k| &k.runs).filter(|run| run.task.index() == i);
             runs.for_each(|run| new.add(&self.rules[run.start.index()]));
+            // What it looks up is there, or the kernel is wrong: an `emit` or a start does not fail for it.
+            if lir.kernel.as_ref().is_some_and(|k| k.keeps_index(RuleId(id32(i)))) {
+                new = Effects { stops: true, ..new.handled() };
+            }
             set(&mut self.rules[i], recursive(new, Callee::Rule(RuleId(id32(i)))));
         }
         for (h, handler) in lir.handlers.iter().enumerate() {

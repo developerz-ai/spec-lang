@@ -22,6 +22,7 @@ pub const STYLE: &str = "BasedOnStyle: Google\nColumnLimit: 120\nReflowComments:
 pub const RUNTIME: &[(&str, &str)] = &[
     ("include/rt/prelude.hpp", include_str!("../runtime/include/rt/prelude.hpp")),
     ("include/rt/halt.hpp", include_str!("../runtime/include/rt/halt.hpp")),
+    ("include/rt/handlers.hpp", include_str!("../runtime/include/rt/handlers.hpp")),
     ("include/rt/int.hpp", include_str!("../runtime/include/rt/int.hpp")),
     ("include/rt/value.hpp", include_str!("../runtime/include/rt/value.hpp")),
     ("include/rt/text.hpp", include_str!("../runtime/include/rt/text.hpp")),
@@ -221,7 +222,7 @@ pub fn formatted(g: &Gen<'_>, mut units: Vec<Unit>, keeps: Option<&dyn Keeps>) -
         lines.push((u.path.as_str(), taken.place(&text).map_err(|why| fail(&u.path, why))?));
         files.push(file(&u.path, &text));
     }
-    files.push(provenance::file(lines.iter().map(|(path, lines)| (*path, lines.as_slice()))));
+    files.push(provenance::file(lines.iter().map(|(path, lines)| (*path, lines.as_slice())), &g.lir.checks));
     Ok(files)
 }
 

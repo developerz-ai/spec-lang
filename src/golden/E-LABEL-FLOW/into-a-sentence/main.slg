@@ -1,0 +1,23 @@
+// The sentence of an error is read by whoever is refused and stands in logs, so nothing with a label goes into it. Who may
+// see a `@pii` value finds it in the data.
+use errors;
+
+type User(name: Text, @pii mail: Text);
+@pii type Phone = Text;
+
+fn first(t: Text) -> Text = t.take(1);
+
+error Taken(no: Int, @pii mail: Text) = "seat {no} is held by {mail}"; //~ E-LABEL-FLOW
+error Held(no: Int, by: Phone) = "seat {no} is held by {by}"; //~ E-LABEL-FLOW
+error Ours(no: Int, by: User) = "seat {no} is held by {by}"; //~ E-LABEL-FLOW
+error Begins(@pii mail: Text) = "somebody whose mail begins with {first(mail)}"; //~ E-LABEL-FLOW
+error Known(@pii mail: Text) = if mail == "" then "nobody" else "somebody"; //~ E-LABEL-FLOW
+error Free(no: Int, by: User) = "seat {no} was held by {by.name}";
+error Gone(no: Int, @pii mail: Text) = "seat {no} is held by somebody else";
+
+// What a test gives it is no label of the error's.
+error Lost(who: Text) = "{who} is nobody here";
+state users: Map[Int, User] = Map(1 -> User("Ana", mail: "a@b.c"));
+test asks = {
+  assert Lost.cause(users[1].name) == "Ana is nobody here";
+}

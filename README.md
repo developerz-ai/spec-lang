@@ -6,7 +6,8 @@
 <h1 align="center">spec-lang</h1>
 
 <p align="center"><strong>The instant feedback loop for AI authors.</strong><br>
-A programming language: change a rule and see at once which test or law it breaks, before anything is built. What holds, the compiler prints as software.</p>
+Your AI writes the rules of a program, and the laws that must always hold. Mistakes show at once, before there is software.<br>
+What holds is then printed as Rust, TypeScript, Ruby or C++.</p>
 
 <p align="center">
 <a href="https://github.com/developerz-ai/spec-lang/actions/workflows/ci.yml"><img src="https://github.com/developerz-ai/spec-lang/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -118,7 +119,7 @@ No database, container, network or target compiler took part. The interpreter ho
 | parse, check, lint | a wrong form, name, type or effect; a line with two readings | nothing |
 | examples and tests | an answer somebody knew | nothing |
 | laws | an order of calls, a late message or a crash that nobody thought of | nothing |
-| `spec-lang prove` | a value outside its claim, for every input and not only the drawn ones | nothing |
+| `spec-lang prove` | a value outside its claim, for every input, where the prover finds how; the rest it calls `unknown` | nothing |
 | CI | the rest: a printed program that answers otherwise than the interpreter, a toolchain, a device | the software |
 
 How long after a save the first error shows, in seconds: the same mistake planted in the [todo app](pocs/todo-app/README.md) and in the four projects that say the same by hand.
@@ -139,14 +140,29 @@ With Rust 1.100 or newer and the C compiler that links for it, and [Bun](https:/
 
 ```bash
 cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli
-spec-lang init coffee --app cli && cd coffee     # a small program, its law and its app
+spec-lang init coffee --app cli && cd coffee     # stamp cards: two rules, a law, a test, and their app
 spec-lang test                                   # green
-spec-lang build && out/Coffee/bin/build && out/Coffee/dist/coffee buy ana
+spec-lang build && out/Coffee/bin/build && out/Coffee/dist/coffee buy ana     # Ana has 1
 ```
 
-On Windows the tool itself runs, all but the last line: it prints an app there, and the app runs on Linux and macOS. In WSL nobody has tried it.
+On Linux and macOS every line runs. On Windows `spec-lang` does, `build` too, and the app that it prints does not: for that take WSL, and the spec-lang of Linux in it.
 
-`init` says which line to take out next: the test still passes, and the law breaks. From there, [ten short lessons](docs/learn/README.md) (`spec-lang explain 1`) lead from a function to an app. A coding agent gets the language, the tools and a test after each change from [the plugin](plugins/spec-lang/README.md): `/plugin install spec-lang --marketplace developerz-ai/spec-lang` in Claude Code, a skill for the others. The playground in the picture needs a checkout and no server: `play/bin/build`, then open `play/dist/index.html`.
+Now make a mistake: take the line `@guard(from != to else SameCard)` out of `cards.slg`, and ask again. The test that somebody wrote still passes. The law does not:
+
+```text
+$ spec-lang test
+    FAIL    law      no_stamp_is_lost (t: Trace[buy | join])
+        failure[F-LAW]: law no_stamp_is_lost is false after 2 calls from a reached world
+           = counterexample, shrunk from 42 calls to 2 calls
+               reached  cards.buy(Bob) -> 1;
+               call 1   cards.join(Bob, to: Bob) -> 2;   <- broke here
+               changed  cards.cards[Bob]: 1 -> absent
+    pass    test     two_cards_become_one
+```
+
+Somebody joined a card with itself, and the stamps are gone. The report, shortened here, also has the run as a test to keep, and the guard that mends the rule.
+
+From there, [ten short lessons](docs/learn/README.md) (`spec-lang explain 1`) lead from a function to an app. A coding agent gets the language, the tools and a test after each change from [the plugin](plugins/spec-lang/README.md): `/plugin install spec-lang --marketplace developerz-ai/spec-lang` in Claude Code, a skill for the others. The playground in the picture needs a checkout and no server: `play/bin/build`, then open `play/dist/index.html`.
 
 ## One rule, four languages
 
@@ -259,14 +275,14 @@ The command line, its help, the JSON store, file locking and the tests around th
 
 ## What runs today
 
-Early. What is written here runs; what the design wants beyond it is in [the docs](docs/idea/README.md), marked as design.
+What is written here runs; what the design wants beyond it is in [the docs](docs/idea/README.md), marked as design.
 
 | | Today | Not yet |
 |---|---|---|
 | **Language** | types with claims, rules, tests, laws, tasks that wait, events, timers, deadlines, units, money, dates, libraries; [form by form](docs/idea/README.md#what-runs) | what is missing is refused with a code and its place, never guessed |
 | **Laws** | `test`: random sequences of calls, cut down to a short one that breaks the law; it reports `sampled`. `prove`: a law that asks something of every state or of every step is proven for every trace, where the prover finds how; where a program's types have few values, any law over calls alone is run on every trace up to a length, and reported as `bounded` | a proof of a law about a trace as a whole, about two traces, with a crash, or where a deadline, a task or an event makes something happen that nobody calls |
 | **Proof** | `prove`: types, operations, indexes, `@pre` and `@post` of one body at a time, a call by the contract of what it calls; and laws. A small kernel checks each proof | what a loop keeps from round to round; `Float` and bytes |
-| **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib; and [a server](libs/http/README.md) that keeps its data in a file | SQL, phones |
+| **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps; a game on raylib; and [a server](libs/http/README.md) that keeps its data in a file. The library `cli` stays as it is [through 1.x](docs/STABILITY.md); `game` and `http` may change in a minor version | SQL, phones |
 | **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
 | **For models** | `edit` by name with the checks it broke, `ask`, `laws`, `edges`, `fill`, `mcp`, with [a skill and a plugin](plugins/spec-lang/README.md); replies as `--json` | a trial that measures whether it helps; the [harness](scripts/trials/README.md) for it is there |
 | **Packages** | the [libraries](libs/README.md) of this repository | a way to add one of somebody else |
@@ -288,7 +304,7 @@ Each is one program in spec-lang, printed in Rust, TypeScript, Ruby and C++; its
 </tr>
 </table>
 
-[shop-api](pocs/shop-api/README.md) has no picture and is a shop that listens. 400 requests get the engine's own answers from each, and what was answered is there after a `kill -9`.
+[shop-api](pocs/shop-api/README.md) has no picture and is a shop that listens, by the library `http`, which a minor version may still change. 400 requests get the engine's own answers from each, and what was answered is there after a `kill -9`.
 
 ## Why
 
@@ -319,7 +335,7 @@ If the same rule would be written in three places, or getting it wrong costs mon
 
 The toolchain is one Rust workspace, [`src/`](src/README.md): parser, checker, interpreter, prover, a typed tree that all printers read, and one printer for each language. The interpreter is the authority on meaning.
 
-- **The judge.** [Every program of the corpus](src/corpus/README.md) and every proof of concept runs in the interpreter and in each printed language, and the answers are compared check by check. A form that a printer cannot keep is refused by it, and the program names it.
+- **The judge.** [Every program of the corpus](src/corpus/README.md) and every proof of concept runs in the interpreter and in each printed language, and the answers are compared check by check. A form that one language cannot keep is refused by its printer, with a code and its place, and the corpus lists which programs that meets.
 - **One gate.** `bin/check` runs the same checks on a laptop and in CI, and skips what has not changed since it was green.
 - **This page too.** The outputs and the code quoted above are compared with the tool and the files at every change.
 

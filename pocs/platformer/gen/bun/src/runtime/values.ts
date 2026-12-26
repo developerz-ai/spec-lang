@@ -90,6 +90,25 @@ export function updateAt<T>(xs: readonly T[], i: Int, change: (x: T) => T): read
   return n < 0 ? missing() : xs.with(n, change(xs[n] as T));
 }
 
+/** `xs[i] = v` of a list that nobody else has. */
+export function putAt<T>(xs: T[], i: Int, v: T): void {
+  changeAt(xs, i, () => v);
+}
+
+/** `xs[i]` becomes what `change` makes of it, in a list that nobody else has. */
+export function changeAt<T>(xs: T[], i: Int, change: (x: T) => T): void {
+  const n = index(xs, i);
+  if (n < 0) missing();
+  xs[n] = change(xs[n] as T);
+}
+
+/** Takes the item at `i` out of a list that nobody else has. */
+export function takeOut<T>(xs: T[], i: Int): void {
+  const n = index(xs, i);
+  if (n < 0) missing();
+  xs.splice(n, 1);
+}
+
 export function first<T>(xs: readonly T[]): T {
   return xs.length === 0 ? missing() : (xs[0] as T);
 }

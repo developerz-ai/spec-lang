@@ -2,10 +2,11 @@
 //! somebody made up would be believed.
 
 use spec_lang_engine::display::show;
-use spec_lang_engine::{Event, Failure, Source, Value};
+use spec_lang_engine::{Env, Event, Failure, Interp, Source, Value};
 use spec_lang_ir::shape::open;
 use spec_lang_ir::visit::{exprs_of, walk_expr};
 use spec_lang_ir::*;
+use spec_lang_types::Checked;
 
 /// `set_limit` is `set limit`, `LastOwner` is `last owner`.
 pub(crate) fn words(name: &str) -> String {
@@ -124,14 +125,15 @@ fn with<'a>(args: impl Iterator<Item = (&'a str, String)>) -> String {
 /// One program in words.
 #[derive(Clone, Copy)]
 pub(super) struct English<'p> {
+    pub(super) program: &'p Checked,
     pub(super) p: &'p Program,
     /// The name of the moment that is spoken of.
     pub(super) moment: Option<(&'p str, Moment)>,
 }
 
 impl<'p> English<'p> {
-    pub(super) fn of(p: &'p Program) -> Self {
-        English { p, moment: None }
+    pub(super) fn of(program: &'p Checked) -> Self {
+        English { program, p: &program.prog, moment: None }
     }
 
     /// Who does what: `ana accepts "t1"`, `somebody adds "milk", with priority high`. The caller is the parameter `by`.
@@ -207,6 +209,7 @@ impl<'p> English<'p> {
         }
     }
 
+    /// By the name of the error and its data, for one that has no sentence.
     pub(super) fn refused(&self, name: &str, data: &[String]) -> String {
         let with = if data.is_empty() { String::new() } else { format!(" ({})", data.join(", ")) };
         format!("it is refused: {}{with}", words(name))
@@ -221,7 +224,20 @@ impl<'p> English<'p> {
             Some(TypeDef::Record(fields)) => fields,
             _ => &[],
         };
-        self.refused(&f.name, &self.each(fields, &f.data))
+        self.sentence(f).unwrap_or_else(|| self.refused(&f.name, &self.each(fields, &f.data)))
+    }
+
+    /// The refusal that a check expects. Its data can hang on what the check did before, and then it is told as written.
+    pub(super) fn expected(&self, f: &spec_lang_ir::Failure) -> String {
+        let raised = Interp::new(self.program).and_then(|mut it| it.failure(&mut Env::default(), f)).ok();
+        let data = || f.args.iter().flatten().map(|a| self.expr(a)).collect::<Vec<_>>();
+        raised.and_then(|raised| self.sentence(&raised)).unwrap_or_else(|| self.refused(&f.error.name, &data()))
+    }
+
+    /// What the program says to whoever is refused so.
+    fn sentence(&self, f: &Failure) -> Option<String> {
+        let sentence = Interp::new(self.program).ok()?.sentence(f)?;
+        Some(format!("it is refused: {sentence}"))
     }
 
     /// What one of a type is called: `user` for a `UserId`.
@@ -250,7 +266,7 @@ impl<'p> English<'p> {
 
     /// The argument for `x`.
     pub(super) fn given_to(&self, x: &Param, v: &Value) -> String {
-        self.placed(&x.labels, &x.ty, v)
+        self.hidden(self.p.labels_of_param(x)).unwrap_or_else(|| self.typed(Some(&x.ty), v))
     }
 
     /// The value of each of these fields.
@@ -460,6 +476,7 @@ impl<'p> English<'p> {
                     _ => return None,
                 }
             }
+            ExprKind::Compare(a, rest) if let Some(both) = self.of_two_claims(a, rest) => both,
             ExprKind::Compare(first, rest) => {
                 let mut left = self.part(first);
                 let mut links = Vec::new();
@@ -523,6 +540,28 @@ impl<'p> English<'p> {
             ExprKind::Call { callee, args, .. } => self.called(callee, args)?,
             _ => return None,
         })
+    }
+
+    /// `(paid == all) == (lost < 5)`: whether one is so is compared with whether the other is, and `is` says that of things.
+    fn of_two_claims(&self, a: &Expr, rest: &[(CmpOp, Expr)]) -> Option<String> {
+        let [(op @ (CmpOp::Eq | CmpOp::Ne), b)] = rest else { return None };
+        let is_claim = |e: &Expr| match &e.kind {
+            ExprKind::Compare(..) | ExprKind::Is { .. } | ExprKind::Unary(UnOp::Not, _) => true,
+            ExprKind::Binary(op, ..) => matches!(op, BinOp::And | BinOp::Or | BinOp::Implies),
+            ExprKind::Method { name, .. } => name == "all" || name == "any",
+            _ => false,
+        };
+        let holds = match (&a.kind, &b.kind) {
+            (ExprKind::Bool(holds), _) if is_claim(b) => Some((b, *holds)),
+            (_, ExprKind::Bool(holds)) if is_claim(a) => Some((a, *holds)),
+            _ => None,
+        };
+        if let Some((claim, holds)) = holds {
+            let is_so = holds == (*op == CmpOp::Eq);
+            return Some(if is_so { self.expr(claim) } else { format!("it is not so that {}", self.part(claim)) });
+        }
+        let both = if *op == CmpOp::Eq { "exactly when" } else { "or else, and never both," };
+        (is_claim(a) || is_claim(b)).then(|| format!("{} {both} {}", self.part(a), self.part(b)))
     }
 
     fn called(&self, callee: &Callee, args: &Args) -> Option<String> {

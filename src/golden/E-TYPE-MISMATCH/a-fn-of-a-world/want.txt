@@ -1,0 +1,37 @@
+parse   ok       1 file
+check   error    4 errors
+  error[E-TYPE-MISMATCH]: a world has no `seen`
+    --> <dir>/main.slg:22:23-22:27  in main.nobody_else body
+     |
+  22 |   t.states.all(w => w.seen(who).all(it.owner == who)); //~ E-TYPE-MISMATCH
+     |                       ^^^^
+     = edit: insert `the_roles: Map[Text, Role], ` at 7:10
+     = edit: replace `roles` with `the_roles` at 7:36
+     = edit: replace `roles` with `the_roles` at 7:46
+     = edit: insert `the_roles: Map[Text, Role], the_orders: Map[Int, Order], ` at 8:9
+     = edit: replace `orders` with `the_orders` at 8:36
+     = edit: insert `the_roles, ` at 8:81
+     = edit: insert `roles, orders, ` at 13:41
+     = edit: insert `roles, orders, ` at 19:43
+     = edit: replace `w.seen(` with `seen(w.roles, w.orders, `
+     = `seen` reads `roles` and `orders`, which a world has: let it take them, `fn seen(the_roles: Map[Text, Role], the_orders: Map[Int, Order], by: Text)`, and ask `seen(w.roles, w.orders, who)` here and `seen(roles, orders, by)` elsewhere
+  error[E-TYPE-MISMATCH]: a world has no `sums`
+    --> <dir>/main.slg:25:28-25:32  in main.after_a_step body
+     |
+  25 |   t.steps.all(s => s.after.sums == s.after.orders.size); //~ E-TYPE-MISMATCH
+     |                            ^^^^
+     = edit: replace `s.after.sums` with `sums(s.after.orders)`
+     = a world has the states alone, and `sums` is a `fn`: `sums(s.after.orders)`
+  error[E-TYPE-MISMATCH]: a world has no `is_small`
+    --> <dir>/main.slg:28:48-28:56  in main.each_is_small body
+     |
+  28 |   t.states.all(w => w.orders.values.all(o => w.is_small(o))); //~ E-TYPE-MISMATCH
+     |                                                ^^^^^^^^
+     = edit: replace `w.is_small(` with `is_small(`
+     = a world has the states alone, and `is_small` is a `fn`: `is_small(o)`
+  error[E-TYPE-MISMATCH]: a world has no `look`
+    --> <dir>/main.slg:31:23-31:27  in main.of_a_rule body
+     |
+  31 |   t.states.all(w => w.look(who).all(it.owner == who)); //~ E-TYPE-MISMATCH
+     |                       ^^^^
+     = `look` is a rule, which a trace calls: a law reads what it replied, `t.steps.all(s => s.event.is(look(..)) and s.reply.is(Ok(found)) implies ..)`

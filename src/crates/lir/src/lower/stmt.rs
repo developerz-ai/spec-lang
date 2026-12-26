@@ -55,8 +55,13 @@ impl<'p> Code<'_, 'p> {
             S::Assign { place, value } => {
                 let v = self.value(value, out)?;
                 let to = self.place(place)?;
-                let value = held(&to.ty, v);
-                self.ask_write(place, false, StmtKind::Assign { place: to, value }, out)
+                let kind = match one_more(&to, &v) {
+                    Some(item) => {
+                        StmtKind::Mutate { place: to, op: Prim::ListPush, args: vec![item.clone()], was: None }
+                    }
+                    None => StmtKind::Assign { value: held(&to.ty, v), place: to },
+                };
+                self.ask_write(place, false, kind, out)
             }
             S::Mutate { place, op: ir_op, args } => {
                 let args = self.exprs(args)?;
@@ -268,6 +273,25 @@ fn mutation(of: &LTy, op: MutOp) -> Option<Prim> {
         (LTy::Map(..), MutOp::Remove) => Prim::MapRemove,
         _ => return None,
     })
+}
+
+/// The item, where the new value of all of a place is what it holds with one more behind: `xs = xs + [x]` is `xs.push(x)`.
+fn one_more<'e>(place: &Place, value: &'e Expr) -> Option<&'e Expr> {
+    let ExprKind::Prim { op: Prim::ListConcat, args, .. } = &value.kind else { return None };
+    let [Expr { kind: held, .. }, Expr { kind: ExprKind::List(more), .. }] = args.as_slice() else { return None };
+    let is_same = match (&place.root, held) {
+        (PlaceRoot::Local(n), ExprKind::Local(read)) => n == read,
+        (PlaceRoot::State(s), ExprKind::State(read)) => s == read,
+        _ => false,
+    };
+    if let [item] = more.as_slice()
+        && is_same
+        && place.path.is_empty()
+    {
+        Some(item)
+    } else {
+        None
+    }
 }
 
 /// Puts the one arm of a last `match` in its place when nothing hangs on what is matched. An arm of statements stays where

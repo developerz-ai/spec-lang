@@ -40,6 +40,33 @@ fn lines(c: &Compared) -> Vec<String> {
     c.witnesses.iter().map(Witness::line).collect()
 }
 
+/// A size that costs much to ask of is asked of as long as there is time, and the next text is not made before.
+#[test]
+fn many_long_texts_are_asked_one_after_the_other() {
+    let limits: Vec<String> = (0..60).map(|i| format!("t.size > {}", 40_000 + 10 * i)).collect();
+    let program = |next: &str| {
+        format!(
+            "fn dear(t: Text) -> Int = {{\n  let all = (0..<t.size).fold(0, (sum, i) => {next});\n  \
+             return if {} then all else 0;\n}}\n",
+            limits.join(" or ")
+        )
+    };
+    let d = between("long", &program("sum + i mod 7"), &program("i mod 7 + sum"));
+    let dear = of(&d, "m.dear");
+    // Of 180 sizes beside the 400 that are drawn.
+    assert!(dear.witnesses.is_empty() && (401..460).contains(&dear.runs), "{}", dear.runs);
+}
+
+/// Nothing is as far from 0 as the lowest number.
+#[test]
+fn the_lowest_number_is_a_limit_as_any_other() {
+    let low =
+        "const LOW: Int = -170141183460469231731687303715884105727 - 1;\nfn is_there(n: Int) -> Bool = n > LOW;\n";
+    let d = between("lowest", low, &low.replace("n > LOW", "n >= LOW"));
+    let says = "is_there(-170141183460469231731687303715884105728): false -> true";
+    assert_eq!(lines(of(&d, "m.is_there")), [says]);
+}
+
 const SHOP: &str = "\
 type Order(day: Int, paid: Bool = true);
 state orders: Map[Int, Order];
@@ -216,7 +243,7 @@ kind counter -> Int {
     assert_eq!(d.changed[0].is.kind, "counter");
     assert_eq!(names(&d.through), ["hall.seats.most", "hall.seats.twice", "hall.seats.up"], "{d:#?}");
     assert!(d.through.iter().all(|c| c.through == ["hall.seats"]), "{d:#?}");
-    assert_eq!(d.leaning, 1);
+    assert_eq!(d.leaning.len(), 1);
 }
 
 /// What a rule promises whoever calls it is told where it is another, though nothing that the rule does is.
@@ -376,7 +403,7 @@ fn a_rename_is_no_difference() {
 #[test]
 fn a_program_is_not_different_from_itself() {
     let d = between("same", SHOP, SHOP);
-    assert!(d.is_empty() && d.through.is_empty() && d.leaning == 0, "{d:#?}");
+    assert!(d.is_empty() && d.through.is_empty() && d.leaning.is_empty(), "{d:#?}");
     let moved =
         SHOP.replace("fn late", "@why(\"a month\")\nfn late").replace("day: Int,", "day:   Int, // since when\n ");
     assert!(between("layout", SHOP, &moved).is_empty());
@@ -394,7 +421,7 @@ fn a_type_is_shown_by_a_value_only_one_side_takes() {
     assert_eq!(of(&d, "m.Row").shape, ["field `name` is new"]);
     // What both can say is compared: a caller with seat 201 is one the old program had no place for.
     let f = of(&d, "m.f");
-    let w = f.witnesses.iter().find(|w| w.asks.starts_with("f(201, w: Up")).unwrap_or_else(|| panic!("{f:#?}"));
+    let w = f.witnesses.iter().find(|w| w.asks.starts_with("f(201, w: ")).unwrap_or_else(|| panic!("{f:#?}"));
     assert_eq!(
         (w.old.as_str(), w.new.as_str()),
         ("not allowed: argument `s` is not a Seat: 201 is not in 1..=200", "201")

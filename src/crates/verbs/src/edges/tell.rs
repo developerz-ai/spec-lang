@@ -71,7 +71,7 @@ impl Edges {
             out += "  no table: it draws numbers or ids, and a test draws others\n";
         }
         if self.hidden > 0 {
-            out += &format!("  not in the table: {} with a value that is not shown\n", calls(self.hidden));
+            out += &format!("  not in the table: {} with a value that this module cannot write\n", calls(self.hidden));
         }
         let name = self.decl.rsplit('.').next().unwrap_or(&self.decl);
         for text in &self.table {

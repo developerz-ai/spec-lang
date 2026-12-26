@@ -58,3 +58,19 @@ test a_long_way = {
   steps.start(3_000);
   assert arrived and tasks.dead == [];
 }
+
+// Each start has a key of its own, so every run stays in the table when it has ended.
+@idempotent(n)
+task there(n: Int) = {
+  back.start(n + 1);
+}
+
+@idempotent(n)
+task back(n: Int) = {
+  there.start(n + 1);
+}
+
+test no_key_comes_twice = {
+  there.start(1);
+  assert tasks.dead == [];
+}

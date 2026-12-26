@@ -33,6 +33,8 @@ law either_first(a: Note, b: Note) =
 
 Copies come late, twice and in any order. So a `merge` that is right gives the same for either order, for one copy twice, and for three in any grouping, and a law over values asks for that: [the suite](tests/notes.slg).
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - Nothing sends a copy: which device sends which row to whom, and when, is its runtime's, and there is none.

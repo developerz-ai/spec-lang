@@ -1,2 +1,0 @@
-# No variant of the program's types, its calls and its results takes more bytes.
-enum-variant-size-threshold = 248

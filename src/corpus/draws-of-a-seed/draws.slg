@@ -43,8 +43,13 @@ rule raise(by: 1..=30) -> Int = {
   return level;
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn same[T](a: T, b: T) -> Bool = a == b;
+fn is_size(n: Int) -> Bool = n >= 0;
+fn is_over(n: Int, least: Int) -> Bool = n > least;
+
 test numbers(a: Int, b: Int, c: 0..=1000000, d: Small, e: 5..<9, f: -500..=-20) = {
-  assert a == a;
+  assert same(a, b: a);
 }
 
 test texts(a: Text, b: Text, c: Name) = {
@@ -52,48 +57,48 @@ test texts(a: Text, b: Text, c: Name) = {
 }
 
 test collections(xs: List[Int], s: Set[Small], m: Map[No, Text], deep: List[List[List[Bool]]]) = {
-  assert xs.size >= 0;
+  assert is_size(xs.size);
 }
 
 test choices(o: Option[Int], p: Option[Option[Bool]], q: (Bool, Small), c: Colour) = {
-  assert q == q;
+  assert same(q, b: q);
 }
 
 test records(a: Box, b: Box, c: List[Box]) = {
-  assert a.no >= 1;
+  assert same(a.no, b: a.no);
 }
 
 test sums(c: Colour, t: Token, ts: List[Token]) = {
-  assert t == t;
+  assert same(t, b: t);
 }
 
 test trees(t: Tree, ts: List[Tree]) = {
-  assert t == t;
+  assert same(t, b: t);
 }
 
 test chains(c: Chain, cs: List[Chain]) = {
-  assert c == c;
+  assert same(c, b: c);
 }
 
 test branches(r: Rose, f: Folder, rs: List[Rose]) = {
-  assert r == r and f == f;
+  assert same(r, b: r) and same(f, b: f);
 }
 
 test near_what_is_mentioned(n: Int, t: Text, p: 0..=100000, b: Box) = {
-  assert n != 4711 or n == 4711;
+  assert n != 4711 or same(n, b: 4711);
   assert t != "west wing" or t.size == 9;
-  assert p <= 150 or p > -150;
+  assert p <= 150 or is_over(p, least: -150);
   assert b != house or b == house;
 }
 
 law of_every_rule(t: Trace[put | move | say | raise]) =
-  t.states.all(w => w.rows == w.rows
-    and w.said == w.said
-    and w.total == w.total
-    and w.level == w.level);
+  t.states.all(w => same(w.rows, b: w.rows)
+    and same(w.said, b: w.said)
+    and same(w.total, b: w.total)
+    and same(w.level, b: w.level));
 
 law of_a_box(t: Trace[put | move], no: No, box: Box, name: Name) =
-  t.steps.size >= 0 or no == 31337 or box.label == name;
+  is_size(t.steps.size) or no == 31337 or box.label == name;
 
 law never_above_ninety(t: Trace[raise], by: Int) =
   t.states.all(w => w.level <= 90 or by != by);

@@ -568,6 +568,9 @@ fn kernel(k: &Kernel) -> Object {
         Object::new()
             .set("task", t.task.0)
             .set("runs", t.runs.0)
+            .set_opt("live", t.live.map(|s| s.0))
+            .set_opt("indexed", t.indexed.map(|r| r.0))
+            .set_opt("dropped", t.dropped.map(|r| r.0))
             .set("start", t.start.0)
             .set("began", t.began.0)
             .set("noted", t.noted.0)
@@ -599,6 +602,7 @@ fn kernel(k: &Kernel) -> Object {
             arr(&k.timers, |t| {
                 Object::new()
                     .set("rule", t.rule.0)
+                    .set("name", &t.name)
                     .set("fired", t.fired.0)
                     .set_opt("timeless", t.timeless.then_some(true))
             }),
@@ -607,6 +611,13 @@ fn kernel(k: &Kernel) -> Object {
         .set("runs", arr(&k.runs, runs))
         .set("entry", k.entry.0)
         .set("since", arr(&k.since, since))
+        .set_opt(
+            "index",
+            k.index.as_ref().map(|i| {
+                let index = Object::new().set("states", arr(&i.states, |s| s.0)).set("again", i.again.0);
+                index.set_opt("came", i.came.map(|r| r.0))
+            }),
+        )
 }
 
 fn automaton(a: &Automaton) -> Object {
@@ -820,6 +831,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("memo", f.memo)
                     .set_opt("triggers", some(&f.triggers, note))
                     .set_opt("copy_of", f.copy_of.as_ref().map(copy_of))
+                    .set_opt("view_of", f.view_of.map(|s| s.0))
             }),
         )
         .set(
@@ -880,6 +892,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("things", some(&l.things, thing))
                     .set_opt("horizon", l.horizon)
                     .set_opt("ahead", l.ahead.then_some(true))
+                    .set_opt("prompt", l.prompt.then_some(true))
                     .set("mentions", mentions(&l.mentions))
             }),
         )

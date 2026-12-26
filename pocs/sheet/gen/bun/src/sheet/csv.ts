@@ -48,7 +48,7 @@ export function record(fields: readonly string[], commas: string): string {
 export function read(typed: string): readonly (readonly string[])[] {
   const pieces = rt.split(typed, '"');
   const last = BigInt(pieces.length) - 1n;
-  let done: readonly (readonly string[])[] = [];
+  const done: (readonly string[])[] = [];
   let row: readonly string[] = [];
   let open: string = "";
   let quoted: boolean = false;
@@ -73,9 +73,9 @@ export function read(typed: string): readonly (readonly string[])[] {
         ...rt.drop(rt.first(lines2), 1n),
       ];
       if (lines2.length > 1) {
-        done = [...done, fields];
+        done.push(fields);
         for (const line of rt.take(rt.drop(lines2, 1n), BigInt(lines2.length) - 2n)) {
-          done = [...done, line];
+          done.push(line);
         }
         fields = rt.last(lines2);
       }

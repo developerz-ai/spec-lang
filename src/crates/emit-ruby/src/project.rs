@@ -44,7 +44,8 @@ pub(crate) fn base(g: &Gen<'_>) -> R<Project> {
             checked.push_str(&format!("require_relative \"checks/{name}\"\n"));
         }
     }
-    project.add(provenance::file(printed.iter().map(|(path, file)| (path.as_str(), file.lines.as_slice()))));
+    let lines = printed.iter().map(|(path, file)| (path.as_str(), file.lines.as_slice()));
+    project.add(provenance::file(lines, &g.lir.checks));
     printed.into_iter().for_each(|(path, file)| project.text(path, file.text));
     if !g.lir.patterns.is_empty() {
         project.text("lib/patterns.rb", patterns::file(&g.lir.patterns));

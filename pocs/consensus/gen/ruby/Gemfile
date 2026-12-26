@@ -9,4 +9,6 @@ ruby ">= 4.0"
 # Tests only.
 group :development do
   gem "minitest", "6.0.0"
+  # What minitest brings along.
+  gem "prism", "1.9.0"
 end

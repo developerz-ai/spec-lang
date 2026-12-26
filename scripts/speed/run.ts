@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { capture, RUN_LIMITS } from "../corpus/process.ts";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 
 /** Millions of instructions, by what is counted. */
@@ -86,6 +87,7 @@ async function main(): Promise<number> {
   }
   const all = judged(budget, now);
   for (const { line } of all) console.log(line);
+  asked(all.length, "costs");
   if (all.every(({ holds }) => holds)) return 0;
   console.error("what it costs now becomes the budget with: bun scripts/speed/run.ts --fix");
   return 1;

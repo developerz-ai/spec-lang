@@ -70,8 +70,11 @@ test a_default_meets_its_claim = {
   assert Dose(8) == Dose(8, share: 50);
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn is_inside(n: Int, lo: Int, hi: Int) -> Bool = lo <= n <= hi;
+
 test generated_floors_are_floors(f: Floor) = {
-  assert -2 <= f <= 12;
+  assert is_inside(f, lo: -2, hi: 12);
   assert is_floor(f);
   go(f) -> f;
 }
@@ -93,13 +96,13 @@ test generated_spans_are_ordered(s: Span) = {
 
 test generated_records_meet_field_claims(d: Dose) = {
   assert d.mg mod 2 == 0;
-  assert 0 <= d.share <= 100;
+  assert is_inside(d.share, lo: 0, hi: 100);
   prescribe(d.mg, share: d.share);
   assert doses.last == d;
 }
 
 law the_lift_stays_in_the_shaft(t: Trace[go]) =
-  t.states.all(w => -2 <= w.at <= 12);
+  t.states.all(w => is_inside(w.at, lo: -2, hi: 12));
 
 law a_refused_floor_moves_nothing(t: Trace[go]) =
   t.steps.all(s => (s.event.to < -2 or s.event.to > 12) == s.reply.is(Err(_))

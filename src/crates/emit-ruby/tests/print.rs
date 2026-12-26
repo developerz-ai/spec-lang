@@ -119,7 +119,7 @@ fn an_app_computes_before_it_has_a_world() {
     };
     assert_eq!(up("3"), ("8\n".into(), Some(0)));
     assert_eq!(up("4"), ("12\n".into(), Some(0)));
-    assert_eq!(up("101"), ("error: <steps>: not a Small\n".into(), Some(2)));
+    assert_eq!(up("101"), ("error: <steps>: not a Small, such as 7\n".into(), Some(2)));
 }
 
 #[test]
@@ -273,7 +273,6 @@ fn a_check_line_has_a_status_and_when_it_passes_a_digest() {
     }
 }
 
-/// The vectors of `scripts/corpus/README.md`.
 /// An item that comes between others is put there: the ones it does not pass are not looked at again.
 #[test]
 fn a_new_item_or_key_finds_its_place_in_a_few_looks() {
@@ -309,8 +308,38 @@ puts most <= 3 * 12 ? "few" : "#{most} looks"
     assert_eq!(String::from_utf8_lossy(&out.stdout), "few\n", "{}", String::from_utf8_lossy(&out.stderr));
 }
 
+/// Ruby says nothing where a class has a method of a name that a class above it calls for something else: the world of an app
+/// had a `start(time)`, and each start of a task by a listener came there. One that hides another takes the calls of that one.
+#[test]
+fn a_method_that_hides_another_takes_its_calls() {
+    if !ruby() {
+        return;
+    }
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("prelude/lib");
+    let script = r##"
+require "spec"
+require "spec/testing"
+require "spec/app_world"
+ours = ->(m) { m.name.to_s.start_with?("Spec::") }
+takes = ->(m) { m.parameters.map(&:first) }
+hiding = ObjectSpace.each_object(Class).select(&ours).flat_map do |c|
+  above = c.ancestors.drop(1).select(&ours)
+  (c.instance_methods(false) + c.private_instance_methods(false) - [:initialize]).filter_map do |name|
+    up = above.find { |m| m.method_defined?(name, false) || m.private_method_defined?(name, false) }
+    [c.instance_method(name), up.instance_method(name)] if up
+  end
+end
+abort "it looks at nothing" unless hiding.any? { |own, up| own.name == :perform && up.owner == Spec::Testing::Scheduler }
+hiding.reject { |own, up| takes[own] == takes[up] }.each { |own, up| puts "#{own.inspect} hides #{up.inspect}" }
+"##;
+    let out = Command::new("ruby").env("LC_ALL", "C.UTF-8").arg("-I").arg(lib).args(["-e", script]).output();
+    let out = out.expect("ruby runs");
+    assert_eq!((String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)), ("".into(), "".into()));
+    assert!(out.status.success());
+}
+
 /// Whatever was added or taken out before, a Set and a Map say what a table that is sorted each time says, and what they
-/// were made from stays as it was.
+/// were made from stays as it was: also a large Map, whose copies share a table, and one that its owner changes in place.
 #[test]
 fn a_set_and_a_map_are_in_order_whatever_made_them() {
     if !ruby() {
@@ -327,10 +356,12 @@ same = lambda do |set, map, table|
   [set.to_a == rows, set.each.to_a == rows, set.size == rows.size, set.empty? == rows.empty?,
    map.keys == rows, map.values == table.values_at(*rows), map.to_a == rows.map { |row| [row, table[row]] },
    map.size == rows.size, rows.all? { |row| set.include?(row) && map.key?(row) && map.fetch(row) == table[row] },
+   (0...400).all? { |n| map.fetch(Row.new(n), nil) == table[Row.new(n)] && map.key?(Row.new(n)) == table.key?(Row.new(n)) },
    [set, map] == fresh, [set, map].eql?(fresh), [set, map].hash == fresh.hash,
-   [set, map].all?(&:frozen?), Spec.compare(set, fresh[0]).zero?, Spec.compare(map, fresh[1]).zero?].all?
+   Spec.compare(set, fresh[0]).zero?, Spec.compare(map, fresh[1]).zero?].all?
 end
 made = []
+frozen = true
 40.times do
   set, map, table = Spec::Sets::EMPTY, Spec::Maps::EMPTY, {}
   60.times do |at|
@@ -344,14 +375,48 @@ made = []
     made << [set, map, table]
   end
 end
+# Of many rows, so that writes stand beside a table; now and then somebody has the Map alone and changes it in place.
+12.times do |round|
+  set, map, table = Spec::Sets::EMPTY, Spec::Maps::EMPTY, {}
+  900.times do |at|
+    row = Row.new(random.rand([90, 400][round % 2]))
+    table = table.dup
+    if random.rand(150).zero?
+      set, map = set.dup, map.dup
+      random.rand(1..40).times do
+        row = Row.new(random.rand(400))
+        if random.rand(3).zero?
+          set.delete(row)
+          map.delete(row)
+          table.delete(row)
+        else
+          set.insert(row)
+          map[row] = table[row] = -at
+        end
+        # What is made from it now stays as it is when the owner goes on.
+        more = Row.new(400 + at)
+        made << [Spec::Sets.add(set, more), Spec::Maps.put(map, more, at), table.merge(more => at)] if random.rand(10).zero?
+      end
+    elsif random.rand(3).zero?
+      set, map = set - [row], map.except(row)
+      table.delete(row)
+    else
+      set, map = Spec::Sets.add(set, row), Spec::Maps.put(map, row, at)
+      table[row] = at
+      frozen &&= map.frozen?
+    end
+    made << [set, map, table.dup] if at % 30 == 0
+  end
+end
 wrong = made.count { |one| !same.call(*one) }
+wrong += 1 unless frozen && made.map { |_, map, _| map.size }.max > 250
 one, two = made.last(2).map(&:first)
 wrong += 1 unless Spec::Sets.union(one, two).to_a == (one.to_a | two.to_a).sort_by(&:number)
 wrong += 1 if Spec::Sets::EMPTY == Spec::Maps::EMPTY
-puts "#{wrong} of #{made.size} wrong"
+puts "#{wrong} wrong", made.size > 2_700
 "##;
     let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "0 of 2400 wrong\n", "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "0 wrong\ntrue\n", "{}", String::from_utf8_lossy(&out.stderr));
 }
 
 #[test]
@@ -360,8 +425,9 @@ fn a_digest_is_fnv_1a_over_lines() {
         return;
     }
     let dir = printed("digest", &repo().join("src/corpus/f24-rule-atomic"));
+    // In ASCII: `-e` is read in the encoding of the system, and a bare container has none.
     let script = "require 'spec/testing'
-        [[], ['true'], ['n = 2', 'fail Missing', 'board.next_no = 3'], ['t = \"é😀\"']].each do |lines|
+        [[], ['true'], ['n = 2', 'fail Missing', 'board.next_no = 3'], [%(t = \"\\u00e9\\u{1F600}\")]].each do |lines|
           puts lines.each_with_object(Spec::Testing::Digest.new) { |line, digest| digest.line(line) }
         end";
     let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");

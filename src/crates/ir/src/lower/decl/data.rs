@@ -52,7 +52,7 @@ impl Lowerer {
                 return Err(match &value.kind {
                     AK::Num(n) if n.bytes().all(|b| b.is_ascii_digit()) => d.with_edit(behind, ": Int"),
                     AK::Text(t) if t.prefix.is_none() => d.with_edit(behind, ": Text"),
-                    AK::Name(n) if n == "true" || n == "false" => d.with_edit(behind, ": Bool"),
+                    AK::Bool(_) => d.with_edit(behind, ": Bool"),
                     _ => d,
                 });
             }

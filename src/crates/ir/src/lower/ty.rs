@@ -1,6 +1,7 @@
 //! Lowering type expressions.
 
 use super::Lowerer;
+use super::core::CORE;
 use super::cx::{BodyKind, Cx, R};
 use super::decl::flatten_bar;
 use super::pattern::no_item_names;
@@ -12,10 +13,11 @@ use crate::expr::{ExprKind, UnOp};
 use crate::ids::*;
 use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
+use crate::program::{DeclInfo, TypeDef};
 use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, Size, Ty, TyArg, dim_text};
 use spec_lang_diag::name_elsewhere;
-use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
+use spec_lang_syntax::{FileId, Span};
 
 /// More digits after the point than this leave no room before it: `10^38` is the last power of ten in 128 bits.
 const MOST_DIGITS: u32 = 38;
@@ -45,7 +47,45 @@ fn variant_of(text: &str) -> Option<String> {
 }
 
 impl Lowerer {
+    /// The type that `e` writes. In a signature, where it is wrong: that is told, and a type that nobody knows stands for
+    /// it.
     pub(crate) fn lower_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
+        let got = self.written_ty(m, e);
+        self.or_unknown(got)
+    }
+
+    pub(crate) fn or_unknown(&mut self, got: R<Ty>) -> R<Ty> {
+        match (&self.signs, got) {
+            (Some(name), Err(d)) if !self.core => {
+                if !self.is_of_unknown(&d) {
+                    self.errors.push(d.in_decl(name));
+                    self.unknown += 1;
+                }
+                Ok(self.unknown_ty())
+            }
+            (_, got) => got,
+        }
+    }
+
+    /// Whether `d` speaks of a type that is told to be wrong where it is declared.
+    fn is_of_unknown(&self, d: &IrError) -> bool {
+        let to = d.span.and_then(|at| self.names.borrow().get(&(at.file, at.lo)).map(|n| n.to));
+        let Some(NameTarget::Decl(DeclRef::Type(t))) = to else { return false };
+        matches!(&self.prog.ty(t).def, TypeDef::Alias(Ty::Named(of, _)) if self.prog.unknown_type == Some(*of))
+    }
+
+    pub(in crate::lower) fn unknown_ty(&mut self) -> Ty {
+        let id = self.prog.unknown_type.unwrap_or_else(|| {
+            let nowhere = Span::new(FileId(u32::MAX), 0, 0);
+            let info = DeclInfo::new(CORE, "_", nowhere, nowhere);
+            let DeclRef::Type(id) = self.declare_type(info) else { return self.prog.option_type };
+            id
+        });
+        self.prog.unknown_type = Some(id);
+        Ty::Named(id, Vec::new())
+    }
+
+    fn written_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         if let AK::Name(n) = &e.kind
             && let Some(i) = self.generics.iter().position(|g| g.name == *n)
         {
@@ -97,14 +137,9 @@ impl Lowerer {
             AK::Index(base, args) => {
                 let name = base.as_name().unwrap_or("");
                 if name == "Trace" {
-                    let set = self.trace_set(m, e, args)?;
-                    if !set.writers.is_empty() {
-                        let what =
-                            "a trace of a state is the type of a parameter of a `law` or a `fn`, and of nothing else";
-                        return Err(IrError::error("E-TYPE-MISMATCH", e.span, what)
-                            .with_note("elsewhere it is a trace of the rules by their names: `Trace[add | remove]`"));
-                    }
-                    return Ok(Ty::Trace(set));
+                    return Err(no_trace(e.span).with_note(
+                        "a `law` is asked of every order of calls: `law holds(t: Trace[add | remove]) = t.states.all(w => ..);`",
+                    ));
                 }
                 if name == "Id" {
                     let [ast::Arg { name: None, value, .. }] = args.as_slice() else {
@@ -519,7 +554,7 @@ impl Lowerer {
             (None, Some(n)) => {
                 Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span)))
             }
-            (None, None) => Err(self.no_type(e)),
+            (None, None) => Err(self.own_module(&cx, e.span).unwrap_or_else(|| self.no_type(e))),
         }
     }
 }
@@ -549,6 +584,12 @@ impl Lowerer {
             _ => return None,
         })
     }
+}
+
+/// A `Trace[..]` that is no parameter of a `law` or a `fn`. Nobody draws one there, and nobody could give one.
+pub(super) fn no_trace(at: Span) -> IrError {
+    let what = "a trace is the type of a parameter of a `law`, or of a `fn` that a law calls, and of nothing else";
+    IrError::error("E-TYPE-MISMATCH", at, what)
 }
 
 /// The type of the language called `name` that takes no arguments, beside `Int`, `Bool` and `Text`.

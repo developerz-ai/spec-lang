@@ -27,12 +27,20 @@ the `@post` of the declaration.
   bounded   of a law only: no proof, but every trace of up to n calls was run, from every start and with every value of
             its parameters, k together. Only where the types have few values
 
+The first lines say what there is to have: how many claims hold for every input, how many laws are proven, how many are
+bounded, and how many were not run here at all: those only `spec-lang test` searches, in traces that it draws. No proof
+is looked for where something happens in the traces of a law that nobody calls, as a deadline, a task or a crash, nor of
+a law that compares two traces. Nor of one that says something of a trace as a whole or starts from its `@given`, but
+those may be bounded. Laws that were not run stand together, each reason once, with what helps, or that nobody can prove
+them today.
+
 Each function and rule is looked at alone, for every argument its types allow. A law is proven when every state or every
 step it asks about keeps it, from any world that the laws over states allow, and every call of its rules ends in a step:
 none meets a broken promise, a hole or a loop nobody shows to end. A rule or a case that stays open is named. That none
 runs out of room, by a number, a text or a collection too large to hold, is assumed.
 Drawn runs are held against each proof, and one more for each branch that none of them came to, with inputs that the
-search finds. How many branches no run came to is counted; `--all` says where they are.
+search finds. How many branches no run came to is counted, and of how many nobody can tell; `--all` says where they
+are. A proof that needs a fact which no run was held against is marked `untested`.
 What a proof leans on stands behind `trusts`, with how it is known: also a promise of what is called that is not proven
 itself, or that a `foreign` body makes. One that leans on a promise which a call breaks is not called a proof. What else
 writes a state that a law speaks of stands under the law.

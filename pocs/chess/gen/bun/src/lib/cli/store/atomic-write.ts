@@ -1,7 +1,8 @@
 // The `cli` library's runtime for TypeScript (libs/cli/real/ts): the store of an app's world between runs.
 
-import { closeSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, openSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { basename, dirname } from "node:path";
+import { flush } from "./libc.ts";
 import { isSystemError } from "./system-error.ts";
 
 const DEFERRED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -13,8 +14,8 @@ function hold(): void {}
 let isSwept = false;
 
 /**
- * Writes `<path>.<pid>.tmp` in the same directory, which nobody but its owner may open, fsyncs it and renames it over
- * `<path>`.
+ * Writes `<path>.<pid>.tmp` in the same directory, which nobody but its owner may open, flushes it, renames it over
+ * `<path>`, and flushes the directory, so that the new name outlives a power cut too.
  * Returns false when any step fails. On every way out, failure, bug or signal, the store is
  * either the old bytes or the new, whole, and the tmp file is gone where it can be removed: a signal
  * is deferred until the rename is done, and the tmp file is removed in `finally` unless it was renamed.
@@ -23,28 +24,46 @@ let isSwept = false;
 export function replaceAtomically(path: string, bytes: Uint8Array, pid: number): boolean {
   const tmp = `${path}.${pid}.tmp`;
   let renamed = false;
+  let folder: number | undefined;
   if (!isSwept) sweep(path);
   isSwept = true;
   for (const signal of DEFERRED) process.on(signal, hold);
   try {
+    folder = opened(dirname(path));
     // One that a killed process has left could be open to others: this is a new one.
     discard(tmp);
     const fd = openSync(tmp, "wx", 0o600);
     try {
       for (let done = 0; done < bytes.length; ) done += writeSync(fd, bytes, done);
-      fsyncSync(fd);
+      if (!flush(fd)) return false;
     } finally {
       closeSync(fd);
     }
     renameSync(tmp, path);
     renamed = true;
+    // The store is the new one for everybody by now, so a folder that cannot be flushed is no write that failed.
+    if (folder !== undefined) flush(folder);
     return true;
   } catch (e) {
     if (!isSystemError(e)) throw e;
     return false;
   } finally {
     if (!renamed) discard(tmp);
+    if (folder !== undefined) closeSync(folder);
     for (const signal of DEFERRED) process.off(signal, hold);
+  }
+}
+
+/**
+ * Before anything is changed. One that its owner may write and not list cannot be flushed, and takes the store all the
+ * same; whatever else keeps it shut, as when no more files may be open, keeps the store as it is.
+ */
+function opened(folder: string): number | undefined {
+  try {
+    return openSync(folder, "r");
+  } catch (e) {
+    if (isSystemError(e) && e.code === "EACCES") return undefined;
+    throw e;
   }
 }
 

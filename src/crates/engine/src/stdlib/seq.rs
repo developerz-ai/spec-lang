@@ -12,6 +12,7 @@ use spec_lang_ir::num::{Dim, F64, Ratio};
 use spec_lang_ir::{BinOp, Expr};
 use spec_lang_syntax::Span;
 use spec_lang_types::Type;
+use spec_lang_world::List;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -105,7 +106,7 @@ impl Interp<'_> {
     pub(crate) fn seq_method(
         &mut self,
         kind: Seq,
-        items: &[Value],
+        items: &List<Value>,
         name: &str,
         args: Args,
         call: &Expr,
@@ -159,11 +160,8 @@ impl Interp<'_> {
             "take" | "drop" => match given.as_slice() {
                 [Value::Int(n)] if *n >= 0 => {
                     let n = usize::try_from(*n).unwrap_or(usize::MAX);
-                    let out: Vec<Value> = if name == "take" {
-                        items.iter().take(n).cloned().collect()
-                    } else {
-                        items.iter().skip(n).cloned().collect()
-                    };
+                    let (from, to) = if name == "take" { (0, n) } else { (n, items.len()) };
+                    let out = items.between(from, to).cloned().collect();
                     self.rebuild(if kind == Seq::Set { Seq::List } else { kind }, out)
                 }
                 _ => return Err(wrong_args(span, name, "one Int, at least 0")),

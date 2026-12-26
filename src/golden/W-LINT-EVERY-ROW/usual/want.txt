@@ -1,0 +1,14 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  1 warning
+  warning[W-LINT-EVERY-ROW]: every row of `orders` is read here, and `list` gives them to whoever calls
+    --> <dir>/main.slg:21:12-21:18  in main.list
+     |
+  21 |   for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+     |            ^^^^^^
+     = `@access(owner -> all, ..)` hides rows only in a `fn` with an `@access`: a rule reads them all
+     = ask a `fn` that has an `@access`; or leave the others out, `.filter(it.owner == by)`; or let in only who may read them all, `@access(staff(by))`
+  main
+    pass    test     an_order_is_listed       example
+test    ok       seed 0
+1 check: 1 passed, 0 failed, 0 blocked

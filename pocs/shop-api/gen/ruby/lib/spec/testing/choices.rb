@@ -117,8 +117,9 @@ module Spec
 
       # Which kind of choice, by weight among those that are possible. Where only a call is, nothing is drawn.
       def next_kind(machine, rules, waiting)
+        passes = @law.timed && !(@law.prompt && waiting.any?)
         possible = [
-          [:call, 4, rules.any?], [:ready, 4, waiting.any?], [:advance, 2, @law.timed],
+          [:call, 4, rules.any?], [:ready, 4, waiting.any?], [:advance, 2, passes],
           [:again, 1, machine.trail.again.any?], [:crash, 1, @law.crash]
         ].select(&:last)
         return possible.first&.first if possible.empty? || possible.map(&:first) == [:call]

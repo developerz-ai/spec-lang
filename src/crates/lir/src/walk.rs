@@ -292,7 +292,7 @@ pub(crate) fn own_stmts<'a>(list: &'a [Stmt], f: &mut dyn FnMut(&'a Stmt)) {
 }
 
 /// The blocks of an `if`, a `match`, a `for` or a `while`.
-fn nested(s: &Stmt) -> Vec<&Block> {
+pub(crate) fn nested(s: &Stmt) -> Vec<&Block> {
     match &s.kind {
         StmtKind::For { body, .. } | StmtKind::While { body, .. } => vec![body],
         StmtKind::If { then, els, .. } => std::iter::once(then).chain(els).collect(),

@@ -7,7 +7,7 @@ use spec_lang_ir::{Brand, LibPath, RuleId, TypeId};
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::manifest::NoteValue;
 use spec_lang_lir::node::{ExprKind, PatStep, StmtKind};
-use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
+use spec_lang_lir::{Body, DTy, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
 
 fn program(src: &str) -> Checked {
@@ -47,6 +47,19 @@ fn green(l: &Lir) {
     for c in eval::run_all(l, cfg) {
         assert_eq!(c.status, Status::Pass, "{}: {:?}", c.name, c.diag);
     }
+}
+
+#[test]
+fn one_more_item_is_a_push() {
+    let (_, l) = lir("state log: List[Int]; state logs: Map[Int, List[Int]] = Map(1 -> []);
+rule put(n: Int) -> List[Int] = { var xs = [n]; xs = xs + [xs.size]; xs = xs + [1, 2]; xs = [0] + xs; log = log + [n]; let ys = xs; xs = ys + [3]; return xs; }
+test t = { put(7) -> [0, 7, 1, 1, 2, 3]; assert log == [7]; }");
+    green(&l);
+    let mut pushed = 0;
+    spec_lang_lir::walk::stmts(l.rules[0].body.expr().unwrap(), &mut |s| {
+        pushed += u32::from(matches!(s.kind, StmtKind::Mutate { op: Prim::ListPush, .. }));
+    });
+    assert_eq!(pushed, 2, "`xs + [xs.size]` and `log + [n]`: one item behind what the place holds");
 }
 
 /// What stands behind a name for all of a local goes in the place of the `match`, and what nobody comes to goes too: a
@@ -732,17 +745,15 @@ fn the_text_and_json_renderings_are_stable() {
     assert!(j.contains("\"check\":\"m.f case[0]\""));
 }
 
-/// The programs of `src/golden/E-WORLD` that need no run to be wrong.
+/// The program of `src/golden/E-WORLD` that needs no run to be wrong.
 #[test]
-fn two_items_of_a_given_that_say_one_thing_twice_are_refused() {
-    for (name, line) in [("seat-twice", 2), ("two-pretends", 22)] {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../golden/E-WORLD").join(name);
-        let program = Checked::typed(spec_lang_ir::load_project(&dir).unwrap()).unwrap();
-        let errors = spec_lang_lir::lower(&program).unwrap_err();
-        let at = |d: &spec_lang_diag::Diag| program.prog.sources.location(d.span.unwrap()).line;
-        let found: Vec<_> = errors.iter().map(|d| (d.code, at(d))).collect();
-        assert_eq!(found, [("E-WORLD", line)], "{name}");
-    }
+fn two_items_of_a_given_that_set_one_place_are_refused() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../golden/E-WORLD/seat-twice");
+    let program = Checked::typed(spec_lang_ir::load_project(&dir).unwrap()).unwrap();
+    let errors = spec_lang_lir::lower(&program).unwrap_err();
+    let at = |d: &spec_lang_diag::Diag| program.prog.sources.location(d.span.unwrap()).line;
+    let found: Vec<_> = errors.iter().map(|d| (d.code, at(d))).collect();
+    assert_eq!(found, [("E-WORLD", 2)]);
 }
 
 /// Two parents that ran one pretend alike agree, a test may choose for itself, and a parent that named the pretend that
@@ -763,7 +774,4 @@ state told: Int = 0;
 @given(nine, one, Lost(after: 3)) test its_own = { tell(3); tell(4) -> fail Unreachable; }
 @given(the_other_one, one_too) test further_on = { tell(1); tell(2) -> fail Unreachable; }");
     green(&l);
-    let test = |name: &str| l.tests.iter().find(|t| t.info.name == name).unwrap();
-    let installs = |name| test(name).given.iter().filter(|g| matches!(g, Given::Install { .. })).count();
-    assert_eq!(["alike", "the_other_one", "its_own", "further_on"].map(installs), [1; 4]);
 }

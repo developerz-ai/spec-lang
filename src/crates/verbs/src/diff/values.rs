@@ -1,6 +1,7 @@
 //! What two types take: a value that is one of the old type and none of the new one, or the other way round.
 
 use super::ask::Duo;
+use super::limits::Probe;
 use super::pair::Which;
 use super::smaller::smallest_value;
 use spec_lang_engine::Value;
@@ -21,15 +22,15 @@ pub(super) struct Only {
 /// What came of drawing values of two types.
 #[derive(Debug, Default)]
 pub(super) struct Taken {
-    /// One of each side at most.
+    /// Of each side one at most that the other has a place for and refuses, and one that it has no place for.
     pub(super) only: Vec<Only>,
     pub(super) runs: u32,
     /// Why no value was drawn, when none was.
     pub(super) why: Option<String>,
 }
 
-/// Draws values of the two types called `name`, the old one first.
-pub(super) fn taken(duo: &Duo<'_>, types: [&Ty; 2], name: &str, at: Span, cfg: Config) -> Taken {
+/// Draws values of the two types called `name`, the old one first, and tries `probes` on them.
+pub(super) fn taken(duo: &Duo<'_>, types: [&Ty; 2], probes: &[Probe], name: &str, at: Span, cfg: Config) -> Taken {
     let mut out = Taken::default();
     let tells = |side: Which, v: &Value| {
         let there = duo.shapes.carry(side, v);
@@ -37,9 +38,12 @@ pub(super) fn taken(duo: &Duo<'_>, types: [&Ty; 2], name: &str, at: Span, cfg: C
         duo.samplers[side.i()].conforms(v, types[side.i()])
             && !there.is_ok_and(|v| duo.samplers[other.i()].conforms(&v, types[other.i()]))
     };
-    for i in 0..2 * cfg.runs {
+    let more = u32::try_from(2 * probes.len()).unwrap_or(0);
+    for i in 0..2 * cfg.runs + more {
         let side = if i.is_multiple_of(2) { Which::New } else { Which::Old };
-        if out.only.iter().any(|x| x.side == side) {
+        let probe = i.checked_sub(2 * cfg.runs).and_then(|i| probes.get(i as usize / 2));
+        let is_found = |placed: bool| out.only.iter().any(|x| x.side == side && x.why.is_none() == placed);
+        if is_found(true) {
             continue;
         }
         let mut rng = Rng::new(seed_for(cfg.seed, &format!("diff {name}"), u64::from(i)));
@@ -57,12 +61,18 @@ pub(super) fn taken(duo: &Duo<'_>, types: [&Ty; 2], name: &str, at: Span, cfg: C
                 continue;
             }
         };
-        out.runs += 1;
-        if tells(side, &v) {
-            let v = smallest_value(&duo.samplers[side.i()], v, |v| tells(side, v));
-            let why = duo.shapes.carry(side, &v).err().map(|why| why.0);
-            out.only.push(Only { side, v, why });
+        let has_place = |v: &Value| duo.shapes.carry(side, v).is_ok();
+        for v in probe.map_or_else(|| vec![v.clone()], |probe| probe.put(&v)) {
+            out.runs += 1;
+            let placed = has_place(&v);
+            if tells(side, &v) && !out.only.iter().any(|x| x.side == side && x.why.is_none() == placed) {
+                let v = smallest_value(&duo.samplers[side.i()], v, |v| has_place(v) == placed && tells(side, v));
+                let why = duo.shapes.carry(side, &v).err().map(|why| why.0);
+                out.only.push(Only { side, v, why });
+            }
         }
     }
+    // What is refused comes before what is only new.
+    out.only.sort_by_key(|x| x.why.is_some());
     out
 }

@@ -12,10 +12,12 @@ module Libs
   # before the program hears of it. Everything is read from the app's manifest, the declared types and what the compiler
   # says of errors and schemas, `answers`.
   module Http
+    USAGE = "openapi  prints what can be asked of it, as an OpenAPI document"
+
     def self.run(program, app, argv, answers:, **)
       routes = Routes.new(program, app, answers[:calls])
       own = {
-        "openapi" => ["openapi", lambda { |shell, args|
+        "openapi" => [USAGE, lambda { |shell, args|
           raise Cli::UsageError, "unexpected argument \"#{args.first}\"" if args.any?
 
           Cli.say(shell.sender.out, Document.new(app, routes, answers).to_s, Cli::OK)

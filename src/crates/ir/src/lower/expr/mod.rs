@@ -9,6 +9,8 @@ mod literal;
 mod live;
 mod name;
 
+pub(crate) use free::FREE_NAMES;
+
 pub(crate) use literal::parse_int;
 
 pub(crate) use live::looped;
@@ -36,10 +38,16 @@ impl Lowerer {
     /// An expression that decides what comes next. The names its `.is(..)` bind stay in scope: they have a value
     /// wherever it holds, and the caller ends them behind what it decides.
     pub(crate) fn lower_condition(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
+        let is = self.condition(cx, e);
+        self.or(is, Some(e.span), || Expr::wrong(e.span))
+    }
+
+    fn condition(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
         let span = e.span;
         let kind = match &e.kind {
             AK::Name(n) => return self.lower_name(cx, n, span),
             AK::Num(s) => self.lower_number(s, span)?,
+            AK::Bool(b) => ExprKind::Bool(*b),
             AK::Text(t) => return self.lower_text(cx, t),
             AK::Hole(i) => ExprKind::Hole { name: i.name.clone(), ty: None },
             AK::Group { args, trailing_comma } => {

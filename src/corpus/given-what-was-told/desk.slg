@@ -1,0 +1,231 @@
+// Where a test ends, its handlers end too: who answers, what they were told and what they hold, and what is still to go
+// wrong. A test or a law that starts there has all of it. A pretend that its own `@given` names begins anew.
+
+@why("another house: it may be shut, and it may not hear us, or we not its answer")
+@uses(bank.pay, bank.read)
+handler bank {
+  @uses(bank.pay)
+  @fails(Lost)
+  task pay(n: Int);
+
+  @uses(bank.read)
+  fn is_open -> Bool;
+
+  test shut(why: Text);
+  test paid -> List[Int];
+}
+
+handler Teller(until: Int = 2, why_shut: mut List[Text] = [], paid: mut List[Int] = []) = {
+  bank.pay(n) -> paid.push(n);
+  bank.is_open -> why_shut.size == 0 and paid.size < until;
+  bank.shut(why) -> why_shut.push(why);
+  bank.paid -> paid;
+}
+
+state settled: Set[Int];
+state refused: Set[Int];
+state tries: Int = 0;
+
+rule try_it = {
+  tries = tries + 1;
+}
+
+rule note(n: Int) = {
+  settled.insert(n);
+}
+
+rule refuse(n: Int) = {
+  refused.insert(n);
+}
+
+@why("pays once for each, or says that the house is shut")
+@idempotent(n)
+@retry(3, on: Lost, exhausted: refuse)
+@fails(Lost)
+@assume("each try is counted")
+@uses(bank.pay, bank.read, refused[n].write, settled[n].write, tries.write)
+pub task settle(n: 1..=3) = {
+  if bank.is_open {
+    try_it();
+    bank.pay(n);
+    note(n);
+  } else {
+    refuse(n);
+  }
+}
+
+// ---- what it was told ----
+
+test shut = {
+  bank.shut("a holiday");
+  settle(1);
+  assert refused == Set(1);
+}
+
+@given(shut)
+test still_shut = {
+  settle(2);
+  assert refused == Set(1, 2) and settled == Set();
+  bank.paid -> [];
+}
+
+@given(still_shut)
+test and_two_tests_later = {
+  settle(3);
+  assert refused == Set(1, 2, 3);
+}
+
+@given(shut)
+@cases(2 -> (), 3 -> ())
+test for_each_row(n: 1..=3) = {
+  settle(n);
+  assert n in refused;
+}
+
+@given(shut)
+law nothing_is_paid_there(t: Trace[settle]) =
+  t.states.all(w => w.settled == Set());
+
+@given(bank.shut("a holiday"))
+law nor_where_the_law_says_it(t: Trace[settle]) =
+  t.states.all(w => w.settled == Set());
+
+// False: this one starts where nobody said a word.
+law nothing_is_paid_anywhere(t: Trace[settle]) =
+  t.steps.all(s => s.after.settled == Set());
+
+// ---- what it holds ----
+
+test one_paid = {
+  settle(1);
+  bank.paid -> [1];
+}
+
+@given(one_paid)
+test it_has_that_one = {
+  bank.paid -> [1];
+  settle(2);
+  bank.paid -> [1, 2];
+  settle(3);
+  // The house shuts when it has two.
+  assert settled == Set(1, 2) and refused == Set(3);
+}
+
+@given(one_paid, Teller())
+test another_begins_anew = {
+  bank.paid -> [];
+  assert settled == Set(1);
+}
+
+@given(Teller(until: 1))
+test told_how_many = {
+  settle(1);
+  assert settled == Set(1);
+}
+
+@given(told_how_many)
+test it_was_told_that = {
+  settle(2);
+  assert refused == Set(2);
+}
+
+@given(told_how_many)
+law one_is_all(t: Trace[settle]) =
+  t.states.all(w => w.settled == Set(1));
+
+// ---- what is still to go wrong ----
+
+test one_is_lost = {
+  net.drop(1);
+}
+
+@given(one_is_lost)
+test it_is_the_next = {
+  settle.start(1);
+  tasks.drain();
+  assert settled == Set(1) and tries == 2;
+  bank.paid -> [1, 1];
+}
+
+@given(it_is_the_next)
+test and_then_none = {
+  bank.paid -> [1, 1];
+  settle(2);
+  assert tries == 2 and refused == Set(2);
+}
+
+@given(one_is_lost)
+law the_first_takes_two(t: Trace[settle]) =
+  t.states.all(w => w.settled.size == 0 or w.tries >= 2);
+
+// False: where nothing is lost for certain one is enough.
+law the_first_always_takes_two(t: Trace[settle]) =
+  t.steps.all(s => s.after.settled.size == 0 or s.after.tries >= 2);
+
+// Behind the last step of a trace too: what is still to go wrong there does.
+@given(one_is_lost)
+law it_is_settled_all_the_same(t: Trace[settle]) =
+  t.steps.all(s => s.event.is(settle(_)) and s.reply.is(Ok(_)) implies
+    t.eventually(s.event.n in it.settled or s.event.n in it.refused));
+
+test all_are_lost = {
+  net.drop(1_000_000);
+}
+
+// False: whoever asks for all of them to be lost has nobody settled.
+@given(all_are_lost)
+law one_is_settled_some_day(t: Trace[settle]) =
+  t.steps.all(s => s.event.is(settle(_)) and s.reply.is(Ok(_)) implies
+    t.eventually(s.event.n in it.settled));
+
+test five_races = {
+  store.conflict(5);
+}
+
+@given(five_races)
+test all_of_them_are_lost = {
+  note(1) -> fail Contended;
+  note(1);
+}
+
+// ---- two tests ----
+
+test shut_too = {
+  bank.shut("a holiday");
+}
+
+@given(shut, shut_too)
+test they_agree = {
+  settle(2);
+  assert refused == Set(1, 2);
+}
+
+@given(one_paid, one_is_lost)
+test each_says_something_else = {
+  settle(2) -> fail Lost;
+  bank.paid -> [1, 2];
+  assert settled == Set(1);
+}
+
+// False: the one house has a payment, the other is shut.
+@given(one_paid, shut_too)
+test they_differ = {
+  assert settled == Set(1);
+}
+
+// False: one call is lost, or two are.
+@given(one_is_lost, two_are_lost)
+test so_do_these = {
+  assert tries == 0;
+}
+
+test two_are_lost = {
+  net.drop(2);
+}
+
+@given(one_paid, shut_too, Teller(until: 5))
+test it_says_who_answers = {
+  settle(2);
+  bank.paid -> [2];
+  assert settled == Set(1, 2);
+}

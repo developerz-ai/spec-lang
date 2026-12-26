@@ -300,6 +300,19 @@ fn a_program_with_none_of_the_forms_is_left_as_it_is() {
     assert_eq!(text::program(&lir), before);
 }
 
+/// A store has when a timer is due by its name: its rule, and its trigger by what the arguments are worth. So each has one of
+/// its own, also where a rule has the same trigger twice.
+#[test]
+fn a_timer_has_a_name_of_its_own() {
+    let lir = lowered(
+        "const beat: Time = 90min;\nstate rung: Int = 0;\n\
+         @on(every(beat))\n@on(every(5400s))\n@on(every(2h))\nrule ring() = { rung = rung + 1; }\n\
+         @on(every(2h))\nrule other() = { rung = rung + 2; }",
+    );
+    let names: Vec<&str> = lir.kernel.as_ref().unwrap().timers.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["m.ring every(90min)", "m.ring every(90min) 2", "m.ring every(2h)", "m.other every(2h)"]);
+}
+
 /// Every state that `expand` adds is hidden from the program, and no name is given twice.
 #[test]
 fn what_is_added_has_names_of_its_own() {

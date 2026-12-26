@@ -25,6 +25,14 @@ std::unique_ptr<Out> Out::clone() const {
   return std::make_unique<Out>(*this);
 }
 
+std::unique_ptr<Out> Out::goes_on() const {
+  return clone();
+}
+
+bool Out::same(const Out& other) const {
+  return typeid(*this) == typeid(other);
+}
+
 void PretendOut::line(const rt::Text& text) {
   rt::push(sent, text);
 }
@@ -37,7 +45,18 @@ std::unique_ptr<Out> PretendOut::clone() const {
   return std::make_unique<PretendOut>(*this);
 }
 
-void Http::send(const slg_program::http::Call&) {
+std::unique_ptr<Out> PretendOut::goes_on() const {
+  auto next = std::make_unique<PretendOut>(*this);
+  next->sent = sent_at_first;
+  return next;
+}
+
+bool PretendOut::same(const Out& other) const {
+  const auto* that = dynamic_cast<const PretendOut*>(&other);
+  return that != nullptr && sent == that->sent;
+}
+
+void Http::send(const slg_program::http::Permitted&) {
   rt::stop("E-NAME-AMBIG", "`http.send`: nothing answers for `http`");
 }
 
@@ -45,7 +64,7 @@ void Http::refuse(const slg_program::http::Call&, slg_program::http::Refused) {
   rt::stop("E-NAME-AMBIG", "`http.refuse`: nothing answers for `http`");
 }
 
-slg_program::http::Reply Http::answer(const slg_program::http::Call&) {
+slg_program::http::Reply Http::answer(const slg_program::http::Permitted&) {
   rt::stop("E-NAME-AMBIG", "`http.answer`: nothing answers for `http`");
 }
 
@@ -61,16 +80,25 @@ std::unique_ptr<Http> Http::clone() const {
   return std::make_unique<Http>(*this);
 }
 
+std::unique_ptr<Http> Http::goes_on() const {
+  return clone();
+}
+
+bool Http::same(const Http& other) const {
+  return typeid(*this) == typeid(other);
+}
+
 Answers::Answers() {
   came = {};
   rt::claim(std::ranges::all_of(came, [](const auto& item) { return valid(item); }), "argument `came`");
   said = {};
   rt::claim(std::ranges::all_of(said, [](const auto& item_2) { return valid(item_2); }), "argument `said`");
+  came_at_first = came;
 }
 
-void Answers::send(const slg_program::http::Call& request) {
+void Answers::send(const slg_program::http::Permitted& request) {
   rt::claim(valid(request), "argument `request` of `http.send`");
-  rt::push(came, request);
+  rt::push(came, request.call);
 }
 
 void Answers::refuse(const slg_program::http::Call& x_, [[maybe_unused]] slg_program::http::Refused x__2) {
@@ -78,7 +106,7 @@ void Answers::refuse(const slg_program::http::Call& x_, [[maybe_unused]] slg_pro
   rt::fail("Unreachable");
 }
 
-slg_program::http::Reply Answers::answer(const slg_program::http::Call& request) {
+slg_program::http::Reply Answers::answer(const slg_program::http::Permitted& request) {
   rt::claim(valid(request), "argument `request` of `http.answer`");
   return rt::or_else([&] { return rt::last(said); },
                      [&] { return rt::checked(slg_program::http::Reply{.status = 200_i}); });
@@ -97,12 +125,24 @@ std::unique_ptr<Http> Answers::clone() const {
   return std::make_unique<Answers>(*this);
 }
 
+std::unique_ptr<Http> Answers::goes_on() const {
+  auto next = std::make_unique<Answers>(*this);
+  next->came = came_at_first;
+  return next;
+}
+
+bool Answers::same(const Http& other) const {
+  const auto* that = dynamic_cast<const Answers*>(&other);
+  return that != nullptr && came == that->came && said == that->said;
+}
+
 Machine::Machine() {
   out = std::make_unique<PretendOut>();
   http = std::make_unique<Answers>();
   kernel.now = 0_s;
   kernel.counters = slg_program::kernel::Counters{.commits = 0_i, .starts = 0_i, .ids = 0_i, .seed = 0_i, .words = 0_i};
-  kernel.due_next = rt::List<rt::Time>{slg_program::kernel::next_every(0_s, 1_min)};
+  kernel.due_next =
+      rt::Map<rt::Text, rt::Time>{{"shop.expire every(1min)"s, slg_program::kernel::next_every(0_s, 1_min)}};
   rt::claim((std::ranges::all_of(world.Order, [](const auto& entry) { return valid(entry.second); })),
             "the initial value of shop.Order");
   rt::claim((std::ranges::all_of(world.goods,
@@ -112,6 +152,11 @@ Machine::Machine() {
   rt::claim((std::ranges::all_of(world.cards,
                                  [](const auto& entry_3) { return entry_3.second >= rt::quantity<"EUR">(0.00_dec); })),
             "the initial value of shop.cards");
+}
+
+bool Machine::take_over(const Machine& end, const Machine& began, const std::vector<int>& own) {
+  return (rt::among(own, 0) || rt::takes(out, end.out, began.out)) &&
+         (rt::among(own, 1) || rt::takes(http, end.http, began.http));
 }
 
 }  // namespace program

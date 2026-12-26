@@ -19,7 +19,7 @@ impl<'a> Formatter<'a> {
     /// `e` at the start of a line: the parts of a chain line up under it.
     pub(super) fn expr(&mut self, e: &'a Expr) -> Doc<'a> {
         match &e.kind {
-            ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Text(_) => self.words.word(),
+            ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Bool(_) | ExprKind::Text(_) => self.words.word(),
             ExprKind::Hole(_) => vec![self.words.word(), self.words.word()].into(),
             ExprKind::Group { args, .. } => match args.as_slice() {
                 [only] => self.parentheses(only),

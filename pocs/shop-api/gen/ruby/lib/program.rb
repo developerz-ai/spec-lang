@@ -55,6 +55,13 @@ PROGRAM = Spec::Program.new do |p|
   p.state("kernel.queue", :queue, -> { Spec::Type.list(Kernel_::Queued) }, -> { [] }, hidden: true)
   p.state("kernel.dead", :dead, -> { Spec::Type.list(Kernel_::Dead) }, -> { [] }, hidden: true)
   p.state(
+    "kernel.awake",
+    :awake,
+    -> { Spec::Type.map(Spec::Type::INT, Kernel_::Turn) },
+    -> { Spec::Maps::EMPTY },
+    hidden: true, follows: true
+  )
+  p.state(
     "kernel.http_call_runs",
     :http_call_runs,
     -> { Spec::Type.map(Spec::Type::INT, Kernel_::HttpCallRun) },
@@ -64,8 +71,8 @@ PROGRAM = Spec::Program.new do |p|
   p.state(
     "kernel.due_next",
     :due_next,
-    -> { Spec::Type.list(Spec::Type::TIME) },
-    -> { [Kernel_.next_every(0, 60_000_000_000)] },
+    -> { Spec::Type.map(Spec::Type::TEXT, Spec::Type::TIME) },
+    -> { Spec::Maps.of([["shop.expire every(1min)", Kernel_.next_every(0, 60_000_000_000)]]) },
     hidden: true
   )
   p.rule(
@@ -102,6 +109,7 @@ PROGRAM = Spec::Program.new do |p|
       kernel.counters
       kernel.queue
       kernel.dead
+      kernel.awake
       kernel.http_call_runs
       kernel.due_next
     ],
@@ -135,6 +143,7 @@ PROGRAM = Spec::Program.new do |p|
       kernel.counters
       kernel.queue
       kernel.dead
+      kernel.awake
       kernel.http_call_runs
       kernel.due_next
     ]
@@ -193,6 +202,7 @@ PROGRAM = Spec::Program.new do |p|
       kernel.counters
       kernel.queue
       kernel.dead
+      kernel.awake
       kernel.http_call_runs
       kernel.due_next
     ]
@@ -255,6 +265,7 @@ PROGRAM = Spec::Program.new do |p|
       kernel.counters
       kernel.queue
       kernel.dead
+      kernel.awake
       kernel.http_call_runs
       kernel.due_next
     ]
@@ -315,9 +326,16 @@ PROGRAM = Spec::Program.new do |p|
       kernel.counters
       kernel.queue
       kernel.dead
+      kernel.awake
       kernel.http_call_runs
       kernel.due_next
     ]
+  )
+  p.rule(
+    "kernel.http_call_indexed",
+    [p.param("key", -> { Spec::Type::PLAIN })],
+    ->(a) { Kernel_.http_call_indexed(a[0]) },
+    writes: %w[kernel.awake]
   )
   p.rule(
     "kernel.http_call_start",
@@ -361,7 +379,7 @@ PROGRAM = Spec::Program.new do |p|
       **Spec.given(method: a[1], body: a[2], headers: a[3], bearer: a[4], keys: a[5], sign: a[6], inside: a[7])
     ) },
     result: -> { Kernel_::HttpCallStarted },
-    writes: %w[kernel.counters kernel.http_call_runs]
+    writes: %w[kernel.counters kernel.awake kernel.http_call_runs]
   )
   p.rule(
     "kernel.http_call_began",
@@ -373,7 +391,7 @@ PROGRAM = Spec::Program.new do |p|
     "kernel.http_call_wake",
     [p.param("key", -> { Spec::Type::PLAIN })],
     ->(a) { Kernel_.http_call_wake(a[0]) },
-    writes: %w[kernel.http_call_runs]
+    writes: %w[kernel.awake kernel.http_call_runs]
   )
   p.rule(
     "kernel.http_call_note",
@@ -389,7 +407,7 @@ PROGRAM = Spec::Program.new do |p|
     "kernel.http_call_well",
     [p.param("key", -> { Spec::Type::PLAIN }), p.param("reply", -> { Spec::Type::PLAIN })],
     ->(a) { Kernel_.http_call_well(a[0], a[1]) },
-    writes: %w[kernel.http_call_runs]
+    writes: %w[kernel.awake kernel.http_call_runs]
   )
   p.rule(
     "kernel.http_call_failed",
@@ -401,8 +419,9 @@ PROGRAM = Spec::Program.new do |p|
     ],
     ->(a) { Kernel_.http_call_failed(a[0], a[1], a[2], a[3]) },
     result: -> { Spec::Type::BOOL },
-    writes: %w[kernel.dead kernel.http_call_runs]
+    writes: %w[kernel.dead kernel.awake kernel.http_call_runs]
   )
+  p.rule("kernel.index", [], ->(_a) { Kernel_.index }, writes: %w[kernel.awake kernel.due_next])
   p.rule(
     "kernel.shop_order_life_moved",
     [
@@ -437,7 +456,7 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.rule(
     "kernel.take",
-    [p.param("at", -> { Spec::Type::PLAIN })],
+    [p.param("number", -> { Spec::Type::PLAIN })],
     ->(a) { Kernel_.take(a[0]) },
     result: -> { Kernel_::Queued },
     writes: %w[kernel.queue]
@@ -446,7 +465,7 @@ PROGRAM = Spec::Program.new do |p|
     "kernel.forget",
     [],
     ->(_a) { Kernel_.forget },
-    writes: %w[kernel.queue kernel.http_call_runs]
+    writes: %w[kernel.queue kernel.awake kernel.http_call_runs]
   )
   p.fn(
     "shop.Declined.cause",
@@ -533,7 +552,8 @@ PROGRAM = Spec::Program.new do |p|
     "http.permit",
     [p.param("c", -> { Http::Call })],
     ->(a) { Http.permit(a[0]) },
-    why: "whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be"
+    result: -> { Http::Permitted },
+    why: "whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be. Every runtime (real/) asks the same once more before a byte leaves"
   )
   p.fn(
     "http.is_public",
@@ -754,13 +774,13 @@ PROGRAM = Spec::Program.new do |p|
     "http.http",
     pretend: "http.http/Answers",
     ops: {
-      send: p.operation(:task, [p.param("request", -> { Http::Call })], fails: "Unreachable"),
+      send: p.operation(:task, [p.param("request", -> { Http::Permitted })], fails: "Unreachable"),
       refuse: p.operation(
         :task,
         [p.param("request", -> { Http::Call }), p.param("why", -> { Http::Refused })],
         fails: "Unreachable"
       ),
-      answer: p.operation(:task, [p.param("request", -> { Http::Call })], fails: "Unreachable"),
+      answer: p.operation(:task, [p.param("request", -> { Http::Permitted })], fails: "Unreachable"),
       calls: p.operation(:test),
       reply: p.operation(
         :test,
@@ -775,6 +795,7 @@ PROGRAM = Spec::Program.new do |p|
     "cli.out/PretendOut",
     "cli.out",
     state: [p.param("sent", -> { Spec::Type.list(Spec::Type::TEXT) }, optional: true, default: -> { [] })],
+    records: [0],
     arms: {
       line: lambda do |sent, text|
         reply =
@@ -797,11 +818,12 @@ PROGRAM = Spec::Program.new do |p|
       p.param("came", -> { Spec::Type.list(Http::Call) }, optional: true, default: -> { [] }),
       p.param("said", -> { Spec::Type.list(Http::Reply) }, optional: true, default: ->(came) { [] })
     ],
+    records: [0],
     arms: {
       send: lambda do |came, said, request|
         reply =
           begin
-            came = came + [request]
+            came = came + [request.call]
             nil
           end
         [reply, [came, said]]
@@ -867,7 +889,14 @@ PROGRAM = Spec::Program.new do |p|
       "shop.keys" => "keys"
     },
     hidden: p.hidden(
-      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      {
+        "shop.mine" => %w[reply],
+        "shop.order" => %w[reply],
+        "shop.pay" => %w[reply],
+        "shop.place" => %w[note reply],
+        "shop.remark" => %w[note],
+        "shop.who" => %w[reply]
+      },
       world: true
     )
   )
@@ -905,7 +934,14 @@ PROGRAM = Spec::Program.new do |p|
       "shop.keys" => "keys"
     },
     hidden: p.hidden(
-      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      {
+        "shop.mine" => %w[reply],
+        "shop.order" => %w[reply],
+        "shop.pay" => %w[reply],
+        "shop.place" => %w[note reply],
+        "shop.remark" => %w[note],
+        "shop.who" => %w[reply]
+      },
       world: true
     )
   )
@@ -943,7 +979,14 @@ PROGRAM = Spec::Program.new do |p|
       "shop.keys" => "keys"
     },
     hidden: p.hidden(
-      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      {
+        "shop.mine" => %w[reply],
+        "shop.order" => %w[reply],
+        "shop.pay" => %w[reply],
+        "shop.place" => %w[note reply],
+        "shop.remark" => %w[note],
+        "shop.who" => %w[reply]
+      },
       world: true
     )
   )
@@ -981,7 +1024,14 @@ PROGRAM = Spec::Program.new do |p|
       "shop.keys" => "keys"
     },
     hidden: p.hidden(
-      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      {
+        "shop.mine" => %w[reply],
+        "shop.order" => %w[reply],
+        "shop.pay" => %w[reply],
+        "shop.place" => %w[note reply],
+        "shop.remark" => %w[note],
+        "shop.who" => %w[reply]
+      },
       world: true
     )
   )
@@ -995,6 +1045,7 @@ PROGRAM = Spec::Program.new do |p|
     due: "kernel.due",
     set: "kernel.set",
     forget: "kernel.forget",
+    index: "kernel.index",
     crash: nil,
     waits: [],
     falls: [Spec::Schedule::Fall.new(:timer, 0)],

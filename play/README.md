@@ -66,7 +66,7 @@ As of 2026-12-23, a runner of GitHub with 4 cores and no other job on it, headle
 
 Method: [`bun play/scripts/measure.ts`](scripts/measure.ts), one run. 40 edits of one character at the end of the first file, 400 ms apart, for todo 700 ms; the page's own `performance.measure` entries `play:first-answer` and `play:first-broken`, which start in the editor's `input` event. The key press before that event and the paint after the last one are not in it. A machine that is busy takes many times as long.
 
-The interpreter is about 4.5 MB, 1.7 MB gzipped; the page that holds it, with the fonts, is 2.5 MB.
+The interpreter is about 5.6 MB, 2.1 MB gzipped; the page that holds it, with the fonts, is 3 MB.
 
 ## Limits
 

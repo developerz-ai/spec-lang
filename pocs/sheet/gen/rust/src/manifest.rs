@@ -713,6 +713,8 @@ fn data_world(_w: World, d: &Data) -> Option<World> {
 /// The app `apps.rust.SheetRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "SheetRust",
+    executable: "sheet",
+    variables: "SHEET",
     qualified: "apps.rust.SheetRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -987,6 +989,7 @@ pub static APP: App<Machine> = App {
         },
     ],
     hidden: Hidden { world: false, calls: &[] },
+    wanted: &[],
     reads: &[
         Read {
             library: "pipe",
@@ -995,6 +998,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: |_| None,
     answers: None,
     world_data,
     data_world,

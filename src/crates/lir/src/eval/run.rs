@@ -4,19 +4,19 @@
 
 use super::asked::{Asked, Notes, text};
 use super::generate::{Draw, value};
-use super::machine::{Env, Flow, Halt, Halted, Machine};
+use super::machine::{Answering, Env, Flow, Halt, Halted, Machine};
 use super::reach::Around;
 use super::show::{exact, said, show};
 use super::value::{Failure, Value};
 use crate::node::Expected;
 use crate::program::*;
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{LawId, Mentions, TestId};
+use spec_lang_ir::{HandlerId, LawId, Mentions, TestId};
 use spec_lang_syntax::Span;
 use spec_lang_world::parallel::{RunResult, decide};
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Record, Rng, Weight, seed_for};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +64,17 @@ impl CheckOutcome {
 /// Run every check.
 pub fn run_all(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
     with_stack(|| run_checks(Ctx::new(lir, cfg, None)))
+}
+
+/// The same, where a change of what a local is said to own stops when somebody else has it.
+#[cfg(test)]
+pub(crate) fn run_all_owning(lir: &Lir, cfg: Config) -> Vec<CheckOutcome> {
+    with_stack(|| {
+        let mut ctx = Ctx::new(lir, cfg, None);
+        let grown = Rc::new(crate::facts::Grown::of(lir));
+        ctx.base.iter_mut().for_each(|m| m.grown = Some(grown.clone()));
+        run_checks(ctx)
+    })
 }
 
 /// The same, where a last read takes the value out of its local.
@@ -121,6 +132,7 @@ pub(crate) enum Run<'l> {
     /// Every step held: the end world, and what the body returned.
     Pass {
         world: Vec<Value<'l>>,
+        handlers: Answering<'l>,
         value: Value<'l>,
     },
     /// A refusal nothing in the body handled: what a `@cases` row may expect, and a failed run anywhere else.
@@ -274,7 +286,7 @@ impl<'l> Ctx<'l> {
     fn start_of(&mut self, of: Option<TestId>, given: &'l [Given], span: Span) -> Result<Machine<'l>, Run<'l>> {
         let lir = self.lir;
         let mut m = self.machine().map_err(Run::Fail)?;
-        self.installs(&mut m, given, &mut of.into_iter().collect()).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
+        let own = installs(&mut m, given).map_err(|h| Run::Fail(halt_diag(h, lir)))?;
         for g in given {
             match g {
                 Given::Place { place, value } => {
@@ -304,22 +316,21 @@ impl<'l> Ctx<'l> {
                 // Before the rest.
                 Given::Install { .. } => {}
                 Given::Test(test) => {
-                    m.world = self.parent(of, span, *test)?;
+                    let (world, handlers) = self.parent(of, span, *test)?;
+                    self.take_over(&mut m, &handlers, &own, (*test, span))?;
+                    m.world = world;
                     m.around.goes_on = true;
                 }
                 Given::Join { test, takes, call } => {
-                    let end = self.parent(of, span, *test)?;
+                    let (end, handlers) = self.parent(of, span, *test)?;
+                    self.take_over(&mut m, &handlers, &own, (*test, span))?;
                     let mut env = Env::default();
                     for (name, s) in takes {
                         env.push(name, end.get(s.index()).cloned().unwrap_or(Value::Unit));
                     }
                     match m.as_a_rule(&mut env, call) {
                         Ok(_) => {}
-                        Err(Halt::Fail(_)) => {
-                            let name = &lir.test(*test).info.qualified;
-                            let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
-                            return Err(Run::Fail(Diag::error("E-WORLD", span, what)));
-                        }
+                        Err(Halt::Fail(_)) => return Err(self.differs(*test, span)),
                         Err(h) => return Err(Run::Fail(halt_diag(h, lir))),
                     }
                 }
@@ -328,8 +339,26 @@ impl<'l> Ctx<'l> {
         Ok(m)
     }
 
-    /// The end world of a test that a `@given` names: that of the test `of`, or of a law.
-    fn parent(&mut self, of: Option<TestId>, span: Span, parent: TestId) -> Result<Vec<Value<'l>>, Run<'l>> {
+    /// What the handlers were told in the test `of` goes on, but for those of the pretends that the `@given` names.
+    fn take_over(
+        &self,
+        m: &mut Machine<'l>,
+        end: &Answering<'l>,
+        own: &[HandlerId],
+        (of, span): (TestId, Span),
+    ) -> Result<(), Run<'l>> {
+        let began = self.machine().map_err(Run::Fail)?.answering();
+        if m.take_over(end, &began, own) { Ok(()) } else { Err(self.differs(of, span)) }
+    }
+
+    fn differs(&self, test: TestId, span: Span) -> Run<'l> {
+        let name = &self.lir.test(test).info.qualified;
+        let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
+        Run::Fail(Diag::error("E-WORLD", span, what))
+    }
+
+    /// The end of a test that a `@given` names: that of the test `of`, or of a law.
+    fn parent(&mut self, of: Option<TestId>, span: Span, parent: TestId) -> Result<End<'l>, Run<'l>> {
         let lir = self.lir;
         let wrong = |what: &str| Err(Run::Fail(Diag::error("E-TYPE-MISMATCH", span, what)));
         if self.running.contains(&parent) || Some(parent) == of {
@@ -343,7 +372,7 @@ impl<'l> Ctx<'l> {
         self.running.truncate(self.running.len() - usize::from(of.is_some()));
         let name = &lir.test(parent).info.qualified;
         match r {
-            Run::Pass { world, .. } => Ok(world),
+            Run::Pass { world, handlers, .. } => Ok((world, handlers)),
             Run::Blocked(pd) if pd.code == "B-FOREIGN" => {
                 let what = format!("blocked by {name}, which reached a foreign body");
                 let mut d = Diag::new(Severity::Blocked, "B-FOREIGN", what);
@@ -357,29 +386,6 @@ impl<'l> Ctx<'l> {
         }
     }
 
-    /// The pretends that a `@given` leaves: those of the tests it names, then its own in their place, each at its
-    /// starting state.
-    fn installs(&self, m: &mut Machine<'l>, given: &'l [Given], met: &mut BTreeSet<TestId>) -> Halted<'l, ()> {
-        let lir = self.lir;
-        for g in given {
-            if let Given::Test(parent) | Given::Join { test: parent, .. } = g
-                && met.insert(*parent)
-            {
-                self.installs(m, &lir.test(*parent).given, met)?;
-            }
-        }
-        for g in given {
-            if let Given::Install { pretend, args } = g {
-                let mut told = Vec::new();
-                for a in args {
-                    told.push(a.as_ref().map(|e| m.eval(&mut Env::default(), e)).transpose()?);
-                }
-                m.install(&lir.pretends[pretend.index()], told)?;
-            }
-        }
-        Ok(())
-    }
-
     /// One run of a test from its `@given` world, its parameters bound to `args` as a call binds them.
     pub(crate) fn run_test(&mut self, t: TestId, args: Vec<Option<Value<'l>>>) -> Ran<'l> {
         match self.given(t) {
@@ -387,6 +393,22 @@ impl<'l> Ctx<'l> {
             Err(run) => Ran { run, record: None },
         }
     }
+}
+
+/// The states and the handlers of a world in which a test ended.
+type End<'l> = (Vec<Value<'l>>, Answering<'l>);
+
+/// The pretends that a `@given` names, each at its starting state. Gives their handlers.
+fn installs<'l>(m: &mut Machine<'l>, given: &'l [Given]) -> Halted<'l, Vec<HandlerId>> {
+    let mut own = Vec::new();
+    for g in given {
+        let Given::Install { pretend, args } = g else { continue };
+        let told = args.iter().map(|a| a.as_ref().map(|e| m.eval(&mut Env::default(), e)).transpose());
+        let told = told.collect::<Result<_, _>>()?;
+        m.install(*pretend, told)?;
+        own.push(m.lir.pretends[pretend.index()].handler);
+    }
+    Ok(own)
 }
 
 /// [`Ctx::run_test`] in the world `m` is at. Only this run is on the record: `m` has none before and after.
@@ -451,7 +473,7 @@ fn run_body<'l>(m: &mut Machine<'l>, t: TestId, args: Vec<Option<Value<'l>>>) ->
         }
     }
     match m.epilogue(&test.info, &test.result_check, false, &value) {
-        Ok(()) => Run::Pass { world: m.world.clone(), value },
+        Ok(()) => Run::Pass { world: m.world.clone(), handlers: m.answering(), value },
         Err(h) => stopped(h, test.info.span),
     }
 }

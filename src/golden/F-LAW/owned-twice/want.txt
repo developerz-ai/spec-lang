@@ -13,13 +13,7 @@ lint    ok       0 warnings
                reached  let frame1 = main.alloc(); // 0
                call 1   let frame2 = main.alloc(); // 0   <- broke here
                changed  live(main.Frame): [0] -> [0, 0]
-               as a test:
-                 test never_shared_counterexample = {
-                   let frame1 = alloc(); // 0
-                   // the trace starts here
-                   let frame2 = alloc(); // 0
-                   // here the law is broken, which one line of a test cannot say: add an `assert` of what should be so
-                 }
+               no test is written for this yet, though calls and an `assert` could say it: the same seed makes it again
            = trace 0 of 200, seed 1836578451064566571 (base seed 0)
 test    failure  seed 0; 200 traces of up to 40 calls a law
 1 check: 0 passed, 1 failed, 0 blocked

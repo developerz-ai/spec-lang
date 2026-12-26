@@ -1,0 +1,120 @@
+// Lists of more items than fit into one part of what copies share: 128. Whoever writes to a copy, in the middle, at an
+// end or across parts, changes that copy and no other; and every method finds the items in their order.
+
+const sizes: List[Int] = [0, 1, 127, 128, 129, 255, 256, 257, 300];
+
+fn count(n: Int) -> List[Int] = (0..<n).list;
+
+/// The same list, made of its items one by one.
+fn again(xs: List[Int]) -> List[Int] = {
+  var made: List[Int] = [];
+  for x in xs { made.push(x); }
+  return made;
+}
+
+/// `xs` without its item at `at`, by its two ends.
+fn without(xs: List[Int], at: Int) -> List[Int] = xs.take(at) + xs.drop(at + 1);
+
+/// `x` before the item at `at`.
+fn with_one(xs: List[Int], at: Int, x: Int) -> List[Int] = xs.take(at) + [x] + xs.drop(at);
+
+test every_size = {
+  for n in sizes {
+    let xs = count(n);
+    assert xs.size == n;
+    assert again(xs) == xs;
+    assert xs.reversed().reversed() == xs;
+    assert xs.sort(key: x => 0 - x) == xs.reversed();
+    assert xs.sum() * 2 == n * (n - 1);
+    assert xs.fold(0, (sum, x) => sum + x) == xs.sum();
+    assert xs.get(n) == none;
+    assert not xs.contains(n);
+    assert n == 0 or xs[n - 1] == n - 1 and xs.last == n - 1 and xs.contains(n - 1);
+  }
+}
+
+test an_item_goes_and_comes_back = {
+  for n in sizes {
+    for at in [0, 1, 126, 127, 128, 129, 254, 255, 256, 299] {
+      if at < n {
+        let xs = count(n);
+        var ys = xs;
+        ys.remove(at);
+        assert ys == without(xs, at) and ys.size == n - 1;
+        let shorter = ys;
+        ys.insert(at, at);
+        assert ys == xs;
+        ys[at] = -1;
+        assert ys == with_one(shorter, at, x: -1);
+        assert xs == count(n) and shorter == without(xs, at);
+      }
+    }
+  }
+}
+
+test which_comes_first = {
+  let xs = count(300);
+  var ys = xs;
+  ys[299] = 0;
+  assert [xs, ys, xs.take(256)].sort() == [xs.take(256), ys, xs];
+  ys[0] = 1;
+  assert [ys, xs].sort() == [xs, ys];
+  assert [ys, xs, count(128), count(129)].sort() == [count(128), count(129), xs, ys];
+  assert Set(xs, count(300), xs + [], count(256) + (256..<300).list).size == 1;
+}
+
+test cut_and_joined = {
+  let xs = count(300);
+  for n in sizes { assert xs.take(n) + xs.drop(n) == xs; }
+  assert xs.take(1000) == xs and xs.drop(1000) == [];
+  assert xs.zip(xs.reversed()).all(((a, b)) => a + b == 299);
+  assert (xs + xs).distinct() == xs;
+  assert xs.map("{it}").join(",").split(",").size == 300;
+  assert xs.filter(it mod 2 == 0).size == 150;
+  assert xs.find(it > 200) == Some(201) and xs.position(it > 200) == Some(201);
+}
+
+// ---- in a state, where each world keeps what it had ----
+
+state all: List[Int];
+
+rule more(n: 1..=200) = {
+  for _ in 1..=n { all.push(all.size); }
+}
+
+@guard(at < all.size else Missing)
+rule drop_at(at: 0..=400) = {
+  all.remove(at);
+}
+
+@guard(at <= all.size else Missing)
+rule put(at: 0..=400, x: Int) = {
+  all.insert(at, x);
+}
+
+@guard(at < all.size else Missing)
+rule set(at: 0..=400, x: Int) = {
+  all[at] = x;
+}
+
+rule put_and_regret(x: Int) = {
+  all.insert(0, x);
+  fail Regret;
+}
+
+test an_undone_write_leaves_the_list = {
+  more(200);
+  more(100);
+  put_and_regret(7) -> fail Regret;
+  all -> count(300);
+  put(128, 7);
+  all -> with_one(count(300), 128, x: 7);
+  drop_at(128);
+  all -> count(300);
+}
+
+law one_call_changes_one_item(t: Trace[drop_at | put | set]) =
+  t.steps.all(s => (s.after.all.size - s.before.all.size).abs() <= 1);
+
+law what_was_stays(t: Trace[more]) =
+  t.steps.all(s => s.after.all.take(s.before.all.size) == s.before.all);

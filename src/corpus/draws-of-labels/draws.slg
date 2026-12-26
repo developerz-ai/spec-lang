@@ -49,20 +49,23 @@ rule open(by: Text, floor: Int) = {
   door = Open(by, floor: floor);
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn same[T](a: T, b: T) -> Bool = a == b;
+
 test of_texts(@secret a: Text, b: Text, @pii c: Text, @pii @secret d: Text, e: Text) = {
-  assert b == b and e == e;
+  assert same(b, b: b) and same(e, b: e);
 }
 
 test of_numbers(@pii a: Int, b: Int, @secret c: Int, d: 0..=1000000, @pii @secret e: Int) = {
-  assert b == b and d >= 0;
+  assert same(b, b: b) and same(d, b: d);
 }
 
 test of_what_holds_them(u: User, v: User, t: Text, n: Int, us: List[User], @pii p: User, s: Pin) = {
-  assert t == t and n == n;
+  assert same(t, b: t) and same(n, b: n);
 }
 
 test of_constants(c: Contact, d: Door, n: Int, t: Text, e: Door) = {
-  assert owner == owner and house == house and n == n and t == t;
+  assert same(owner, b: owner) and same(house, b: house) and same(n, b: n) and same(t, b: t);
 }
 
 law of_a_user(
@@ -73,10 +76,14 @@ law of_a_user(
   n: Int,
   u: User,
 ) =
-  name == name and n == n and t.states.all(s => s.last == s.last and s.tally == s.tally);
+  same(name, b: name)
+  and same(n, b: n)
+  and t.states.all(s => same(s.last, b: s.last) and same(s.tally, b: s.tally));
 
 law of_a_door(t: Trace[shut | open], n: Int, d: Door, @secret code: Int, @pii who: Int, by: Text) =
-  n == n and by == by and t.states.all(s => s.door == s.door and s.seen == s.seen);
+  same(n, b: n)
+  and same(by, b: by)
+  and t.states.all(s => same(s.door, b: s.door) and same(s.seen, b: s.seen));
 
 law nobody_is_lost(t: Trace[join | visit]) =
   t.steps.all(s => s.before.users.keys.all(k => k in s.after.users));

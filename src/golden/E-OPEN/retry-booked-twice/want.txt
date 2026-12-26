@@ -1,0 +1,10 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-OPEN]: `@retry` does `renewed` again, and the second time `until[who] + 30d` is another: `renewed` may change `until` in between
+    --> <dir>/main.slg:16:3-16:37  in main.renew
+     |
+  16 |   renewed(who, to: until[who] + 30d); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: once for all tries: in the place of this step one rule with `@idempotent(order)` reads `until`, writes what follows and returns that
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `renew` says so, and every report lists it

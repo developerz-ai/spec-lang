@@ -20,6 +20,7 @@ $ ["--help"]
 >   list [--since <date>]
 >   count [--at <url>]...
 >   lengths [--of <time>]...
+>   greet <who> [--host Ana|ANA|bo|cy|dee|eve|fay] [--rooms small|large|élan]...
 
 # case: without a word it says what there is, and is used wrongly
 $ []
@@ -34,6 +35,7 @@ $ []
 !   list [--since <date>]
 !   count [--at <url>]...
 !   lengths [--of <time>]...
+!   greet <who> [--host Ana|ANA|bo|cy|dee|eve|fay] [--rooms small|large|élan]...
 ? 2
 
 # case: a length said in two ways is one
@@ -67,52 +69,52 @@ $ ["open","false","--on","9999-12-31"]
 
 # case: a day that the calendar does not have, or that is written in another way
 $ ["list","--since","2026-02-29"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","2026-13-01"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","2026-00-10"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","2026-04-31"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","0000-12-31"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","10000-01-01"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","2026-2-3"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","26-02-03"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","2026-02-03 "]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since"," 2026-02-03"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","2026/02/03"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","+026-02-03"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","-001-02-03"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since","٢٠٢٦-02-03"]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["list","--since",""]
-! error: --since: not a Date
+! error: --since: not a Date, such as 2026-12-23
 ? 2
 $ ["add","2026-12-26","https://a.example/"]
-! error: <day>: not a Workday
+! error: <day>: not a Workday, such as 2026-12-23
 ? 2
 = absent
 
@@ -120,7 +122,7 @@ $ ["add","2026-12-26","https://a.example/"]
 $ ["open","false","--on","2028-02-29"]
 $ ["open","false","--on","2000-02-29"]
 $ ["open","false","--on","1900-02-29"]
-! error: --on: not a Date
+! error: --on: not a Date, such as 2026-12-23
 ? 2
 
 # case: the day before the first one stops the command, and nothing is written
@@ -146,69 +148,69 @@ $ ["add","2026-12-23","x://h","--lasts","5us"]
 $ ["add","2026-12-23","x://h","--lasts","170141183460469231731687303715884105727ns"]
 > 7: 2026-12-23 h 170141183460469231731687303715884105727ns
 $ ["add","2026-12-23","x://h","--lasts","90"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","1.5h"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","90 s"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","+1h"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","1w"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","1h30min"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","h"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts",""]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","-"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","1S"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","170141183460469231731687303715884105728ns"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 $ ["add","2026-12-23","x://h","--lasts","99999999999999999999999999999999999d"]
-! error: --lasts: not a Time
+! error: --lasts: not a Time, such as 90s
 ? 2
 
 # case: a number may be below zero, and none is beyond an Int
 $ ["add","2026-12-23","x://h"]
 > 1: 2026-12-23 h 1h
 $ ["move","001","+2"]
-! error: <days>: not a Int
+! error: <days>: not a Int, such as 7
 ? 2
 $ ["move","001","-007"]
 $ ["move","1","170141183460469231731687303715884105728"]
-! error: <days>: not a Int
+! error: <days>: not a Int, such as 7
 ? 2
 $ ["move","1","-170141183460469231731687303715884105729"]
-! error: <days>: not a Int
+! error: <days>: not a Int, such as 7
 ? 2
 $ ["move","1","1e3"]
-! error: <days>: not a Int
+! error: <days>: not a Int, such as 7
 ? 2
 $ ["move","1","0x10"]
-! error: <days>: not a Int
+! error: <days>: not a Int, such as 7
 ? 2
 $ ["move","1",""]
-! error: <days>: not a Int
+! error: <days>: not a Int, such as 7
 ? 2
 $ ["move","1","-"]
-! error: <days>: not a Int
+! error: <days>: not a Int, such as 7
 ? 2
 $ ["move","0","1"]
-! error: <no>: not a No
+! error: <no>: not a No, such as 7
 ? 2
 $ ["move","99999999999999999999999999999999999999","1"]
 ! error: NoVisit
@@ -219,10 +221,10 @@ $ ["list"]
 
 # case: yes and no
 $ ["open","yes"]
-! error: <is_early>: not a Bool
+! error: <is_early>: not a Bool: true, false
 ? 2
 $ ["open","True"]
-! error: <is_early>: not a Bool
+! error: <is_early>: not a Bool: true, false
 ? 2
 $ ["open","false"]
 
@@ -230,142 +232,142 @@ $ ["open","false"]
 $ ["count","--at","https://a.example/","--at","http://a.example:8080/","--at","https://a.example:0/","--at","https://u:p@h/","--at","https://:p@h/","--at","https://1.2.3.4/","--at","https://a.b.c.d.e/","--at","https://a..b/","--at","https://-/","--at","https://a!b/","--at","https://[::1]/","--at","https://[::]/","--at","https://[1::]/","--at","https://[1:2:3:4:5:6:7:0]/","--at","https://[1::2:0:0:3:4]/","--at","https://h/a//b","--at","https://h//","--at","https://h/...","--at","https://h/a%zz","--at","https://h/a|b","--at","https://h/[x]","--at","https://h/a:b@c","--at","https://h/?","--at","https://h/#","--at","https://h/?#","--at","https://h/a?b?c#d#e","--at","https://h/a?`","--at","https://h/a#'","--at","file://h/C:","--at","file://h/C:/..x","--at","x://h","--at","x://h/a?'","--at","x://A/","--at","x://a%41/","--at","x://1.2.3/","--at","x://256.1.1.1/","--at","x://xn--a/","--at","a+b.c-d://h/","--at","ftp://h/","--at","wss://h/","--at","https://a.example/","--at","http://a.example:8080/","--at","https://a.example:0/"]
 > 40
 $ ["home","--to",""]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","a.example"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https:/a.example/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.example"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","HTTPS://a.example/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://A.example/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.example:443/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","http://a.example:80/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.example:080/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.example:65536/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.example:/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https:///a"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://u:@h/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://@h/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://u@v@h/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://1.2.3/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://1.2.3.4./"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://256.1.1.1/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://01.2.3.4/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.0x/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.9/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://[::1/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://[1:0:0:2:0:0:0:3]/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://[A::1]/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://[::1.2.3.4]/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/a/../b"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/."]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/%2E%2e"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/a^b"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/a?'"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/a#`"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/a b"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/ä"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://ä.example/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a.xn--b/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://a%41/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/{x}"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","https://h/a\\b"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","file:///tmp"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","file://localhost/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","file://u@h/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","file://h:80/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","file://h/C|/a"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","mailto:a@b.example"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","1x://h/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 $ ["home","--to","X://h/"]
-! error: --to: not a Url
+! error: --to: not a Url, such as https://a.example/
 ? 2
 
 # case: a file is read as strictly as an argument is
@@ -441,3 +443,58 @@ $ ["count"]
 $ ["open","true","--on","0001-01-01"]
 ~ E-CLAIM
 ? 1
+
+# case: a variant is its name, or that in lower case where it is one name only; what is none is told with some that are
+$ ["greet","bo"]
+> Bo by none in Set()
+$ ["greet","bo","--rooms","élan","--rooms","small","--rooms","Élan"]
+> Bo by none in Set(Small, Élan)
+$ ["greet","Bo","--host","dee","--rooms","large","--rooms","Small","--rooms","Large"]
+> Bo by Some(Dee) in Set(Small, Large)
+$ ["greet","Ana"]
+> Ana by none in Set()
+$ ["greet","ANA","--host","Ana"]
+> ANA by Some(Ana) in Set()
+$ ["greet","ana"]
+! error: <who>: not a Guest: Ana, ANA, bo, cy, dee and 2 more
+? 2
+$ ["greet","BO"]
+! error: <who>: not a Guest: Ana, ANA, bo, cy, dee and 2 more
+? 2
+$ ["greet","bo","--host","bo"]
+! error: --host: not a Host: Ana, cy, dee, eve, fay
+? 2
+$ ["greet","bo","--rooms","hall"]
+! error: --rooms: not a Room: small, large, élan
+? 2
+
+# case: a command is of a rule that the app names, in the order in which it does, and not of one that such a rule calls
+$ ["welcome","bo","none","large"]
+! error: unknown command "welcome"
+? 2
+= absent
+
+# case: the log of an app that nobody has used yet begins with the store as the first call finds it, and spec-lang retrace follows it
+& VISITS_LOG=calls.log
+$ ["add","2026-12-23","https://a.example/"]
+> 1: 2026-12-23 a.example 1h
++ {"world":{"version":1,"opened":"2026-01-01","home":null,"visits":[],"closed":[],"seen":[]}}
++ {"rule":"visits.add","args":{"day":"2026-12-23","at":"https://a.example/"},"ok":null,"from":"cbf29ce484222325"}
+$ ["move","1","1"]
++ {"rule":"visits.move","args":{"no":1,"days":1},"ok":null,"from":"54bd6052c51704cb"}
+$ ["move","7","1"]
+! error: NoVisit
+? 1
++ {"rule":"visits.move","args":{"no":7,"days":1},"fails":"NoVisit","from":"8b317b25669b4cc2"}
+$ ["count"]
+> 0
++ {"rule":"visits.count","args":{},"ok":null,"from":"8b317b25669b4cc2"}
+= {"version":1,"opened":"2026-01-01","home":null,"visits":[{"no":1,"day":"2026-12-24","at":"https://a.example/","lasts":"3600000000000"}],"closed":[],"seen":[["https://a.example/","2026-12-23"]]}
+
+# case: a store that an earlier build left goes on, and the file keeps its form
+@ 1766448000000
+< {"version":1,"opened":"2026-12-31","home":"https://[::1]:8080/","visits":[{"no":1,"day":"2026-12-21","at":"https://a.example/x?y=1","lasts":"5400000000000"},{"no":2,"day":"2026-12-24","at":"postgres://db.example:5432","lasts":"-1500000000"}],"closed":["2026-12-24","2026-12-25"],"seen":[["https://a.example/x?y=1","2026-12-23"],["postgres://db.example:5432","2026-12-24"]]}
+$ ["move","1","1"]
+= {"version":1,"opened":"2026-12-31","home":"https://[::1]:8080/","visits":[{"no":1,"day":"2026-12-22","at":"https://a.example/x?y=1","lasts":"5400000000000"},{"no":2,"day":"2026-12-24","at":"postgres://db.example:5432","lasts":"-1500000000"}],"closed":["2026-12-24","2026-12-25"],"seen":[["https://a.example/x?y=1","2026-12-23"],["postgres://db.example:5432","2026-12-24"]]}
+$ ["open","false"]
+= {"version":1,"opened":"2027-01-01","home":"https://[::1]:8080/","visits":[{"no":1,"day":"2026-12-22","at":"https://a.example/x?y=1","lasts":"5400000000000"},{"no":2,"day":"2026-12-24","at":"postgres://db.example:5432","lasts":"-1500000000"}],"closed":["2026-12-24","2026-12-25"],"seen":[["https://a.example/x?y=1","2026-12-23"],["postgres://db.example:5432","2026-12-24"]]}

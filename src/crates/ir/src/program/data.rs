@@ -1,6 +1,6 @@
 //! Types, constants, states and parameters: what a declaration writes about data.
 
-use super::DeclInfo;
+use super::{DeclInfo, LabelSet};
 use crate::expr::Expr;
 use crate::ids::FnId;
 use crate::name::Name;
@@ -82,7 +82,20 @@ pub struct Param {
     /// Evaluated in the declaring module, with earlier parameters in scope.
     pub default: Option<Expr>,
     pub labels: Vec<Label>,
+    /// The labels of its default, which are known once a program is checked: [`Program::labels_of_param`].
+    pub by_default: LabelSet,
+    pub twice: Option<Twice>,
     pub span: Span,
+}
+
+/// What a library says of a parameter of a call to the outside, for whoever makes that call twice (`libs/vocab`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Twice {
+    /// `@known_by`: whoever is asked twice under one value does it once. With a name, that value is the entry of a `Map`
+    /// whose own name has it in it, in capital or in small letters, and a call without one gets a key from the app.
+    KnownBy(Option<String>),
+    /// `@only_asks(Get)`: with this variant of its type, by its number there, the call changes nothing.
+    OnlyAsks(u32),
 }
 
 /// How a parameter takes its argument (card, Machine altitude). The type inside `own T` is [`Param::ty`].

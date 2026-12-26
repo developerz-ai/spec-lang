@@ -26,10 +26,10 @@ impl Fx<'_, '_> {
         let mut out = Vec::new();
         for (i, ((has_default, name), a)) in params.iter().zip(args).enumerate() {
             out.push(match (a, has_default) {
-                (Some(e), false) if lent.get(i).is_some_and(|l| *l) => self.expr(e),
-                (Some(e), false) => self.value(e),
+                (Some(e), false) if lent.get(i).is_some_and(|l| *l) => self.placed(true, |f| f.expr(e)),
+                (Some(e), false) => self.told(e),
                 (Some(e), true) => {
-                    let c = self.value(e);
+                    let c = self.told(e);
                     Code { text: format!("Some({})", c.text), atomic: true, ..c }
                 }
                 (None, true) => Code::lit("None"),
@@ -59,9 +59,18 @@ impl Fx<'_, '_> {
         c
     }
 
+    /// The value where nothing gives a number in it a type, `let t = 13 * 6;`.
+    pub fn untyped(&mut self, e: &Expr) -> Code {
+        let around = std::mem::replace(&mut self.spells_ints, true);
+        let c = self.expr(e);
+        self.spells_ints = around;
+        c
+    }
+
     /// What a refusal of this name with this data is made by.
     pub fn refusal(&mut self, name: &str, args: &[Expr]) -> Code {
-        let items = args.iter().map(|a| self.shown_value(a)).collect();
+        // What stands for each is given its type below.
+        let items = args.iter().map(|a| self.placed(true, |f| f.shown_value(a))).collect();
         let (mut pre, mut items) = self.args(items, false);
         if self.cx.errors.contains(name) {
             let one = |(c, a): (&Code, &Expr)| {
@@ -92,9 +101,27 @@ impl Fx<'_, '_> {
         let around = self.spells_ints;
         self.spells_ints &= is_made_of_parts(&e.kind) || is_of_literals(e);
         self.spells_ints |= compares_literals(e);
-        let c = self.printed(e);
+        // What a type is made of has parts that are told too, and nothing else has.
+        let is_told = self.is_told && (is_made_of_parts(&e.kind) && !matches!(e.kind, ExprKind::Prim { .. }));
+        let c = match (&e.kind, &e.ty) {
+            (ExprKind::None, LTy::Option(t)) if !self.is_told => Code::lit(format!("Opt::<{}>::None", self.ty(t))),
+            _ => self.placed(is_told, |f| f.printed(e)),
+        };
         self.spells_ints = around;
         c
+    }
+
+    /// What `print` gives at a place that says of what type it is, or that does not.
+    pub fn placed<T>(&mut self, is_told: bool, print: impl FnOnce(&mut Self) -> T) -> T {
+        let around = std::mem::replace(&mut self.is_told, is_told);
+        let out = print(self);
+        self.is_told = around;
+        out
+    }
+
+    /// The value for a place that says of what type it is.
+    pub fn told(&mut self, e: &Expr) -> Code {
+        self.placed(true, |f| f.value(e))
     }
 
     fn printed(&mut self, e: &Expr) -> Code {
@@ -146,10 +173,7 @@ impl Fx<'_, '_> {
                 Code::lit(format!("{}::{}", self.cx.type_path(*ty, self.module), self.cx.names.variant(*ty, *tag)))
             }
             ExprKind::Some(x) => {
-                let c = match (&x.kind, &x.ty) {
-                    (ExprKind::None, LTy::Option(t)) => Code::lit(format!("Opt::<{}>::None", self.ty(t))),
-                    _ => self.value(x),
-                };
+                let c = self.value(x);
                 Code { text: format!("Opt::Some({})", c.text), atomic: true, simple: false, ..c }
             }
             ExprKind::None => Code::lit("Opt::None"),
@@ -178,7 +202,7 @@ impl Fx<'_, '_> {
                 if let Some(sent) = self.send(*handler, *op, args) {
                     return sent;
                 }
-                let args = args.iter().map(|a| self.value(a)).collect();
+                let args = args.iter().map(|a| self.told(a)).collect();
                 let p = format!("crate::machine::{}", self.cx.names.op(*handler, *op));
                 self.call(p, true, args)
             }
@@ -190,7 +214,7 @@ impl Fx<'_, '_> {
             ExprKind::Lambda(l) => self.lambda_value(l),
             ExprKind::CallLambda { callee, args } => {
                 let mut items = vec![self.expr(callee)];
-                items.extend(args.iter().map(|a| self.value(a)));
+                items.extend(args.iter().map(|a| self.told(a)));
                 let (pre, items) = self.args(items, true);
                 let tuple = tuple_text(items[1..].iter().map(|c| c.text.clone()).collect());
                 Code {
@@ -458,7 +482,8 @@ impl Fx<'_, '_> {
         }
         let (pre, items) = self.args(items, false);
         if let ("{}", [one]) = (fmt.as_str(), items.as_slice()) {
-            return Code { pre, text: one.taken(), atomic: true, ..Code::default() }.with(&[one]);
+            // `"{x}"` of a Text is `x`: whoever needs it for itself makes the copy.
+            return Code { pre, ..one.clone() };
         }
         // A constant is shown as it is: no `String` is made of it first.
         let arg = |c: &Code| crate::prim::str_literal(&c.text).map_or_else(|| c.receiver(), str::to_string);
@@ -504,7 +529,7 @@ impl Fx<'_, '_> {
         let mut items = Vec::new();
         for a in args {
             match a {
-                Some(e) => items.push(self.value(e)),
+                Some(e) => items.push(self.told(e)),
                 None => {
                     self.cx.unsupported(span, "a field left out that has no default");
                     items.push(Code::lit("()"));
@@ -544,7 +569,7 @@ impl Fx<'_, '_> {
             return self.value(recv);
         }
         let mut items = vec![self.value(recv)];
-        items.extend(changes.iter().map(|(_, x)| self.value(x)));
+        items.extend(changes.iter().map(|(_, x)| self.told(x)));
         let (mut pre, items) = self.args(items, false);
         let any_m = items.iter().any(|c| c.m);
         let t = self.tmp();
@@ -660,7 +685,8 @@ impl Fx<'_, '_> {
 
     fn lambda_body(&mut self, l: &Lambda, own_m: bool, gives_stored: bool) -> String {
         let targets = std::mem::replace(&mut self.targets, vec![Target::Fn]);
-        let saved = (targets, self.has_m, std::mem::replace(&mut self.gives_stored, gives_stored));
+        let saved = (targets, self.has_m, std::mem::replace(&mut self.gives_stored, gives_stored), self.gives_told);
+        self.gives_told = true;
         if own_m {
             self.has_m = true;
         }
@@ -680,7 +706,7 @@ impl Fx<'_, '_> {
             }
             LambdaBody::Block(b) => out.extend(self.fn_body(b, &l.result)),
         }
-        (self.targets, self.has_m, self.gives_stored) = saved;
+        (self.targets, self.has_m, self.gives_stored, self.gives_told) = saved;
         self.lent = lent;
         out.join(" ")
     }
@@ -731,7 +757,7 @@ fn is_made_of_parts(kind: &ExprKind) -> bool {
 }
 
 /// Whether the number is worked out of literals alone, so that nothing in it has a type.
-fn is_of_literals(e: &Expr) -> bool {
+pub fn is_of_literals(e: &Expr) -> bool {
     e.ty == LTy::Int
         && match &e.kind {
             ExprKind::Int(_) => true,

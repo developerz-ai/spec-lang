@@ -8,6 +8,7 @@ use super::scope::{Binding, LookupError};
 use super::theirs::{Ours, called, ours};
 use crate::core::CoreHead;
 use crate::error::IrError;
+use crate::expand::article;
 use crate::expr::*;
 use crate::ids::*;
 use crate::name::Name;
@@ -22,8 +23,6 @@ use spec_lang_syntax::ast::{self, ExprKind as AK};
 /// Core names that are not declarations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Core {
-    True,
-    False,
     None,
     Some,
     Ok,
@@ -36,8 +35,6 @@ pub(crate) enum Core {
 
 fn core(name: &str) -> Option<Core> {
     Some(match name {
-        "true" => Core::True,
-        "false" => Core::False,
         "none" => Core::None,
         "Some" => Core::Some,
         "Ok" => Core::Ok,
@@ -59,6 +56,25 @@ pub(crate) enum Named {
 
 /// Names of a module that an error lists.
 const NAMED: usize = 8;
+
+/// A module that has a name which was written without it.
+pub(super) struct There {
+    alias: String,
+    is_offered: bool,
+}
+
+impl There {
+    /// `Open` where `use orders;` stands: `orders.Open`.
+    pub(super) fn told(self, d: IrError, name: &str, at: Span) -> IrError {
+        let There { alias, is_offered } = self;
+        if is_offered {
+            let says = format!("`{alias}` declares it, and `use {alias};` gives its names behind its own");
+            d.with_edit(at, format!("{alias}.{name}")).with_note(says)
+        } else {
+            d.with_note(format!("`{alias}` declares one that is not `pub`, for itself alone"))
+        }
+    }
+}
 
 impl Lowerer {
     /// `span` is a word that means `to`.
@@ -94,6 +110,10 @@ impl Lowerer {
     /// What `name`, the word at `span`, means in a body.
     pub(crate) fn resolve(&self, cx: &Cx, name: &str, span: Span) -> Result<Named, LookupError> {
         if let Some(local) = cx.local(name, span) {
+            // Where a word binds a local, `bind_local` has refused a name that the module has.
+            if local.is_implicit && self.in_module(cx.module, name, span) != Err(LookupError::Unknown) {
+                return Err(LookupError::Ambiguous);
+            }
             self.record(span, NameTarget::Local(local.bound));
             return Ok(Named::Local);
         }
@@ -174,24 +194,39 @@ impl Lowerer {
         Ok(self.push_local(cx, name, mutable, word))
     }
 
-    /// [`Self::bind_local`] of a name known to be free. Gives what the local is called from here on: the template of a
-    /// kind and a use of it do not see each other's locals, and behind this stage a name in a body is one local.
+    /// [`Self::bind_local`] of a name known to be free. Gives what the local is called behind this stage.
     pub(crate) fn push_local(&self, cx: &mut Cx, name: &str, mutable: bool, word: Span) -> Name {
-        let mut is = Name::new(name);
+        let is = if name == "_" { Name::new(name) } else { cx.told_apart(name, word) };
         if name != "_" {
             self.record(word, NameTarget::Local(word));
-            if cx.locals.iter().any(|l| l.name == name && l.bound.file != word.file) {
-                is = Name::new(&format!("${name}{}", cx.locals.len()));
-            }
         }
-        cx.locals.push(Local { name: name.to_string(), is, mutable, ty: None, bound: word });
+        cx.locals.push(Local { name: name.to_string(), is, mutable, ty: None, bound: word, is_implicit: false });
         is
+    }
+
+    /// The error where `name`, the word at `span`, has a meaning of the language, `says`, and the module gives the name
+    /// to something else: only its author knows which is meant.
+    pub(crate) fn meant_twice(&self, cx: &Cx, name: &str, span: Span, says: &str) -> IrError {
+        let kind = match self.in_module(cx.module, name, span) {
+            Ok(Binding::Decl(d)) => self.prog.kind_of(d),
+            Ok(Binding::Module(_)) => "module",
+            _ => "name",
+        };
+        let what = format!("`{name}` {says}, and {} {kind} is called so", article(kind));
+        IrError::error("E-NAME-SHADOW", span, what).with_note(format!("rename the {kind}"))
     }
 
     /// The error of a name that did not resolve.
     pub(crate) fn unresolved(&self, cx: &Cx, name: &str, span: Span, why: LookupError) -> IrError {
         match why {
             LookupError::Unknown => self.unknown_name(cx, name, span),
+            LookupError::Ambiguous if cx.is_local(name, span) => match name {
+                "it" => self
+                    .meant_twice(cx, name, span, "in an argument is what the call hands it")
+                    .with_note("or name what the call hands it: `x => ...`"),
+                "self" => self.meant_twice(cx, name, span, "in a claim is the value"),
+                _ => self.meant_twice(cx, name, span, "in a `@post` is what the call gives"),
+            },
             LookupError::Ambiguous => {
                 let what = match self.owner.filter(|t| self.prog.member(*t, name).is_some()) {
                     Some(t) => {
@@ -227,7 +262,13 @@ impl Lowerer {
     }
 
     pub(crate) fn unknown_name(&self, cx: &Cx, name: &str, span: Span) -> IrError {
+        if let Some(d) = self.own_module(cx, span) {
+            return d;
+        }
         let mut d = IrError::error("E-NAME-UNKNOWN", span, format!("no `{name}` in scope"));
+        if let Some(there) = self.in_used_module(cx, name, |_| true) {
+            return there.told(d, name, span);
+        }
         if let Some(Ours { word, says }) = ours(name) {
             d = d.with_note(says);
             return if let Some(word) = word { d.with_edit(span, word) } else { d };
@@ -238,6 +279,38 @@ impl Lowerer {
             d = d.with_note(idea.says);
         }
         d
+    }
+
+    /// `locker.put` in the module `locker` itself, whose names stand there alone. `at` is the first word of it, or all of it.
+    pub(super) fn own_module(&self, cx: &Cx, at: Span) -> Option<IrError> {
+        let module = &self.prog.module(cx.module).name;
+        let text = self.prog.sources.get(at.file)?.text.get(at.lo as usize..)?;
+        // `use hop.world;` gives others `world.step`, and somebody may say all of it.
+        let last = module.rsplit('.').next().unwrap_or(module);
+        let is_said = |name: &&str| text.strip_prefix(*name).is_some_and(|rest| rest.starts_with('.'));
+        let said = [module.as_str(), last].into_iter().find(is_said)?;
+        // A state or a local may have the name of its module, and is meant then.
+        let first = said.split('.').next().unwrap_or(said);
+        if !matches!(self.resolve(cx, first, at), Err(LookupError::Unknown)) {
+            return None;
+        }
+        let end = at.lo + u32::try_from(said.len()).ok()?;
+        let word = Span { hi: end, ..at };
+        let what = format!("`{said}` is this module, and inside it a name stands alone");
+        Some(IrError::error("E-NAME-UNKNOWN", word, what).with_edit(Span { hi: end + 1, ..at }, ""))
+    }
+
+    /// The module that `use` binds and that declares `name`, where it is one alone. `is_meant`: what can stand there.
+    pub(super) fn in_used_module(&self, cx: &Cx, name: &str, is_meant: impl Fn(Binding) -> bool) -> Option<There> {
+        let used = self.scopes.imported.get(cx.module.index())?;
+        let mut there = used.iter().filter_map(|(alias, b)| {
+            let Binding::Module(m) = *b else { return None };
+            let b = *self.scopes.own.get(m.index())?.get(name).filter(|b| is_meant(**b))?;
+            let is_theirs = self.prog.module(m).library.is_some();
+            let is_offered = self.is_visible(b);
+            (is_offered || !is_theirs).then(|| There { alias: alias.clone(), is_offered })
+        });
+        there.next().filter(|_| there.next().is_none())
     }
 
     fn nearest_name(&self, cx: &Cx, name: &str) -> Option<String> {
@@ -295,15 +368,8 @@ impl Lowerer {
     /// Tests (named by `@given`) and states (read by tests and laws, written
     /// only by their own rules) need no `pub`; a sum's variants follow their type.
     pub(crate) fn check_visible(&self, b: Binding, span: Span) -> R<()> {
-        let d = match b {
-            Binding::Decl(d @ (DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::Fn(_) | DeclRef::Rule(_))) => d,
-            Binding::Variant(t, _) => DeclRef::Type(t),
-            _ => return Ok(()),
-        };
+        let Some(d) = needs_pub(b).filter(|_| !self.is_visible(b)) else { return Ok(()) };
         let info = self.prog.info(d);
-        if info.is_pub {
-            return Ok(());
-        }
         let owner = &self.prog.module(info.module).name;
         let e = IrError::error("E-NAME-PRIVATE", span, format!("`{}` is not `pub` in {owner}", info.name));
         // A library is not the author's to change.
@@ -317,6 +383,10 @@ impl Lowerer {
             }
             None => e.with_note(inside),
         })
+    }
+
+    fn is_visible(&self, b: Binding) -> bool {
+        needs_pub(b).is_none_or(|d| self.prog.info(d).is_pub)
     }
 
     /// A name or `module.member` that denotes a binding, if `e` is one.
@@ -412,6 +482,15 @@ pub fn nearest<'a, T: AsRef<str> + ?Sized + 'a>(name: &str, candidates: impl Ite
         .map(|c| (slips(c.as_ref(), name), c.as_ref()))
         .filter(|(d, c)| *d <= far && *d < c.len().min(name.len()));
     near.min().map(|(_, c)| c.to_string())
+}
+
+/// What has to be `pub` where another module names it.
+fn needs_pub(b: Binding) -> Option<DeclRef> {
+    match b {
+        Binding::Decl(d @ (DeclRef::Type(_) | DeclRef::Const(_) | DeclRef::Fn(_) | DeclRef::Rule(_))) => Some(d),
+        Binding::Variant(t, _) => Some(DeclRef::Type(t)),
+        _ => None,
+    }
 }
 
 /// How many letters are wrong, missing, too many, or changed places with the next.

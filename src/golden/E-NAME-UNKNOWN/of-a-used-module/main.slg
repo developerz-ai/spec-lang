@@ -1,0 +1,25 @@
+// `use orders;` gives `orders.Open`, and `Open` alone is no name here.
+use orders;
+
+fn text(s: orders.Status) -> Text = match s {
+  Open => "open"; //~ E-NAME-UNKNOWN
+  Paid(at) => "paid {at}";
+  _ => "";
+}
+
+fn is_open(o: orders.Order) -> Bool = o.status == Open; //~ E-NAME-UNKNOWN
+fn is_paid(o: orders.Order) -> Bool = o.status.is(Paid(_)); //~ E-NAME-UNKNOWN
+fn paid() -> orders.Status = Paid(3); //~ E-NAME-UNKNOWN
+fn no_of(o: Order) -> Int = o.no; //~ E-NAME-UNKNOWN
+fn one() -> orders.Order = Order(3); //~ E-NAME-UNKNOWN
+fn all(o: orders.Order) -> Int = total(o); //~ E-NAME-UNKNOWN
+fn room() -> Int = most; //~ E-NAME-UNKNOWN
+fn is_dark(s: orders.Status) -> Bool = s.is(Dark); //~ E-NAME-UNKNOWN
+
+rule more() = {
+  put(3); //~ E-NAME-UNKNOWN
+}
+
+test counts = {
+  count -> 0; //~ E-NAME-UNKNOWN
+}

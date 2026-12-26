@@ -4,7 +4,7 @@
 
 mod support;
 
-use spec_lang_ident::{Index, Moves};
+use spec_lang_ident::{Hash, Index, Moves};
 use spec_lang_ir::{DeclRef, LibPath, Mode, NameTarget, Program, load_sources_with};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{Decl, Tail};
@@ -255,4 +255,17 @@ fn renamed_declarations_change_no_hash_but_that_of_their_text() {
         assert_ne!(old.program(), new.program(), "{name}");
     }
     assert!(checked > 500, "only {checked} declarations");
+}
+
+/// A text is held against a hash without writing the hash.
+#[test]
+fn a_hash_knows_its_own_text() {
+    let [one, two] = [Hash([0x0f; 32]), Hash(std::array::from_fn(|i| u8::try_from(i * 7).unwrap()))];
+    assert!(one.is_written(&one.to_string()) && two.is_written(&two.to_string()));
+    assert!(!one.is_written(&two.to_string()));
+    let text = two.to_string();
+    let last = if text.ends_with('0') { "1" } else { "0" };
+    for wrong in [&text[..62], &text.to_uppercase(), "", &format!("{text}0"), &format!("{}{last}", &text[..63])] {
+        assert!(!two.is_written(wrong), "{wrong}");
+    }
 }

@@ -42,43 +42,43 @@ $ ["weigh","1","--wide","9007199254740993"]
 
 # case: an amount of money says its currency, and no digit has no place
 $ ["add","1","19.90","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","19.90USD","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","19.90 EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","19.901EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","19.EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1",".5EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","+1EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","01EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","1e3EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","1_000EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","1eur","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","1EUR","k","--tip","1.5JPY"]
-! error: --tip: not a Money[JPY]
+! error: --tip: not a Money[JPY], such as 20JPY
 ? 2
 $ ["add","1","1000000000000000000000000000000000000EUR","k"]
-! error: <amount>: not a Money[EUR]
+! error: <amount>: not a Money[EUR], such as 2.50EUR
 ? 2
 $ ["add","1","-0EUR","k"]
 > Id(1): 0.00EUR at 0.19, -
@@ -87,41 +87,41 @@ $ ["add","2","999999999999999999999999999999999999.99EUR","k","--tax","1"]
 
 # case: a decimal has the digits of its type at most, and its claim holds
 $ ["add","1","1EUR","k","--tax","0.195"]
-! error: --tax: not a Share
+! error: --tax: not a Share, such as 0.25
 ? 2
 $ ["add","1","1EUR","k","--tax","1.01"]
-! error: --tax: not a Share
+! error: --tax: not a Share, such as 0.25
 ? 2
 $ ["add","1","1EUR","k","--tax","-0.01"]
-! error: --tax: not a Share
+! error: --tax: not a Share, such as 0.25
 ? 2
 $ ["add","1","1EUR","k","--tax","19%"]
-! error: --tax: not a Share
+! error: --tax: not a Share, such as 0.25
 ? 2
 $ ["add","1","1EUR","k","--tax",""]
-! error: --tax: not a Share
+! error: --tax: not a Share, such as 0.25
 ? 2
 $ ["add","1","1EUR","k","--tax","0"]
 > Id(1): 1.00EUR at 0.00, -
 
 # case: a word has its width, an id is a number, a text has its size
 $ ["weigh","4294967296"]
-! error: <more>: not a u32
+! error: <more>: not a u32: 0 to 4294967295
 ? 2
 $ ["weigh","-1"]
-! error: <more>: not a u32
+! error: <more>: not a u32: 0 to 4294967295
 ? 2
 $ ["weigh","1u32"]
-! error: <more>: not a u32
+! error: <more>: not a u32: 0 to 4294967295
 ? 2
 $ ["weigh","1","--down","128"]
-! error: --down: not a i8
+! error: --down: not a i8: -128 to 127
 ? 2
 $ ["add","x","1EUR","k"]
-! error: <id>: not a Id[Bill]
+! error: <id>: not a Id[Bill], such as 7
 ? 2
 $ ["add","Id(1)","1EUR","k"]
-! error: <id>: not a Id[Bill]
+! error: <id>: not a Id[Bill], such as 7
 ? 2
 $ ["add","1","1EUR","k","--note",""]
 ! error: --note: not a Text[1..=5]
@@ -168,3 +168,10 @@ $ ["list"]
 $ ["list","--of","2"]
 > last Some(Id(2)), Map(0.10 -> 2.50EUR), Set(-1.00EUR, 3.00EUR)
 > Id(2): 1.00EUR Some(3JPY) 1
+
+# case: a store that an earlier build left goes on, and the file keeps its form
+@ 1766448000000
+< {"version":1,"sum":6,"shift":-128,"widest":9007199254740992,"last":12,"bills":[{"id":3,"amount":"-20.00EUR","tax":"0.50","note":"äöüß€","key":"","tip":null},{"id":7,"amount":"19.90EUR","tax":"0.19","note":"-","key":"a \"key\"","tip":"500JPY"},{"id":12,"amount":"0.10EUR","tax":"0.19","note":"-","key":"k","tip":null}],"taken":[["0.19","20.00EUR"],["0.50","-20.00EUR"]],"amounts":["-20.00EUR","0.10EUR","19.90EUR"],"keys":["a \"key\"","","k"]}
+$ ["weigh","1","--down","-1"]
+> 7u32 -1i8 0u64
+= {"version":1,"sum":7,"shift":-1,"widest":0,"last":12,"bills":[{"id":3,"amount":"-20.00EUR","tax":"0.50","note":"äöüß€","key":"","tip":null},{"id":7,"amount":"19.90EUR","tax":"0.19","note":"-","key":"a \"key\"","tip":"500JPY"},{"id":12,"amount":"0.10EUR","tax":"0.19","note":"-","key":"k","tip":null}],"taken":[["0.19","20.00EUR"],["0.50","-20.00EUR"]],"amounts":["-20.00EUR","0.10EUR","19.90EUR"],"keys":["a \"key\"","","k"]}

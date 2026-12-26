@@ -29,7 +29,7 @@ fn a_false_law_gives_a_short_counterexample_as_a_test() {
     let d = law.diag.as_ref().unwrap();
     assert_eq!(d.code, "F-LAW");
     let shortest = "test stays_small_counterexample = {\n  up(5);\n  // the trace starts here\n  assert n < 5;\n}";
-    assert_eq!(d.counterexample.as_ref().unwrap().test, shortest);
+    assert_eq!(d.counterexample.as_ref().unwrap().test.as_deref(), Some(shortest));
     assert!(d.notes.iter().any(|n| n.starts_with("trace 0 of 50, seed ")), "{:?}", d.notes);
 }
 
@@ -38,7 +38,7 @@ fn a_false_law_gives_a_short_counterexample_as_a_test() {
 fn a_premise_in_which_a_law_stops_stays_in_the_test() {
     let p = program(
         "state n: Int = 0;\nrule up(k: Int) = { n = n + 1; }\n@pre(k < 1)\nfn low(k: Int) -> Bool = true;\n\
-         law far(t: Trace[up], u: Url) = t.states.all(w => low(w.n) and url\"http://a.b/\" != u implies true);\n\
+         law far(t: Trace[up], u: Url) = t.states.all(w => low(w.n) and url\"http://a.b/\" != u implies w.n > -1);\n\
          law near(t: Trace[up]) = t.steps.all(s => low(s.after.n) and s.reply.is(Ok(_)) implies true);\n\
          law held(t: Trace[up]) = t.steps.all(s => s.reply.is(Ok(_)) implies s.after.n < 1);",
     );
@@ -47,9 +47,10 @@ fn a_premise_in_which_a_law_stops_stays_in_the_test() {
         let law = r.checks.iter().find(|c| c.name.ends_with(name)).unwrap();
         law.diag.as_ref().unwrap().counterexample.as_ref().unwrap().test.clone()
     };
-    assert!(test("far").contains("assert low(n) and url\"http://a.b/\" != u implies true;"), "{}", test("far"));
-    assert!(test("near").contains("which one line of a test cannot say"), "{}", test("near"));
-    assert!(test("held").contains("assert n < 1;"), "{}", test("held"));
+    let far = test("far").unwrap();
+    assert!(far.contains("assert low(n) and url\"http://a.b/\" != u implies n > -1;"), "{far}");
+    assert_eq!(test("near"), None);
+    assert!(test("held").is_some_and(|test| test.contains("assert n < 1;")), "{:?}", test("held"));
 }
 
 #[test]
@@ -69,7 +70,7 @@ fn a_flag_that_plays_no_part_is_false_in_a_counterexample() {
     );
     let r = run_all(&p, small());
     let d = r.checks[0].diag.as_ref().unwrap();
-    let test = &d.counterexample.as_ref().unwrap().test;
+    let test = d.counterexample.as_ref().unwrap().test.as_ref().unwrap();
     assert!(test.contains("add(false, twice: true);"), "{test}");
 }
 

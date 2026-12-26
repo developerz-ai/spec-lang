@@ -2,7 +2,6 @@
 // declarations and nothing else. The schemas of its types are the compiler's; every language writes the same bytes.
 
 import * as rt from "../../runtime/index.ts";
-import { binOf } from "../cli/shell.ts";
 import { baseOf, quote } from "../cli/store/codec.ts";
 import { answersOf, statusOf } from "./answer.ts";
 import { calledOf, type KeyIn, type Param, type Route, type Routes } from "./routes.ts";
@@ -31,7 +30,7 @@ export function document<W>(app: rt.App<W>, routes: Routes<W>): string {
     ["schemas", answersOf(app).schemas],
     ["securitySchemes", routes.callers.length === 0 ? undefined : writer.security()],
   );
-  const info = object(["title", quote(binOf(app))], ["version", quote("1")]);
+  const info = object(["title", quote(app.executable)], ["version", quote("1")]);
   const doc = object(
     ["openapi", quote("3.1.0")],
     ["info", info],
@@ -132,13 +131,15 @@ class Writer {
   }
 
   private refusal(name: string): string {
-    const { data = [], schema } = this.answers.errors[name] ?? {};
-    const text = name === "BadRequest" ? object(["type", quote("string")]) : undefined;
+    const { data = [], schema, says } = this.answers.errors[name] ?? {};
+    const isBad = name === "BadRequest";
+    const text = object(["type", quote("string")]);
     const properties = object(
       ["error", object(["const", quote(name)])],
       ["data", data.length === 0 ? undefined : schema],
-      ["parameter", text],
-      ["why", text],
+      ["parameter", isBad ? text : undefined],
+      // A sentence that stops is left out, so nobody is promised one.
+      ["why", isBad || says ? text : undefined],
     );
     return object(
       ["type", quote("object")],

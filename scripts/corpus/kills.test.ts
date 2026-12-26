@@ -167,6 +167,20 @@ describe("`serve` that is asked to stop", () => {
       await shell.close();
     }
   });
+  it("is killed when it goes on, and no kill of the judge excuses a call that does", async () => {
+    const shell = shellOf("endless", 'process.on("SIGTERM", () => {});\nsetInterval(() => {}, 1000);');
+    try {
+      const late = { code: 124, err: "it goes on for 0.3 s" };
+      expect(await shell.call([], undefined, [], 300)).toMatchObject(late);
+      expect(await shell.call([], "asked", [], 300)).toMatchObject(late);
+      expect(await shell.call([], 50, [], 5000)).toMatchObject({ code: null });
+      await shell.serve();
+      await Bun.sleep(300);
+      expect(await shell.end("SIGTERM", 300)).toBeNull();
+    } finally {
+      await shell.close();
+    }
+  });
   it("has no place when it ended, or never took one", async () => {
     const [ended, idle] = [shellOf("ended", "process.exit(3);"), shellOf("idle", "setInterval(() => {}, 1000);")];
     try {

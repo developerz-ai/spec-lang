@@ -8,7 +8,7 @@ import { isSystemError } from "../cli/store/system-error.ts";
 import { LAST_MS, Late, waitOf } from "../cli/waits/main.ts";
 import { Sender } from "../cli/waits/sender.ts";
 import { type App, stopOf, Turns } from "../cli/waits/turn.ts";
-import { type Answer, answersOf, type Errors, replied, wrong } from "./answer.ts";
+import { type Answer, replied, type Told, toldOf, wrong } from "./answer.ts";
 import { Desk, STOPPED, type Waiting } from "./desk.ts";
 import { type Asked, note } from "./log.ts";
 import {
@@ -24,7 +24,8 @@ import {
 } from "./request.ts";
 import { type Found, find, type Param, type Route, type Routes, routesOf } from "./routes.ts";
 
-export const SERVE = "serve [--host <address>] [--port <number>]";
+export const SERVE =
+  "serve [--host <address>] [--port <number>]  answers requests, at 127.0.0.1:8080 if it is not told where";
 
 const HOST = "127.0.0.1";
 const PORT = 8080;
@@ -57,7 +58,7 @@ export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: reado
   const { calls } = turns;
   const sender = new Sender(app.path, turns);
   const desk = new Desk(turns, sender);
-  const door = new Door(routesOf(app.manifest), answersOf(app.manifest).errors, desk);
+  const door = new Door(routesOf(app.manifest), toldOf(app.manifest), desk);
   const stop = Promise.withResolvers<void>();
   /** Told to end, it waits so long for the calls to the outside that are out. */
   let end = 0;
@@ -107,8 +108,10 @@ export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: reado
     if (!turn.ok) return storeFailure(turn.error, app.path ?? "");
     left = turn.left;
   }
+  // Whoever comes now is refused, and does not stand in a line that nobody serves.
+  const stopped = server.stop(false);
   sender.finish();
-  await server.stop(false);
+  await stopped;
   return DONE;
 }
 
@@ -174,7 +177,7 @@ export class Door<W extends rt.Machine, V> {
 
   constructor(
     private readonly routes: Routes<W>,
-    private readonly errors: Errors,
+    private readonly told: Told,
     private readonly desk: Desk<W, V>,
   ) {}
 
@@ -240,7 +243,7 @@ export class Door<W extends rt.Machine, V> {
     read();
     if (bytes.length > 0 && !isJson(headers.get("content-type")))
       return wrong(415, "UnsupportedMediaType", { why: quote("a body is Content-Type: application/json") });
-    return this.desk.ask(new Asking(this.routes, one, this.errors, asked, headers, bytes, query));
+    return this.desk.ask(new Asking(this.routes, one, this.told, asked, headers, bytes, query));
   }
 }
 
@@ -259,7 +262,7 @@ class Asking<W extends rt.Machine> implements Waiting<W> {
   constructor(
     private readonly routes: Routes<W>,
     private readonly found: Found<W>,
-    private readonly errors: Errors,
+    private readonly told: Told,
     private readonly asked: Asked<W>,
     private readonly headers: Headers,
     private readonly body: Uint8Array,
@@ -291,13 +294,13 @@ class Asking<W extends rt.Machine> implements Waiting<W> {
     if (asks.kind === "rule") {
       const { rule } = asks;
       const reply = live === undefined ? rt.reply(rule, w, values) : rt.replied(rule, live.call(rule, values));
-      return replied(reply, rule.result, this.errors);
+      return replied(reply, rule.result, this.told);
     }
     const { fn } = asks;
     return replied(
       rt.tryCall(() => fn.call(w, values)),
       fn.result,
-      this.errors,
+      this.told,
     );
   }
 
@@ -322,8 +325,8 @@ class Asking<W extends rt.Machine> implements Waiting<W> {
     const found = whose.kind === "Ok" ? whose.value : rt.none;
     if (found.kind !== "Some") throw new Refused(this.unknown());
     const type = by.type instanceof rt.OptionType ? by.type.of : by.type;
-    // An id says nothing of whoever has it; any other value may be one that nobody writes down.
-    if (type instanceof rt.IdType) this.asked.by = encode(type, found.value, "whole");
+    // An id says nothing of whoever has it, where no label says otherwise; any other value may be one that nobody writes down.
+    if (type instanceof rt.IdType && !this.route.hidesCaller) this.asked.by = encode(type, found.value, "whole");
     return maybe ? found : found.value;
   }
 

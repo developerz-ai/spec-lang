@@ -7,7 +7,9 @@ use spec_lang_verbs::{Overlay, Project, doctor};
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let (root, _) = args.project(0)?;
     let tools = doctor::tools();
-    let loaded = Project::open(&root).and_then(|p| p.load(&Overlay::new()));
+    let project = Project::open(&root);
+    let none = project.as_ref().is_ok_and(Project::is_empty);
+    let loaded = project.and_then(|p| p.load(&Overlay::new()));
     let apps = loaded.as_ref().map(doctor::apps).unwrap_or_default();
     let unmet: Vec<_> = doctor::unmet(&tools, &apps).collect();
     let cannot = !unmet.is_empty() || !(doctor::APPS_RUN || apps.is_empty());
@@ -21,12 +23,14 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         let says = match (&f.version, &f.lacks) {
             (Some(version), None) => format!("ok       {version}"),
             (Some(version), Some(lacks)) => format!("old      {version}; {lacks}"),
+            (None, Some(lacks)) if f.silent => format!("silent   {lacks}"),
             (None, Some(lacks)) => format!("missing  {lacks}"),
             (None, None) => String::new(),
         };
         out += &format!("  {:<6} {:<6} {says}\n", f.target, f.tool);
     }
     match &loaded {
+        Err(_) if none => out += "\nThere is no program here: `spec-lang init` begins one\n",
         Err(stopped) => {
             emit(&out);
             emit("\nThe program here has errors, so what its apps need is not known:\n");

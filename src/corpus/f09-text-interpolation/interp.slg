@@ -109,3 +109,8 @@ test a_nul_is_a_character_beside_a_hole = {
   assert "\u{0}{x}".size == 2 and "{x}\u{0}b".bytes.list == [53, 0, 98];
   assert "\u{0}{x}" != "{x}" and "a\u{0}{x}\u{0}".size == 4;
 }
+
+test a_text_of_one_hole_is_the_text(t: Text) = {
+  assert "{t}".size == t.size;
+  assert "{t}".starts_with(t) and ["{t}"].contains(t);
+}

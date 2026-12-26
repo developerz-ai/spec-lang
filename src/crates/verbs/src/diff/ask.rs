@@ -199,7 +199,7 @@ impl<'p> Duo<'p> {
         }
         its.iter_mut().for_each(|it| it.world.now = case.now);
         match &case.asks {
-            Asks::Call(call) => self.called(its, case.side, call),
+            Asks::Call(call) => self.shapes.leaving_out(|| self.called(its, case.side, call)),
             Asks::Law { law, calls, others } => self.law(case.side, *law, calls, others, its),
         }
     }
@@ -229,7 +229,9 @@ impl<'p> Duo<'p> {
     fn start(&self, case: &Case, world: &World, its: &mut [Interp<'p>; 2]) -> Result<(), Lost> {
         let there = case.side.other();
         let at_first = its.each_ref().map(|it| it.world.clone());
-        let carried = self.shapes.world(case.side, world, &at_first)?;
+        let carry = || self.shapes.world(case.side, world, &at_first);
+        let is_law = matches!(case.asks, Asks::Law { .. });
+        let carried = if is_law { carry() } else { self.shapes.leaving_out(carry) }?;
         for (which, world) in [(case.side, world.clone()), (there, carried)] {
             let p = self.pairs.program(which);
             let it = &mut its[which.i()];
@@ -238,8 +240,8 @@ impl<'p> Duo<'p> {
                     return Err(Lost(format!("a world that has no `{}` of its type", s.info.name)));
                 }
             }
-            let of_a_law = matches!(case.asks, Asks::Law { .. });
-            if !of_a_law && !self.samplers[which.i()].allows(&world, &mut Rng::new(0)).map_err(why)? {
+            let is_any = self.pairs.asks_of_any(is_law);
+            if !is_any && !self.samplers[which.i()].allows(&world, &mut Rng::new(0)).map_err(why)? {
                 return Err(Lost("a law rules the world out".into()));
             }
             it.world = world;
@@ -255,6 +257,40 @@ impl<'p> Duo<'p> {
     pub(super) fn has_place(&self, side: Which, d: DeclRef, i: usize) -> bool {
         let places = self.places[side.i()].get(&d).and_then(|places| places.as_ref().ok());
         places.is_none_or(|places| places.contains(&Some(i)))
+    }
+
+    /// Whether the parameter number `i` of `d`, a declaration of `side`, is written as something else in the other program
+    /// when nobody gives it.
+    pub(super) fn has_another_default(&self, side: Which, d: DeclRef, i: usize) -> bool {
+        let default = |which: Which, d: DeclRef, i: usize| {
+            let p = self.pairs.program(which);
+            Some(p.snippet(drawn_of(p, d)?.get(i)?.default.as_ref()?.span))
+        };
+        let there = || {
+            let places = self.places[side.i()].get(&d)?.as_ref().ok()?;
+            let at = places.iter().position(|place| *place == Some(i))?;
+            default(side.other(), self.pairs.there(side, d)?, at)
+        };
+        default(side, d, i).zip(there()).is_some_and(|(here, there)| here != there)
+    }
+
+    /// Whether the question is a call with a parameter that the other program does not know.
+    pub(super) fn gives_more(&self, case: &Case) -> bool {
+        let Asks::Call(Call { to, args }) = &case.asks else { return false };
+        args.iter().enumerate().any(|(i, x)| x.is_some() && !self.has_place(case.side, *to, i))
+    }
+
+    /// Whether the question is a call in a world, or with a value, that has a state or a field the other program does not
+    /// know.
+    pub(super) fn goes_beyond(&self, case: &Case) -> bool {
+        let Asks::Call(Call { args, .. }) = &case.asks else { return false };
+        let is_known = |world: &World| {
+            let at_first = Which::BOTH.map(|w| self.interp(w).map(|it| it.world.clone()));
+            let [Ok(old), Ok(new)] = at_first else { return true };
+            self.shapes.world(case.side, world, &[old, new]).is_ok()
+        };
+        args.iter().flatten().any(|x| self.shapes.carry(case.side, x).is_err())
+            || case.world.as_ref().is_some_and(|world| !is_known(world))
     }
 
     /// The arguments of a call of `side` as `which` takes them.
@@ -287,6 +323,10 @@ impl<'p> Duo<'p> {
             }
         }
         if gave[0].kind() == gave[1].kind() && gave[0].is_silent() {
+            // Both break a claim of their own there: that is an answer.
+            if gave[0].breaks_a_claim() {
+                return Ok(Asked::Same);
+            }
             return Ok(Asked::Nothing(self.text(Which::New, LabelSet::NONE, &gave[1])));
         }
         // Where one stopped there is no world after the call.
@@ -331,7 +371,7 @@ impl<'p> Duo<'p> {
                 look(&name, labels, its[0].world.states.get(a.index()), its[1].world.states.get(b.index()))?;
             }
         }
-        let owned = |w: Which, ty| Value::list(its[w.i()].world.live.get(&ty).cloned().unwrap_or_default());
+        let owned = |w: Which, ty| Value::List(its[w.i()].world.live.get(&ty).cloned().unwrap_or_default());
         for [a, b] in self.pairs.all().filter(|_| its.iter().any(|it| !it.world.live.is_empty())) {
             if let (DeclRef::Type(a), DeclRef::Type(b)) = (a, b) {
                 let every =

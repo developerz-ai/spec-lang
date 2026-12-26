@@ -76,6 +76,8 @@ Half of the traces are **close**, two of every four: each calls some of the rule
 
 From the law's `@given`: then every trace starts in that world, none is drawn, and the evidence names it, ``200 traces of up to 40 steps from three_servers``, because the law says nothing of any other start. So it narrows no other law, and binds no stored world. Several items mean what they mean on a test. A world on which another state law is false is `E-WORLD`.
 
+A law without one is told nothing by a test, so a handler that answers one way until a test says otherwise answers that in every trace: `http.call` always 200. What a rule does with a refusal, no such law sees. `spec-lang test` says so in a line under a green run, and `@given(ready, http.reply(503))` on a law asks it. A call that `net.drop` lost there is the first of each trace; what is drawn to go wrong comes after it.
+
 Without one, from **any world its types, flows and laws allow**. So `Trace[transfer]` needs no `deposit` to be worth checking. The start is drawn from the modules of the traced rules, under the laws of those modules, and no others. A law is one of a module when its `Trace` names a rule of it, whatever file the law is written in.
 
 A world that calls lead to is reached the way a caller of the program reaches it. A private rule without a trigger that other rules call is called with what they give it, so it leads to no start of its own, unless the law's `Trace` names it.
@@ -88,7 +90,7 @@ A world that calls lead to is reached the way a caller of the program reaches it
 
 **A law speaks of every finite trace.** The empty one is a trace, and so is every prefix of a longer one: `t.steps.size == 40` is false, and `t.steps.first` without a guard has no answer on the trace without steps.
 
-**A law may ask what comes after a trace.** `t.eventually(p)`: some state from here on satisfies `p`; `t.within(d, p)`: one no later than `d`. Here is the step or the state in whose function it is written, else the start, and the state there counts. A trace has a last step, and what it led to may still be on its way. So such a trace gets a fair end: nobody calls any more, no call to the outside is lost, no delivery repeated and the process does not stop; what waits runs, and what falls due happens at its time, until nothing can change. The evidence says that the law rests on it. Only these two see that end; `t.steps` and `t.states` stop with the trace. Where a timer never rests, `eventually` may be neither shown nor ruled out: the law is then blocked, which is not green, and `within` says by when.
+**A law may ask what comes after a trace.** `t.eventually(p)`: some state from here on satisfies `p`; `t.within(d, p)`: one no later than `d`. Here is the step or the state in whose function it is written, else the start, and the state there counts. A trace has a last step, and what it led to may still be on its way. So such a trace gets a fair end: nobody calls any more, no call to the outside is lost, no delivery repeated and the process does not stop; what waits runs, and what falls due happens at its time, until nothing can change. The evidence says that the law rests on it. Only these two see that end; `t.steps` and `t.states` stop with the trace. **`within` asks for a fair clock too**: in the traces of such a law time passes only while nothing waits, as in `clock.advance` of a test. A task that was started, a listener and what a crash left to do have their turn first, so what comes late is late by the program: by its tries, its timers, its deadlines. In the traces of every other law a queue may be behind by any time, and by no `d` would anything be done. Where a timer never rests, `eventually` may be neither shown nor ruled out: the law is then blocked, which is not green, and `within` says by when.
 
 **A law without a trace speaks of values.** `law undo_restores(t: Text, e: Edit) = ...` is a property in one claim: it holds of every value its parameters may have, and it is drawn, shrunk and reported as a `test` with parameters is. It reads no state. One without a parameter says something of constants, and is asked once.
 
@@ -98,7 +100,7 @@ A world that calls lead to is reached the way a caller of the program reaches it
 
 **A false law makes no other pass.** Only a clean `false` of a state law keeps a trace from starting somewhere, and only when no rule outside that law's trace could have led there. A law that stops with an error on a start world is red by itself, at that world, and excludes it for nobody.
 
-**A law that met no case is not one that holds.** When every call of a rule in its trace was refused, the tool goes on with up to four times as many traces, and the report counts them. If that rule is still refused, or no trace met the premise of the claim, the report says so (`E-VACUOUS`) and names the guards that refused, with their counts, and the test from whose end the rule lets a call in, `@given(<test>)`, where the program has one. It is a warning, and red where warnings are denied: nothing was found false, and nothing was asked.
+**A law that met no case is not one that holds.** When every call of a rule in its trace was refused, the tool goes on with up to four times as many traces, and the report counts them. If that rule is still refused, or no trace met the premise of the claim, the report says so (`E-VACUOUS`) and names the guards that refused, with their counts, and the test from whose end the rule lets a call in, `@given(<test>)`, where the program has one. It is a warning, and red where warnings are denied: nothing was found false, and nothing was asked. The same is said of a law that asks about four days when none of its traces lasted that long, which a timer of a minute brings about: a law that starts where a test has let nearly all of that time pass, `@given(<test>)`, sees the rest.
 
 `reached` above names calls that lead from the initial world to the start. When search finds none, the counterexample says so and offers the missing law:
 
@@ -128,7 +130,7 @@ law never_oversold(t: Trace[hold | buy]) = t.steps.all(it.after.sold <= 200);
  "missingLawHolds":"initially, and kept by hold and buy: proven"}
 ```
 
-It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule its trace names, or it is refuted itself, and another law may lean on it only when that trace names every rule that writes what it reads ([30](30-type-rules.md)). So the offer names them all. "None found" is search, not proof.
+It stays red either way: the law is false in a world the program allows. Either a rule can get there, which is a bug, or the module never said it cannot, which is a missing law. A missing law is **not free**: it must hold of the initial world and be kept by every rule its trace names, or it is refuted itself, and another law may lean on it only when that trace names every rule that writes what it reads ([30](30-type-rules.md)). So the offer names them all. "None found" is search, not proof. The offer is tried before it is made: where the red law stays red with it, it is not what is missing, and the report offers nothing.
 
 ## Three things to test
 
@@ -160,7 +162,7 @@ A derived case shows **where** the line is, never that it is right, so `derivedO
 | scenario | does this story go this way? | `@given(world)` then calls with `->` |
 | context | and from there? | `@given(other_test)` |
 | property | for all inputs of these types? | parameters on the test |
-| trace | in every order, with faults? | a `Trace[...]` parameter |
+| trace | in every order, with faults? | a `Trace[...]` parameter of a `law` |
 
 A law is a property or a trace that is part of the interface. One claim is a test oracle, an input generator, a proof obligation and, where asked for, a monitor ([04](04-evidence.md)).
 
@@ -212,7 +214,7 @@ law joined_by_invite(t: Trace[invite | accept | crash]) =
 | Taken | Rule here |
 |---|---|
 | Cucumber: the readable story | the English is **rendered** from the calls, never parsed: `spec-lang story` ([07](07-agent-loop.md)) |
-| RSpec: nested context | `@given(test)` starts from that test's end state, replayed, never shared. A cycle is an error |
+| RSpec: nested context | `@given(test)` starts where that test ended, replayed, never shared. A cycle is an error |
 | RSpec: one fact per expectation | each `->` is reported by itself |
 | property testing: shrinking | on the trace: drop steps, then faults, then values |
 
@@ -221,6 +223,10 @@ If a parent fails, its children report `blocked by ana_accepts`: one cause, one 
 A `@given` world that breaks a law or flow is an error (`E-WORLD`). It sets its own module's state only; another module's world is one of that module's tests, named in `@given(stock.ten_left)`.
 
 The items of one `@given` are put together, left to right. A test gives every module it left other than it began; a state stands on top of a test before it. Two items that leave one module different are `E-WORLD`: neither is overruled without a word.
+
+What a test told the handlers is part of its end: who answers, what they were told and what they hold, and the calls that are still to go wrong. After `test refuses = { http.reply(402); }` every test and law with `@given(refuses)` is answered 402, and after `net.drop(1)` the first call there is lost. Two tests that leave one handler different are `E-WORLD` too. A handler that the `@given` names itself, `@given(refuses, Answers())`, begins anew, whatever the tests before it did.
+
+What a handler has only written down for the test is no part of it: `out.text` and `http.calls` begin empty, so a test asserts what was said and asked in it, and two tests that both print something start a third together. That is told by the declaration of the pretend and by no name. A state of it is such a record when only operations of a test read it, no operation of a test changes it, and what the calls do to it goes well whatever is in it: `push`, `insert`, an entry of a map. One that a test may clear is therefore none: what the test did to it goes on.
 
 The approval rendering of the two scenarios:
 
@@ -287,7 +293,13 @@ A task that a task calls keeps its promises: with a key, tries or a budget that 
 
 Two tasks, rules or tries that start each other again and again would keep a test running for ever. **At most 100,000 turns follow one call of a test**; one more stops the check with `E-RUNTIME`, which names who starts whom. A turn is one delivery to a listener, or one attempt of a run. While a call waits for its run, and during one `tasks.drain()`, each sleep and each deadline that is over is a turn too. What a timer causes is counted from its ring, and in `clock.advance` everything that falls due begins a new count. The number is a choice, and it is about tests alone: an app does one thing after another for as long as it lives, and nobody counts them.
 
-So a step under `@retry` must be safe to repeat. `record` is (an order is captured or not). A rule that is not, and has no `@idempotent`, is `E-OPEN`. Charging a card is safe only if the provider deduplicates: the call carries its key, and the report lists that as `assumed`. `@assume` says it in the author's words.
+A law may ask of every world of its trace, so a trace keeps the world after each of its steps. A trace is bounded by its calls and by its steps: **one that has 2,000 steps gets no further call**, and the law is asked of what is there. That happens to a timer that rings every second beside a time of days. And **what a single call or turn of the clock causes in a trace holds at most 256 MB**. What comes to more hardly ever ends: the check stops with `E-RUNTIME`, which says after which call, who starts whom, and which state grows. What a step holds is counted from the program alone, 8 KB for each and what is new in its world, so it ends at the same step on every machine and with any number of threads. What comes after a trace is no single turn: each thing that falls due there counts by itself, and all of it together is watched until it holds 512 MB. Both numbers are for one trace, and each thread has one. A law that has its answer by then has it; one that has none is blocked, and the report says that this is why.
+
+A run that came to a limit is not run some hundred times more to make it smaller, and no mend is looked for: nearly every one of those runs would come to the limit too.
+
+So a step under `@retry` has to do the same the second time. `record` is (an order is captured or not). A rule that is not, and has no `@idempotent`, is `E-OPEN`. Charging a card is safe only if the provider deduplicates: the call carries its key, and the report lists that as `assumed`. `@assume` says it in the author's words.
+
+The key has to be the same in each try. One of your own is made of the arguments, `"charge-{order}"`; one with `random.token()`, `now()`, `run.attempt` or a state that a rule writes in it may take the money again, and is `E-OPEN`. Without one of your own the call is known by its number among the steps of the try. So it is `E-OPEN` too wherever it cannot be told that the next try does as many steps before it, as in "look for the customer, make them if they are not there, then charge", or that a loop goes over the same items, and where it would ask for something else under the same number, for `due.first` ([023](../decisions/023-a-call-is-known-by-its-number.md)).
 
 ```slg
 use http;
@@ -527,12 +539,15 @@ A test yields an observation: replies plus effects. It is generated for each tar
 - **Small machines are a design argument.** The interpreter's memory has not been weighed. Worlds with much data cost memory, and a model running locally would dwarf all of this.
 - **Fast checks do not make the model faster.** Most of an agent's time is its own turns ([07](07-agent-loop.md)). Instant tests help by allowing more tries per turn and by never queueing agents behind one another; how much is unmeasured.
 - **What is simulated can be wrong.** A real database locks, a real disk lies, a real network stalls. Those bugs wait for the parity stage, which keeps its database, files and browser, and stays slow.
+- **`within` does not see a queue that is behind.** Its traces let time pass only while nothing waits. That a task had to wait an hour for its turn, a law over `t.states` shows, and no law says how long is allowed.
 - **Search grows faster than cores.** Interleavings multiply; twelve cores buy about one more step of depth, not a different class of answer.
 - **Same author, same blind spot.** Law, test and logic can share one missing idea. [08](08-approval-and-anti-cheating.md) raises ambiguity; nothing invents the requirement nobody asked for.
 - Exploring all orders explodes. Traces are bounded, and reported as `bounded(k)` or `sampled`. Starting from every allowed world finds more bugs and more false alarms: expect to write state laws that only describe where a module can be. A private rule that writes a state cannot be named by a law in another file, so such a law is assumed only of its own traces.
 - Working backwards through a hole is a proof search: expect `unknown` beyond small state.
 - A simulated service can be wrong in the same way as the author's idea of it. Assumption coverage counts faults the handlers know; an unimagined fault is not uncovered, it is absent.
 - Handler controls beyond `clock.advance`, `net.drop` and `http.reply` are proposals.
-- Two endless loops are not stopped in useful time by [the 100,000 turns](#testing-a-task) in a printed program. Tasks that start each other with a new `@idempotent` key each time: a printed program, and the evaluator of the LIR, still look through all runs at every turn, so each turn costs more than the one before; how long the whole takes is not measured. And `clock.advance` over a long time with something due every nanosecond: each thing that falls due begins a new count, so a printed program goes on to the end of that time. The interpreter ends both, the first by its count, the second by its budget of steps.
+- One endless loop is not stopped by [the 100,000 turns](#testing-a-task) in a printed program: `clock.advance` over a long time with something due every nanosecond. Each thing that falls due begins a new count, so the program goes on to the end of that time. The interpreter ends it by its budget of steps.
+- A loop without an end over large collections can take long until its budget of steps ends it, for some operations take as many steps over ten thousand items as over ten: comparing, searching, adding up, writing to a list that somebody else holds too. Of 52 such loops, each with one operation over 10,000 items, 24 had no end yet when they were stopped after some 12 s of processor time (measured once, on a busy machine).
+- A printed test is bounded by its turns, not by memory. A list that a loop doubles took 3.0 GB in TypeScript before the test failed, and more than 3 GB in Ruby, where it was ended from outside; the interpreter stops it at ten million items, having held 1.2 GB (measured once; Rust and C++ were not).
 - Generators for tight claims can find no values; that is an error, not a skip.
 - How much test mass this removes is a judgement until the corpus cases are ported.

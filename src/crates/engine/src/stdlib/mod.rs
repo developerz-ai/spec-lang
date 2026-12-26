@@ -67,6 +67,7 @@ impl Interp<'_> {
             v if v.is_measure() => self.measure_prop(v, &name, span)?,
             Value::Bytes(b) => bytes::bytes_prop(b, &name),
             Value::Date(d) => date_prop(*d, &name),
+            Value::Id(n) if name == "text" => Some(Value::text(&n.to_string())),
             Value::Url(t) => self.url_prop(t, &name),
             Value::Group(items) => items.iter().find(|(n, _)| *n == name).map(|(_, x)| x.clone()),
             _ => None,
@@ -103,10 +104,7 @@ impl Interp<'_> {
                 [Some(x)] => Some(Value::Bool(xs.contains(x))),
                 _ => return Err(wrong_args(span, name, "one value")),
             },
-            Value::Set(xs) => {
-                let items: Vec<Value> = xs.iter().cloned().collect();
-                self.seq_method(Seq::Set, &items, name, args, call)?
-            }
+            Value::Set(xs) => self.seq_method(Seq::Set, &xs.iter().cloned().collect(), name, args, call)?,
             Value::Range(_) if name == "fold" => Some(self.fold(self.items(v.clone(), span)?, &args, span)?),
             Value::Range(_) => {
                 let items = self.all_items(v.clone(), span)?;

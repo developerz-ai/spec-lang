@@ -2,8 +2,11 @@ Write .slg files in the one layout.
 
 usage: spec-lang fmt [--check] <path>...
 
+Of a folder its .slg files are written. A Markdown file that is named has its `slg` fences laid out, no more.
+
   --check             only name the files that are laid out otherwise, `slg` fences of .md files too
 
 Examples
   spec-lang fmt .                       every .slg file here and below
+  spec-lang fmt README.md               the programs in it
   spec-lang fmt --check cards.slg

@@ -172,7 +172,7 @@ module Spec
         return if record.nil?
 
         rule(run.began).call([key]) if record.began.equal?(NONE)
-        args = args_of(run, record)
+        args = args_of(record)
         held = catch(:paused) do
           given = on(Strand.at(run, key, [], left)) { catch(:over) { answer { rule(run.task).call(args) } } }
           return [args, given]
@@ -189,14 +189,8 @@ module Spec
         raise Blocked.new("F-BLOCKED", what)
       end
 
-      # A run keeps the arguments of its task as one value.
-      def args_of(run, record)
-        case rule(run.task).params.size
-        when 0 then []
-        when 1 then [record.args]
-        else record.args.to_a
-        end
-      end
+      # A run keeps the arguments of its task as a record of them.
+      def args_of(record) = record.args.to_h.values
 
       # Whether the run ended with this end of an attempt.
       def over(run, key, given, direct)

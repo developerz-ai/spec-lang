@@ -12,11 +12,17 @@ namespace program {
 
 namespace {
 
+// What a run of http.call was given.
+rt::Task::Args http_call_given(const slg_program::kernel::HttpCallArgs& of) {
+  return {rt::Dyn{of.url},    rt::Dyn{of.method}, rt::Dyn{of.body}, rt::Dyn{of.headers},
+          rt::Dyn{of.bearer}, rt::Dyn{of.keys},   rt::Dyn{of.sign}, rt::Dyn{of.inside}};
+}
+
 // The runs of http.call.
-const rt::TaskOf<&Kernel::http_call_runs, slg_program::kernel::http_call_start, slg_program::kernel::http_call_began,
-                 slg_program::kernel::http_call_note, slg_program::kernel::http_call_well,
-                 slg_program::kernel::http_call_failed, slg_program::http::call, nullptr, nullptr, nullptr, nullptr,
-                 nullptr, slg_program::kernel::http_call_said>
+const rt::TaskOf<&Kernel::http_call_runs, http_call_given, slg_program::kernel::http_call_start,
+                 slg_program::kernel::http_call_began, slg_program::kernel::http_call_note,
+                 slg_program::kernel::http_call_well, slg_program::kernel::http_call_failed, slg_program::http::call,
+                 nullptr, nullptr, nullptr, nullptr, nullptr, slg_program::kernel::http_call_said>
     http_call{program::rule::http_call, {}};
 
 }  // namespace

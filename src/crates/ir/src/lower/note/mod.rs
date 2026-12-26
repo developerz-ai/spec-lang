@@ -27,7 +27,7 @@ use crate::error::IrError;
 use crate::expand::article;
 use crate::ids::{DeclRef, ModuleId, NoteId};
 use crate::lower::reserved::reserved;
-use crate::native::{ExpandOp, Native};
+use crate::native::{CheckOp, ExpandOp, Native};
 use crate::program::{Assume, Meaning, NoteUse};
 use args::{Takes, text_of};
 use spec_lang_syntax::Span;
@@ -153,6 +153,8 @@ impl Lowerer {
                     });
                 }
             };
+            let is_of_a_call = word.is_some_and(|n| self.twice_of(n).is_some());
+            let kind = if is_of_a_call && kind == "parameter" { "param" } else { kind };
             if !places.contains(&"*") && !places.contains(&kind) {
                 let what = format!("`@{name}` does not belong on {} `{kind}`", article(kind));
                 let places = places.join(", ");
@@ -170,6 +172,7 @@ impl Lowerer {
                 (None, note) => note.is_some_and(|n| match self.prog.note(n).meaning {
                     Meaning::Data | Meaning::Template => true,
                     Meaning::Native(Native::Expand(ExpandOp::Repeats)) => kind == "note",
+                    Meaning::Native(Native::Check(CheckOp::CallKey | CheckOp::CallAsks)) => kind == "param",
                     // Asked when a use is opened: a note without children is none.
                     Meaning::Native(Native::Expand(ExpandOp::Requires)) => {
                         at.decl.is_some_and(|d| matches!(d.tail, ast::Tail::Children(_)))

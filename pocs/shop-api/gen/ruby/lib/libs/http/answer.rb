@@ -57,12 +57,14 @@ module Libs
         own ? [own, name] : OWN.fetch(name, [409, name])
       end
 
-      def refused(failure, errors)
+      # `why`: the sentence that the program has for it, if any.
+      def refused(failure, errors, why)
         status, said = status_of(failure.name, errors)
         fields = said == failure.name ? errors.dig(said, :data).to_a : []
         members = fields.zip(failure.data).map { |(name, type), value| "#{quote(name)}:#{json(type.call, value)}" }
-        data = members.empty? ? {} : { "data" => "{#{members.join(",")}}" }
-        wrong(status, said, data, status == 503 ? AGAIN : {})
+        more = members.empty? ? {} : { "data" => "{#{members.join(",")}}" }
+        more["why"] = quote(why) if why
+        wrong(status, said, more, status == 503 ? AGAIN : {})
       end
 
       # The store took nothing, so nothing was done.

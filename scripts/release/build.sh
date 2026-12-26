@@ -22,7 +22,7 @@ features=
 file=spec-lang
 [[ $target != *windows* ]] || file=spec-lang.exe
 built=${CARGO_TARGET_DIR:-src/target}/$target/release/$file
-if [[ $target == *linux* ]] && ldd "$built" 2>/dev/null | grep -q '=>'; then
+if [[ $target == *linux* ]] && ldd "$built" 2>/dev/null | grep '=>' > /dev/null; then
   echo "error: $built needs libraries of the system it runs on" >&2
   exit 1
 fi

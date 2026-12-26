@@ -105,7 +105,7 @@ pub(super) fn decode(p: &Program, ty: &Ty, json: &Json) -> Result<Value, String>
             }
             _ => option(p, Some(decode(p, &of, json)?)),
         },
-        Ty::List(of) => Value::List(Rc::new(items()?.iter().map(|x| decode(p, &of, x)).collect::<Result<_, _>>()?)),
+        Ty::List(of) => Value::List(items()?.iter().map(|x| decode(p, &of, x)).collect::<Result<_, _>>()?),
         Ty::Set(of) => {
             let all: BTreeSet<Value> = items()?.iter().map(|x| decode(p, &of, x)).collect::<Result<_, _>>()?;
             Value::Set(Rc::new(all))

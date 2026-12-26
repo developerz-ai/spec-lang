@@ -1,2 +1,4 @@
 ends.a_loop	fail	E-RUNTIME
 ends.a_recursion	fail	E-RUNTIME
+ends.a_last_call	fail	E-RUNTIME
+ends.last_calls_in_turn	fail	E-RUNTIME

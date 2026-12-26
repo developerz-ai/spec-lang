@@ -8,7 +8,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 
 1. A cell `find(p: T -> Bool) -> Option[T]` is `pub fn find(...) -> Option[T];` inside its type. Call it on a value: `xs.find(it > 3)`.
 2. **No parentheses in the signature, none in the call**: `xs.size`, but `xs.reversed()`.
-3. Names belong to types, so `Text.size` and `List.size` are two functions, not an overload. `min(a, b)` is an error whose edit is `a.min(b)`. The only free names are `now`, `try_call`, `all`, `race`, `timeout` and, in `@post`, `old`. A `use`d name wins over a core one.
+3. Names belong to types, so `Text.size` and `List.size` are two functions, not an overload. `min(a, b)` is an error whose edit is `a.min(b)`. The only free names are `now`, `try_call`, `all`, `race`, `timeout` and, in `@post`, `old`. A `use`d name wins over a core one, and so does one of the module and a local: a core name is nobody's to reserve, and a later one breaks no program that has the name already.
 4. Everything is pure unless a row gives an effect. Pure names never change their receiver.
 5. **Three verbs change a place**: `push`, `insert`, `remove`. Each is a statement on a `var`, `state` or `mut` place, returns nothing, and has the effect `place.write`. A library's own word may answer: `Wal.push(..)` of [`storage`](../../libs/storage/README.md) says how many entries there are then. Machine altitude adds `store`, `replace_if` and `write`, under the same rule.
 6. **Fails** is the complete list. A dash means total.
@@ -271,7 +271,7 @@ The first matching arm wins. Arms must cover every value; an arm that can never 
 | `steps: List[Step]` | - | `event reply at before after`; refused calls too, with `before == after` |
 | `states: List[World]` | - | the start, then after each step |
 | `eventually(p: World -> Bool) -> Bool` | - | some state from here on, the one here included, up to the [fair end](06-logic-and-tests.md#where-a-trace-starts) of the trace |
-| `within(d: Time, p: World -> Bool) -> Bool` | - | the same, no later than `d` |
+| `within(d: Time, p: World -> Bool) -> Bool` | - | the same, no later than `d`; time passes in the trace only while nothing waits |
 
 `reply` is a `Result`. "Here" is the step or state being visited when the call is inside `t.steps` or `t.states`, otherwise the start. In a `fn`, and for something made of the steps (`t.steps.map(..)`, an index), nothing says which it is, and the two are refused. `world.name` is a `state`; an `Atomic` field reads as its plain value.
 
@@ -280,7 +280,7 @@ The first matching arm wins. Arms must cover every value; an arm that can never 
 | Signature | Fails | Means |
 |---|---|---|
 | `fresh() -> Id[T]` | - | on `Id`; effect `random.read`; never repeats |
-| `text: Text` | - | **new**; stable printed form |
+| `text: Text` | - | the bare number, `"7"`, for whoever outside is told it; `"{id}"` is the id as a program writes it, `"Id(7)"` |
 
 `Id(1)` builds one in tests. The order of fresh ids is not part of the meaning: the interpreter permutes it by seed, so a test that leans on it fails under another seed.
 

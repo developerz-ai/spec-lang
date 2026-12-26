@@ -1,6 +1,6 @@
 //! Writes to a place: a state or a `var`, or a part of one.
 
-use super::{Encoder, Flow, R, Since, Sv, lost};
+use super::{Encoder, FLOW_WRITES, Flow, R, Since, Sv, lost};
 use crate::claim::{End, Kind};
 use crate::term::{Coll, Terms};
 use spec_lang_lir::node::{Expr, Place, PlaceRoot, PlaceStep};
@@ -178,7 +178,7 @@ impl<'l> Encoder<'l> {
         span: Span,
     ) -> R<()> {
         if matches!(place.root, PlaceRoot::State(_)) && !self.lir.flows.is_empty() {
-            return lost(span, "a write that a `flow` may forbid");
+            return lost(span, FLOW_WRITES);
         }
         let name = name_of(self, place);
         let of = match &place.root {

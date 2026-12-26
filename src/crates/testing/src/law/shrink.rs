@@ -7,11 +7,11 @@ use super::verdict::{Break, How, judge};
 use super::{Law, Others, never_allowed};
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
-use crate::trace::{Choice, Next, Start, TraceRun, Turn};
+use crate::trace::{Choice, Next, Part, Start, TraceRun, Turn};
 use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::{Event, Value};
-use spec_lang_ir::{Mode, Ty};
+use spec_lang_ir::{DeclRef, Mode, RuleId, Ty};
 use spec_lang_world::Rng;
 use std::rc::Rc;
 
@@ -27,8 +27,9 @@ pub(super) fn shrink(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: &Others, 
 }
 
 /// The smallest run found that stops with the same error at the same place as `run`, which `d` stopped.
-pub(super) fn shrink_stopped(ctx: &Ctx<'_>, law: &Law<'_>, run: TraceRun, d: Diag) -> (TraceRun, Diag) {
+pub(super) fn shrink_stopped(ctx: &Ctx<'_>, law: &Law<'_>, mut run: TraceRun, d: Diag) -> (TraceRun, Diag) {
     let (others, broke) = (Others::new(), Break { at: run.steps.len(), how: How::Stopped(d.clone()) });
+    run.lets_go();
     let (best, begins) = (Runs::One(run), begins(ctx));
     let mut s = Shrinker { ctx, law, others: &others, begins, best, broke, stops: true, budget: BUDGET };
     s.shrink();
@@ -94,13 +95,31 @@ impl Script {
 
 impl Shrinker<'_, '_, '_> {
     fn shrink(&mut self) {
+        if self.broke.how.is_at_a_limit() {
+            self.what_stopped_alone();
+            return;
+        }
         while self.budget > 0 {
-            let smaller =
-                [self.fewer_faults(), self.drop_calls(), self.join(), self.shrink_start(), self.shrink_arguments()];
+            let smaller = [
+                self.fewer_faults(),
+                self.drop_calls(),
+                self.join(),
+                self.pass_on(),
+                self.shrink_start(),
+                self.shrink_arguments(),
+            ];
             if !smaller.contains(&true) {
                 break;
             }
         }
+    }
+
+    /// Every run of it goes to the limit again, so one is tried and no more: what stopped, with nothing before it.
+    fn what_stopped_alone(&mut self) {
+        let mut script = self.script();
+        script.prefix.clear();
+        script.turns.drain(..script.turns.len() - usize::from(self.stops));
+        self.keep(&script);
     }
 
     /// What makes the best case so far, with what stops it.
@@ -113,12 +132,13 @@ impl Shrinker<'_, '_, '_> {
 
     /// Makes this case and keeps it when it stops as the one before does.
     fn keep_stopped(&mut self, script: &Script) -> bool {
-        let Ok(run) = script.as_far_as_it_goes(self.ctx, self.law) else { return false };
+        let Ok(mut run) = script.as_far_as_it_goes(self.ctx, self.law) else { return false };
         let (Some(d), How::Stopped(before)) = (&run.stopped, &self.broke.how) else { return false };
         if (d.code, d.span) != (before.code, before.span) || run.halted.is_none() {
             return false;
         }
         self.broke.how = How::Stopped(d.clone());
+        run.lets_go();
         self.best = Runs::One(run);
         true
     }
@@ -188,6 +208,47 @@ impl Shrinker<'_, '_, '_> {
             });
         }
         changed
+    }
+
+    /// What a rule of another module calls, in its place: where the entry of an app only passes on to a rule, that one is what
+    /// the law is about. All of them, else one alone.
+    fn pass_on(&mut self) -> bool {
+        let Runs::One(run) = &self.best else { return false };
+        let (p, home) = (self.ctx.prog, self.law.decl.info.module);
+        let is_named = |r: RuleId| p.name_in(home, DeclRef::Rule(r)).is_some();
+        let mut called = run.before.choices().iter().chain(run.after.choices()).filter_map(|c| c.call()?.rule());
+        if self.stops || called.all(is_named) {
+            return false;
+        }
+        let Some(heard) = run.listened(self.ctx, &self.law.moves) else { return false };
+        let moves = &self.law.moves;
+        let is_drawn = |c: &Choice| {
+            c.call().and_then(|e| e.rule()).is_none_or(|r| moves.calls.contains(&r) || moves.prefix.contains(&r))
+        };
+        // Each choice, whether it leads to the start, and what can stand for it.
+        let of = |part: &Part, leads: bool| -> Vec<(bool, Choice, Vec<Choice>)> {
+            let choices = part.choices().iter().cloned().zip(part.passed_on(is_named));
+            choices.map(|(choice, calls)| (leads, choice, calls)).collect()
+        };
+        let all = [of(&heard.before, true), of(&heard.after, false)].concat();
+        let is_other = |(_, choice, calls): &(bool, Choice, Vec<Choice>)| {
+            calls[..] != [choice.clone()] && calls.iter().all(is_drawn)
+        };
+        let others: Vec<usize> = (0..).zip(&all).filter(|(_, x)| is_other(x)).map(|(i, _)| i).collect();
+        let alone = others.iter().map(|i| vec![*i]).filter(|_| others.len() > 1);
+        let picks: Vec<Vec<usize>> =
+            std::iter::once(others.clone()).filter(|all| !all.is_empty()).chain(alone).collect();
+        picks.into_iter().any(|pick| {
+            let made = |leads: bool| {
+                let here = all.iter().enumerate().filter(move |(_, x)| x.0 == leads);
+                here.flat_map(
+                    |(i, (_, choice, calls))| if pick.contains(&i) { calls.clone() } else { vec![choice.clone()] },
+                )
+            };
+            let turns = made(false).map(|c| Turn { first: Some(c), second: None }).collect();
+            let script = Script { prefix: made(true).collect(), turns, ..self.script() };
+            self.spend() && self.keep(&script)
+        })
     }
 
     /// A smaller start world, when it was drawn, that is still lawful. A state that can be as the program begins is so:

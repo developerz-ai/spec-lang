@@ -112,9 +112,9 @@ impl Interp<'_> {
                 }
             }
             (BinOp::Add, Value::List(x), Value::List(y)) => {
-                let mut v = (**x).clone();
-                v.extend(y.iter().cloned());
-                Ok(Value::list(v))
+                let mut all = x.clone();
+                all.extend(y.iter().cloned());
+                Ok(Value::List(all))
             }
             (BinOp::Add, Value::Bytes(x), Value::Bytes(y)) => Ok(Value::Bytes([&**x, &**y].concat().into())),
             (BinOp::Add, Value::Set(x), Value::Set(y)) => Ok(Value::Set(Rc::new(x.union(y).cloned().collect()))),

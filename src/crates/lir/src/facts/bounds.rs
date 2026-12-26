@@ -237,9 +237,11 @@ impl Bounds<'_, '_> {
         known
     }
 
+    /// The defaults first: they are worked out before any argument is checked, so what a parameter is declared as holds
+    /// in none of them.
     fn params(&mut self, params: &mut [Param]) {
+        params.iter_mut().filter_map(|p| p.default.as_mut()).for_each(|e| drop(self.known(e)));
         for p in params {
-            p.default.iter_mut().for_each(|e| drop(self.known(e)));
             let known = declared(self.types, &p.check);
             self.set(Key::Local(p.name.clone()), known);
         }

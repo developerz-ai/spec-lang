@@ -21,7 +21,7 @@ use std::process::ExitCode;
 
 pub fn main<P: Program>(manifest: &'static Manifest<P>, waits: &'static Waits<P>) -> ExitCode {
     let own = [
-        Own { name: "openapi", usage: "openapi", run: document },
+        Own { name: "openapi", usage: "openapi  prints what can be asked of it, as an OpenAPI document", run: document },
         Own { name: "serve", usage: serve::USAGE, run: serve::serve },
     ];
     main_of(manifest, waits, &own)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The toolchain's tests: bin/test [crate] [nextest argument]..., as in `bin/test engine timer`. No crate: all of them.
+# The toolchain's tests: bin/test [crate] [filter] [nextest argument]..., as in `bin/test engine timer`: those with `timer` in
+# their name. `bin/test cli golden`: those of the file tests/golden.rs too. No crate: all of them.
 set -euo pipefail
 # shellcheck source=scripts/lib/help.sh
 source "$(dirname "$0")/../scripts/lib/help.sh"
@@ -8,6 +9,12 @@ cd "$(dirname "$0")/../src"
 scope=(--workspace)
 if [ $# -gt 0 ] && [ -f "crates/$1/Cargo.toml" ]; then
   scope=(-p "$(sed -n 's/^name = "\(.*\)"/\1/p' "crates/$1/Cargo.toml" | head -1)")
+  crate=$1
   shift
+  # nextest looks for a word in the names of tests alone: with that of a file it would build for minutes and run none.
+  if [ -f "crates/$crate/tests/${1:-}.rs" ] || [ -f "crates/$crate/tests/${1:-}/main.rs" ]; then
+    scope+=(-E "binary(=$1) + test($1)")
+    shift
+  fi
 fi
 exec cargo nextest run "${scope[@]}" "$@"

@@ -2,6 +2,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::contract::Counterexample as Shown;
 use spec_lang_ir::load_sources;
 use spec_lang_testing::report::Evidence;
 use spec_lang_testing::{CheckResult, Config, Status, run_all};
@@ -21,12 +22,17 @@ fn law(text: &str, config: Config) -> CheckResult {
     all(text, config).into_iter().find(|c| c.name == "m.law_").unwrap()
 }
 
+/// The run that breaks a law as calls, with an `assert` where that says what the law asks.
+fn written(c: Shown) -> String {
+    c.test.or(c.calls).unwrap()
+}
+
 /// The test that shows what breaks `m.law_`, and what is said of it.
 fn broken(text: &str) -> (String, String) {
     let found = law(text, only_planned());
     assert_eq!(found.status, Status::Fail, "{found:?}");
     let diag = found.diag.unwrap();
-    (diag.counterexample.unwrap().test, diag.notes.join("\n"))
+    (written(diag.counterexample.unwrap()), diag.notes.join("\n"))
 }
 
 fn planned(c: &CheckResult) -> u32 {

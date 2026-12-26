@@ -1,0 +1,51 @@
+[
+  {
+    "name": "a number is given twice",
+    "file": "todo/board.slg",
+    "from": "  next_no = no + 1;",
+    "to": "  next_no = no;",
+    "checks": ["todo.laws.numbers_below_next"]
+  },
+  {
+    "name": "the next number is how many there are",
+    "file": "todo/board.slg",
+    "from": "  next_no = no + 1;",
+    "to": "  next_no = tasks.size + 1;",
+    "checks": ["todo.laws.next_only_grows"]
+  },
+  {
+    "name": "`rename` gives every task the title",
+    "file": "todo/board.slg",
+    "from": "@uses(tasks[no].write, out.write)\n@guard(no in tasks else NoTask)\npub rule rename(no: TaskNo, title: Title) = {\n  tasks[no].title = title;\n",
+    "to": "@uses(tasks.write, out.write)\n@guard(no in tasks else NoTask)\npub rule rename(no: TaskNo, title: Title) = {\n  for t in tasks.values { tasks[t.no].title = title; }\n",
+    "checks": ["todo.laws.others_untouched"]
+  },
+  {
+    "name": "`clear` removes every task",
+    "file": "todo/board.slg",
+    "from": "  let gone = tasks.values.filter(it.status == Done);",
+    "to": "  let gone = tasks.values;",
+    "checks": ["todo.laws.clear_keeps_every_open_task"]
+  },
+  {
+    "name": "`stats` clears what is done",
+    "file": "todo/board.slg",
+    "from": "@uses(tasks.read, out.write)\npub rule stats() = {\n",
+    "to": "@uses(tasks.write, out.write)\npub rule stats() = {\n  for t in tasks.values.filter(it.status == Done) { tasks.remove(t.no); }\n",
+    "checks": ["todo.laws.reads_change_nothing"]
+  },
+  {
+    "name": "a task says another number than it stands under",
+    "file": "todo/board.slg",
+    "from": "Task(no, title: title,",
+    "to": "Task(no + 1, title: title,",
+    "checks": ["todo.laws.stored_under_its_number"]
+  },
+  {
+    "name": "a number that is not there is removed",
+    "file": "todo/board.slg",
+    "from": "@guard(no in tasks else NoTask)\npub rule remove(",
+    "to": "pub rule remove(",
+    "checks": ["todo.tests.scenarios.unknown_numbers_are_refused"]
+  }
+]

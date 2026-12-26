@@ -23,8 +23,9 @@ use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ERR_TAG, LabelSet, LawId, Mentions};
 use spec_lang_world::draw::SETS;
+use spec_lang_world::kept::watched_enough;
 use spec_lang_world::parallel::{RunResult, Tally, decide};
-use spec_lang_world::{Record, Rng, Weight, seed_for};
+use spec_lang_world::{Config, Record, Rng, Weight, seed_for};
 use std::rc::Rc;
 
 /// Tries to draw one lawful start world.
@@ -189,7 +190,7 @@ fn of_values(ctx: &Ctx<'_>, l: LawId) -> Ended {
                     seed_for(cfg.seed, &law.info.qualified, u64::from(run))
                 )),
             How::Stopped(d) => d,
-            How::Open => undecided(law),
+            How::Open => undecided(cfg, law, false),
         });
         let mut record = Record::default();
         with(lir, law, &args, &mut record);
@@ -277,7 +278,10 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
             ),
             Some((_, How::Stopped(d))) => Some(d),
             // Of a trace that stopped nothing more is known.
-            _ => runs.all().find_map(|run| run.stopped.clone()).or_else(|| open.then(|| undecided(law))),
+            _ => runs
+                .all()
+                .find_map(|run| run.stopped.clone())
+                .or_else(|| open.then(|| undecided(ctx.cfg, law, runs.all().any(|run| run.tail.full)))),
         };
         let mut asked = ctx.notes.take();
         for step in runs.all().flat_map(|run| &run.steps).filter(|s| law.traced.contains(&s.event.rule)) {
@@ -314,11 +318,14 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
 }
 
 /// Of a trace after which something goes on for ever: what the law asks for may still come.
-fn undecided(law: &Law) -> Diag {
+/// `is_full`: nobody looked any further, for it holds too much.
+fn undecided(cfg: Config, law: &Law, is_full: bool) -> Diag {
     let what = format!("what law {} asks of the time after a trace is neither shown nor ruled out", law.info.name);
-    Diag::new(Severity::Failure, "F-BLOCKED", what)
-        .with_span(law.body.span)
-        .with_note("things went on falling due after it for as long as anybody looks, and something may still change")
+    let d = Diag::new(Severity::Failure, "F-BLOCKED", what).with_span(law.body.span);
+    if is_full {
+        return watched_enough(cfg.kept).into_iter().fold(d, Diag::with_note);
+    }
+    d.with_note("things went on falling due after it for as long as anybody looks, and something may still change")
 }
 
 /// What was seen: of each run every call and what it gave, and the world after the last; each set of the law's other

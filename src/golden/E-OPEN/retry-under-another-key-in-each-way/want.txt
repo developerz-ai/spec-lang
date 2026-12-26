@@ -1,0 +1,276 @@
+parse   ok       4 files
+check   error    28 errors
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:44:53-44:81  in main.drawn_in_place
+     |
+  44 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{random.token()}")); //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete this
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `drawn_in_place` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `drawn_in_place` says so, and every report lists it
+  error[E-OPEN]: the next try has another key, so whoever is asked does it again: the time of `now()` has moved on
+    --> <dir>/main.slg:45:53-45:72  in main.drawn_in_place
+     |
+  45 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{now()}"));          //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: it is asked before `drawn_in_place` is started, and given to it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> "order-{n}-{now()}")`
+     = `run.due` of `use jobs;` is when the run was started, in each try
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `drawn_in_place` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `drawn_in_place` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `Id.fresh()` is drawn again
+    --> <dir>/main.slg:47:53-47:69  in main.drawn_in_place
+     |
+  47 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{id}"));                //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> "order-{n}-{id}")`
+     = `Id.fresh()` stands at <dir>/main.slg:46:22
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `drawn_in_place` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `drawn_in_place` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `run.attempt` counts the tries
+    --> <dir>/main.slg:48:53-48:78  in main.drawn_in_place
+     |
+  48 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{run.attempt}"));       //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: no key: the app gives the call one that is the same in each try: delete this
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `drawn_in_place` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `drawn_in_place` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.int(1..=9)` is drawn again
+    --> <dir>/main.slg:49:53-49:84  in main.drawn_in_place
+     |
+  49 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{random.int(1..=9)}")); //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete this
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `drawn_in_place` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `drawn_in_place` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:54:53-54:71  in main.by_another_name
+     |
+  54 |   http.call(SHOP, headers: Map("idempotency-key" -> "{random.token()}"));   //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("idempotency-key" -> "{random.token()}")`
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_another_name` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_another_name` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:55:55-55:73  in main.by_another_name
+     |
+  55 |   http.call(SHOP, headers: Map("X-Idempotency-Key" -> "{random.token()}")); //~ E-OPEN
+     |                                                       ^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_another_name` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_another_name` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:56:40-56:58  in main.by_another_name
+     |
+  56 |   http.call(SHOP, headers: Map(NAME -> "{random.token()}"));                //~ E-OPEN
+     |                                        ^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_another_name` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_another_name` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:57:50-57:64  in main.by_another_name
+     |
+  57 |   http.call(SHOP, keys: Map("Idempotency-Key" -> random.token()));          //~ E-OPEN
+     |                                                  ^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, keys: Map("Idempotency-Key" -> random.token())`
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_another_name` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_another_name` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:62:13-62:41  in main.on_the_way
+     |
+  62 |   let key = "order-{n}-{random.token()}"; //~ E-OPEN
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> key)` at 63:17
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `on_the_way` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `on_the_way` says so, and every report lists it
+  error[E-OPEN]: the next try has another key, so whoever is asked does it again: the time of `now()` has moved on
+    --> <dir>/main.slg:64:38-64:63  in main.on_the_way
+     |
+  64 |   let all = Map("Idempotency-Key" -> named(n, part: "{now()}")); //~ E-OPEN
+     |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: it is asked before `on_the_way` is started, and given to it
+     = `run.due` of `use jobs;` is when the run was started, in each try
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `on_the_way` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `on_the_way` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:66:28-66:52  in main.on_the_way
+     |
+  66 |   http.call(SHOP, headers: head("{random.token()}")); //~ E-OPEN
+     |                            ^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `on_the_way` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `on_the_way` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:68:53-68:65  in main.on_the_way
+     |
+  68 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{code}")); //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> "{n}-{code}")`
+     = `random.token()` stands at <dir>/main.slg:17:29
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `on_the_way` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `on_the_way` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:70:53-70:62  in main.on_the_way
+     |
+  70 |   http.call(SHOP, headers: Map("Idempotency-Key" -> made.code)); //~ E-OPEN
+     |                                                     ^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> made.code)`
+     = `random.token()` stands at <dir>/main.slg:18:39
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `on_the_way` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `on_the_way` says so, and every report lists it
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:72:29-72:47  in main.on_the_way
+     |
+  72 |   more["Idempotency-Key"] = "{random.token()}"; //~ E-OPEN
+     |                             ^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `on_the_way` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `on_the_way` says so, and every report lists it
+  error[E-OPEN]: the next try has another key, so whoever is asked does it again: the time of `now()` has moved on
+    --> <dir>/main.slg:79:53-79:64  in main.as_a_day
+     |
+  79 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{day}")); //~ E-OPEN
+     |                                                     ^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: it is asked before `as_a_day` is started, and given to it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> "{n}-{day}")`
+     = `now()` stands at <dir>/main.slg:78:13
+     = `run.due` of `use jobs;` is when the run was started, in each try
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `as_a_day` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `as_a_day` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `random.token()` is drawn again
+    --> <dir>/main.slg:84:13-84:54  in main.in_one_way
+     |
+  84 |   let key = if vip then "{n}" else "{random.token()}"; //~ E-OPEN
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> key)` at 85:17
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `in_one_way` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `in_one_way` says so, and every report lists it
+  error[E-OPEN]: each of 3 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:90:43-90:65  in main.pays
+     |
+  90 |   payments.charge(ana, amount: 5USD, key: "{n}-{random.token()}"); //~ E-OPEN
+     |                                           ^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `pays` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `pays` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `mark` may change `orders` in between
+    --> <dir>/main.slg:99:53-99:67  in main.after_a_mark
+     |
+  99 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{status}")); //~ E-OPEN
+     |                                                     ^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: `orders` is read before `after_a_mark` is started, and what it says given to it
+     = `orders` stands at <dir>/main.slg:97:16
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `after_a_mark` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `after_a_mark` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `one_more` may change `count` in between
+    --> <dir>/main.slg:106:53-106:67  in main.after_a_count
+      |
+  106 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{before}")); //~ E-OPEN
+      |                                                     ^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: `count` is read before `after_a_count` is started, and what it says given to it
+     = `count` stands at <dir>/main.slg:104:16
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `after_a_count` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `after_a_count` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `keep` may change `keys` in between
+    --> <dir>/main.slg:112:53-112:60  in main.kept_and_read
+      |
+  112 |   http.call(SHOP, headers: Map("Idempotency-Key" -> keys[n])); //~ E-OPEN
+      |                                                     ^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: `keys` is read before `kept_and_read` is started, and what it says given to it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `kept_and_read` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `kept_and_read` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `mark` may change `orders` in between
+    --> <dir>/main.slg:117:65-117:89  in main.marked_when_refused
+      |
+  117 |   let reply = http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{orders[n].status}")); //~ E-OPEN
+      |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: `orders` is read before `marked_when_refused` is started, and what it says given to it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `marked_when_refused` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `marked_when_refused` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `random.token()` is drawn again
+    --> <dir>/main.slg:127:13-130:4  in main.kept
+      |
+  127 |   let key = match keys.get(n) { //~ E-OPEN
+      |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `kept` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `kept` says so, and every report lists it
+  error[E-OPEN]: `@retry` does `keep` again, and the second time `key` is another: `keep` may change `keys` in between
+    --> <dir>/main.slg:131:3-131:20  in main.kept
+      |
+  131 |   keep(n, key: key); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^
+     = option: once for all tries: in the place of this step one rule with `@idempotent(run)`, given `run.key`, reads `keys`, writes what follows and returns that
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `kept` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `mark` may change `orders` in between
+    --> <dir>/main.slg:137:53-137:67  in main.of_a_record
+      |
+  137 |   http.call(SHOP, headers: Map("Idempotency-Key" -> orders[n].code)); //~ E-OPEN
+      |                                                     ^^^^^^^^^^^^^^
+     = option: a key of the arguments, the same in each try
+     = option: `orders` is read before `of_a_record` is started, and what it says given to it
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `of_a_record` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `of_a_record` says so, and every report lists it
+  error[E-OPEN]: a start of `by_when_it_was_due` after a failure may have another key, so whoever is asked may do it again: `run.due` is another where `by_when_it_was_due` is started again after a failure
+    --> <dir>/main.slg:143:53-143:68  in main.by_when_it_was_due
+      |
+  143 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{run.due}")); //~ E-OPEN
+      |                                                     ^^^^^^^^^^^^^^^
+     = option: a rule with `@idempotent(n)` asks for the time and returns it: that reply is kept, the same in each try and each start
+     = option: a key of the arguments, the same in each try
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `n`
+     = is it right each time? `@assume("why that is right")` on `by_when_it_was_due` says so, and every report lists it
+  error[E-OPEN]: each of 2 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:155:53-155:56  in main.outer
+      |
+  155 |   http.call(SHOP, headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
+      |                                                     ^^^
+     = option: a key of the arguments, the same in each try
+     = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> key)`
+     = `random.token()` stands at <dir>/main.slg:160:15
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `outer` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `outer` says so, and every report lists it
+  error[E-OPEN]: a start of `started_again` after a failure has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:172:53-172:71  in main.started_again
+      |
+  172 |   http.call(SHOP, headers: Map("Idempotency-Key" -> "{random.token()}")); //~ E-OPEN
+      |                                                     ^^^^^^^^^^^^^^^^^^
+     = option: a rule for this alone with `@idempotent(n)` draws it and returns it: that reply is kept, the same in each try and each start
+     = option: a key of the arguments, the same in each try
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> "{random.token()}")`
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `n`
+     = is it right each time? `@assume("why that is right")` on `started_again` says so, and every report lists it

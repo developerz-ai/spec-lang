@@ -9,6 +9,10 @@ use super::{Failure, Int, R};
 #[derive(Debug)]
 pub struct App<P: Program> {
     pub name: &'static str,
+    /// The file that somebody starts: `book-shelf`.
+    pub executable: &'static str,
+    /// What the names of its environment variables begin with: `BOOK_SHELF`.
+    pub variables: &'static str,
     pub qualified: &'static str,
     pub module: &'static str,
     pub target: Option<&'static str>,
@@ -27,8 +31,13 @@ pub struct App<P: Program> {
     /// The states it stores between its runs, in world order.
     pub states: &'static [State],
     pub hidden: Hidden,
+    /// Of a rule that somebody calls by words, by its whole name: what is said of a wrong one for a parameter, and of the right
+    /// ones, `("price", "Price, such as 2.50EUR")`.
+    pub wanted: &'static [(&'static str, &'static [(&'static str, &'static str)])],
     /// Operations of handlers read as values (`out.text`).
     pub reads: &'static [Read<P>],
+    /// What the program has for whoever is refused so, made of the data of the error; none where it has nothing to say.
+    pub sentence: fn(&Failure) -> Option<String>,
     /// For a library that answers whoever asks from outside.
     pub answers: Option<&'static Answers>,
     /// Those states of a world as data; and a world with them from data, `None` when the data is not of their types.
@@ -41,8 +50,15 @@ pub struct App<P: Program> {
 pub struct Hidden {
     /// A state that it stores.
     pub world: bool,
-    /// Of a rule, by its whole name: the parameters, and `reply` for what it gives.
+    /// Of a rule or a `fn`, by its whole name: the parameters, and `reply` for what it gives.
     pub calls: &'static [(&'static str, &'static [&'static str])],
+}
+
+impl Hidden {
+    /// What of this declaration has a label.
+    pub fn of(&self, qualified: &str) -> &'static [&'static str] {
+        self.calls.iter().find(|(called, _)| *called == qualified).map_or(&[][..], |(_, names)| names)
+    }
 }
 
 /// A note or trigger: `@bin("todo")`, `cli("add")`, `tick(60Hz)`.
@@ -119,6 +135,8 @@ pub struct ErrorInfo {
     /// What `fail` gives it, in order, and the schema of an object with that.
     pub fields: &'static [(&'static str, &'static Ty)],
     pub schema: &'static str,
+    /// `App::sentence` may have one for it.
+    pub says: bool,
     /// The values of a failure of this name, `None` for one of another error.
     pub data: fn(&Failure) -> Option<Vec<Data>>,
 }

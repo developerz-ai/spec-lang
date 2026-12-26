@@ -22,6 +22,9 @@ impl Lowerer {
     /// Every clause of the `@access` of a state.
     pub(crate) fn grants_of(&self, s: StateId, m: ModuleId, decl: &ast::Decl) -> R<Vec<RowGrant>> {
         let mut out: Vec<RowGrant> = Vec::new();
+        if self.prog.holds_unknown(&self.prog.state(s).ty) {
+            return Ok(out);
+        }
         for clause in clauses(&decl.notes, "access") {
             let Some(row) = self.prog.row_of(&self.prog.state(s).ty) else {
                 return Err(wrong(clause.span, "only rows have an `@access`: records, each under a key of a `Map`"));

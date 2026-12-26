@@ -51,6 +51,22 @@ app TodoRust(rules: [
 
 Not written anywhere in `src/`: argument parsing, `--help`, exit codes, the JSON store, file locking, atomic writes, the store's strict reader. The [`cli` vocabulary](docs/cli-vocabulary.md) derives them; the [contract](docs/contract.md) fixes their bytes.
 
+## What its laws see
+
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law but `refusal_changes_nothing` ([why](mistakes/unplanted.json)), a line or two of `src/` that are changed. `bin/check planted` makes one at a time in a copy of the program, and every check beside it has to turn red. On seeds 0 to 9 each did.
+
+| Planted mistake | Seen by |
+|---|---|
+| a number is given twice | `numbers_below_next` |
+| the next number is how many there are | `next_only_grows` |
+| `rename` gives every task the title | `others_untouched` |
+| `clear` removes every task | `clear_keeps_every_open_task` |
+| `stats` clears what is done | `reads_change_nothing` |
+| a task says another number than it stands under | `stored_under_its_number` |
+| a number that is not there is removed | `scenarios.unknown_numbers_are_refused` |
+
+Nothing in `src/` can break `refusal_changes_nothing`: the language takes back what a refused rule has written.
+
 ## Written by hand
 
 The same rule in two of the four; [Ruby](out/ruby/lib/todo/board/done.rb) and [C++](out/cpp/src/board/done_reopen.cpp) have it too:

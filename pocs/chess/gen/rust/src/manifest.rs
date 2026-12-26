@@ -320,6 +320,8 @@ fn data_world(_w: World, d: &Data) -> Option<World> {
 /// The app `apps.rust.ChessRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "ChessRust",
+    executable: "chess",
+    variables: "CHESS",
     qualified: "apps.rust.ChessRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -813,6 +815,15 @@ pub static APP: App<Machine> = App {
         },
     ],
     hidden: Hidden { world: false, calls: &[] },
+    wanted: &[
+        ("chess.table.new", &[("from", "Text")]),
+        ("chess.table.moves_of", &[("from", "Text")]),
+        ("chess.table.play", &[("move", "Text")]),
+        ("chess.table.answer", &[("depth", "Depth: 1 to 6")]),
+        ("chess.table.claim", &[("before", "Text")]),
+        ("chess.table.count", &[("depth", "Int: 0 to 9"), ("from", "Text")]),
+        ("chess.table.best", &[("depth", "Depth: 1 to 6"), ("from", "Text")]),
+    ],
     reads: &[
         Read {
             library: "cli",
@@ -821,6 +832,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: |_| None,
     answers: None,
     world_data,
     data_world,

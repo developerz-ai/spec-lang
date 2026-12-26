@@ -9,18 +9,58 @@ export const POLL_MS = Number(process.env.GH_POLL_MS ?? 30_000);
 const ANSWER_MS = 60_000;
 
 // Without `env` Bun gives a child the environment it was started with, not what this process has set since: GH_REPO.
-const spawn = (args: string[]) =>
-  Bun.spawnSync(["gh", ...args], { cwd: ROOT, env: process.env, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: ANSWER_MS });
+const how = () => ({ cwd: ROOT, env: process.env, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: ANSWER_MS }) as const;
+
+/** GitHub gave no answer, or none that helps: what was asked for, and what it said. */
+export class NoAnswer extends Error {
+  /** It knows no such thing, or not yet: not all of its machines hear of a new one at once. */
+  get isMissing(): boolean {
+    return /HTTP 404/.test(this.message);
+  }
+}
+
+/** What a question is about: the path of `gh api`, and of another command its first two words. */
+const subject = (args: string[]): string =>
+  (args[0] === "api" && args.find((a) => /^(repos|orgs)\//.test(a))) || `gh ${args.slice(0, 2).join(" ")}`;
+const wrong = (args: string[], isLate: boolean, err: string): NoAnswer =>
+  new NoAnswer(`${subject(args)}: ${isLate ? `timed out after ${ANSWER_MS / 1000} s` : err.trim().replace(/^gh: /, "")}`);
 
 export function gh(...args: string[]): string {
-  const r = spawn(args);
-  const why = r.exitedDueToTimeout ? `timed out after ${ANSWER_MS / 1000} s` : r.stderr.toString().trim();
-  if (r.exitCode !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${why}`);
+  const r = Bun.spawnSync(["gh", ...args], how());
+  if (r.exitCode !== 0) throw wrong(args, r.exitedDueToTimeout === true, r.stderr.toString());
   return r.stdout.toString();
 }
 
-/** `waits`: for the next hour's questions where this hour's are used up. The queue, which can do without GitHub, does not. */
-export const patience = { waits: true };
+/** The same, and meanwhile this process hears a signal: whoever waits asks one question after the other. */
+async function run(args: string[]): Promise<{ out: string; err: string; code: number; isLate: boolean }> {
+  const child = Bun.spawn(["gh", ...args], how());
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  return { out, err, code, isLate: child.signalCode !== null };
+}
+
+async function answered(args: string[]): Promise<string> {
+  const { out, err, code, isLate } = await run(args);
+  if (code !== 0) throw wrong(args, isLate, err);
+  return out;
+}
+
+/** This hour's questions are used up. `until`: when there are new ones, where GitHub says so. */
+export class Spent extends Error {
+  constructor(readonly until?: number) {
+    super(
+      `GitHub's limit of questions for this login is used up${until === undefined ? "" : ` until ${new Date(until).toTimeString().slice(0, 8)}`}`,
+    );
+  }
+}
+
+/** What is done until there are new questions; the queue, which can do without GitHub, does otherwise. */
+export const patience = {
+  wait: async (spent: Spent): Promise<void> => {
+    const until = spent.until ?? Date.now() + 2 * POLL_MS;
+    console.error(`${new Spent(until).message}: waiting`);
+    await Bun.sleep(until - Date.now());
+  },
+};
 
 /**
  * Asks GitHub. The questions of an hour are counted for everybody who has this login. Where they are used up, that is no
@@ -29,15 +69,12 @@ export const patience = { waits: true };
 export async function ask(...args: string[]): Promise<string> {
   for (;;) {
     try {
-      return gh(...args);
+      return await answered(args);
     } catch (e) {
       const { message } = e as Error;
-      if (!/rate limit/i.test(message) || !patience.waits) throw e;
+      if (!/rate limit/i.test(message)) throw e;
       // Too many at once is another limit, which has no end to ask for.
-      const until = Math.max(/secondary/i.test(message) ? 0 : renewed(args), Date.now() + 2 * POLL_MS);
-      const clock = new Date(until).toTimeString().slice(0, 8);
-      console.error(`GitHub's limit of questions for this login is used up: waiting until ${clock}`);
-      await Bun.sleep(until - Date.now());
+      await patience.wait(new Spent(/secondary/i.test(message) ? undefined : await renewed(args)));
     }
   }
 }
@@ -46,21 +83,25 @@ export async function ask(...args: string[]): Promise<string> {
  * When the limit that a question counts against begins anew. A refusal says so in its headers; `gh api rate_limit` has
  * been seen to name thousands of questions that were left while each was refused.
  */
-function renewed(args: string[]): number {
+async function renewed(args: string[]): Promise<number | undefined> {
   // `gh pr` and `gh repo` ask by GraphQL, which is counted apart.
-  const isRest = args[0] === "api" && args[1] !== "graphql";
-  const answer = spawn(["api", "-i", ...(isRest ? ["repos/{owner}/{repo}"] : ["graphql", "-f", "query={viewer{login}}"])]).stdout;
-  const says = (header: string) => new RegExp(`^x-ratelimit-${header}: (\\d+)`, "im").exec(answer.toString())?.[1];
-  return says("remaining") === "0" ? Number(says("reset")) * 1000 : 0;
+  const isRest = args[0] === "run" || (args[0] === "api" && args[1] !== "graphql");
+  const { out } = await run(["api", "-i", ...(isRest ? ["repos/{owner}/{repo}"] : ["graphql", "-f", "query={viewer{login}}"])]);
+  const says = (header: string) => new RegExp(`^x-ratelimit-${header}: (\\d+)`, "im").exec(out)?.[1];
+  // Some seconds later: at that very moment it has been seen to refuse still.
+  return says("remaining") === "0" ? Math.max(Number(says("reset")) * 1000 + POLL_MS / 6, Date.now() + 2 * POLL_MS) : undefined;
 }
 
 /** What a runner says last of every job. */
 const WHOLE = "Cleaning up orphan processes";
 
-/** The job's own log. For some seconds after a job has ended GitHub has only the beginning of it. */
+/** The job's own log. For some seconds after a job has ended GitHub has none of it, or only the beginning. */
 export async function jobLog(job: number | string, wait = 3000): Promise<string> {
   for (let left = 10; ; left--) {
-    const log = await ask("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`);
+    const log = await ask("api", "--allow-escape-sequences", `repos/{owner}/{repo}/actions/jobs/${job}/logs`).catch((e) => {
+      if (left === 0 || !(e instanceof NoAnswer && e.isMissing)) throw e;
+      return "";
+    });
     if (left === 0 || log.includes(WHOLE)) return log;
     await Bun.sleep(wait);
   }

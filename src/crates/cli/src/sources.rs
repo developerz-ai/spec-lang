@@ -1,6 +1,7 @@
 //! Finding the texts `parse` checks: `.slg` files whole, `.md` files by fence.
 
 use spec_lang_syntax::fence::slg_fences;
+use spec_lang_wire::shown;
 use std::path::{Path, PathBuf};
 
 /// One text to parse: where it came from and its first line number.
@@ -31,7 +32,7 @@ pub fn collect(paths: &[&str]) -> Result<Vec<Source>, String> {
             continue;
         }
         let text = read(&f)?;
-        let name = f.display().to_string();
+        let name = shown(&f);
         if ext == "slg" {
             out.push(Source { path: name, text, first_line: 1 });
         } else {
@@ -45,7 +46,7 @@ pub fn collect(paths: &[&str]) -> Result<Vec<Source>, String> {
 
 /// A text file with `\r\n` read as `\n`, as Python's text mode reads it.
 pub fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map(|t| t.replace("\r\n", "\n")).map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::read_to_string(path).map(|t| t.replace("\r\n", "\n")).map_err(|e| format!("{}: {e}", shown(path)))
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {

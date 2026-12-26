@@ -45,9 +45,9 @@ Answer unknown(const std::vector<Caller>& callers) {
 
 }  // namespace
 
-Asking::Asking(const Routes& routes, const rt::meta::Answers& answers, const Route& route,
+Asking::Asking(const Routes& routes, const rt::meta::App& app, const Route& route,
                std::optional<std::pair<const Caller*, std::string>> key, Sent sent)
-    : routes_(routes), answers_(answers), route_(route), key_(std::move(key)), sent_(std::move(sent)) {}
+    : routes_(routes), app_(app), route_(route), key_(std::move(key)), sent_(std::move(sent)) {}
 
 void Asking::make(Held& held) {
   by_.clear();
@@ -57,7 +57,7 @@ void Asking::make(Held& held) {
   } catch (const Refused& refused) {
     answer = refused.answer;
   } catch (const rt::Failure& failure) {
-    answer = refused(failure, answers_);
+    answer = refused(failure, app_);
   }
   done_ = Done{.answer = std::move(answer), .by = by_};
 }
@@ -88,8 +88,8 @@ rt::Data Asking::caller(Held& held, const Type& type) {
   }
   if (whose.is_none()) throw Refused{unknown(routes_.callers)};
   const Type& of = may_lack ? (*type.args.at(0))() : type;
-  // An id says nothing of whoever has it; any other value may be one that nobody writes down.
-  if (of.wanted.starts_with("Id[")) cli::encode(by_, of, whose.some(), cli::Digits::all);
+  // An id says nothing of whoever has it, where no label says otherwise; any other value may be one that nobody writes down.
+  if (of.wanted.starts_with("Id[") && !route_.hides_caller) cli::encode(by_, of, whose.some(), cli::Digits::all);
   return may_lack ? whose : whose.some();
 }
 
@@ -103,18 +103,6 @@ void Desk::ask(std::unique_ptr<Asking> asking) {
     asking->forget();
   }
   waiting_.push_back(std::move(asking));
-}
-
-Left Desk::first() {
-  const auto end = Clock::now() + kPatience;
-  for (;;) {
-    try {
-      return sender_.turn({});
-    } catch (const Unstored& unstored) {
-      if (unstored.error != StoreError::Contended || Clock::now() >= end) throw;
-    }
-    std::this_thread::sleep_for(kPause);
-  }
 }
 
 Left Desk::turn() {

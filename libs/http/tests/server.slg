@@ -1,0 +1,36 @@
+// A whole server, as small as it gets: who asks, what they may do, what they may see, and the app that listens.
+use http;
+
+type Seat = 1..=40;
+
+state keys: Map[Text, Id[User]] = Map("k1" -> Id(1), "k2" -> Id(2));
+state seats: Map[Seat, Id[User]];
+
+@why("whoever holds a key is its user")
+@on(http.bearer())
+fn who(key: Text) -> Option[Id[User]] = keys.get(key);
+
+@why("one seat, once")
+@on(http.post("/seats/{no}"))
+@access(true)
+@uses(seats[no].write)
+@guard(not no in seats else Taken)
+pub rule take(by: Id[User], no: Seat) = {
+  seats[no] = by;
+}
+
+@why("the seats of whoever asks")
+@on(http.get("/seats"))
+@access(true)
+pub fn mine(by: Id[User]) -> List[Seat] = seats.keys.filter(seats.get(it) == Some(by));
+
+test a_seat_is_taken_once = {
+  take(Id(1), no: 3);
+  take(Id(2), no: 3) -> fail Taken;
+  assert mine(Id(1)) == [3] and mine(Id(2)) == [];
+}
+
+@target(rust)
+@bin("seats")
+@store(file("seats.json"))
+app Server(rules: [take], queries: [mine], callers: [who]);

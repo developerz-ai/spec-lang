@@ -63,6 +63,35 @@ law never_inside_a_solid(t: Trace[start | step | lose]) =
 
 Not written anywhere in `src/`: the window loop, argument parsing, the input script reader, asset loading, struct layouts, the conversion to `float`. The [`game` vocabulary](docs/game-vocabulary.md) derives them; the [contract](docs/contract.md) fixes their bytes.
 
+## What its laws see
+
+`bin/check planted` makes each mistake of [`mistakes/table.json`](mistakes/table.json) in a copy of the program, one at a time, and every check beside it has to turn red. On seeds 0 to 9 the laws did.
+
+| Planted mistake | Seen by |
+|---|---|
+| a level is played without its movers | `the_stage_is_a_level` |
+| a new level keeps the lives that are left | `every_start_is_alike` |
+| each tick begins without a gem | `taken_only_grows` |
+| who lands has a life more | `lives_never_rise` |
+| a game that is won goes on | `over_is_final` |
+| a tick counts for two | `one_tick_per_step` |
+| a jump is a hundred times as fast | `world.a_fall_ends_near` |
+| who is in the air may jump | `world.a_jump_starts_near` |
+| a crawler walks to the side | `world.crawlers_keep_their_beat` |
+| who lands stands a little too low | `world.never_inside_a_solid` |
+| who runs gets faster and faster | `world.speed_is_bounded` |
+| the last life goes and the game goes on | `world.lost_means_no_lives` |
+| a level begins with a gem that it does not have | `world.taken_are_real_gems` |
+| a gem is a life | `touches.a_gem_gives_no_life` |
+| a fall gives the gems back | `touches.a_fall_keeps_the_gems` |
+| who ran over an edge may jump for ever | `moves.a_jump_counts_for_so_long` |
+| the line under the level is twice as deep | `touches.falling_out_costs_a_life`, `touches.the_line_itself_is_no_fall` |
+| who runs into a wall stands in it | `axes.a_wall_stops_a_run`, `moves.a_wall_stops_the_body_flush` |
+| a crawler goes a step too far before it turns | `physics.patrol` |
+| a fall gets faster and faster | `moves.a_fast_fall_lands` |
+
+The last seven are seen by an example and by no law, on none of these seeds: a history of 40 ticks seldom comes to the edge of a level, to a wall or to a gem. `touch_matches_raylib` has no mistake: raylib is asked by the printed programs, and the interpreter leaves that check blocked.
+
 ## Results
 
 | | Rust | TypeScript (Bun) | Ruby | C++ |

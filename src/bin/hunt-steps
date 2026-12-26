@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Small programs changed many times in a row, by `edit`, `mcp` and an editor at once. `src/bin/hunt-steps --help`.
+exec "$(dirname "$0")/../../scripts/setup/bun" hunt/steps/run.ts "$@"

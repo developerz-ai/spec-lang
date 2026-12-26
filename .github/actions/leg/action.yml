@@ -39,7 +39,7 @@ runs:
       uses: ./.github/actions/rust
       with:
         target: ${{ (contains(inputs.tools, ',target,') && inputs.name) || (contains(inputs.tools, ',compiler,') && steps.compiler.outputs.cache-hit != 'true' && 'rust-cli') || '' }}
-    - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+    - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
       if: contains(inputs.tools, ',target,')
       with:
         tool: nextest@0.9.152
@@ -98,6 +98,11 @@ runs:
         sudo dpkg --install tmp/clang/*.deb > /dev/null
         sudo ln -sf clang++-20 /usr/bin/clang++
         clang++ --version
+
+    - name: Neovim, for the tests of its plugin
+      if: contains(inputs.name, 'editors')
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends neovim
 
     - name: strace
       if: contains(inputs.tools, ',strace,')
@@ -221,5 +226,4 @@ runs:
         path: |
           ~/.cargo/registry
           src/target
-          !src/target/tmp
         key: ${{ steps.rust.outputs.key }}

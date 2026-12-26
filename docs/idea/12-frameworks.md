@@ -1,6 +1,6 @@
 # Frameworks
 
-> **Design.** What of it runs: [status](README.md#what-runs). This doc covers Ultimate as the first framework: the mapping, one real feature measured, how a module lives inside an existing app, and an ordinary Tuesday.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc covers [Ultimate](https://github.com/developerz-ai/ultimate) as the first framework: the mapping, one real feature measured, how a module lives inside an existing app, and an ordinary Tuesday.
 
 **Rule: lower to the framework, and delegate to it everything it already derives.** The author writes logic and tests in one `.slg` file. The compiler prints the program's code and a manifest; the framework's runtime reads the manifest and keeps doing what the framework does well. The contract every backend signs is in [`11-backends-and-parity.md`](11-backends-and-parity.md); the decision is [`003`](../decisions/003-frameworks-are-backends.md).
 

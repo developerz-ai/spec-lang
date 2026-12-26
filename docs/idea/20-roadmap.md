@@ -16,7 +16,7 @@ Cheapest disproof first. A milestone is a demo plus a fixture that must be green
 | **M7** | Games | anygame backend, if anygame's schema, ECS and headless runner exist by then | one deterministic system, state hash equal to the interpreter | anygame is not ready: target another engine or wait |
 | **M8** | Systems and self-hosting | key-value store with crash testing, small kernel, parser and checker in spec-lang | crash enumeration finds seeded bugs | stays research; never blocks M1 to M5 |
 
-The compiler's first implementation is Rust, with a small permanent trusted kernel ([10-compiler-and-ir](10-compiler-and-ir.md)). Distribution is npm (`bunx spec-lang`) with a native binary per platform, because the first users live in Bun apps.
+The compiler's first implementation is Rust, with a small permanent trusted kernel ([10-compiler-and-ir](10-compiler-and-ir.md)). Distribution is npm (`bunx @developerz.ai/spec-lang`) with a native binary per platform, because the first users live in Bun apps.
 
 ## Proofs of concept
 

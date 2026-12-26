@@ -76,10 +76,11 @@ pub(crate) fn found_by(project: &Project, p: &Program, ended: &Ended) -> Option<
     found.check_of = Some(ended.decl.clone());
     found.check = Some(ended.name.clone());
     let law = p.find_decl(&ended.decl).ok().map(|law| p.info(law).span);
-    if let (Some(c), Some(at)) = (&d.counterexample, law)
+    let test = d.counterexample.as_ref().and_then(|c| c.test.as_ref());
+    if let (Some(test), Some(at)) = (test, law)
         && let Some(file) = p.sources.get(at.file)
     {
-        let below = place::edit(&file.text, at.hi, at.hi, &format!("\n\n{}", c.test));
+        let below = place::edit(&file.text, at.hi, at.hi, &format!("\n\n{test}"));
         found.fixes.push(Fix {
             title: "Keep this run as a test".into(),
             sure: false,
@@ -139,7 +140,7 @@ fn message(d: &Diag) -> String {
             lines.push(format!("call {}: {call}{broke}", i + 1));
         }
         lines.extend(c.changed.iter().map(|entry| format!("changed: {entry}")));
-        lines.push(format!("as a test:\n{}", c.test));
+        lines.extend(c.test.as_ref().map(|test| format!("as a test:\n{test}")));
     }
     lines.extend(d.notes.iter().cloned());
     lines.join("\n")

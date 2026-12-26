@@ -280,10 +280,6 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
     let fns = || p.fns.iter().zip(all_fns).filter(|(f, _)| !p.is_core(&f.info));
-    let clock = |f: &FnDecl| match p.find_decl(&p.qualified(&f.info)) {
-        Ok(DeclRef::Fn(f)) => as_an_argument(p, f),
-        _ => None,
-    };
     let rules = || p.rules.iter().zip(all_rules).filter(|(r, _)| !p.is_core(&r.info));
     out.extend(fns().filter_map(|(f, _)| foreign_uses(p, &f.info, f.body.foreign().is_some(), &f.uses)));
     out.extend(rules().filter_map(|(r, _)| foreign_uses(p, &r.info, r.body.foreign().is_some(), &r.uses)));
@@ -302,12 +298,7 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
         }
         // The same state and arguments give the same: the time and chance come in as arguments.
         if let Some(w) = eff.world.iter().find(|w| of_core(p, w)) {
-            let what = format!("a fn cannot have the effect `{w}`: take the value as a parameter");
-            let d = Diag::error("E-EFFECT-KIND", f.info.name_span, what)
-                .with_decl(p.qualified(&f.info))
-                .with_expected("a fn: state and what a library's handler reads", w.clone());
-            let edits = if w == "clock.read" { clock(f) } else { None };
-            out.push(edits.into_iter().flatten().fold(d, |d, edit| d.with_edit(edit.span, edit.text)));
+            out.push(comes_in(p, f, w).with_decl(p.qualified(&f.info)));
             continue;
         }
         let writes = f.uses.iter().find(|u| u.ends_with(".write")).filter(|_| f.body.foreign().is_none());
@@ -350,6 +341,34 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
         }
     }
     out
+}
+
+/// `E-EFFECT-KIND` for a `fn` that reads `effect` of core, and how it gets the value: as an argument, but for one that
+/// somebody outside may call. Whoever asks says its arguments, and would say what time it is.
+fn comes_in(p: &Program, f: &FnDecl, effect: &str) -> Diag {
+    let is_clock = effect == "clock.read";
+    let of = p.find_decl(&p.qualified(&f.info)).ok();
+    let said = |what: String| {
+        Diag::error("E-EFFECT-KIND", f.info.name_span, what)
+            .with_expected("a fn: state and what a library's handler reads", effect)
+    };
+    if let Some(door) = of.and_then(|d| p.door(d)) {
+        let what = format!(
+            "a fn cannot have the effect `{effect}`, and whoever asks would say it as a parameter: {door} lets the \
+             outside call this"
+        );
+        return said(what).with_note(if is_clock {
+            "a rule on a timer, `@on(every(1min))`, keeps in a state what the time has changed; let the `fn` read that"
+        } else {
+            "a rule draws it and keeps it in a state; let the `fn` read that"
+        });
+    }
+    let edits = match of {
+        Some(DeclRef::Fn(f)) if is_clock => as_an_argument(p, f),
+        _ => None,
+    };
+    let d = said(format!("a fn cannot have the effect `{effect}`: take the value as a parameter"));
+    edits.into_iter().flatten().fold(d, |d, edit| d.with_edit(edit.span, edit.text))
 }
 
 const KEY: &str = "the key of `@idempotent`";

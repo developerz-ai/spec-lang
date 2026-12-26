@@ -19,7 +19,12 @@ fn mistakes(p: &Program, f: &FnDecl, effects: &Effects) -> Vec<Diag> {
     }
     if let Some(read) = effects.labels(p, f.info.module).first() {
         let what = format!("`@memo` keeps what `{}` gave, and it has the effect `{read}`", f.info.name);
-        let note = "the same arguments give the same: take what it reads as a parameter";
+        let is_open = p.find_decl(&p.qualified(&f.info)).is_ok_and(|d| p.door(d).is_some());
+        let note = if is_open {
+            "the same arguments give the same, and whoever asks from outside says them: leave `@memo` out"
+        } else {
+            "the same arguments give the same: take what it reads as a parameter"
+        };
         out.push(Diag::error("E-EFFECT-KIND", memo.span, what).with_note(note));
     }
     for x in f.params.iter().filter(|x| x.ty.holds_function()) {

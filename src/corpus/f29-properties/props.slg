@@ -31,6 +31,11 @@ fn weight(t: Token) -> Int = match t {
   Pair(a, b) => if a == b then 1 else 2;
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn is_inside(n: Int, lo: Int, hi: Int) -> Bool = lo <= n <= hi;
+fn either(b: Bool, other: Bool) -> Bool = b or other;
+fn both(b: Bool, other: Bool) -> Bool = b and other;
+
 test ints_obey_arithmetic(a: Int, b: Int) = {
   assert a + b == b + a;
   assert a - a == 0 and a * 0 == 0 and a * 1 == a;
@@ -39,8 +44,8 @@ test ints_obey_arithmetic(a: Int, b: Int) = {
 }
 
 test bools_are_two(b: Bool) = {
-  assert b or not b;
-  assert not (b and not b);
+  assert either(b, other: not b);
+  assert not both(b, other: not b);
   assert (b == true) != (b == false);
 }
 
@@ -50,8 +55,8 @@ test text_is_text(t: Text) = {
 }
 
 test ranges_stay_inside(s: Small, big: 1000000000000..=1000000000009) = {
-  assert -3 <= s <= 3;
-  assert 1000000000000 <= big <= 1000000000009;
+  assert is_inside(s, lo: -3, hi: 3);
+  assert is_inside(big, lo: 1000000000000, hi: 1000000000009);
 }
 
 test claims_hold(n: Name) = {
@@ -65,7 +70,7 @@ test sums_are_one_of_their_variants(c: Colour, t: Token) = {
 }
 
 test records_meet_field_claims(b: Box) = {
-  assert 1 <= b.w <= 9 and 1 <= b.h <= 9;
+  assert is_inside(b.w, lo: 1, hi: 9) and is_inside(b.h, lo: 1, hi: 9);
   assert 1 <= b.label.size <= 6;
   assert 1 <= area(b) <= 81;
   assert b.with(w: 1).h == b.h;

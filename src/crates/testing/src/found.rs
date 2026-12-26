@@ -33,7 +33,7 @@ impl Found {
     /// run again, and its seed finds the same.
     pub fn is_said(&self, p: &Program, check: Check) -> bool {
         let said = |labels: LabelSet, v: &Value| is_said(p, labels, v);
-        let param = |x: &Param, v| said(p.labels_of(&x.labels, &x.ty), v);
+        let param = |x: &Param, v| said(p.labels_of_param(x), v);
         let params: &[Param] = match check {
             Check::Law(l) => &p.law(l).params,
             Check::Property(t) | Check::Test(t) => &p.test(t).params,

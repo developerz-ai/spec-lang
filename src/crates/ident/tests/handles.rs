@@ -10,7 +10,7 @@ use support::*;
 #[test]
 fn a_handle_is_a_letter_and_twelve_digits() {
     let p = module(
-        "fn one() -> Int = 1;\nlaw l(t: Trace[r]) = true;\nstate n: Int = 0;\nrule r() = { n = 1; }\ntest runs = { r(); }",
+        "fn one() -> Int = 1;\nlaw l(t: Trace[r]) = t.states.all(it.n < 2);\nstate n: Int = 0;\nrule r() = { n = 1; }\ntest runs = { r(); }",
     );
     let index = index(&p);
     let letters: Vec<String> = index.decls.iter().map(|d| d.handle().to_string()[..2].to_string()).collect();

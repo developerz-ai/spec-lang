@@ -72,8 +72,8 @@ const PLACES = 6;
 /** Where the compiler points at, a file and its line each: the end of a long log may no longer say it. */
 const places = (log: string): string[] => [...new Set([...log.matchAll(/^\s*--> (\S+?:\d+)/gm)].map(([, at = ""]) => at))];
 
-/** What a copy is told: what is newly red, and the end of the logs that speak of it. */
-export function refusal(added: string[], red: Red[]): string {
+/** What a copy is told: what is newly red, and the end of the logs that speak of it. `open`: what may have been red before. */
+export function refusal(added: string[], red: Red[], open: string[] = []): string {
   const logs = red
     .filter((r) => existsSync(r.log) && redIn(r).some((name) => added.includes(name)))
     .map((r) => {
@@ -86,5 +86,6 @@ export function refusal(added: string[], red: Red[]): string {
   const why = red.some((r) => r.leg === STOPPED)
     ? "NOT landed: bin/check stopped before it could say what is red, by the copy or by this machine:"
     : "NOT landed, red with your change and green without it:";
-  return [why, ...added.map((a) => `  ${a}`), ...logs].join("\n");
+  const beside = open.length > 0 ? ["Red too, and nobody has asked whether it is without your change:", ...open.map((o) => `  ${o}`)] : [];
+  return [why, ...added.map((a) => `  ${a}`), ...beside, ...logs].join("\n");
 }

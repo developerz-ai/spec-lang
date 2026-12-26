@@ -1,7 +1,7 @@
 //! The server: it listens, a thread reads each connection and writes its answers, and the thread that began it has the
 //! world.
 
-use super::answer::{Answer, bad, stopped, wrong};
+use super::answer::{Answer, Told, bad, stopped, wrong};
 use super::desk::{Desk, Done, Request};
 use super::log::{Asked, note};
 use super::request::{self, Sent};
@@ -26,7 +26,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::{self, Builder};
 use std::time::{Duration, Instant, SystemTime};
 
-pub const USAGE: &str = "serve [--host <address>] [--port <number>]";
+pub const USAGE: &str = "serve [--host <address>] [--port <number>]  answers requests, at 127.0.0.1:8080 if it is not told where";
 
 const HOST: &str = "127.0.0.1";
 const PORT: u16 = 8080;
@@ -95,8 +95,9 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
         open: AtomicUsize::new(0),
         is_closing: AtomicBool::new(false),
     });
-    let mut desk = Desk::of(sender, &shared.routes, answers);
-    let mut left = desk.first()?;
+    let mut desk = Desk::of(sender, &shared.routes, Told { answers, sentence: app.manifest.sentence });
+    // What is due comes first, and a store that nobody can read is told before anybody asks.
+    let mut left = desk.turn()?;
 
     let refused = |e: io::Error| Failure::Stopped(format!("cannot listen on {host}:{port}: {}", code(&e)));
     let listener = TcpListener::bind((host.as_str(), port)).map_err(refused)?;
@@ -327,13 +328,18 @@ mod tests {
     use super::super::log::Asked;
     use super::super::wire::{Head, Wire};
     use super::talk;
+    use std::env;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
+    use std::process::Command;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::thread;
 
+    /// Asked by the one below, in a process of its own: the lines of a server go to standard error whoever asks, and a
+    /// green check has none that says 500.
     #[test]
-    fn a_panic_on_a_connection_is_a_500_to_its_request() {
+    #[ignore = "it writes the lines of a server"]
+    fn panics() {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let at = listener.local_addr().unwrap();
         let client = thread::spawn(move || {
@@ -349,5 +355,16 @@ mod tests {
         talk(wire, &open, &AtomicBool::new(false), |_: &Head, _: Vec<u8>, _: &mut Asked| panic!("a test"));
         assert_eq!(client.join().unwrap().matches("HTTP/1.1 500 ").count(), 2);
         assert_eq!(open.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_panic_on_a_connection_is_a_500_to_its_request() {
+        let name = module_path!().split_once("::").map_or("", |(_, inside)| inside);
+        let mut again = Command::new(env::current_exe().expect("this test"));
+        let ran =
+            again.args(["--ignored", "--exact", "--nocapture", &format!("{name}::panics")]).output().expect("ran");
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{said}");
+        assert_eq!(said.matches(r#""status":500,"error":"Stopped","stop":"E-RUNTIME""#).count(), 2, "{said}");
     }
 }

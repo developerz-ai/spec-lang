@@ -43,7 +43,11 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             vec![code::string(&s.info.qualified), format!(":{}", g.names.world[i]), thunk(&ty), thunk(&init)];
         match s.role {
             StateRole::Program => {}
-            StateRole::Kernel => args.push("hidden: true".into()),
+            StateRole::Kernel => {
+                let index = lir.kernel.iter().find_map(|k| k.index.as_ref());
+                let follows = index.is_some_and(|x| x.states.contains(&StateId(i as u32)));
+                args.push(if follows { "hidden: true, follows: true" } else { "hidden: true" }.into());
+            }
             StateRole::Device => args.push(format!("device: {}", readable(g, StateId(i as u32), s))),
             StateRole::Ledger(_) => args.push("ledger: true".into()),
         }
@@ -106,6 +110,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         if lir.kernel.is_some() {
             args.push(format!("fires: {}", names_of(&l.fires)));
             args.extend(l.timed.then(|| "timed: true".to_string()));
+            args.extend(l.prompt.then(|| "prompt: true".to_string()));
             args.extend(l.crash.then(|| "crash: true".to_string()));
             // Asked only of a world that something may be under way in.
             args.extend((!l.given.is_empty()).then(|| format!("caused: {}", names_of(&l.caused))));
@@ -295,6 +300,11 @@ fn pretend(g: &Gen<'_>, id: PretendId) -> R<String> {
         if !described.is_empty() {
             args.push(format!("{name}: {}", code::list("", "[", &described, "]")));
         }
+    }
+    let records = (0..).zip(&p.records).filter(|(_, is_record)| **is_record);
+    let records: Vec<String> = records.map(|(i, _): (usize, _)| i.to_string()).collect();
+    if !records.is_empty() {
+        args.push(format!("records: [{}]", records.join(", ")));
     }
     let mut arms = Vec::new();
     for (op, arm) in handler.ops.iter().zip(&p.arms) {

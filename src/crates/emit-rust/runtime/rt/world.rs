@@ -100,7 +100,7 @@ impl Show for Leg {
 }
 
 /// How many of the next calls each fault hits.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Faults {
     pub conflicts: u32,
     pub requests: u32,
@@ -500,10 +500,11 @@ fn seed_world<P: Waits>(m: &mut P, seed: u64) {
     m.set_counters(Counters { seed, words, ..counters });
 }
 
-/// A trace begins, in a world of this seed. Of what was said where it starts only the seed of chance goes on, not a fault.
+/// A trace begins, in a world of this seed. Of what was said where it starts the seed of chance goes on, and the faults
+/// that nothing has come to yet: `@given(net.drop(1))` of a law spoils a call of its trace.
 pub fn trace<P: Waits>(m: &mut P, seed: u64) {
-    let Between { base, seeded, .. } = *m.between();
-    *m.between() = Between { base, seeded, ..Between::default() };
+    let Between { faults, base, seeded, .. } = *m.between();
+    *m.between() = Between { faults, base, seeded, ..Between::default() };
     seed_world(m, seed);
 }
 

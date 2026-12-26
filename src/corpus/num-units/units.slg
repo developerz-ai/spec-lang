@@ -56,7 +56,7 @@ test a_rate_of_no_number = {
 fn nothing() -> Float = 0.0;
 
 test bytes_have_no_unit = {
-  assert 4KiB == 4096 and 1B == 1;
+  assert [4KiB, 1B] == [4096, 1];
   assert 2MiB + 1 == 2_097_153;
 }
 

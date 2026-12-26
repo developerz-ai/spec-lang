@@ -25,13 +25,13 @@ pub enum Value {
 }
 
 impl ValueType {
-    /// The type's name as the spec writes it, for "not a ...".
+    /// The type's name as the spec writes it, of a sum with no data the words that are right, and of a number one of them, for "not a ...".
     pub const fn name(self) -> &'static str {
         match self {
-            Self::TaskNo => "TaskNo",
+            Self::TaskNo => "TaskNo, such as 7",
             Self::Title => "Title",
             Self::Tag => "Tag",
-            Self::Priority => "Priority",
+            Self::Priority => "Priority: low, normal, high",
         }
     }
 
@@ -46,15 +46,16 @@ impl ValueType {
     }
 }
 
-/// A sum type with no data is its variant names in lower case, exactly.
+/// A sum type with no data is its variant names, as the spec writes them or in lower case.
 fn priority(text: &str) -> Option<Priority> {
     Priority::ALL.into_iter().find(|priority| {
-        let name = priority.name().as_bytes();
-        name.len() == text.len()
+        let name = priority.name();
+        let is_low = name.len() == text.len()
             && name
-                .iter()
+                .bytes()
                 .zip(text.bytes())
-                .all(|(upper, given)| upper.to_ascii_lowercase() == given)
+                .all(|(upper, given)| upper.to_ascii_lowercase() == given);
+        name == text || is_low
     })
 }
 

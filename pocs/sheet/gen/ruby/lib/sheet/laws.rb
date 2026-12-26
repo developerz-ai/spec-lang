@@ -12,7 +12,7 @@ module Sheet
     # fn hangs_together (sheet/laws.slg:19)
     # @why each step finds what the one before it left, going on or going back
     def self.hangs_together(cells, steps, back)
-      now = cells
+      now = cells.dup
       steps.reverse.each do |step|
         step.keys.each do |at|
           change = Spec::Maps.at(step, at)
@@ -23,9 +23,9 @@ module Sheet
           case subject
           when Spec::Some
             c = subject.value
-            now = Spec::Maps.put(now, at, c)
+            now[at] = c
           when Spec::NONE
-            now = now.except(at)
+            now.delete(at)
           end
         end
       end
@@ -126,20 +126,16 @@ module Sheet
     # fn moved (sheet/laws.slg:98)
     # @why who reads what, with every cell where it is after the change; a cell that went reads nothing and is read by nobody
     def self.moved(reads, how)
-      found = Spec::Maps::EMPTY
+      found = Spec::Maps::EMPTY.dup
       reads.keys.each do |at|
         Spec::Maps.at(reads, at).to_a.each do |read|
           subject = Spec::Tuple[::Sheet::Shift.cell_after(at, how), ::Sheet::Shift.cell_after(read, how)]
           if subject[0].is_a?(Spec::Some) && subject[1].is_a?(Spec::Some)
             from = subject[0].value
             to = subject[1].value
-            found = Spec::Maps.put(
-              found,
-              from,
-              Spec::Sets.union(
-                Spec.try { Spec::Maps.get(found, from) }.or { Spec::Sets::EMPTY },
-                Spec::Sets.of([to])
-              )
+            found[from] = Spec::Sets.union(
+              Spec.try { Spec::Maps.get(found, from) }.or { Spec::Sets::EMPTY },
+              Spec::Sets.of([to])
             )
           end
         end

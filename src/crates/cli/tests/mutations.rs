@@ -17,6 +17,7 @@ mod files;
 mod pool;
 
 use spec_lang_testing::{Config, Status, run_all};
+use spec_lang_wire::shown;
 
 /// A module as `load_sources` takes it: name, path for messages, text.
 type Source = (String, String, String);
@@ -146,7 +147,7 @@ fn todo() -> Vec<Source> {
     files::walk(&dir, "slg")
         .iter()
         .map(|file| {
-            let path = file.strip_prefix(&dir).unwrap().display().to_string();
+            let path = shown(file.strip_prefix(&dir).unwrap());
             let module = path.trim_end_matches(".slg").replace('/', ".");
             (module, path, std::fs::read_to_string(file).unwrap())
         })

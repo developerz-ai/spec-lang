@@ -27,6 +27,8 @@ module Spec
       ROUNDS = 4
       # With how many sets of its other parameters a law is asked.
       SETS = 8
+      # A trace that has so many steps gets no further choice.
+      LONG = 2_000
 
       # The law is false of a trace of `steps` steps.
       class False < Stop
@@ -253,6 +255,8 @@ module Spec
           most = choices
           close = Close.draw(@rng, @law, @index)
           most.times do
+            break if rows.size >= LONG
+
             choice = next_choice(machine, close)
             break if choice.nil?
 

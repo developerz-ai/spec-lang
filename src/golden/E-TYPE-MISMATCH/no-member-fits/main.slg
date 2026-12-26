@@ -1,3 +1,3 @@
-// List has no `count`. What is spelt almost so, `size`, takes nothing: an edit that is no answer is not offered.
+// List has no `tally`, and nothing is spelt almost so: an edit that is no answer is not offered.
 @cases([1, -2, 3] -> 2)
-fn above_zero(xs: List[Int]) -> Int = xs.count(x => x > 0); //~ E-TYPE-MISMATCH
+fn above_zero(xs: List[Int]) -> Int = xs.tally(x => x > 0); //~ E-TYPE-MISMATCH

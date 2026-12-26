@@ -10,75 +10,98 @@ app cpp LabelsCpp
 # case: each way to a reply, and what the log has of it
 & LABELS_LOG=calls.log
 $ ["add","1","Ann","ann@x.y"]
++ {"world":null}
 + {"rule":"labels.add","args":{"no":1,"name":"Ann"},"ok":null,"from":"cbf29ce484222325","hidden":["mail"]}
 + {"world":null}
 $ ["alias","1"]
-+ {"rule":"labels.alias","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
++ {"rule":"labels.alias","args":{"no":1},"hidden":["reply"]}
 $ ["plain","1"]
-+ {"rule":"labels.plain","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
++ {"rule":"labels.plain","args":{"no":1},"hidden":["reply"]}
 $ ["generic","1"]
-+ {"rule":"labels.generic","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
++ {"rule":"labels.generic","args":{"no":1},"hidden":["reply"]}
+$ ["generic-text","1"]
++ {"rule":"labels.generic_text","args":{"no":1},"hidden":["reply"]}
+$ ["generic-name","1"]
++ {"rule":"labels.generic_name","args":{"no":1},"ok":"Ann"}
 $ ["generic-list","1"]
-+ {"rule":"labels.generic_list","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
++ {"rule":"labels.generic_list","args":{"no":1},"hidden":["reply"]}
 $ ["generic-type","1"]
-+ {"rule":"labels.generic_type","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
++ {"rule":"labels.generic_type","args":{"no":1},"hidden":["reply"]}
 $ ["argument","1"]
-+ {"rule":"labels.argument","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
++ {"rule":"labels.argument","args":{"no":1},"hidden":["reply"]}
 $ ["generic-open","1"]
-+ {"rule":"labels.generic_open","args":{"no":1},"ok":{"held":"Ann","more":[]},"from":"ffd281d0a3ac0b29"}
++ {"rule":"labels.generic_open","args":{"no":1},"ok":{"held":"Ann","more":[]}}
 $ ["remembered","1"]
-+ {"rule":"labels.remembered","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.remembered","args":{"no":1},"hidden":["reply"]}
 $ ["member","1"]
-+ {"rule":"labels.member","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.member","args":{"no":1},"hidden":["reply"]}
 $ ["function","1"]
-+ {"rule":"labels.function","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.function","args":{"no":1},"hidden":["reply"]}
 $ ["lent","1"]
-+ {"rule":"labels.lent","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.lent","args":{"no":1},"hidden":["reply"]}
 $ ["sum-type","1"]
-+ {"rule":"labels.sum_type","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.sum_type","args":{"no":1},"hidden":["reply"]}
 $ ["matched","1"]
-+ {"rule":"labels.matched","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.matched","args":{"no":1},"hidden":["reply"]}
 $ ["condition","1"]
-+ {"rule":"labels.condition","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.condition","args":{"no":1},"hidden":["reply"]}
 $ ["argument-made","bob@x.y"]
-+ {"rule":"labels.argument_made","args":{"text":"bob@x.y"},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.argument_made","args":{"text":"bob@x.y"},"hidden":["reply"]}
 $ ["together"]
-+ {"rule":"labels.together","args":{},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
++ {"rule":"labels.together","args":{},"hidden":["reply"]}
 $ ["note","Ann","1","of Ann"]
-+ {"rule":"labels.note","args":{"by":"Ann","no":1},"ok":null,"from":"ffd281d0a3ac0b29","hidden":["text"]}
++ {"rule":"labels.note","args":{"by":"Ann","no":1},"ok":null,"hidden":["text"]}
 + {"world":null}
 $ ["note","Bob","2","of Bob"]
-+ {"rule":"labels.note","args":{"by":"Bob","no":2},"ok":null,"from":"904f7813862613eb","hidden":["text"]}
++ {"rule":"labels.note","args":{"by":"Bob","no":2},"ok":null,"hidden":["text"]}
 + {"world":null}
 $ ["view","Ann"]
-+ {"rule":"labels.view","args":{"by":"Ann"},"from":"73041b6c2e282478","hidden":["reply"]}
++ {"rule":"labels.view","args":{"by":"Ann"},"hidden":["reply"]}
 $ ["decoded","abcde"]
-+ {"rule":"labels.decoded","args":{},"from":"73041b6c2e282478","hidden":["raw","reply"]}
++ {"rule":"labels.decoded","args":{},"hidden":["raw","reply"]}
 $ ["encoded","77"]
-+ {"rule":"labels.encoded","args":{},"from":"73041b6c2e282478","hidden":["age","reply"]}
++ {"rule":"labels.encoded","args":{},"hidden":["age","reply"]}
 $ ["open-card","5"]
-+ {"rule":"labels.open_card","args":{"no":5},"ok":{"no":5,"age":30},"from":"73041b6c2e282478"}
++ {"rule":"labels.open_card","args":{"no":5},"ok":{"no":5,"age":30}}
 $ ["refused","1"]
 ! error: Taken
 ? 1
-+ {"rule":"labels.refused","args":{"no":1},"fails":"Taken","from":"73041b6c2e282478"}
++ {"rule":"labels.refused","args":{"no":1},"fails":"Taken"}
 $ ["handled","1"]
-+ {"rule":"labels.handled","args":{"no":1},"from":"73041b6c2e282478","hidden":["reply"]}
++ {"rule":"labels.handled","args":{"no":1},"hidden":["reply"]}
 $ ["too-long","1"]
 ~ E-CLAIM
 ? 1
 $ ["missing","1"]
 ! error: Missing
 ? 1
-+ {"rule":"labels.missing","args":{"no":1},"fails":"Missing","from":"73041b6c2e282478"}
++ {"rule":"labels.missing","args":{"no":1},"fails":"Missing"}
 $ ["keep","a word"]
-+ {"rule":"labels.keep","args":{},"ok":null,"from":"73041b6c2e282478","hidden":["text"]}
++ {"rule":"labels.keep","args":{},"ok":null,"hidden":["text"]}
 + {"world":null}
 $ ["kept"]
-+ {"rule":"labels.kept","args":{},"from":"0994a7c51e8b938d","hidden":["reply"]}
++ {"rule":"labels.kept","args":{},"hidden":["reply"]}
 $ ["kept-twice","1"]
-+ {"rule":"labels.kept_twice","args":{"no":1},"from":"0994a7c51e8b938d","hidden":["reply"]}
++ {"rule":"labels.kept_twice","args":{"no":1},"hidden":["reply"]}
 $ ["add","2","Bob","mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"]
-+ {"rule":"labels.add","args":{"no":2,"name":"Bob"},"ok":null,"from":"0994a7c51e8b938d","hidden":["mail"]}
++ {"rule":"labels.add","args":{"no":2,"name":"Bob"},"ok":null,"hidden":["mail"]}
 + {"world":null}
 = {"version":1,"secret":"a word","people":[[1,{"name":"Ann","mail":"ann@x.y"}],[2,{"name":"Bob","mail":"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"}]],"by_mail":[],"notes":[[1,{"owner":"Ann","text":"of Ann"}],[2,{"owner":"Bob","text":"of Bob"}]],"boxes":[[1,{"held":"ann@x.y","more":[]}]]}
+
+# case: a word that is wrong may be the value of a parameter with a label, so it is told by its place
+$ ["keep","a word","and more"]
+! error: argument 3: unexpected
+? 2
+$ ["add","1","Ann","--mail=ann@x.y"]
+! error: argument 4: unknown flag
+? 2
+$ ["alias","1","2"]
+! error: unexpected argument "2"
+? 2
+= absent
+
+# case: a store that an earlier build left goes on, and the file keeps its form
+@ 1766448000000
+< {"version":1,"secret":"a word","people":[[1,{"name":"Ann","mail":"ann@x.y"}],[2,{"name":"Bob","mail":"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"}]],"by_mail":[],"notes":[[1,{"owner":"Ann","text":"of Ann"}],[2,{"owner":"Bob","text":"of Bob"}]],"boxes":[[1,{"held":"ann@x.y","more":[]}]]}
+$ ["add","3","Cy","c@x.y"]
+= {"version":1,"secret":"a word","people":[[1,{"name":"Ann","mail":"ann@x.y"}],[2,{"name":"Bob","mail":"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"}],[3,{"name":"Cy","mail":"c@x.y"}]],"by_mail":[],"notes":[[1,{"owner":"Ann","text":"of Ann"}],[2,{"owner":"Bob","text":"of Bob"}]],"boxes":[[1,{"held":"ann@x.y","more":[]}]]}

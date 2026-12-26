@@ -103,15 +103,13 @@ test signs_and_precedence = {
   assert 2 * 3 ^ 2 == 18;
   assert 2 ^ 3 ^ 2 == 512;
   assert 10 - 4 - 3 == 3;
-  assert - -5 == 5;
-  assert 1 - -1 == 2;
+  assert [- -5, 1 - -1] == [5, 2];
   assert 7 - 2 * 3 mod 4 == 5;
 }
 
 test literal_spellings = {
-  assert 0xff == 255;
   assert 0xFFFF_FFFF_FFFF_FFFF == two64 - 1;
-  assert 1_000_000 == 1000000;
+  assert [0xff, 1_000_000] == [255, 1000000];
   assert 0x20_0000_0000_0000 == two53;
 }
 

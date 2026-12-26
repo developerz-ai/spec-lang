@@ -27,6 +27,17 @@ pub struct Expr {
 }
 
 impl Expr {
+    /// What stands where an expression means nothing, which is told: the rest of the body is looked at all the same, and
+    /// nothing is said of this one again.
+    pub fn wrong(span: Span) -> Expr {
+        Expr::new(ExprKind::Hole { name: String::new(), ty: None }, span)
+    }
+
+    /// Whether this is [`Self::wrong`].
+    pub fn is_wrong(&self) -> bool {
+        matches!(&self.kind, ExprKind::Hole { name, .. } if name.is_empty())
+    }
+
     pub fn new(kind: ExprKind, span: Span) -> Self {
         Expr { id: ExprId::NONE, kind, span }
     }

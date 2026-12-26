@@ -1,0 +1,33 @@
+state sent: List[Text];
+state knocks: Int = 0;
+
+@why("puts a text into the box, which everybody reads")
+@uses(sent.write)
+pub rule send(text: Text, @secret key: Text = "") = {
+  put("{text}!");
+}
+
+@uses(sent.write)
+rule put(line: Text) = {
+  sent.push(line);
+}
+
+pub fn twice(text: Text) -> Text = "{text}{text}";
+
+pub fn shown[T](of: T) -> Text = "{of}";
+
+pub fn many[T](all: List[T]) -> Text = "{all.size}";
+
+pub fn both[T](one: T, all: List[T]) -> Text = "{shown([one])}{many(all)}";
+
+@why("keeps how many there were")
+@uses(knocks.write)
+pub rule count(all: List[Int]) = {
+  if all.size > 0 { knock(); }
+}
+
+@why("somebody is at the door")
+@uses(knocks.write)
+pub rule knock() = {
+  knocks = knocks + 1;
+}

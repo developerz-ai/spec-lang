@@ -4,16 +4,14 @@
 //   `Bool` with a default: a switch `--name`
 //   `Option[T]` or any other type with a default: `--name <value>`, at most once
 //   `Set[T]` with a default: `--name <value>`, repeatable; repeats collapse
-//   a sum without data: its variant names in lower case
+//   a sum without data: its variant names, as they are or in lower case
 // A value is parsed by its base type, then checked against its declared type: outside it is a usage error.
 
 import * as rt from "../../runtime/index.ts";
 import { baseOf, wanted } from "./store/codec.ts";
 
-/** How one argument becomes a value; `undefined` means "not a <name>". */
+/** How one argument becomes a value; `undefined` means that it is none. */
 interface ArgType {
-  /** The declared type's name, as errors say it. */
-  readonly name: string;
   /** What `--help` shows after a flag of this type. */
   readonly hint: string;
   readonly parse: (text: string) => unknown;
@@ -32,12 +30,16 @@ export interface Param {
   readonly some: boolean;
   /** This parameter's part of the command's `--help` line. */
   readonly usage: string;
+  /** What a word that is none of the type is told: `Price, such as 2.50EUR`. */
+  readonly wanted: string;
 }
 
 export interface Command<W> {
   readonly name: string;
   readonly rule: rt.RuleInfo<W>;
   readonly params: readonly Param[];
+  /** A parameter has a label, so a word that is wrong is told by its place: it may be the value of that one. */
+  readonly hides: boolean;
 }
 
 const DIGITS = /^-?[0-9]+$/;
@@ -58,28 +60,28 @@ function argType(t: rt.Type): ArgType {
   const b = baseOf(t);
   const checked = (v: unknown): unknown => (v !== undefined && t.conform(v) === undefined ? v : undefined);
   if (b instanceof rt.SumType && b.variants.every((v) => v.fields.length === 0)) {
-    const byName = new Map(b.variants.map((v) => [v.name.toLowerCase(), v.name]));
-    return {
-      name,
-      hint: [...byName.keys()].join("|"),
-      parse: (text) => {
-        const kind = byName.get(text);
-        return checked(kind === undefined ? undefined : b.make(kind));
-      },
+    const names = b.variants.map((v) => v.name);
+    const spelt = Map.groupBy(names, (n) => n.toLowerCase());
+    // The word of a variant: its name in lower case, or the name itself where two are the same in lower case.
+    const words = names.map((n) => (spelt.get(n.toLowerCase())?.length === 1 ? n.toLowerCase() : n));
+    const parse = (text: string): unknown => {
+      const kind = names.includes(text) ? text : names[words.indexOf(text)];
+      return checked(kind === undefined ? undefined : b.make(kind));
     };
+    return { hint: words.join("|"), parse };
   }
   const hint = `<${name.toLowerCase()}>`;
   if (b instanceof rt.WholeType && !rt.isWorded(b))
-    return { name, hint, parse: (text) => checked(DIGITS.test(text) ? BigInt(text) : undefined) };
+    return { hint, parse: (text) => checked(DIGITS.test(text) ? BigInt(text) : undefined) };
   if (b instanceof rt.BoolType) {
-    return { name, hint, parse: (text) => checked(text === "true" ? true : text === "false" ? false : undefined) };
+    return { hint, parse: (text) => checked(text === "true" ? true : text === "false" ? false : undefined) };
   }
-  if (b instanceof rt.TextType) return { name, hint, parse: (text) => checked(text.isWellFormed() ? text : undefined) };
-  if (rt.isWorded(b)) return { name, hint, parse: (text) => checked(b.read(text)) };
+  if (b instanceof rt.TextType) return { hint, parse: (text) => checked(text.isWellFormed() ? text : undefined) };
+  if (rt.isWorded(b)) return { hint, parse: (text) => checked(b.read(text)) };
   return rt.stop("E-UNSUPPORTED", `a ${name} has no command-line form`);
 }
 
-function param(p: rt.ParamInfo): Param {
+function param(p: rt.ParamInfo, wanted: string): Param {
   const b = baseOf(p.type);
   if (!p.hasDefault) {
     return {
@@ -89,19 +91,36 @@ function param(p: rt.ParamInfo): Param {
       set: undefined,
       some: false,
       usage: `<${p.name}>`,
+      wanted,
     };
   }
   if (b instanceof rt.BoolType) {
     if (p.default?.() !== false) rt.stop("E-UNSUPPORTED", `--${p.name}: a switch starts false`);
-    return { name: p.name, shape: "switch", type: undefined, set: undefined, some: false, usage: `[--${p.name}]` };
+    return {
+      name: p.name,
+      shape: "switch",
+      type: undefined,
+      set: undefined,
+      some: false,
+      usage: `[--${p.name}]`,
+      wanted,
+    };
   }
   if (b instanceof rt.SetType) {
     const type = argType(b.of);
-    return { name: p.name, shape: "repeat", type, set: b.of, some: false, usage: `[--${p.name} ${type.hint}]...` };
+    return {
+      name: p.name,
+      shape: "repeat",
+      type,
+      set: b.of,
+      some: false,
+      usage: `[--${p.name} ${type.hint}]...`,
+      wanted,
+    };
   }
   const some = b instanceof rt.OptionType;
   const type = argType(b instanceof rt.OptionType ? b.of : p.type);
-  return { name: p.name, shape: "once", type, set: undefined, some, usage: `[--${p.name} ${type.hint}]` };
+  return { name: p.name, shape: "once", type, set: undefined, some, usage: `[--${p.name} ${type.hint}]`, wanted };
 }
 
 /** Every rule the app names with a `cli` trigger, in the app's order. */
@@ -114,7 +133,10 @@ export function commands<W>(app: rt.App<W>): readonly Command<W>[] {
     for (const t of rule.triggers) {
       const arg = t.args[0]?.value;
       if (t.library === "cli" && t.name === "cli" && arg?.kind === "text") {
-        out.push({ name: arg.value, rule, params: rule.params.map(param) });
+        const hides = rule.params.some((p) => app.hidden?.calls[rule.id]?.includes(p.name));
+        const wanted = app.wanted?.[rule.id];
+        const params = rule.params.map((p) => param(p, wanted?.[p.name] ?? ""));
+        out.push({ name: arg.value, rule, params, hides });
       }
     }
   }
@@ -154,7 +176,10 @@ export function parse<W>(commands: readonly Command<W>[], argv: readonly string[
   }
   const [name = "", ...rest] = argv;
   const command = commands.find((c) => c.name === name);
-  if (command === undefined) return usage(`unknown command "${name}"`);
+  if (command === undefined) {
+    // Whoever leaves the command out says a value first.
+    return usage(commands.some((c) => c.hides) ? "argument 1: unknown command" : `unknown command "${name}"`);
+  }
   return parseArgs(command, rest);
 }
 
@@ -176,7 +201,7 @@ function parseArgs<W>(command: Command<W>, args: readonly string[]): Parsed<W> {
     if (!flagsEnded && arg.startsWith("--")) {
       const at = params.findIndex((p) => p.shape !== "positional" && `--${p.name}` === arg);
       const p = params[at];
-      if (p === undefined) return usage(`unknown flag ${arg}`);
+      if (p === undefined) return usage(command.hides ? `argument ${i + 2}: unknown flag` : `unknown flag ${arg}`);
       if (p.type === undefined) {
         if (seen[at]) return usage(`${arg} given twice`);
         values[at] = true;
@@ -187,7 +212,7 @@ function parseArgs<W>(command: Command<W>, args: readonly string[]): Parsed<W> {
         i++;
         if (p.shape === "once" && seen[at]) return usage(`${arg} given twice`);
         const value = p.type.parse(text);
-        if (value === undefined) return usage(`${arg}: not a ${p.type.name}`);
+        if (value === undefined) return usage(`${arg}: not a ${p.wanted}`);
         if (p.shape === "repeat" && p.set !== undefined) {
           const before = values[at] instanceof rt.OrdSet ? (values[at] as rt.OrdSet<unknown>) : rt.OrdSet.empty(p.set);
           values[at] = before.insert(value);
@@ -200,9 +225,10 @@ function parseArgs<W>(command: Command<W>, args: readonly string[]): Parsed<W> {
     }
     const at = positionals[filled];
     const p = at === undefined ? undefined : params[at];
-    if (at === undefined || p?.type === undefined) return usage(`unexpected argument "${arg}"`);
+    if (at === undefined || p?.type === undefined)
+      return usage(command.hides ? `argument ${i + 2}: unexpected` : `unexpected argument "${arg}"`);
     const value = p.type.parse(arg);
-    if (value === undefined) return usage(`<${p.name}>: not a ${p.type.name}`);
+    if (value === undefined) return usage(`<${p.name}>: not a ${p.wanted}`);
     values[at] = value;
     filled++;
   }

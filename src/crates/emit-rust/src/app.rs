@@ -6,14 +6,14 @@ use crate::code::{Fx, of_word, params, quoted};
 use crate::cx::{Cx, doc};
 use crate::dty::conform_fn;
 use crate::expr::int_lit;
-use crate::machine::seen;
+use crate::machine::{empty_of, seen};
 use crate::names::{bare, ident};
 use spec_lang_emit::model::{
     Answers, AppModel, Asked, Callable, CallableIndex, ErrorAnswer, ErrorShape, FieldShape, Hidden, Journal,
-    ParamShape, Shape, StateShape, TypeIndex, TypeShape, Waits,
+    ParamShape, Sentence, Shape, StateShape, TypeIndex, TypeShape, Waits,
 };
 use spec_lang_emit::names::snake;
-use spec_lang_emit::{Runtime, Runtimes};
+use spec_lang_emit::{Runtime, Runtimes, Wanted};
 use spec_lang_ir::{HandlerId, TypeId, dim_text};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
@@ -319,6 +319,11 @@ fn hidden_text(hidden: &Hidden) -> String {
     format!("Hidden {{ world: {}, calls: {} }}", hidden.world, slice(calls))
 }
 
+fn wanted_text(wanted: &Wanted) -> String {
+    let words = |of: &[(String, String)]| slice(of.iter().map(|(name, wanted)| format!("({name:?}, {wanted:?})")));
+    slice(wanted.iter().map(|(rule, of)| format!("({rule:?}, {})", words(of))))
+}
+
 fn params_text(app: &AppModel, ps: &[ParamShape]) -> String {
     slice(
         ps.iter().map(|p| {
@@ -407,8 +412,15 @@ fn waits_items(cx: &mut Cx<'_>, app: &AppModel, w: &Waits) -> Vec<String> {
     let cx = &*cx;
     let states: Vec<(&str, &str)> = w.states.iter().map(|s| (cx.names.state(s.id), s.key.as_str())).collect();
     let to: Vec<String> = states.iter().map(|(f, key)| format!("({key:?}, m.kernel.{f}.to_data())")).collect();
-    let from: Vec<String> =
+    let mut from: Vec<String> =
         states.iter().map(|(f, key)| format!("{f}: AsData::from_data(d.field({key:?})?)?")).collect();
+    let index = cx.lir.kernel.as_ref().and_then(|k| k.index.as_ref());
+    from.extend(index.iter().flat_map(|i| &i.states).map(|s| {
+        let empty = empty_of(&cx.lir.state(*s).ty).unwrap_or_else(|| UNPRINTED.into());
+        format!("{}: {empty}", cx.names.state(*s))
+    }));
+    // What follows from the queue and the runs is in no store.
+    let again = index.map_or("Some(())".into(), |i| format!("{}.ok()", crate::kernel::call_rule(cx, i.again, &[])));
     let key_of = |id| w.states.iter().find(|s| s.id == id).map_or("", |s| s.key.as_str());
     let tasks = w.tasks.iter().map(|t| {
         let task = &cx.lir.rule(t.task).info.qualified;
@@ -442,7 +454,7 @@ fn waits_items(cx: &mut Cx<'_>, app: &AppModel, w: &Waits) -> Vec<String> {
             to.join(", ")
         ),
         format!(
-            "/// `m` with those states from data, when every one is of its Rust type (claims are checked apart).\nfn data_kernel(m: &mut Machine, d: &Data) -> Option<()> {{ m.kernel = crate::machine::Kernel {{ {} }}; Some(()) }}",
+            "/// `m` with those states from data, when every one is of its Rust type (claims are checked apart).\nfn data_kernel(m: &mut Machine, d: &Data) -> Option<()> {{ m.kernel = crate::machine::Kernel {{ {} }}; {again} }}",
             from.join(", ")
         ),
     ];
@@ -537,6 +549,28 @@ fn failure_items(cx: &Cx<'_>, app: &AppModel, errors: &[ErrorShape]) -> [String;
     ]
 }
 
+/// The function that gives the sentence of a failure. A program that stops while it makes one has none to say.
+fn sentence_item(cx: &Cx<'_>, app: &AppModel) -> String {
+    let arm = |(name, s): (&String, &Sentence)| {
+        let f = cx.lir.func(s.told);
+        let lent = cx.lent_by(&f.params, &f.body);
+        let datum = |(i, ty): (usize, &LTy)| {
+            let value = format!("f.datum::<{}>({i})?", cx.ty(ty, None));
+            match f.params.get(i).is_some_and(|p| p.default.is_some()) {
+                true => format!("Some({value}.clone())"),
+                false if lent.get(i) == Some(&true) => value,
+                false => format!("{value}.clone()"),
+            }
+        };
+        let data = s.data.iter().enumerate().map(datum).collect::<Vec<_>>().join(", ");
+        format!("{name:?} => {}({data}),", cx.names.path(None, f.info.module, cx.names.func(s.told)))
+    };
+    let arms: String = app.sentences.iter().map(arm).collect();
+    format!(
+        "/// What the program has for whoever is refused so.\nfn sentence(f: &Failure) -> Option<String> {{ let said = match f.name {{ {arms} _ => return None }}; said.ok().filter(|said| !said.is_empty()) }}"
+    )
+}
+
 /// What somebody outside can be told of the app.
 fn answers_item(cx: &Cx<'_>, app: &AppModel, answers: &Answers) -> String {
     let texts = |all: &mut dyn Iterator<Item = &String>| slice(all.map(|t| format!("{t:?}")));
@@ -548,11 +582,12 @@ fn answers_item(cx: &Cx<'_>, app: &AppModel, answers: &Answers) -> String {
         let data = e.data.iter().enumerate().map(datum).collect::<Vec<_>>().join(", ");
         let failure = if data.is_empty() { "_" } else { "f" };
         format!(
-            "ErrorInfo {{ name: {:?}, status: {:?}, fields: {}, schema: {:?}, data: |{failure}| Some(vec![{data}]) }}",
+            "ErrorInfo {{ name: {:?}, status: {:?}, fields: {}, schema: {:?}, says: {}, data: |{failure}| Some(vec![{data}]) }}",
             e.name,
             e.status,
             fields_text(app, &e.data),
-            e.schema
+            e.schema,
+            e.says
         )
     };
     let call = |(name, c): (&String, &Asked)| {
@@ -584,7 +619,7 @@ fn money_items(cx: &Cx<'_>, app: &AppModel) -> Vec<String> {
 }
 
 /// `src/manifest.rs`.
-pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
+pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel, libs: &Runtimes) -> String {
     let mut items = Vec::new();
     let mut calls = |cx: &Cx<'_>, list: &[Callable], prefix: &str| -> Vec<String> {
         let names =
@@ -632,9 +667,11 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     let as_data = as_data_items(cx, app);
     let written = |t: &Option<String>| t.as_ref().map_or("None".into(), |t| format!("Some({t:?})"));
     let table = format!(
-        "/// The app `{}`: what its libraries' runtimes read.\npub static APP: App<Machine> = App {{ name: {:?}, qualified: {:?}, module: {:?}, target: {}, shape: {}, notes: {}, params: {}, rules: {}, fns: {}, externs: {}, states: {}, hidden: {}, reads: {}, answers: {}, world_data, data_world }};",
+        "/// The app `{}`: what its libraries' runtimes read.\npub static APP: App<Machine> = App {{ name: {:?}, executable: {:?}, variables: {:?}, qualified: {:?}, module: {:?}, target: {}, shape: {}, notes: {}, params: {}, rules: {}, fns: {}, externs: {}, states: {}, hidden: {}, wanted: {}, reads: {}, sentence: {}, answers: {}, world_data, data_world }};",
         app.qualified,
         app.name,
+        libs.executable,
+        libs.variables(),
         app.qualified,
         app.module,
         written(&app.target),
@@ -646,13 +683,18 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
         slice(externs),
         states_text(app, &app.states),
         hidden_text(&app.hidden),
+        wanted_text(&app.wanted),
         slice(reads(cx, &as_data)),
+        if app.sentences.is_empty() { "|_| None" } else { "sentence" },
         if app.answers.is_some() { "Some(&ANSWERS)" } else { "None" }
     );
     items.extend(as_data.into_values());
     items.extend(money_items(cx, app));
     items.extend(world_items(cx, app));
     items.push(table);
+    if !app.sentences.is_empty() {
+        items.push(sentence_item(cx, app));
+    }
     if let Some(w) = &app.waits {
         items.extend(waits_items(cx, app, w));
     }

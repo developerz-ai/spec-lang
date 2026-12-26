@@ -2,7 +2,7 @@
 //! it for every language.
 
 use super::Lost;
-use super::address::is_public;
+use super::address::{bare, is_public};
 use super::base64;
 use super::reply::{Reader, Reply, is_late};
 use crate::libs::cli_waits::threads;
@@ -118,10 +118,6 @@ fn written(request: &Request, proxy: Option<&Proxy>) -> Vec<u8> {
         head += &format!("{name}: {value}\r\n");
     }
     [head.as_bytes(), b"\r\n", body.as_bytes()].concat()
-}
-
-fn bare(host: &str) -> &str {
-    host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host)
 }
 
 /// Connects to the machine or the proxy before it.

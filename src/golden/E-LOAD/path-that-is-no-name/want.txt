@@ -1,5 +1,6 @@
 parse   error    2 errors
   error[E-LOAD]: <dir>/a-shop/stock.slg: the path of a file is the name of its module, and `a-shop` is no name
      = call it `a_shop`
+     = every `.slg` file below the folder of a program is a module of it, but in `out`, `node_modules`, `target` and what begins with a dot
   error[E-LOAD]: <dir>/only-the-list.slg: the path of a file is the name of its module, and `only-the-list` is no name
      = call it `only_the_list`

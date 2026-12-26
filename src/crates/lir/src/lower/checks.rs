@@ -3,12 +3,12 @@
 use super::atomic::held;
 use super::instance::Args;
 use super::{Code, Lowerer, R, decls, refuse};
-use crate::node::{ExprKind, Place, PlaceRoot};
+use crate::node::{Place, PlaceRoot};
 use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::laws::{Thing, binds_stored, called, narrowing, start_rules, things, whole_decides};
+use spec_lang_ir::laws::{Thing, binds_stored, called, is_prompt, narrowing, start_rules, things, whole_decides};
 use spec_lang_ir::{DeclRef, LawId, Mentions, TestId, mentions};
 
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
@@ -56,13 +56,7 @@ fn givens<'p>(low: &mut Lowerer<'p>, all: &'p [ir::Given], decl: &str) -> R<Vec<
                 Given::Place { place, value }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
-            ir::Given::Do { call, span } => {
-                let call = Code::new(low, decl.to_string()).expr(call)?;
-                let ExprKind::Engine { .. } = call.kind else {
-                    return Err(Diag::unsupported(*span, "a call in `@given`"));
-                };
-                Given::Do(call)
-            }
+            ir::Given::Do { call, .. } => Given::Do(Code::new(low, decl.to_string()).expr(call)?),
             ir::Given::Install { pretend, args, .. } => {
                 let mut told = Vec::new();
                 for a in args.iter() {
@@ -124,6 +118,7 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         // [`super::horizons`] says how far.
         ahead: false,
         horizon: None,
+        prompt: is_prompt(prog, id),
         body,
         mentions: mentions(prog, DeclRef::Law(id)),
     })

@@ -1,0 +1,31 @@
+parse   error    4 errors
+  error[E-PARSE]: expected `in`, found `(`
+    --> <dir>/main.slg:5:12-5:13
+    |
+  5 |   for Entry(door, since) in used.entries { //~ E-PARSE
+    |            ^
+     = edit: replace `Entry(door, since)` with `e`
+     = edit: insert ` let door = e.key; let since = e.value;` at 5:43
+     = a `for` takes one name, and no pattern: `for e in m.entries { .. }` has `e.key` and `e.value`
+  error[E-PARSE]: expected a name, found `(`
+    --> <dir>/main.slg:11:7-11:8
+     |
+  11 |   for (door, _) in used.entries { used.remove(door); } //~ E-PARSE
+     |       ^
+     = edit: replace `(door, _)` with `e`
+     = edit: insert ` let door = e.key;` at 11:34
+     = a `for` takes one name, and no pattern: `for e in m.entries { .. }` has `e.key` and `e.value`
+  error[E-PARSE]: expected `in`, found `(`
+    --> <dir>/main.slg:18:11-18:12
+     |
+  18 |   for Seat(row, no) in seats { sum = sum + row; } //~ E-PARSE
+     |           ^
+     = a `for` takes one name, and no pattern: `for e in m.entries { .. }` has `e.key` and `e.value`
+  error[E-PARSE]: expected `;`, found `not`
+    --> <dir>/main.slg:22:38-22:41
+     |
+  22 | fn is_free(door: Int) -> Bool = door not in used; //~ E-PARSE
+     |                                      ^^^
+     = edit: insert `not ` at 22:33
+     = edit: delete `not `
+     = what is not in it is asked by `not x in xs`

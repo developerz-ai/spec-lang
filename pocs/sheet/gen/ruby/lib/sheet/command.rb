@@ -83,7 +83,7 @@ module Sheet
           case subject
           when Command::Ask
             formula = subject.formula
-            answers = answers + ["#{Sheet::Book.asked(formula)}\n"]
+            answers.push("#{Sheet::Book.asked(formula)}\n")
           when Command::Put
             at = subject.at
             typed = subject.typed

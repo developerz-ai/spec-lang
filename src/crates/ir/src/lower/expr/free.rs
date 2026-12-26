@@ -9,9 +9,8 @@ use crate::lower::scope::Binding;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
-/// The core free names (`docs/idea/28-standard-library.md`, How to read 3).
-/// Not reserved: a parameter may take one, and then its body cannot call
-/// the free one (card, Expressions).
+/// The core free names that no file of core declares (`docs/idea/28-standard-library.md`, How to read 3). None is reserved:
+/// what a program calls so goes before it, and so does a parameter in its body (card, Expressions).
 pub(crate) const FREE_NAMES: &[&str] = &["try_call", "all", "race", "timeout", "old"];
 
 impl Lowerer {
@@ -39,12 +38,13 @@ impl Lowerer {
             return Err(IrError::error("E-NAME-UNKNOWN", span, what));
         };
         let behind = cx.locals.split_off(before);
+        let from = self.told();
         let value = match args {
             [ast::Arg { name: None, value, .. }] => self.lower_expr(cx, value),
             _ => Err(IrError::error("E-TYPE-ARITY", span, "`old` takes one value")),
         };
-        let value = value.map_err(|e| {
-            let is_behind = |l: &Local| e.span.is_some_and(|at| self.prog.snippet(at) == l.name);
+        let value = self.worded(from, value, |lw, e| {
+            let is_behind = |l: &Local| e.span.is_some_and(|at| lw.prog.snippet(at) == l.name);
             if e.code != "E-NAME-UNKNOWN" || !behind.iter().any(is_behind) {
                 return e;
             }

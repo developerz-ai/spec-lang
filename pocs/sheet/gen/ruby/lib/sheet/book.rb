@@ -55,9 +55,9 @@ module Sheet
     # fn reads (sheet/book.slg:32)
     # @why what a formula reads; anything else reads nothing
     def self.reads(c)
-      found = Spec::Sets::EMPTY
+      found = Spec::Sets::EMPTY.dup
       blocks(c).each do |b|
-        found = Spec::Sets.add(found, b)
+        found.insert(b)
       end
       found
     end
@@ -99,7 +99,7 @@ module Sheet
     # fn sight (sheet/book.slg:62)
     # @why goes through the block or through what the sheet holds, whichever is shorter
     def self.sight(e, used)
-      found = Spec::Maps::EMPTY
+      found = Spec::Maps::EMPTY.dup
       Sheet::Formula.reads(e).each do |b|
         near = within(b, used)
         there =
@@ -109,7 +109,7 @@ module Sheet
             values.keys.select { |it| Sheet::Cell.holds(near, it) }
           end
         there.each do |at|
-          found = Spec::Maps.put(found, at, Spec::Maps.at(values, at))
+          found[at] = Spec::Maps.at(values, at)
         end
       end
       found
@@ -138,9 +138,9 @@ module Sheet
 
     # fn set_of (sheet/book.slg:90)
     def self.set_of(those)
-      found = Spec::Sets::EMPTY
+      found = Spec::Sets::EMPTY.dup
       those.each do |at|
-        found = Spec::Sets.add(found, at)
+        found.insert(at)
       end
       found
     end
@@ -161,11 +161,11 @@ module Sheet
           )
         end
       end
-      found = Spec::Maps::EMPTY
+      found = Spec::Maps::EMPTY.dup
       waiting.to_a.each do |at|
         way = Sheet::Circle.through(at, reads_of)
         if way.size > 0
-          found = Spec::Maps.put(found, at, way)
+          found[at] = way
         end
       end
       found
@@ -191,17 +191,17 @@ module Sheet
     # fn plan (sheet/book.slg:115)
     def self.plan(changed)
       wide = readers.keys.select { |it| Sheet::Cell.size_of(it) > 1 }
-      feeds = Spec::Maps::EMPTY
-      waits = Spec::Maps::EMPTY
+      feeds = Spec::Maps::EMPTY.dup
+      waits = Spec::Maps::EMPTY.dup
       front = changed
       while front.size > 0
         Spec.turn
-        next_ = Spec::Sets::EMPTY
+        next_ = Spec::Sets::EMPTY.dup
         front.each do |at|
-          feeds = Spec::Maps.put(feeds, at, read_by(at, wide))
+          feeds[at] = read_by(at, wide)
           Spec::Maps.at(feeds, at).to_a.each do |reader|
-            waits = Spec::Maps.put(waits, reader, Spec.int((Spec.try { Spec::Maps.get(waits, reader) }.or { 0 }) + 1))
-            next_ = Spec::Sets.add(next_, reader)
+            waits[reader] = Spec.int((Spec.try { Spec::Maps.get(waits, reader) }.or { 0 }) + 1)
+            next_.insert(reader)
           end
         end
         front = Spec::Sets.of(next_.to_a.select(&->(feeds2) { ->(it) { !feeds2.key?(it) } }.call(feeds))).to_a
@@ -228,7 +228,7 @@ module Sheet
               waits = waits.except(at)
             end
           end
-          next_ = Spec::Sets::EMPTY
+          next_ = Spec::Sets::EMPTY.dup
           front.each do |at|
             subject = Spec::Maps.get(cells, at)
             case subject
@@ -252,7 +252,7 @@ module Sheet
               waits = Spec::Maps.put(waits, reader, Spec.int(Spec::Maps.at(waits, reader) - 1))
               if Spec::Maps.at(waits, reader) == 0
                 waits = waits.except(reader)
-                next_ = Spec::Sets.add(next_, reader)
+                next_.insert(reader)
               end
             end
           end
@@ -288,13 +288,9 @@ module Sheet
 
     # fn turned (sheet/book.slg:181)
     def self.turned(step)
-      found = Spec::Maps::EMPTY
+      found = Spec::Maps::EMPTY.dup
       step.keys.each do |at|
-        found = Spec::Maps.put(
-          found,
-          at,
-          Change.new(was: Spec::Maps.at(step, at).now, now: Spec::Maps.at(step, at).was)
-        )
+        found[at] = Change.new(was: Spec::Maps.at(step, at).now, now: Spec::Maps.at(step, at).was)
       end
       found
     end
@@ -357,9 +353,9 @@ module Sheet
     # fn change (sheet/book.slg:226)
     # @why only what is another content than before is part of the edit. When nothing is, there is none: it is not remembered, and what was undone can still be done again
     def self.change(now)
-      step = Spec::Maps::EMPTY
+      step = Spec::Maps::EMPTY.dup
       now.keys.select { |it| Spec::Maps.at(now, it) != Spec::Maps.get(cells, it) }.each do |at|
-        step = Spec::Maps.put(step, at, Change.new(was: Spec::Maps.get(cells, at), now: Spec::Maps.at(now, at)))
+        step[at] = Change.new(was: Spec::Maps.get(cells, at), now: Spec::Maps.at(now, at))
       end
       step
     end
@@ -377,9 +373,9 @@ module Sheet
       Spec.guard("TooLarge") do
         rows.size <= Sheet::Cell.last_row && rows.all? { |it| it.size <= Sheet::Cell.last_col }
       end
-      now = Spec::Maps::EMPTY
+      now = Spec::Maps::EMPTY.dup
       cells.keys.each do |at|
-        now = Spec::Maps.put(now, at, Spec::NONE)
+        now[at] = Spec::NONE
       end
       Spec::Ranges.list((1..rows.size)).each do |row|
         Spec::Ranges.list((1..Spec::Lists.at(rows, row - 1).size)).each do |col|
@@ -387,7 +383,7 @@ module Sheet
           case subject
           when Spec::Some
             c = subject.value
-            now = Spec::Maps.put(now, Sheet::Cell::Cell.new(row:, col:), Spec::Some.new(c))
+            now[Sheet::Cell::Cell.new(row:, col:)] = Spec::Some.new(c)
           when Spec::NONE
 
           end
@@ -411,16 +407,16 @@ module Sheet
 
     # fn shifted (sheet/book.slg:267)
     def self.shifted(how)
-      now = Spec::Maps::EMPTY
+      now = Spec::Maps::EMPTY.dup
       cells.keys.each do |at|
-        now = Spec::Maps.put(now, at, Spec::NONE)
+        now[at] = Spec::NONE
       end
       cells.keys.each do |from|
         subject = Sheet::Shift.cell_after(from, how)
         case subject
         when Spec::Some
           to = subject.value
-          now = Spec::Maps.put(now, to, Spec::Some.new(moved(Spec::Maps.at(cells, from), how)))
+          now[to] = Spec::Some.new(moved(Spec::Maps.at(cells, from), how))
         when Spec::NONE
 
         end

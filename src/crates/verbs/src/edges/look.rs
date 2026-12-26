@@ -15,13 +15,16 @@ use spec_lang_testing::{Config, Place, Sampler, examples};
 use spec_lang_types::Checked;
 use spec_lang_world::choice::length;
 use spec_lang_world::{Rng, seed_for};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// What one call may take, and all of them together.
 const STEPS: Allowance = Allowance { together: u64::MAX, each: EACH };
 const ENOUGH: u64 = 20_000_000;
+
+/// The bytes of the questions whose answers are kept: each has a world of its own. A question that finds no room is asked again.
+const MOST_KNOWN: u64 = 64 << 20;
 
 /// What a second world is to read, in letters of the first.
 const SECOND_WORLD: usize = 8;
@@ -68,16 +71,19 @@ struct Answer<Q, A> {
 /// worlds are compared state by state, and most of thousands of them begin alike.
 struct Known<Q, A> {
     answers: RefCell<BTreeMap<u64, Vec<Answer<Q, A>>>>,
+    /// How many bytes the questions may still hold.
+    room: Cell<u64>,
     #[cfg(test)]
-    asked: std::cell::Cell<usize>,
+    asked: Cell<usize>,
 }
 
 impl<Q, A> Default for Known<Q, A> {
     fn default() -> Self {
         Known {
             answers: RefCell::default(),
+            room: Cell::new(MOST_KNOWN),
             #[cfg(test)]
-            asked: std::cell::Cell::default(),
+            asked: Cell::default(),
         }
     }
 }
@@ -226,8 +232,11 @@ impl<'a, 'p> Look<'a, 'p> {
         drop(answers);
         let before = self.sampler.spent();
         let gives = ask();
-        let answer = Answer { of: of.clone(), gives: gives.clone(), steps: self.sampler.spent() - before };
-        known.answers.borrow_mut().entry(number).or_default().push(answer);
+        if let Some(room) = known.room.get().checked_sub(of.size()) {
+            known.room.set(room);
+            let answer = Answer { of: of.clone(), gives: gives.clone(), steps: self.sampler.spent() - before };
+            known.answers.borrow_mut().entry(number).or_default().push(answer);
+        }
         gives
     }
 
@@ -433,13 +442,21 @@ mod tests {
         rule is_over(n: Int) -> Bool = if until.get(n).is(Some(at)) and at <= now() then true else false;";
 
     fn asked(ask: impl FnOnce(&Look<'_, '_>, &Checked)) {
+        asked_with(MOST_KNOWN, ask);
+    }
+
+    /// `room`: the bytes of the questions whose answers are kept.
+    fn asked_with(room: u64, ask: impl FnOnce(&Look<'_, '_>, &Checked)) {
         let p =
             load_sources(vec![("m".into(), "m.slg".into(), HOLDS.into())]).unwrap_or_else(|e| panic!("{}", e.render()));
         let program = Checked::typed(p).unwrap();
         let d = DeclRef::Rule(RuleId(0));
         let points = points(&program.prog, d);
         let params = &program.prog.rule(RuleId(0)).params;
-        ask(&Look::of(&program, d, params, &points, Config::default()).unwrap(), &program);
+        let look = Look::of(&program, d, params, &points, Config::default()).unwrap();
+        look.calls.room.set(room);
+        look.worlds.room.set(room);
+        ask(&look, &program);
     }
 
     fn answered<Q, A>(known: &Known<Q, A>) -> usize {
@@ -475,6 +492,20 @@ mod tests {
             assert!(ends(3_600_000_000_009, 9).is_some() && ends(3_600_000_000_009, 8).is_none());
             assert_eq!([answered(&look.calls), answered(&look.worlds)], [4, 4]);
         });
+    }
+
+    /// What finds no room is asked again. That takes longer, and neither the answer nor the steps say so.
+    #[test]
+    fn nobody_can_tell_what_is_known() {
+        let found = [MOST_KNOWN, 10_000, 0].map(|room| {
+            let mut found = String::new();
+            asked_with(room, |look, program| {
+                found = format!("{:?} {}", look.sides(program, Config::default()), look.sampler.spent());
+                assert_eq!(answered(&look.calls) == 0, room == 0);
+            });
+            found
+        });
+        assert!(found[0] == found[1] && found[1] == found[2], "{found:#?}");
     }
 
     /// Halving, and making smaller what was found, come to the same calls again and again.

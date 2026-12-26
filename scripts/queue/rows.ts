@@ -3,6 +3,8 @@
 // their first cell: what one side alone added, changed or took away is taken, and what both changed stays a conflict.
 // A row whose first cell both sides wrote anew is one of those: by its name alone it would be kept twice, saying two things.
 // A corpus program's `refused` is such a table too: each language takes its own line out.
+// And llms.txt, whose rows end with the size of a page: two agents who write in one page renew one number, and neither is
+// right once both have landed. The larger is taken, and the leg `docs` renews it when it is off.
 // So is a printer's list of the forms it does not print yet, in its `pending.rs`. There the place of a name says nothing, so
 // the list is merged as a whole and before the text around it: a name that one side moved is not lost and not kept twice.
 //
@@ -15,10 +17,24 @@ const isRefused = (path: string): boolean => /(^|\/)refused$/.test(path);
 const isPending = (path: string): boolean => /(^|\/)pending\.rs$/.test(path);
 const LIST = /(?<= = &\[\n)(?: {4}\w+,\n)+(?=\];)/g;
 
+/** Lines of `- [name](page): what it is (12 kB)`. */
+const isSized = (path: string): boolean => /(^|\/)llms\.txt$/.test(path);
+const SIZE = / \((\d+) kB\)$/;
+
+/** One row of both, with the larger of their sizes; nothing when what they say of the page differs in two ways, or one took it away. */
+function sizedOf(before: string | undefined, our: string | undefined, their: string | undefined): string | undefined {
+  if (our === undefined || their === undefined) return undefined;
+  const [b, o, t] = [before, our, their].map((line) => line?.replace(SIZE, ""));
+  if (o !== t && o !== b && t !== b) return undefined;
+  const size = Math.max(...[our, their].map((line) => Number(SIZE.exec(line)?.[1])));
+  return `${o === b ? t : o} (${size} kB)`;
+}
+
 /** What names a row, its first cell as a rule; nothing for a line that is no row, or the line under a head. */
 function nameOf(line: string, path: string): string | undefined {
   if (isPending(path)) return /^ {4}(\w+),$/.exec(line)?.[1];
   if (isRefused(path)) return line.startsWith("#") ? line : line.trim().split(/\s+/)[0] || undefined;
+  if (isSized(path)) return /^- \[([^\]]+)\]\(/.exec(line)?.[1];
   if (path.endsWith(".tsv")) return line.includes("\t") ? line.split("\t")[0] : undefined;
   // A bar in a code span or behind a backslash ends no cell.
   const cell = /^\|((?:[^|`\\]|\\.|`[^`]*`)*)\|.*\|\s*$/.exec(line)?.[1]?.trim();
@@ -72,8 +88,9 @@ function mergeRows(base: string[], ours: string[], theirs: string[], path: strin
   const merged: string[] = [];
   for (const name of new Set([...order, ...b.keys()])) {
     const [before, our, their] = [b.get(name), o.get(name), t.get(name)];
-    if (our !== their && our !== before && their !== before) return undefined;
-    const row = our === before ? their : our;
+    const both = our !== their && our !== before && their !== before;
+    const row = both ? (isSized(path) ? sizedOf(before, our, their) : undefined) : our === before ? their : our;
+    if (both && row === undefined) return undefined;
     if (row !== undefined) merged.push(row);
   }
   return merged;

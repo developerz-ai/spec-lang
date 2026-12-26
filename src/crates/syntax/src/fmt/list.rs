@@ -145,11 +145,11 @@ pub(super) fn shape(args: &[Arg], items: Items) -> Items {
     }
 }
 
-/// `a.b.c`.
+/// `a.b.c`, or one word.
 fn is_path(a: &Arg) -> bool {
     let mut e = &a.value;
     while let ExprKind::Field(x, _) = &e.kind {
         e = x;
     }
-    a.name.is_none() && matches!(e.kind, ExprKind::Name(_))
+    a.name.is_none() && matches!(e.kind, ExprKind::Name(_) | ExprKind::Bool(_))
 }

@@ -53,7 +53,7 @@ class ParserTest < Minitest::Test
   end
 
   def test_a_value_flag_takes_the_next_argument_whatever_it_is
-    assert_equal "--priority: not a Priority", error("add", "x", "--priority", "--tags")
+    assert_equal "--priority: not a Priority: low, normal, high", error("add", "x", "--priority", "--tags")
     assert_equal "--tag: not a Tag", error("list", "--tag", "--all")
     assert_equal "--tags: not a Tag", error("add", "x", "--tags", "--")
     assert_equal "missing <title>", error("add", "--tags", "a", "--priority", "low")
@@ -76,19 +76,19 @@ class ParserTest < Minitest::Test
     %w[clear now] => 'unexpected argument "now"',
     %w[stats --] => nil,
     %w[stats -- --] => 'unexpected argument "--"',
-    %w[done 0] => "<no>: not a TaskNo",
-    %w[done 000] => "<no>: not a TaskNo",
-    %w[done -1] => "<no>: not a TaskNo",
-    %w[done +1] => "<no>: not a TaskNo",
-    %w[done 1.5] => "<no>: not a TaskNo",
-    %w[done 1_000] => "<no>: not a TaskNo",
-    %w[done 0x1] => "<no>: not a TaskNo",
-    %w[done abc] => "<no>: not a TaskNo",
-    ["done", ""] => "<no>: not a TaskNo",
-    ["done", " 1"] => "<no>: not a TaskNo",
-    %W[done 1\n] => "<no>: not a TaskNo",
-    %w[done ١] => "<no>: not a TaskNo",
-    ["done", "1\xFF"] => "<no>: not a TaskNo",
+    %w[done 0] => "<no>: not a TaskNo, such as 7",
+    %w[done 000] => "<no>: not a TaskNo, such as 7",
+    %w[done -1] => "<no>: not a TaskNo, such as 7",
+    %w[done +1] => "<no>: not a TaskNo, such as 7",
+    %w[done 1.5] => "<no>: not a TaskNo, such as 7",
+    %w[done 1_000] => "<no>: not a TaskNo, such as 7",
+    %w[done 0x1] => "<no>: not a TaskNo, such as 7",
+    %w[done abc] => "<no>: not a TaskNo, such as 7",
+    ["done", ""] => "<no>: not a TaskNo, such as 7",
+    ["done", " 1"] => "<no>: not a TaskNo, such as 7",
+    %W[done 1\n] => "<no>: not a TaskNo, such as 7",
+    %w[done ١] => "<no>: not a TaskNo, such as 7",
+    ["done", "1\xFF"] => "<no>: not a TaskNo, such as 7",
     ["add", ""] => "<title>: not a Title",
     %W[add a\tb] => "<title>: not a Title",
     %W[add a\u2028b] => "<title>: not a Title",
@@ -104,9 +104,9 @@ class ParserTest < Minitest::Test
     %w[add x --priority] => "--priority needs a value",
     %w[add x --tags] => "--tags needs a value",
     %w[list --tag] => "--tag needs a value",
-    %w[add x --priority High] => "--priority: not a Priority",
-    %w[add x --priority Normal] => "--priority: not a Priority",
-    ["add", "x", "--priority", ""] => "--priority: not a Priority",
+    %w[add x --priority HIGH] => "--priority: not a Priority: low, normal, high",
+    %w[add x --priority nOrmal] => "--priority: not a Priority: low, normal, high",
+    ["add", "x", "--priority", ""] => "--priority: not a Priority: low, normal, high",
     %w[add x --tags Home] => "--tags: not a Tag",
     ["add", "x", "--tags", ""] => "--tags: not a Tag",
     ["add", "x", "--tags", "a" * 33] => "--tags: not a Tag",
@@ -119,11 +119,11 @@ class ParserTest < Minitest::Test
     %w[list --tag a --tag B] => "--tag given twice",
     %w[list --tag a --tag] => "--tag needs a value",
     %w[add x --priority low --priority high] => "--priority given twice",
-    %w[done abc --force] => "<no>: not a TaskNo",
+    %w[done abc --force] => "<no>: not a TaskNo, such as 7",
     %w[done --force abc] => "unknown flag --force",
     %w[add x y --priority nope] => 'unexpected argument "y"',
-    %w[add --priority nope] => "--priority: not a Priority",
-    %w[rename x] => "<no>: not a TaskNo"
+    %w[add --priority nope] => "--priority: not a Priority: low, normal, high",
+    %w[rename x] => "<no>: not a TaskNo, such as 7"
   }.freeze
 
   def test_the_first_problem_from_the_left_is_the_usage_error

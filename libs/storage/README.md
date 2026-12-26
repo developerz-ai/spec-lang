@@ -72,6 +72,8 @@ Without `Wal.sync();` that law breaks after one call.
 
 What survives a cut is always a beginning of what was written, never a sequence with a gap. A log on a real disk owes that to a checksum on each entry: an entry that was torn, or that came after one that is missing, is not read.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - A cut takes the tail of the log and nothing else. The other states of a program stay as they are, so a rule that plays the restart works them out again itself, and no law here notices one that forgets to.

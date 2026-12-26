@@ -8,7 +8,15 @@ require_relative "libs/cli"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("ChessRuby")
+  MANIFEST = PROGRAM.apps.fetch("ChessRuby").with(executable: "chess", variables: "CHESS", wanted: {
+  "chess.table.new" => {"from" => "Text"},
+  "chess.table.moves_of" => {"from" => "Text"},
+  "chess.table.play" => {"move" => "Text"},
+  "chess.table.answer" => {"depth" => "Depth: 1 to 6"},
+  "chess.table.claim" => {"before" => "Text"},
+  "chess.table.count" => {"depth" => "Int: 0 to 9", "from" => "Text"},
+  "chess.table.best" => {"depth" => "Depth: 1 to 6", "from" => "Text"}
+})
   LIBRARIES = [Libs::Cli].freeze
 
   # Runs one command line; gives the exit code.

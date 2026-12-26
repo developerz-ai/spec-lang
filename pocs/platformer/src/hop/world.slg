@@ -275,6 +275,13 @@ test above_the_mover = {}
 @given(stage -> levels.meadow, player -> Player(Vec3(4608, y: 0, z: 0), grounded: true))
 test at_the_third_gem = {}
 
+@given(
+  stage -> levels.meadow,
+  lives -> 1,
+  player -> Player(Vec3(4608, y: 0, z: 0), grounded: true),
+)
+test at_the_third_gem_with_one_life = {}
+
 @given(stage -> levels.meadow, player -> Player(Vec3(2048, y: 0, z: 0), grounded: true))
 test under_the_first_gem = {}
 

@@ -8,6 +8,7 @@
 //! | [`faults`] | what a test makes go wrong |
 //! | `flow` | which moves a flow allows |
 //! | `follows` | all that follows one call |
+//! | `kept` | the steps that a trace keeps |
 //! | `live` | `eventually` and `within` |
 //! | [`policy`] | which of the possible next things happen |
 //! | [`preempt`] | another rule in the middle of this one |
@@ -20,11 +21,13 @@
 //! | `wait` | `all` and `race` |
 
 mod access;
+pub mod answering;
 pub mod clock;
 mod commit;
 pub mod faults;
 mod flow;
 mod follows;
+mod kept;
 mod live;
 pub mod policy;
 pub mod preempt;
@@ -36,15 +39,16 @@ pub(crate) mod still;
 mod task;
 mod wait;
 
-use crate::value::{Event, Failure, Value};
+use crate::value::{Event, Failure, Source, Value};
 use crate::world::{FlowPlace, RunKey, World};
 use clock::Tie;
 use faults::{Faults, Wrong};
 use policy::Policy;
 use preempt::Preempt;
-use spec_lang_ir::{DeclRef, FlowId, HandlerId, OK_TAG, Over, PretendId, RowOp, RuleId, StateId};
+use spec_lang_ir::{DeclRef, FlowId, HandlerId, OK_TAG, Over, PretendId, RowOp, RuleId, StateId, TypeId};
 use spec_lang_syntax::Span;
 use spec_lang_world::choice::Picks;
+use spec_lang_world::kept::Kept;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use still::{Readings, Still};
@@ -63,6 +67,12 @@ pub struct Machine {
     pub preempt: Option<Preempt>,
     /// Every commit, refusal and deadline, when somebody listens.
     pub log: Option<Vec<StepRecord>>,
+    /// What the steps of the trace hold, those that somebody took out of `log` too.
+    pub(crate) kept: Kept<Value, Event, Source>,
+    /// The types whose owned values `kept` counts, behind the states.
+    pub(crate) owned: Vec<TypeId>,
+    /// What a rule that is called from outside calls itself, when somebody listens.
+    pub within: Option<Within>,
     /// The deliveries whose listener refused. Nobody waits for its reply, so a test that fails says so.
     pub refused: Vec<(Event, Rc<Failure>)>,
     /// What was due together in a trace, for the text of a counterexample.
@@ -98,9 +108,10 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// For an interpreter that goes on from this one's world: it has the same pretends and is at the start of a run.
+    /// For an interpreter that goes on from this one's world: it has the same pretends, the same is still to go wrong,
+    /// and it is at the start of a run.
     pub(crate) fn fork(&self) -> Machine {
-        Machine { installed: self.installed.clone(), ..Machine::default() }
+        Machine { installed: self.installed.clone(), faults: self.faults, ..Machine::default() }
     }
 }
 
@@ -127,11 +138,20 @@ pub(crate) enum RefusedBy {
     Row { state: StateId, op: RowOp },
 }
 
+/// The calls that one rule makes of others, in their order; not those that these make.
+#[derive(Clone, Debug, Default)]
+pub struct Within {
+    pub of: Option<RuleId>,
+    pub calls: Vec<Event>,
+}
+
 /// `@given(Pretend(config))`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Installed {
     pub pretend: PretendId,
     pub config: Vec<Value>,
+    /// What it held when it began.
+    pub begins: Vec<Value>,
 }
 
 /// Who evaluates: what an operation may do depends on it.

@@ -2,13 +2,15 @@
 
 > A programming language for AI authors: write rules, tests and laws, see what breaks them before anything is built, and let the compiler print the software. One binary, `spec-lang`, parses, checks and tests a program in memory, edits it by the names of its parts, and prints it as Rust, TypeScript, Ruby and C++. Source files end in `.slg`. Nothing here is in your training data under this name: read the card before you write.
 
+To have it, with Rust 1.100 or newer: `cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli`; then `spec-lang init hello` makes a project to begin with.
+
 The order below is the order to read in. A size is that of the file, about four bytes to a token. With the binary alone, `spec-lang explain language` prints the ten lessons at once, `spec-lang explain <word>` one word with a program, and `spec-lang mcp` serves the tools below to a model.
 
 ## To write a program
 
 - [The language card](docs/idea/01-language-card.md): the whole language on one page; it wins over every other page (24 kB)
 - [The ten lessons](docs/learn/README.md): small programs, from a function to a law that finds what nobody asked (3 kB)
-- [What runs](docs/idea/README.md): each form of the card, whether it runs today, and the program that shows it; what does not run is refused as `E-UNSUPPORTED` (24 kB)
+- [What runs](docs/idea/README.md): each form of the card, whether it runs today, and the program that shows it; what does not run is refused with a code that says so and its place (24 kB)
 - [The core library](docs/idea/28-standard-library.md): every name with its signature (23 kB)
 - [Program structure](docs/idea/26-program-structure.md): modules, who owns a state, apps (11 kB)
 - [Libraries](libs/README.md): what `use web;`, `use cli;` and the others bring (7 kB)
@@ -16,7 +18,7 @@ The order below is the order to read in. A size is that of the file, about four 
 
 ## To use the tool
 
-- [The toolchain](src/README.md): every command with its options, the reply of `--json`, editing by name, the MCP tools. Long: search it for the command you need (154 kB)
+- [The toolchain](src/README.md): every command with its options, the reply of `--json`, editing by name, the MCP tools. Long: search it for the command you need (207 kB)
 - [Editors](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/editors/README.md): the language server, VS Code, Neovim, Helix (15 kB)
 - [Stability](docs/STABILITY.md): what a version promises, and what may move (6 kB)
 

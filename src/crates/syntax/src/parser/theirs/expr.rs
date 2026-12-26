@@ -18,6 +18,9 @@ impl Parser<'_> {
             TokenKind::Punct(Colon) => some(self.slice(self.pos).or_else(|| self.map_with_colons())),
             // `xs[n:]` begins like an argument that is named.
             TokenKind::Punct(RBracket) if self.is_at(prev, Colon) => some(self.slice(prev)),
+            TokenKind::Punct(Comma) if self.word_at(self.pos.saturating_sub(2)) == "for" => {
+                some(self.for_of_parts(prev))
+            }
             TokenKind::Punct(Comma) => some(self.text_of_an_assert().or_else(|| self.two_values())),
             TokenKind::Punct(Dot) if self.is_at(self.pos + 1, Dot) => some(self.spread()),
             TokenKind::Punct(Slash) if self.is_at(self.pos + 1, Star) && self.joined(self.pos) => {
@@ -25,8 +28,10 @@ impl Parser<'_> {
             }
             TokenKind::Punct(LBrace) => self.choice_in_braces(),
             TokenKind::Punct(LParen) if self.word_at(prev) == "for" && self.is_at(self.pos + 2, Comma) => {
-                Some(vec![Guess::say("a `for` names one thing: `for e in m.entries { .. }` has `e.key` and `e.value`")])
+                some(self.for_of_parts(self.pos))
             }
+            // `for Entry(k, v) in m.entries`.
+            TokenKind::Punct(LParen) if self.word_at(prev.saturating_sub(1)) == "for" => some(self.for_of_parts(prev)),
             TokenKind::Num if self.is_at(prev, Dot) => {
                 Some(vec![Guess::say("a `match` takes a pair apart: `match p { (a, b) => a; }`")])
             }
@@ -37,15 +42,98 @@ impl Parser<'_> {
                 "if" if !self.is_at(prev, FatArrow) && self.in_a_match(self.pos) => Some(vec![Guess::say(
                     "an arm has no condition: a range is a pattern, `2..=9 => 1;`, and `_ => if c then a else b;` asks",
                 )]),
-                "is" => Some(vec![Guess::say(
-                    "a value has the type that is written, so nothing asks for it; a variant is asked for by `x.is(Small)`",
-                )]),
+                "is" => some(self.is_between(prev)),
+                "not" if self.word_at(self.pos + 1) == "in" => some(self.not_in(prev)),
                 "fail" => some(self.expected_refusal(prev)),
                 word if self.kind_at(prev) == TokenKind::Num => some(self.time(prev, word)),
                 _ if self.is_at(prev, RParen) => some(self.body_without_braces(prev)),
                 _ => None,
             },
             _ => None,
+        }
+    }
+
+    /// `for (k, v) in m.entries {`, `for Entry(k, v) in m.entries {`, `for k, v in m.entries {`: what stands for the one
+    /// name begins at token `first`. The parts of an entry are known, so each gets its name in the body.
+    fn for_of_parts(&self, first: usize) -> Option<Guess> {
+        let help = "a `for` takes one name, and no pattern: `for e in m.entries { .. }` has `e.key` and `e.value`";
+        let said = Some(Guess::say(help));
+        let open = if self.is_at(first + 1, LParen) { first + 1 } else { first };
+        let (names, over) = match self.closing(open).filter(|_| self.is_at(open, LParen)) {
+            Some(close) => (open + 1, close + 1),
+            None => (first, first + 3),
+        };
+        let Some(block) = (over..self.toks.len()).find(|&i| self.is_at(i, LBrace)) else { return said };
+        let is_pair = self.is_at(names + 1, Comma) && over == names + 3 + usize::from(names > first);
+        let is_of_entries =
+            self.word_at(over) == "in" && self.word_at(block - 1) == "entries" && self.is_at(block - 2, Dot);
+        let (Some(end), true, true) = (self.closing(block), is_pair, is_of_entries) else { return said };
+        let is_new = |name: &&str| !self.toks.iter().any(|t| self.text_of(*t) == *name);
+        let Some(one) = ["e", "entry"].into_iter().find(is_new) else { return said };
+        let body = self.text_between(block, end);
+        let is_read = |name: &str| body.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == name);
+        let parts = [(self.word_at(names), "key"), (self.word_at(names + 2), "value")];
+        if parts.iter().any(|(name, _)| name.is_empty()) {
+            return said;
+        }
+        let read = parts.into_iter().filter(|(name, _)| *name != "_" && is_read(name));
+        let lets: String = read.map(|(name, part)| format!(" let {name} = {one}.{part};")).collect();
+        let (head, after) = (self.nth(first).span.to(self.nth(over - 1).span), self.nth(block).span);
+        Some(Guess::edit(help, vec![(head, one.to_string()), (Span { lo: after.hi, ..after }, lets)]))
+    }
+
+    /// `x is Some(n)`, `n is Int`.
+    fn is_between(&self, prev: usize) -> Option<Guess> {
+        let help =
+            "a value has the type that is written, so nothing asks for it; a variant is asked for by `x.is(Small)`";
+        let is_variant = self.word_at(self.pos + 1).starts_with(char::is_uppercase) && self.is_at(self.pos + 2, LParen);
+        let Some(close) = self.closing(self.pos + 2).filter(|_| is_variant) else { return Some(Guess::say(help)) };
+        let word = Span { lo: self.nth(prev).span.hi, hi: self.nth(self.pos + 1).span.lo, ..self.nth(prev).span };
+        let end = self.nth(close).span;
+        let edits = vec![(word, ".is(".to_string()), (Span { lo: end.hi, ..end }, ")".to_string())];
+        Some(Guess::edit("a variant is asked for by `x.is(Some(n))`", edits))
+    }
+
+    /// `x not in xs`.
+    fn not_in(&self, prev: usize) -> Option<Guess> {
+        let help = "what is not in it is asked by `not x in xs`";
+        let first = self.operand_begins(prev);
+        let before = first.checked_sub(1)?;
+        let is_whole = matches!(self.kind_at(before), TokenKind::Punct(LParen | LBrace | Comma | FatArrow | Eq | Semi))
+            || ["and", "or", "if", "while", "assert", "return", "then", "else", "implies"]
+                .contains(&self.word_at(before));
+        if !is_whole {
+            return Some(Guess::say(help));
+        }
+        let (start, not) = (self.nth(first).span, self.nth(self.pos).span);
+        let edits = vec![
+            (Span { hi: start.lo, ..start }, "not ".to_string()),
+            (Span { hi: self.nth(self.pos + 1).span.lo, ..not }, String::new()),
+        ];
+        Some(Guess::edit(help, edits))
+    }
+
+    /// The first token of `a.b(c)[d]`, whose last one is `at`.
+    fn operand_begins(&self, at: usize) -> usize {
+        let mut first = at;
+        loop {
+            if self.is_at(first, RParen) || self.is_at(first, RBracket) {
+                let Some(open) = (self.trail.start..first).rev().find(|&i| self.closing(i) == Some(first)) else {
+                    return first;
+                };
+                first = open;
+                let Some(before) = open.checked_sub(1).filter(|&i| self.joined(i)) else { return first };
+                let is_called =
+                    !self.word_at(before).is_empty() || self.is_at(before, RParen) || self.is_at(before, RBracket);
+                if !is_called {
+                    return first;
+                }
+                first = before;
+            } else if first >= 2 && self.is_at(first - 1, Dot) {
+                first -= 2;
+            } else {
+                return first;
+            }
         }
     }
 

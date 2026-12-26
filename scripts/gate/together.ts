@@ -3,6 +3,7 @@
 import { failures } from "./again.ts";
 import { shardOf } from "./inputs.ts";
 import { type Leg, nextest, type Tests } from "./legs.ts";
+import { keptOf } from "./numbers.ts";
 
 export type Item = { name: string; legs: Leg[]; run: string[] };
 
@@ -12,9 +13,15 @@ const filter = ({ crates, only, but }: Tests): string => {
   return which ? `(${all} & ${which})` : all;
 };
 
-/** A part of a leg is alone, for its machine has nothing else to do. */
-export function together(due: Leg[]): Item[] {
-  const of = due.flatMap((l) => (l.tests && shardOf(l) === undefined ? [{ leg: l, tests: l.tests }] : []));
+/** Whether it is written down how much a leg asks. */
+const isCounted = (leg: Leg): boolean => Object.keys(keptOf(leg.name)).length > 0;
+
+/**
+ * A part of a leg is alone, for its machine has nothing else to do. So is a leg that nobody has written down yet how much it
+ * asks: from a log of several nobody could.
+ */
+export function together(due: Leg[], hasNumbers = isCounted): Item[] {
+  const of = due.flatMap((l) => (l.tests && shardOf(l) === undefined && hasNumbers(l) ? [{ leg: l, tests: l.tests }] : []));
   const alone = (legs: Leg[]): Item[] => legs.map((l) => ({ name: l.name, legs: [l], run: l.run }));
   if (of.length < 2) return alone(due);
   const crates = [...new Set(of.flatMap(({ tests }) => tests.crates))];

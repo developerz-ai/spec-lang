@@ -48,6 +48,9 @@ impl Fx<'_, '_> {
             let one = self.copied(&items).map(|item| format!("std::slice::from_ref({})", item.reference()));
             return one.unwrap_or_else(|| format!("&{items}"));
         }
+        if let Some(item) = self.copied(&c.text) {
+            return format!("std::array::from_ref({})", item.reference());
+        }
         str_literal(&c.text).map_or_else(|| c.reference(), str::to_string)
     }
 
@@ -251,21 +254,26 @@ impl Fx<'_, '_> {
         };
         // A text literal compared as `&str`: `t == "milk"`, no `String` made for it.
         let literal = |i: usize| str_literal(&args[i].code.text).map(str::to_string);
-        let text = |i: usize| {
-            if self.is_slice(&args[i].code) { v(i) } else { literal(i).unwrap_or_else(|| format!("{}.as_str()", v(i))) }
+        // The slice that is looked at, also where a value was made of it: `s` of `s.to_owned()`.
+        let slice = |i: usize| {
+            let c = &args[i].code;
+            let copied = c.text.strip_suffix(".to_owned()").filter(|_| c.atomic);
+            let c = copied.map_or_else(|| c.clone(), |s| Code { text: format!("*{s}"), atomic: false, ..c.clone() });
+            self.is_slice(&c).then(|| c.receiver())
         };
+        let text = |i: usize| slice(i).or_else(|| literal(i)).unwrap_or_else(|| format!("{}.as_str()", v(i)));
         let cmp = |i: usize| match (literal(i), literal(1 - i)) {
             (Some(literal), _) => literal,
             (_, Some(_)) if !args[i].code.text.ends_with(".to_owned()") => v(i),
             _ => x(i),
         };
         // `a[..] < b[..]` where one of them is a slice, and two texts as `&str` where one is no `String`.
-        let slices = args.iter().any(|a| self.is_slice(&a.code));
+        let slices = (0..args.len()).any(|i| slice(i).is_some());
         let as_str =
             args.iter().all(|a| a.ty == LTy::Text) && (slices || (0..args.len()).any(|i| literal(i).is_some()));
         let ord = |i: usize| match (as_str, slices) {
             (true, _) => text(i),
-            (false, true) => format!("{}[..]", before(v(i))),
+            (false, true) => format!("{}[..]", before(slice(i).unwrap_or_else(|| v(i)))),
             (false, false) => x(i),
         };
         let f = |i: usize| -> String {
@@ -316,7 +324,7 @@ impl Fx<'_, '_> {
                 };
                 if op == Prim::Eq { same } else { not(&same) }
             }
-            Prim::Not => not(&Code { text: x(0), atomic: true, ..args[0].code.clone() }),
+            Prim::Not => not(&args[0].code),
             Prim::IntAdd => call(format!("rt::int::add({}, {})?", o(0), o(1))),
             Prim::IntSub => call(format!("rt::int::sub({}, {})?", o(0), o(1))),
             Prim::IntMul => call(format!("rt::int::mul({}, {})?", o(0), o(1))),

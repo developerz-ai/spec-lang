@@ -1,0 +1,9 @@
+parse   ok       
+check   error    1 error
+  error[E-NOTE-UNKNOWN]: no note `@heta`
+    --> <dir>/main.slg:4:1-4:16  in main.kitchen
+    |
+  4 | @heta(most: 20) //~ E-NOTE-UNKNOWN
+    | ^^^^^^^^^^^^^^^
+     = edit: replace `heta` with `heat`
+     = did you mean `@heat`?

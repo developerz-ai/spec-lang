@@ -1,8 +1,7 @@
 //! One call made in an interpreter, and how it ended: what whoever asks a program something of their own works with.
 
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_engine::display::{is_said, show, show_as};
-use spec_lang_engine::watch::is_out_of_steps;
 use spec_lang_engine::{Failure, Halt, Interp, Outcome, Value};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
@@ -13,6 +12,14 @@ pub(crate) const EACH: u64 = 200_000;
 
 /// How much may follow one call before nobody waits for its end.
 const SETTLED: usize = 100;
+
+/// What the codes of a broken `@pre` or `@post`, and of a value outside of its type, begin with, and that of a false
+/// `assert` in a body.
+const CLAIMS: [&str; 2] = ["E-CLAIM", "F-TEST"];
+
+fn is_claim(code: &str) -> bool {
+    CLAIMS.iter().any(|claim| code.starts_with(claim))
+}
 
 /// How a call ended.
 #[derive(Clone, Debug)]
@@ -40,6 +47,38 @@ pub(crate) enum Kind {
     NoEnd,
 }
 
+/// Whether what was refused before passes.
+pub(crate) fn lets_in([old, new]: &[Kind; 2]) -> bool {
+    old.refuses() && new.passes()
+}
+
+/// Whether what passed before is refused.
+pub(crate) fn shuts_out([old, new]: &[Kind; 2]) -> bool {
+    old.passes() && new.refuses()
+}
+
+/// Whether what gave an answer comes now to a body that nobody here can run: a `foreign` one, or a hole.
+pub(crate) fn breaks_off([old, new]: &[Kind; 2]) -> bool {
+    let is_blocked = |kind: &Kind| matches!(kind, Kind::Stopped("B-FOREIGN" | "F-BLOCKED"));
+    !is_blocked(old) && is_blocked(new)
+}
+
+impl Kind {
+    pub(crate) fn passes(&self) -> bool {
+        matches!(self, Kind::Ok | Kind::Says(true))
+    }
+
+    /// A broken `@pre` or `@post` and a false `assert` are errors, for nobody handles them; they refuse what they stop all
+    /// the same.
+    pub(crate) fn refuses(&self) -> bool {
+        match self {
+            Kind::Refused(_) | Kind::NotTaken | Kind::Says(false) => true,
+            Kind::Stopped(code) => is_claim(code),
+            Kind::Ok | Kind::Says(true) | Kind::NoEnd => false,
+        }
+    }
+}
+
 impl Gave {
     pub(crate) fn kind(&self) -> Kind {
         match self {
@@ -55,6 +94,10 @@ impl Gave {
     /// Whether it says nothing of a program: only a backend runs it, or nobody has written it.
     pub(crate) fn is_silent(&self) -> bool {
         matches!(self, Gave::Stopped(_) | Gave::NoEnd | Gave::NotTaken(_))
+    }
+
+    pub(crate) fn breaks_a_claim(&self) -> bool {
+        matches!(self, Gave::Stopped(d) if is_claim(d.code))
     }
 
     /// Whether [`Self::text`] says all of the value.
@@ -159,7 +202,7 @@ pub(crate) fn halted(it: &Interp<'_>, h: Halt) -> Gave {
     match h {
         _ if it.steps_left() == 0 => Gave::NoEnd,
         // What costs several steps at once leaves the few that were not enough.
-        Halt::Fatal(d) if is_out_of_steps(&d) => Gave::NoEnd,
+        Halt::Fatal(d) if d.limit == Some(Limit::Steps) => Gave::NoEnd,
         Halt::Fail(f) => Gave::Refused(f),
         Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => Gave::Stopped(d),
         Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown => {

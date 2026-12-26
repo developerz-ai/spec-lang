@@ -3,6 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::{Diag, Limit};
 use spec_lang_ir::load_sources;
 use spec_lang_lir::{eval, lower};
 use spec_lang_testing::{Config, run_all};
@@ -40,14 +41,15 @@ fn every_recursion_ends_as_a_failed_check() {
     let sources = vec![("m".into(), "m.slg".into(), PROGRAM.into())];
     let program = Checked::typed(load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()))).unwrap();
     let cfg = Config { runs: 16, traces: 16, jobs: 8, ..Config::default() };
-    let too_deep = |code: &str, message: &str| code == "E-RUNTIME" && message.contains("nested 30000 deep");
+    let too_deep =
+        |d: &Diag| d.code == "E-RUNTIME" && d.limit == Some(Limit::Depth) && d.message.contains("nested 30000 deep");
 
     let report = run_all(&program, cfg);
     let (last, deep) = report.checks.split_last().unwrap();
     assert!(last.diag.is_none());
     for c in deep {
         let d = c.diag.as_ref().unwrap_or_else(|| panic!("{} passed", c.decl));
-        assert!(too_deep(d.code, &d.message), "{}: {}: {}", c.decl, d.code, d.message);
+        assert!(too_deep(d), "{}: {}: {}", c.decl, d.code, d.message);
     }
 
     let lir = lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"));
@@ -56,7 +58,7 @@ fn every_recursion_ends_as_a_failed_check() {
     assert!(last.diag.is_none());
     for c in deep {
         let d = c.diag.as_ref().unwrap_or_else(|| panic!("{} passed", c.name));
-        assert!(too_deep(d.code, &d.message), "{}: {}: {}", c.name, d.code, d.message);
+        assert!(too_deep(d), "{}: {}: {}", c.name, d.code, d.message);
     }
 }
 

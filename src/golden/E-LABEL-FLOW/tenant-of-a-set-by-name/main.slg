@@ -1,0 +1,35 @@
+// The rows of `by` are among those they may have where `by in owners(by)`, and the option that says so is taken.
+type Login = Ann | Bob | Eve;
+state staff: Set[Login];
+
+fn owners(by: Login) -> Set[Login] = if by in staff then Set(Ann, Bob, Eve) else Set(by);
+
+@tenant(owner, of: owners)
+type Order(owner: Login, paid: Bool = false);
+
+state orders: Map[1..=9, Order];
+
+@access(orders[no].owner == by) //~ E-LABEL-FLOW
+rule pay(by: Login, no: 1..=9) = {
+  orders[no].paid = true;
+}
+
+@access(by in owners(by) and orders[no].owner == by)
+rule pay_one(by: Login, no: 1..=9) = {
+  orders[no].paid = true;
+}
+
+@access(orders[no].owner in owners(by) and orders[no].owner == by)
+rule pay_own(by: Login, no: 1..=9) = {
+  orders[no].paid = true;
+}
+
+@access(true)
+rule pay_through(by: Login, no: 1..=9) = {
+  pay_one(by, no: no);
+}
+
+fn unpaid(by: Login) -> List[Order] = orders.values.filter(by in owners(by) and it.owner == by and not it.paid);
+
+fn of_another(by: Login, who: Login) -> List[Order] =
+  orders.values.filter(who in owners(who) and it.owner == who); //~ E-LABEL-FLOW

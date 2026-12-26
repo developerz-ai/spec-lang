@@ -9,18 +9,13 @@ use crate::program::{State, StateRole, kinds};
 use crate::ty::{DTy, LTy};
 use spec_lang_ir as ir;
 use spec_lang_ir::visit::{exprs_of, walk_expr};
-use spec_lang_ir::{ExprKind as K, Mode, Program, StateId, Ty, TypeId};
+use spec_lang_ir::{ExprKind as K, Program, StateId, Ty, TypeId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 
 /// Every type of which a value is owned, or a law asks which are, ascending. Each has a name and no arguments.
 pub(super) fn types(prog: &Program) -> Vec<TypeId> {
-    let mut out = BTreeSet::new();
-    for r in &prog.rules {
-        let given = r.params.iter().filter(|x| x.mode == Mode::Own).map(|x| &x.ty);
-        let types = given.chain(r.result.as_ref().filter(|_| r.result_own));
-        out.extend(types.filter_map(|t| if let Ty::Named(t, _) = t { Some(*t) } else { None }));
-    }
+    let mut out = prog.owned_types();
     for d in prog.own() {
         for e in exprs_of(prog, d) {
             walk_expr(prog, e, &mut |x| {

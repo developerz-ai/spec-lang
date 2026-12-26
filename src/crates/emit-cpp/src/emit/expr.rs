@@ -396,22 +396,16 @@ impl<'g, 'a> Fx<'g, 'a> {
         Code::atom(format!("[&]() -> {} {{\n{body}return {};\n}}()", self.g.ty(ty), finish(names).at(2)))
     }
 
-    /// How many arguments a call writes: the last are left to the defaults of the C++ function.
-    fn written(&self, params: &[Param], args: &[Option<Expr>]) -> usize {
-        let given = args.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
-        if given == params.len() { given } else { given.max(self.g.first_cpp_default(params)) }
-    }
-
     /// The arguments a call writes, unless a default that stands for one reads the parameters before it.
     pub fn handed_over<'e>(&self, params: &'e [Param], args: &'e [Option<Expr>]) -> Option<Vec<&'e Expr>> {
         let of = |i: usize| args[i].as_ref().or_else(|| params[i].default.as_ref().filter(|d| super::closed(d)));
-        let given = self.written(params, args);
+        let given = self.g.written(params, args);
         (0..given).map(of).collect()
     }
 
     /// The arguments of a call as locals: those that are given, then the defaults, which read them.
     pub fn in_steps(&mut self, params: &[Param], args: &[Option<Expr>], body: &mut String) -> Vec<String> {
-        let given = self.written(params, args);
+        let given = self.g.written(params, args);
         self.push_scope();
         let mut names = vec![String::new(); given];
         for i in 0..given {

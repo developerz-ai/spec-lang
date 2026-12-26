@@ -106,7 +106,7 @@ impl<'l> Pair<'l> {
         mut m: Machine<'l>,
         chances: Chances,
     ) -> Result<Self, Diag> {
-        m.watches(law);
+        m.watches(law, ctx.cfg.kept);
         let mut run = Second { m, law, chances: chances.beside(), stopped: None, ends: vec![[0, 0]], parted: None };
         let mut done = 0;
         'run: for (at, place) in places(rng, first.choices.len()).into_iter().enumerate() {

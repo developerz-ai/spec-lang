@@ -5,6 +5,7 @@
 # answer does not wait behind a long build; `--long` before one of them puts it with the others. One build or test a call:
 # a script of many steps keeps everybody waiting. What needs no edit in between, a whole leg, ends sooner with bin/try.
 # Usage: bin/slot [--long] <command>...     the exit code is the command's; 124 when ten minutes were not enough
+#        bin/slot --status                  who has a place and who waits, since when, from which folder
 set -u
 # shellcheck source=scripts/lib/help.sh
 source "$(dirname "$0")/../scripts/lib/help.sh"
@@ -14,7 +15,43 @@ case "${1:-} ${2:-}" in
   "--long "*) shift ;;
   "cargo check" | "cargo clippy" | "cargo fmt") line=quick ;;
 esac
-[ $# -gt 0 ] || { echo "usage: bin/slot [--long] <command>..." >&2; exit 2; }
+[ $# -gt 0 ] || { echo "usage: bin/slot [--long] <command>... | --status" >&2; exit 2; }
+
+# Not in a worktree: all of them share the machine.
+here="${SLOT_DIR:-${XDG_RUNTIME_DIR:-/tmp}/spec-lang-slots-$(id -u)}"
+mkdir -p "$here" || exit 1
+places=${SLOT_PLACES:-$(($(getconf _NPROCESSORS_ONLN) / 4))}
+[ "$places" -gt 0 ] || places=1
+
+# Who that is, in a file under the lock of a place, or behind the process in a ticket: since when, the folder, the command.
+who() { printf '%s\t%s\t%s\n' "$(date +%s)" "$(basename "$PWD")" "$*"; }
+# `what` and its file: a line for whoever looks.
+said() {
+  local since folder command
+  IFS=$'\t' read -r since folder command <<< "$2"
+  [ -n "$command" ] && printf '%s: %d min, %s: %s\n' "$1" $((($(date +%s) - since) / 60)) "$folder" "${command:0:120}"
+}
+status() {
+  local of n place other pid text
+  for of in "$@"; do
+    for ((n = 1; n <= places; n++)); do
+      exec {place}>> "$here/place-$of-$n"
+      if flock -n "$place"; then echo "$of $n: free"; else said "$of $n" "$(cat "$here/held-$of-$n" 2> /dev/null)" || echo "$of $n: taken"; fi
+      exec {place}>&-
+    done
+    for other in "$here/$of".*; do
+      [ "$other" = "${ticket:-}" ] && break
+      pid='' text=''
+      { read -r pid && read -r text; } 2> /dev/null < "$other"
+      kill -0 "$pid" 2> /dev/null || continue
+      said "$of, waits" "$text" || echo "$of, waits: process $pid" # of an older bin/slot, which says no more
+    done
+  done
+}
+if [ "$1" = --status ]; then
+  status long quick
+  exit 0
+fi
 
 export CARGO_BUILD_JOBS=2 NEXTEST_TEST_THREADS=2 CMAKE_BUILD_PARALLEL_LEVEL=2
 # What is started here is ended before the session that started it when memory runs out: scripts/lib/memory.ts.
@@ -25,12 +62,6 @@ export CARGO_BUILD_JOBS=2 NEXTEST_TEST_THREADS=2 CMAKE_BUILD_PARALLEL_LEVEL=2
 [ -n "${SLOT_HELD:-}" ] && exec "$@"
 export SLOT_HELD=1
 
-# Not in a worktree: all of them share the machine.
-here="${SLOT_DIR:-${XDG_RUNTIME_DIR:-/tmp}/spec-lang-slots-$(id -u)}"
-mkdir -p "$here" || exit 1
-places=${SLOT_PLACES:-$(($(getconf _NPROCESSORS_ONLN) / 4))}
-[ "$places" -gt 0 ] || places=1
-
 # A number for each caller. It is written under the lock, so nobody sees a ticket without its process.
 exec {turn}> "$here/turn"
 flock "$turn"
@@ -39,7 +70,9 @@ number=0
 number=$((number + 1))
 printf '%s\n' "$number" > "$here/last"
 printf -v ticket '%s/%s.%09d' "$here" "$line" "$number"
-printf '%s\n' $$ > "$ticket"
+# Whole from its first moment: whoever looks reads who it is of, or does not see it yet.
+printf '%s\n%s\n' $$ "$(who "$@")" > "$here/new-$$"
+mv -- "$here/new-$$" "$ticket"
 exec {turn}>&-
 trap '[ -n "$ticket" ] && rm -f -- "$ticket"' EXIT
 trap 'exit 143' TERM
@@ -58,11 +91,14 @@ first() {
 }
 
 began=$SECONDS
+told=
 while :; do
   if first; then
     for ((n = 1; n <= places; n++)); do
       exec {place}> "$here/place-$line-$n"
       if flock -n "$place"; then
+        who "$@" > "$here/new-$$"
+        mv -- "$here/new-$$" "$here/held-$line-$n"
         rm -f -- "$ticket"
         ticket=
         [ $((SECONDS - began)) -gt 5 ] && echo "slot: waited $((SECONDS - began))s" >&2
@@ -78,6 +114,11 @@ while :; do
       fi
       exec {place}>&-
     done
+  fi
+  if [ -z "$told" ] && [ $((SECONDS - began)) -gt 5 ]; then
+    told=1
+    echo "slot: waits; before it:" >&2
+    status "$line" | sed '/: free$/d; s/^/  /' >&2
   fi
   sleep 0.5
 done

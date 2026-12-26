@@ -1,8 +1,9 @@
 // The queue on a toy repository, checked on this machine. On GitHub: remote.test.ts.
 import { describe, expect, it } from "bun:test";
-import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { ROOT } from "../lib/files.ts";
+import { builds, untilBuilt } from "./builds.ts";
 import { readCopy } from "./copy.ts";
 import { home as homeOf } from "./home.ts";
 import { PROFILE } from "./queue.ts";
@@ -195,6 +196,18 @@ describe("a landing", () => {
     },
   );
 
+  it("lays out the programs it hands in, also one that no hook has seen", async () => {
+    await take("a");
+    const binary = join(home, "spec-lang");
+    writeFileSync(binary, '#!/bin/sh\n[ "$1" = parse ] || sed -i "s/  */ /g" "$2"\n', { mode: 0o755 });
+    mkdirSync(join(copy("a"), "libs/x"), { recursive: true });
+    writeFileSync(join(copy("a"), "libs/x/x.slg"), "fn x()  =  1;\n");
+    const child = Bun.spawn([join(copy("a"), "bin/land"), "from a"], { env: { ...env, SPEC_LANG: binary }, stdout: "pipe" });
+    expect(await new Response(child.stdout).text()).toContain("laid out anew before it is handed in: libs/x/x.slg\n");
+    expect(await child.exited).toBe(0);
+    expect(git("show", "queue:libs/x/x.slg")).toBe("fn x() = 1;");
+  });
+
   it("of nothing says so", async () => {
     await take("a");
     expect(await land("a")).toMatchObject({ code: 1, out: expect.stringContaining("nothing to land") });
@@ -224,6 +237,55 @@ describe("a worktree", () => {
       "one\n2\n3\n4\nfive\n",
     ]);
   });
+
+  it("is not given other files under a build that somebody has started there", async () => {
+    await take("a");
+    const cargo = (parent?: string) => {
+      const code = parent
+        ? `Bun.spawn(${JSON.stringify([process.execPath, "-e", "await Bun.sleep(60000)"])}, { argv0: "cargo" }); await Bun.sleep(60000)`
+        : "await Bun.sleep(60000)";
+      return Bun.spawn([process.execPath, "-e", code], { cwd: join(copy("a"), "scripts"), argv0: parent ?? "cargo" });
+    };
+    const editor = cargo("rust-analyzer");
+    await Bun.sleep(300);
+    expect((await take("a")).out).not.toContain("waits");
+    if (process.platform !== "linux") return editor.kill();
+
+    const build = cargo();
+    const heard: string[] = [];
+    const over = untilBuilt(copy("a"), (text) => heard.push(text), 100);
+    await until(() => heard.length > 2);
+    expect(heard[1]).toMatch(/^still waits, \d+ s: `cargo -e /);
+    write("a", { "a.txt": "a\n" });
+    const landing = Bun.spawn([join(copy("a"), "bin/land"), "from a"], { cwd: copy("a"), env, stdout: "pipe" });
+    let said = "";
+    const hears = (async () => {
+      for await (const chunk of landing.stdout) said += new TextDecoder().decode(chunk);
+    })();
+    await until(() => said.includes("waits with the files of others until `cargo -e "));
+    expect(said).toMatch(/^landed on queue as (.|\n)+\nwaits with/m);
+    expect((await start(copy("a"), "take", "--now").done).out).toContain("up to date: ");
+    build.kill();
+    expect(await landing.exited).toBe(0);
+    await Promise.all([hears, over]);
+    expect(said).toMatch(/\nup to date: .+\n$/);
+
+    // One that is told where to build is there, wherever it was called.
+    const [here, at] = [realpathSync(copy("a")), join(copy("a"), "scripts/Cargo.toml")];
+    const told = (...args: string[]) =>
+      Bun.spawn([process.execPath, "-e", "await Bun.sleep(60000)", ...args], { cwd: home, argv0: "cargo" });
+    for (const args of [["--manifest-path", at], [`--manifest-path=${at}`], ["--manifest-path", relative(home, at)]]) {
+      const one = told(...args);
+      await until(() => builds(here).length === 1);
+      one.kill();
+      await one.exited;
+    }
+    const other = told("--manifest-path", join(home, "scripts/Cargo.toml"));
+    await Bun.sleep(300);
+    expect(builds(here)).toEqual([]);
+    other.kill();
+    editor.kill(); // its cargo is nobody's from here on
+  }, 60_000);
 
   it("may lie elsewhere, under any name of a folder, and is found again by its own", async () => {
     const elsewhere = join(all, `elsewhere-${n}`, "tree");
@@ -383,6 +445,26 @@ describe("a worktree", () => {
     expect(existsSync(join(copy("a"), refused))).toBe(false);
   });
 
+  it("of a worktree that git was told to go to the branch counts from there, and takes back nothing", async () => {
+    for (const name of ["a", "b"]) await take(name);
+    const inA = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: copy("a"), env }).exitCode;
+    write("b", { "base.txt": "1\nb\n3\n4\n5\n" });
+    expect((await land("b")).code).toBe(0);
+    expect(inA("checkout", "-q", "--detach", "queue")).toBe(0);
+    write("a", { "a.txt": "a\n" });
+    // On the same line once more: held against what `a` was taken at, both would have changed it.
+    write("b", { "base.txt": "1\nb2\n3\n4\n5\n" });
+    expect((await land("b")).code).toBe(0);
+    expect([(await land("a")).code, onBranch("base.txt"), onBranch("a.txt")]).toEqual([0, "1\nb2\n3\n4\n5", "a"]);
+
+    // Told to stand there with its older files: they are no change of its own.
+    write("b", { "base.txt": "1\nb3\n3\n4\n5\n" });
+    expect((await land("b")).code).toBe(0);
+    expect(inA("reset", "-q", "--mixed", "queue")).toBe(0);
+    write("a", { "a.txt": "a2\n" });
+    expect([(await land("a")).code, onBranch("base.txt"), onBranch("a.txt")]).toEqual([0, "1\nb3\n3\n4\n5", "a2"]);
+  });
+
   it("that conflicts is refused, and marked by take", async () => {
     await together({ a: { "base.txt": "A\n2\n3\n4\n5\n" } });
     await take("b"); // on what a landed
@@ -396,6 +478,24 @@ describe("a worktree", () => {
     writeFileSync(join(copy("b"), "base.txt"), "AB\n2\n3\n4\n5\n");
     expect((await land("b")).code).toBe(0);
     expect(onBranch("base.txt")).toStartWith("AB");
+  });
+
+  it("that was sent back is said for an hour, why and what is next, to whoever asks and in its worktree first", async () => {
+    for (const name of ["a", "b", "c"]) await take(name);
+    write("a", { "a.txt": "BAD\n" });
+    write("b", { "base.txt": "1\nb\n3\n4\n5\n" });
+    write("c", { "base.txt": "1\nc\n3\n4\n5\n" });
+    expect([(await land("b")).code, (await land("a")).code, (await land("c")).code]).toEqual([0, 1, 1]);
+    const status = async () => (await start(home, "land", "--status").done).out.replace(/\d\d:\d\d:\d\d/g, "at");
+    const ofA = "a did not land, at: red: toy: bad a.txt (next: mend it, bin/land)";
+    const ofC = "c did not land, at: conflict in base.txt (next: bin/take, solve what it marks, bin/land)";
+    expect(await status()).toBe(`no run; ${ofC}; ${ofA}\n`);
+    expect((await start(copy("c"), "take").done).out).toStartWith("c did not land, ");
+    write("a", { "a.txt": "good\n" });
+    expect([(await land("a")).code, await status()]).toEqual([0, `no run; ${ofC}\n`]);
+    const back = join(home, "tmp/queue/back/c.json");
+    writeFileSync(back, JSON.stringify({ ...JSON.parse(read(back)), at: Date.now() - 61 * 60_000 }));
+    expect(await status()).toBe("no run\n");
   });
 
   it("that conflicts is told so at once, while others are checked", async () => {
@@ -567,12 +667,51 @@ describe("one run", () => {
     rmSync(join(home, "tmp/queue/hold"));
     const { code, out } = await a.done;
     expect([code, titles()]).toEqual([0, ["from a", "start"]]);
-    const why = `b was dropped at .*: its bin/land, process ${b.child.pid}, has ended, .*; hand it in again`;
+    const why = `b did not land, [\\d:]{8}: its bin/land, process ${b.child.pid}, has ended, .* \\(next: bin/land\\)`;
     expect(out).toMatch(new RegExp(`${why}\nno longer handed in: b; once more without`));
     const status = async () => (await start(home, "land", "--status").done).out;
     expect(await status()).toMatch(new RegExp(`^no run; ${why}\n$`));
     expect((await land("b")).code).toBe(0);
     expect(await status()).toBe("no run\n");
+  });
+
+  it("is said while its leader lives and no longer, and who else has the lock is named", async () => {
+    await take("a");
+    write("a", { "a.txt": "SLOW\n" });
+    const a = start(copy("a"), "land", "never");
+    await until(() => existsSync(join(home, "tmp/queue/slow")));
+    const status = async () => (await start(home, "land", "--status").done).out;
+    expect(await status()).toStartWith("a in one run since ");
+    a.child.kill("SIGKILL");
+    await a.done;
+    const release = await hold();
+    const by = process.platform === "linux" ? ": bun -e await" : "";
+    expect(await status()).toMatch(new RegExp(`^no run, for process \\d+ has the lock for 0 min now${by}`));
+    release();
+    write("a", { "a.txt": "a\n" });
+    expect([(await land("a")).code, await status()]).toEqual([0, "no run\n"]);
+  });
+
+  /** Worktrees hold several versions of these scripts at once: a form of a file that has been on \`main\` or the queue stays here. */
+  it("reads what the scripts of older worktrees have written", async () => {
+    await take("a");
+    const state = (name: string, value: object) => {
+      mkdirSync(dirname(join(home, "tmp/queue", name)), { recursive: true });
+      writeFileSync(join(home, "tmp/queue", name), JSON.stringify(value));
+    };
+    const status = async () => (await start(home, "land", "--status").done).out;
+    // 8dcf935d, 2026-12-25: a run does not say who leads it, and who was dropped is among the verdicts.
+    state("run.json", { id: "1", of: ["b"], since: "10:28:19", at: [] });
+    expect(await status()).toBe("no run\n");
+    const release = await hold();
+    expect(await status()).toBe("b in one run since 10:28:19\n");
+    release();
+    state("github.json", { why: "no way there", until: Date.now() + 60_000 });
+    state("verdicts/a.json", { landed: false, says: "dropped at 10:00:00: its bin/land, process 1, has ended", dropped: true });
+    expect(await status()).toBe("no run; a was dropped at 10:00:00: its bin/land, process 1, has ended\n");
+    state("tickets/c.json", { name: "c", folder: copy("c"), commit: "0", message: "c", by: "999999999 0", at: 1 });
+    write("a", { "a.txt": "a\n" });
+    expect([(await land("a")).code, onBranch("a.txt"), (await status()).startsWith("no run; c did not land, ")]).toEqual([0, "a", true]);
   });
 
   it("begins without what waits for nobody any more, and says so", async () => {
@@ -583,13 +722,19 @@ describe("one run", () => {
     await waits("a");
     a.child.kill("SIGKILL");
     await a.done;
-    const told = async () => (await start(home, "land", "--status").done).out.split("a was dropped at ").length - 1;
+    const told = async () => (await start(home, "land", "--status").done).out.split("a did not land, ").length - 1;
     expect([await told(), await told()]).toEqual([1, 1]);
     release();
     const run = await together({ b: { "b.txt": "b\n" } });
     expect([run.b?.code, titles()]).toEqual([0, ["from b", "start"]]);
+    // An answer that nobody has read yet stays for whoever waits for it.
+    const answer = join(home, "tmp/queue/verdicts/a.json");
+    writeFileSync(answer, JSON.stringify({ landed: true, says: "landed" }));
     expect((await start(copy("a"), "land", "--withdraw").done).out).toBe("a has nothing handed in\n");
-    expect(await told()).toBe(0);
+    expect([await told(), existsSync(answer)]).toEqual([0, true]);
+    writeFileSync(answer, JSON.stringify({ landed: false, says: "dropped", dropped: true })); // of an older script, read by nobody
+    await start(copy("a"), "land", "--withdraw").done;
+    expect(existsSync(answer)).toBe(false);
   });
 
   it("ends when the only one in it is taken back, and the next one is checked", async () => {
@@ -629,7 +774,8 @@ describe("one run", () => {
       ["start"],
     ]);
     b.child.kill("SIGCONT");
-    expect([(await b.done).code, titles()]).toEqual([0, ["from b", "start"]]);
+    const rest = await b.done;
+    expect([rest.code, rest.out, titles()]).toEqual([0, expect.stringContaining("landed on queue"), ["from b", "start"]]);
   });
 
   it("lands those that wait together, a commit each", async () => {
