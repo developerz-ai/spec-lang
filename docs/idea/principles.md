@@ -9,4 +9,6 @@
 - Keep language design grounded in `docs/idea/01-language-card.md`; record one-way decisions in `docs/decisions/`.
 - Keep generated examples reproducible and measurements honest, as required by `CLAUDE.md`.
 
-Limits: principles describe repository rules, not a claim that all checks passed in this run.
+## Limits
+
+Principles describe repository rules, not a claim that all checks passed in this run.

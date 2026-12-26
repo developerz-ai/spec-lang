@@ -9,4 +9,6 @@
 - `scripts/gate/legs.ts` owns checks and their input boundaries. `.github/workflows/ci.yml` dispatches the shared gate rather than maintaining independent check implementations.
 - `play/` hosts the interpreter in WebAssembly; `site/` assembles public documentation and examples.
 
-Limits: this survey did not exhaustively trace every crate dependency.
+## Limits
+
+This survey did not exhaustively trace every crate dependency.

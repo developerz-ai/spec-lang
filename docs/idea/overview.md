@@ -7,4 +7,6 @@ spec-lang checks program logic in memory and emits applications in Rust, TypeScr
 
 Verification: setup passed after installing missing tools and selecting the pinned Bun. The full 66-leg gate completed with exit 1 and 16 red legs. A local site server returned HTTP 200 and was stopped.
 
-Limits: onboarding did not establish a green whole gate or prove deployment.
+## Limits
+
+Onboarding did not establish a green whole gate or prove deployment.
