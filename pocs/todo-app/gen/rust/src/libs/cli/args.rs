@@ -7,6 +7,7 @@ use crate::rt::app::{App, Decl, Rule};
 use crate::rt::data::{Data, Shape, Ty};
 use crate::rt::int;
 use crate::rt::program::Program;
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
@@ -81,8 +82,11 @@ fn words(ty: &Ty) -> Vec<(&'static str, String)> {
     if variants.iter().any(|(_, fields)| !fields.is_empty()) {
         return Vec::new();
     }
-    let is_alone = |low: &str| variants.iter().filter(|(n, _)| n.to_lowercase() == low).count() == 1;
-    let word = |n: &str| Some(n.to_lowercase()).filter(|low| is_alone(low)).unwrap_or_else(|| n.to_string());
+    let mut spelt: BTreeMap<String, usize> = BTreeMap::new();
+    for (n, _) in *variants {
+        *spelt.entry(n.to_lowercase()).or_default() += 1;
+    }
+    let word = |n: &str| Some(n.to_lowercase()).filter(|low| spelt[low] == 1).unwrap_or_else(|| n.to_string());
     variants.iter().map(|(n, _)| (*n, word(n))).collect()
 }
 

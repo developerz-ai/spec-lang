@@ -1,9 +1,9 @@
 // The queue on a toy repository, checked on this machine. On GitHub: remote.test.ts.
 import { describe, expect, it } from "bun:test";
-import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { ROOT } from "../lib/files.ts";
-import { untilBuilt } from "./builds.ts";
+import { builds, untilBuilt } from "./builds.ts";
 import { readCopy } from "./copy.ts";
 import { home as homeOf } from "./home.ts";
 import { PROFILE } from "./queue.ts";
@@ -269,7 +269,22 @@ describe("a worktree", () => {
     expect(await landing.exited).toBe(0);
     await Promise.all([hears, over]);
     expect(said).toMatch(/\nup to date: .+\n$/);
-    editor.kill();
+
+    // One that is told where to build is there, wherever it was called.
+    const [here, at] = [realpathSync(copy("a")), join(copy("a"), "scripts/Cargo.toml")];
+    const told = (...args: string[]) =>
+      Bun.spawn([process.execPath, "-e", "await Bun.sleep(60000)", ...args], { cwd: home, argv0: "cargo" });
+    for (const args of [["--manifest-path", at], [`--manifest-path=${at}`], ["--manifest-path", relative(home, at)]]) {
+      const one = told(...args);
+      await until(() => builds(here).length === 1);
+      one.kill();
+      await one.exited;
+    }
+    const other = told("--manifest-path", join(home, "scripts/Cargo.toml"));
+    await Bun.sleep(300);
+    expect(builds(here)).toEqual([]);
+    other.kill();
+    editor.kill(); // its cargo is nobody's from here on
   }, 60_000);
 
   it("may lie elsewhere, under any name of a folder, and is found again by its own", async () => {
@@ -712,8 +727,14 @@ describe("one run", () => {
     release();
     const run = await together({ b: { "b.txt": "b\n" } });
     expect([run.b?.code, titles()]).toEqual([0, ["from b", "start"]]);
+    // An answer that nobody has read yet stays for whoever waits for it.
+    const answer = join(home, "tmp/queue/verdicts/a.json");
+    writeFileSync(answer, JSON.stringify({ landed: true, says: "landed" }));
     expect((await start(copy("a"), "land", "--withdraw").done).out).toBe("a has nothing handed in\n");
-    expect(await told()).toBe(0);
+    expect([await told(), existsSync(answer)]).toEqual([0, true]);
+    writeFileSync(answer, JSON.stringify({ landed: false, says: "dropped", dropped: true })); // of an older script, read by nobody
+    await start(copy("a"), "land", "--withdraw").done;
+    expect(existsSync(answer)).toBe(false);
   });
 
   it("ends when the only one in it is taken back, and the next one is checked", async () => {
@@ -753,7 +774,8 @@ describe("one run", () => {
       ["start"],
     ]);
     b.child.kill("SIGCONT");
-    expect([(await b.done).code, titles()]).toEqual([0, ["from b", "start"]]);
+    const rest = await b.done;
+    expect([rest.code, rest.out, titles()]).toEqual([0, expect.stringContaining("landed on queue"), ["from b", "start"]]);
   });
 
   it("lands those that wait together, a commit each", async () => {

@@ -176,15 +176,15 @@ export class Sides {
   /** Whether the engine and the evaluator say the same of long traces. */
   async long(path: string): Promise<Said> {
     const answer = await this.engine(path, LONG);
-    if (answer.checks === undefined || answer.finding !== undefined) return answer.finding ?? SILENT;
-    return this.lir(path, answer.checks, LONG);
+    if (answer.checks === undefined || answer.finding !== undefined) return askedAs("long", answer.finding ?? SILENT);
+    return askedAs("long", await this.lir(path, answer.checks, LONG));
   }
 
   private async engineToo(side: string, kind: string, alone: Checks, asked: Promise<Answer>): Promise<Said> {
     const answer = await asked;
     // Four at once share the time, and a run that is out of it has said nothing.
-    if (answer.checks === undefined) return answer.finding ?? SILENT;
-    return answer.finding ?? sameChecks(side, kind, alone, answer.checks);
+    if (answer.checks === undefined) return askedAs(side, answer.finding ?? SILENT);
+    return askedAs(side, answer.finding ?? sameChecks(side, kind, alone, answer.checks));
   }
 
   /** What the evaluator of the LIR says of a program that the engine has taken. */
@@ -253,6 +253,9 @@ export class Sides {
     });
   }
 }
+
+/** What was found by asking in the way that `side` does: whoever cuts it down has to ask in that way again. */
+const askedAs = (side: string, said: Said): Said => (said === undefined || said === SILENT ? said : { ...said, side });
 
 /** A finding when the engine says other things of a program than it did before `side` changed what must not matter. */
 export function sameChecks(side: string, what: string, before: Checks, after: Checks): Finding | undefined {

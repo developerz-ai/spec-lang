@@ -55,12 +55,12 @@ fn in_expr<'p>(its: &Settles<'p>, e: &'p Expr, out: &mut Vec<Diag>) {
             let d = Diag::warning(CODE, e.span, "both sides are one, so the second asks nothing");
             out.push(d.with_edit(e.span, its.in_place_of(e.span, a)));
         }
-        ExprKind::Binary(BinOp::Sub, a, b) if its.is_exact(a) && its.are_one(a, b) => {
+        ExprKind::Binary(BinOp::Sub, a, b) if its.is_exact(a) && its.are_one(a, b) && its.ends(a) => {
             out.push(Diag::warning(CODE, e.span, "both sides are one, so this is always 0"));
         }
         ExprKind::Binary(BinOp::Mul, a, b) if a.span != b.span && its.is_exact(e) => {
             // What the other side does besides, a call may do.
-            if is_zero(a) && its.is_still(b) || is_zero(b) && its.is_still(a) {
+            if is_zero(a) && its.ends(b) || is_zero(b) && its.ends(a) {
                 out.push(Diag::warning(CODE, e.span, "one side is 0, so this is always 0"));
             }
         }

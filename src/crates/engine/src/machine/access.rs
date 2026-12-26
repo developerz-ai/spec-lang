@@ -8,7 +8,6 @@ use crate::value::Failure;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Guard, RuleId, laws};
 use spec_lang_syntax::Span;
-use std::collections::BTreeSet;
 
 impl Interp<'_> {
     /// Every clause holds of the caller, before anything else of the call is looked at.
@@ -65,9 +64,9 @@ impl Interp<'_> {
         const LONG: usize = 40;
         let Some(guard) = self.prog.rule(r).guards.iter().find(|g| g.span == at) else { return Vec::new() };
         let mut out = Vec::new();
-        for s in laws::asked(self.prog, &guard.cond) {
+        for (s, writers) in laws::writers_of_each(self.prog, &laws::asked(self.prog, &guard.cond)) {
             let info = &self.prog.state(s).info;
-            let writes = laws::writers(self.prog, &BTreeSet::from([s])).into_iter().filter(|w| *w != r);
+            let writes = writers.into_iter().filter(|w| *w != r);
             let writes: Vec<String> =
                 writes.map(|w| format!("`{}`", self.prog.qualified(&self.prog.rule(w).info))).collect();
             let value = self.world.states.get(s.index()).map(|v| self.told(info.name_span, v));

@@ -170,6 +170,20 @@ test one = { wipe(Id(1)); assert n == 0; wipe(Id(2)) -> fail Denied; }
         let told: Vec<&str> = all.iter().map(|(_, how)| how.as_str()).collect();
         assert_eq!(told, says, "{name}");
     }
+    // What another module could call, and somebody at a terminal now: who comes there was never asked who they are.
+    let open = "use cli;\nstate n: Int = 0;\n@why(\"for a test\")\n@uses(n.write)\npub rule reset() = { n = 0; }\n\
+                @guard(n >= 10 else NotFull)\n@on(cli(\"empty\"))\nrule empty() = { n = 0; }\n";
+    let repo = Repo::quick("usual-way-in", open);
+    repo.write_hall(&changed(open, &[("@uses(n.write)", "@uses(n.write)\n@on(cli(\"reset\"))")]));
+    let says = "can be called by `cli` now: it writes `hall.n` and has no guard, as `hall.empty` has";
+    let reply = repo.json("HEAD").1;
+    assert!(under(&reply, "wider").contains(&("hall.reset".into(), says.into())), "{reply}");
+    let last = "lands: the checks pass; nothing was found weaker, and 1 new way round a guard: look at it";
+    assert_eq!(landing::at(&reply, "result.says").as_str(), Some(last));
+    repo.commit("by hand");
+    repo.write_hall(&changed(open, &[("@uses(n.write)", "@uses(n.write)\n@on(cli(\"clear\"))")]));
+    let reply = repo.json("HEAD").1;
+    assert!(under(&reply, "wider").iter().all(|(_, how)| !how.starts_with("can be called")), "{reply}");
     // What is judged is on the disk, and the last commit has something else.
     let repo = Repo::quick("usual-uncommitted", HALL);
     repo.write_hall(&changed(HALL, &[("left >= n else", "left >= 0 else")]));

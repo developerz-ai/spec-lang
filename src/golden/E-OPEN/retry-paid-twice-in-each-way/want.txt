@@ -1,5 +1,5 @@
 parse   ok       3 files
-check   error    93 errors
+check   error    96 errors
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `tell(order)` is not done in each try
     --> <dir>/main.slg:72:3-72:42  in main.written_by_a_listener
      |
@@ -267,10 +267,37 @@ check   error    93 errors
      = without a key of its own a call is known by its number among the steps
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `the_first_has_no_key` says so, and every report lists it
-  error[E-OPEN]: where `http.call(BANK, body: "charge {order}")` (<dir>/main.slg:325:3) has no good answer, this asks again under another key, so it may be done twice in one try
-    --> <dir>/main.slg:325:48-325:87  in main.asked_again_and_never_tried_again
+  error[E-OPEN]: where `http.call(BANK, body: "charge {order}", headers: first)` (<dir>/main.slg:329:11) has no good answer, this asks again under another key, so it may be done twice in one try
+    --> <dir>/main.slg:330:10-330:83  in main.asked_again_under_a_key_of_its_own
       |
-  325 |   http.call(BANK, body: "charge {order}") else http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  330 |     else http.call(BANK, body: "charge {order}", headers: keyed("second-{order}")); //~ E-OPEN
+      |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: one key for both
+     = option: one call, and `@retry` asks again under the same key
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
+     = is it right each time? `@assume("why that is right")` on `asked_again_under_a_key_of_its_own` says so, and every report lists it
+  error[E-OPEN]: where `http.call(BANK, body: "charge {order}", headers: keyed(first))` (<dir>/main.slg:338:18) has no good answer, this asks again under another key, so it may be done twice in one try
+    --> <dir>/main.slg:340:17-340:80  in main.asked_again_under_another_let
+      |
+  340 |     Err(_) => { http.call(BANK, body: "charge {order}", headers: keyed(second)); } //~ E-OPEN
+      |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: one key for both
+     = option: one call, and `@retry` asks again under the same key
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
+     = is it right each time? `@assume("why that is right")` on `asked_again_under_another_let` says so, and every report lists it
+  error[E-OPEN]: where a pass of the loop has no good answer, the next one asks again under another key, so it may be done twice in one try
+    --> <dir>/main.slg:350:22-350:82  in main.under_the_key_of_the_pass
+      |
+  350 |       match try_call(http.call(BANK, body: "charge {order}", headers: keyed(key))) { //~ E-OPEN
+      |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: one key for both
+     = option: one call, and `@retry` asks again under the same key
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `under_the_key_of_the_pass` says so, and every report lists it
+  error[E-OPEN]: where `http.call(BANK, body: "charge {order}")` (<dir>/main.slg:360:3) has no good answer, this asks again under another key, so it may be done twice in one try
+    --> <dir>/main.slg:360:48-360:87  in main.asked_again_and_never_tried_again
+      |
+  360 |   http.call(BANK, body: "charge {order}") else http.call(BANK, body: "charge {order}"); //~ E-OPEN
       |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own for both, and the same one
      = option: one call, and `@retry` asks again under the same key
@@ -278,203 +305,203 @@ check   error    93 errors
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `asked_again_and_never_tried_again` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `asked_again_and_never_tried_again` says so, and every report lists it
   error[E-OPEN]: where this had no good answer, the call after it asks again under another key, so it may be done twice in one try
-    --> <dir>/main.slg:329:18-329:57  in main.asked_again_in_a_task_of_its_own
+    --> <dir>/main.slg:364:18-364:57  in main.asked_again_in_a_task_of_its_own
       |
-  329 |   match try_call(http.call(BANK, body: "charge {order}")) { //~ E-OPEN
+  364 |   match try_call(http.call(BANK, body: "charge {order}")) { //~ E-OPEN
       |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own for both, and the same one
      = option: one call, and `@retry` asks again under the same key
      = without a key of its own a call is known by its number among the steps
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `asked_again_in_a_task_of_its_own` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `asked_again_in_a_task_of_its_own` says so, and every report lists it
-  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key))` (<dir>/main.slg:345:3) under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:346:3-346:80  in main.one_key_for_two_calls
+  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key))` (<dir>/main.slg:380:3) under the same key, so whoever is asked does the first alone
+    --> <dir>/main.slg:381:3-381:80  in main.one_key_for_two_calls
       |
-  346 |   http.call(BANK, body: "ship {order}", headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
+  381 |   http.call(BANK, body: "ship {order}", headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key for each of them
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `one_key_for_two_calls` says so, and every report lists it
   error[E-OPEN]: each pass of the loop asks for something else under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:353:5-353:92  in main.one_key_for_each_part
+    --> <dir>/main.slg:388:5-388:92  in main.one_key_for_each_part
       |
-  353 |     http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> "part-{order}")); //~ E-OPEN
+  388 |     http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> "part-{order}")); //~ E-OPEN
       |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key that names the item
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `one_key_for_each_part` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `mark` may change `seen` in between
-    --> <dir>/main.slg:364:77-364:91  in main.a_key_of_a_size
+    --> <dir>/main.slg:399:77-399:91  in main.a_key_of_a_size
       |
-  364 |   http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}")); //~ E-OPEN
+  399 |   http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}")); //~ E-OPEN
       |                                                                             ^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of the arguments, the same in each try
-     = `seen` stands at <dir>/main.slg:362:12
+     = `seen` stands at <dir>/main.slg:397:12
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `a_key_of_a_size` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `http.call(BANK, method: http.Get)` may be answered otherwise
-    --> <dir>/main.slg:372:77-372:86  in main.nr_of_a_reply
+    --> <dir>/main.slg:407:77-407:86  in main.nr_of_a_reply
       |
-  372 |   http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "nr-{nr}")); //~ E-OPEN
+  407 |   http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "nr-{nr}")); //~ E-OPEN
       |                                                                             ^^^^^^^^^
      = option: a key of the arguments, the same in each try
-     = `http.call(BANK, method: http.Get)` stands at <dir>/main.slg:371:12
+     = `http.call(BANK, method: http.Get)` stands at <dir>/main.slg:406:12
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `nr_of_a_reply` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(order)` is not done in each try
-    --> <dir>/main.slg:380:3-380:97  in main.a_key_under_another_name
+    --> <dir>/main.slg:415:3-415:97  in main.a_key_under_another_name
       |
-  380 |   http.call(BANK, body: "charge {order}", headers: Map("X-Idempotency-Key" -> "charge-{order}")); //~ E-OPEN
+  415 |   http.call(BANK, body: "charge {order}", headers: Map("X-Idempotency-Key" -> "charge-{order}")); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of its own, made of the arguments
-     = `mark` may change `seen` in between (<dir>/main.slg:379:20)
+     = `mark` may change `seen` in between (<dir>/main.slg:414:20)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = the app sends its own key beside `X-Idempotency-Key`: where whoever is asked knows the call by that one, `@assume(..)` with this reason is right
      = is it right each time? `@assume("why that is right")` on `a_key_under_another_name` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(order)` is not done in each try
-    --> <dir>/main.slg:381:3-381:97  in main.a_key_under_another_name
+    --> <dir>/main.slg:416:3-416:97  in main.a_key_under_another_name
       |
-  381 |   http.call(BANK, body: "charge {order}", headers: Map("PayPal-Request-Id" -> "charge-{order}")); //~ E-OPEN
+  416 |   http.call(BANK, body: "charge {order}", headers: Map("PayPal-Request-Id" -> "charge-{order}")); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of its own, made of the arguments
-     = `mark` may change `seen` in between (<dir>/main.slg:379:20)
+     = `mark` may change `seen` in between (<dir>/main.slg:414:20)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = the app sends its own key beside `PayPal-Request-Id`: where whoever is asked knows the call by that one, `@assume(..)` with this reason is right
      = is it right each time? `@assume("why that is right")` on `a_key_under_another_name` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(order)` is not done in each try
-    --> <dir>/main.slg:391:3-391:60  in main.headers_changed_before_the_call
+    --> <dir>/main.slg:426:3-426:60  in main.headers_changed_before_the_call
       |
-  391 |   http.call(BANK, body: "charge {order}", headers: headers); //~ E-OPEN
+  426 |   http.call(BANK, body: "charge {order}", headers: headers); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of its own, made of the arguments
-     = `mark` may change `seen` in between (<dir>/main.slg:388:20)
+     = `mark` may change `seen` in between (<dir>/main.slg:423:20)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `headers_changed_before_the_call` says so, and every report lists it
   error[E-OPEN]: it cannot be told whether the next try gives a key, and the same: `mark` may change `seen` in between
-    --> <dir>/main.slg:399:51-399:67  in main.a_key_that_is_there_or_not
+    --> <dir>/main.slg:434:51-434:67  in main.a_key_that_is_there_or_not
       |
-  399 |   if order in seen { headers["Idempotency-Key"] = "charge-{order}"; } //~ E-OPEN
+  434 |   if order in seen { headers["Idempotency-Key"] = "charge-{order}"; } //~ E-OPEN
       |                                                   ^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of the arguments, the same in each try
-     = `seen` stands at <dir>/main.slg:399:15
+     = `seen` stands at <dir>/main.slg:434:15
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `a_key_that_is_there_or_not` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(order)` is not done in each try
-    --> <dir>/main.slg:408:3-408:58  in main.the_method_is_a_let
+    --> <dir>/main.slg:443:3-443:58  in main.the_method_is_a_let
       |
-  408 |   http.call(BANK, method: method, body: "charge {order}"); //~ E-OPEN
+  443 |   http.call(BANK, method: method, body: "charge {order}"); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of its own, made of the arguments
-     = `mark` may change `seen` in between (<dir>/main.slg:407:20)
+     = `mark` may change `seen` in between (<dir>/main.slg:442:20)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `the_method_is_a_let` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(order)` is not done in each try
-    --> <dir>/main.slg:413:10-413:53  in main.the_method_is_a_parameter
+    --> <dir>/main.slg:448:10-448:53  in main.the_method_is_a_parameter
       |
-  413 |   return http.call(BANK, method: method, body: body); //~ E-OPEN
+  448 |   return http.call(BANK, method: method, body: body); //~ E-OPEN
       |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of its own, made of the arguments
-     = `mark` may change `seen` in between (<dir>/main.slg:419:20)
+     = `mark` may change `seen` in between (<dir>/main.slg:454:20)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `the_method_is_a_parameter` says so, and every report lists it
   error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
-    --> <dir>/main.slg:429:39-429:57  in main.started_twice_on_purpose
+    --> <dir>/main.slg:464:39-464:57  in main.started_twice_on_purpose
       |
-  429 |     headers: Map("Idempotency-Key" -> "{random.token()}"), //~ E-OPEN
+  464 |     headers: Map("Idempotency-Key" -> "{random.token()}"), //~ E-OPEN
       |                                       ^^^^^^^^^^^^^^^^^^
      = option: a key of the arguments, the same in each try
      = option: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
-     = option: no key: the app gives the call one that is the same in each try: delete this at 428:36
+     = option: no key: the app gives the call one that is the same in each try: delete this at 463:36
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `started_twice_on_purpose` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `started_twice_on_purpose` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(order)` is not done in each try
-    --> <dir>/main.slg:435:3-435:42  in main.believes_who_drops_it
+    --> <dir>/main.slg:470:3-470:42  in main.believes_who_drops_it
       |
-  435 |   http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  470 |   http.call(BANK, body: "charge {order}"); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of its own, made of the arguments
-     = `mark` may change `seen` in between (<dir>/main.slg:441:20)
+     = `mark` may change `seen` in between (<dir>/main.slg:476:20)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `believes_who_drops_it` says so, and every report lists it
   error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
-    --> <dir>/main.slg:446:69-446:72  in main.gives_a_drawn_name
+    --> <dir>/main.slg:481:69-481:72  in main.gives_a_drawn_name
       |
-  446 |   http.call(BANK, body: "charge", headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
+  481 |   http.call(BANK, body: "charge", headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
       |                                                                     ^^^
      = option: a rule for this alone with `@idempotent(order)` draws it and returns it: that reply is kept, the same in each try and each start
      = option: a key of the arguments, the same in each try
      = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> key)`
-     = `random.token()` stands at <dir>/main.slg:453:25
+     = `random.token()` stands at <dir>/main.slg:488:25
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `gives_a_drawn_name` says so, and every report lists it
   error[E-OPEN]: each pass of the loop asks for something else under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:462:5-462:94  in main.one_drawn_key_for_each_part
+    --> <dir>/main.slg:497:5-497:94  in main.one_drawn_key_for_each_part
       |
-  462 |     http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> drawn_for(order))); //~ E-OPEN
+  497 |     http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> drawn_for(order))); //~ E-OPEN
       |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key that names the item
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `one_drawn_key_for_each_part` names without `@idempotent(..)`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `one_drawn_key_for_each_part` says so, and every report lists it
-  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: keyed(key))` (<dir>/main.slg:468:3) under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:469:3-469:61  in main.one_key_by_way_of_a_function
+  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: keyed(key))` (<dir>/main.slg:503:3) under the same key, so whoever is asked does the first alone
+    --> <dir>/main.slg:504:3-504:61  in main.one_key_by_way_of_a_function
       |
-  469 |   http.call(BANK, body: "ship {order}", headers: keyed(key)); //~ E-OPEN
+  504 |   http.call(BANK, body: "ship {order}", headers: keyed(key)); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key for each of them
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `one_key_by_way_of_a_function` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `one_key_by_way_of_a_function` says so, and every report lists it
   error[E-OPEN]: each pass of the loop asks for something else under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:474:5-474:85  in main.one_key_for_each_by_its_place
+    --> <dir>/main.slg:509:5-509:85  in main.one_key_for_each_by_its_place
       |
-  474 |     http.call(BANK, body: "part {due[i]} of {order}", headers: keyed("pay-{order}")); //~ E-OPEN
+  509 |     http.call(BANK, body: "part {due[i]} of {order}", headers: keyed("pay-{order}")); //~ E-OPEN
       |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key that names the item
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `one_key_for_each_by_its_place` names without `@idempotent(..)`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `one_key_for_each_by_its_place` says so, and every report lists it
-  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "{run.key}"))` (<dir>/main.slg:479:3) under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:480:3-480:88  in main.the_key_of_the_run_for_two_calls
+  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "{run.key}"))` (<dir>/main.slg:514:3) under the same key, so whoever is asked does the first alone
+    --> <dir>/main.slg:515:3-515:88  in main.the_key_of_the_run_for_two_calls
       |
-  480 |   http.call(BANK, body: "tell {order}", headers: Map("Idempotency-Key" -> "{run.key}")); //~ E-OPEN
+  515 |   http.call(BANK, body: "tell {order}", headers: Map("Idempotency-Key" -> "{run.key}")); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key for each of them
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_key_of_the_run_for_two_calls` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `the_key_of_the_run_for_two_calls` says so, and every report lists it
-  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: keyed("pay-{order}"))` (<dir>/main.slg:484:3) under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:485:3-485:84  in main.the_same_text_for_two_calls
+  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: keyed("pay-{order}"))` (<dir>/main.slg:519:3) under the same key, so whoever is asked does the first alone
+    --> <dir>/main.slg:520:3-520:84  in main.the_same_text_for_two_calls
       |
-  485 |   http.call(BANK, body: "tell the store of {order}", headers: keyed("pay-{order}")); //~ E-OPEN
+  520 |   http.call(BANK, body: "tell the store of {order}", headers: keyed("pay-{order}")); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key for each of them
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_same_text_for_two_calls` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `the_same_text_for_two_calls` says so, and every report lists it
-  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {who}", headers: keyed("pay-{order}-{who}"))` (<dir>/main.slg:490:5) under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:491:5-491:77  in main.the_same_text_for_two_calls_of_a_pass
+  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {who}", headers: keyed("pay-{order}-{who}"))` (<dir>/main.slg:525:5) under the same key, so whoever is asked does the first alone
+    --> <dir>/main.slg:526:5-526:77  in main.the_same_text_for_two_calls_of_a_pass
       |
-  491 |     http.call(BANK, body: "mail {who}", headers: keyed("pay-{order}-{who}")); //~ E-OPEN
+  526 |     http.call(BANK, body: "mail {who}", headers: keyed("pay-{order}-{who}")); //~ E-OPEN
       |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key for each of them
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_same_text_for_two_calls_of_a_pass` names without `@idempotent(..)`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `the_same_text_for_two_calls_of_a_pass` says so, and every report lists it
-  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: keyed("{run.key}"))` (<dir>/main.slg:496:3) under the same key, so whoever is asked does the first alone
-    --> <dir>/main.slg:500:3-500:82  in main.the_key_of_the_run_in_two_parts
+  error[E-OPEN]: this asks for something else than `http.call(BANK, body: "charge {order}", headers: keyed("{run.key}"))` (<dir>/main.slg:531:3) under the same key, so whoever is asked does the first alone
+    --> <dir>/main.slg:535:3-535:82  in main.the_key_of_the_run_in_two_parts
       |
-  500 |   http.call(BANK, body: "tell the store of {order}", headers: keyed("{run.key}")); //~ E-OPEN
+  535 |   http.call(BANK, body: "tell the store of {order}", headers: keyed("{run.key}")); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key for each of them
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_key_of_the_run_in_two_parts` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `the_key_of_the_run_in_two_parts` says so, and every report lists it
-  error[E-OPEN]: where `http.call(BANK, body: "charge {order}", headers: given)` (<dir>/main.slg:511:3) has no good answer, this asks again under another key, so it may be done twice in one try
-    --> <dir>/main.slg:512:10-512:65  in main.its_key_is_taken_out
+  error[E-OPEN]: where `http.call(BANK, body: "charge {order}", headers: given)` (<dir>/main.slg:546:3) has no good answer, this asks again under another key, so it may be done twice in one try
+    --> <dir>/main.slg:547:10-547:65  in main.its_key_is_taken_out
       |
-  512 |     else http.call(BANK, body: "charge {order}", headers: given); //~ E-OPEN
+  547 |     else http.call(BANK, body: "charge {order}", headers: given); //~ E-OPEN
       |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own for both, and the same one
      = option: one call, and `@retry` asks again under the same key
@@ -482,36 +509,36 @@ check   error    93 errors
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `its_key_is_taken_out` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `its_key_is_taken_out` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `hook` may change `hooks` in between
-    --> <dir>/main.slg:522:41-522:61  in main.by_the_value_of_an_entry
+    --> <dir>/main.slg:557:41-557:61  in main.by_the_value_of_an_entry
       |
-  522 |       headers: Map("Idempotency-Key" -> "tell-{entry.value}"), //~ E-OPEN
+  557 |       headers: Map("Idempotency-Key" -> "tell-{entry.value}"), //~ E-OPEN
       |                                         ^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(..)` of all that names it reads `hooks` and returns it: that reply is kept, the same in each try and each start
      = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
      = option: a task for each item in place of `by_the_value_of_an_entry`: a rule starts it, and gives it what names the item
-     = `hooks` stands at <dir>/main.slg:518:16
+     = `hooks` stands at <dir>/main.slg:553:16
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `by_the_value_of_an_entry` says so, and every report lists it
   error[E-OPEN]: `@retry` does `charge` again, and the second time it may have another key, and then it is done again: `mark` may change `seen` in between
-    --> <dir>/main.slg:540:3-540:27  in main.calls_one_by_a_size
+    --> <dir>/main.slg:575:3-575:27  in main.calls_one_by_a_size
       |
-  540 |   charge(nr, order: order); //~ E-OPEN
+  575 |   charge(nr, order: order); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^
      = option: once for all tries: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: once for each try
      = is it right each time? `@assume("why that is right")` on `calls_one_by_a_size` says so, and every report lists it
   error[E-OPEN]: `@retry` does `charge` again, and the second time it may have another key, and then it is done again: `mark` may change `seen` in between
-    --> <dir>/main.slg:547:3-547:40  in main.starts_one_by_a_size
+    --> <dir>/main.slg:582:3-582:40  in main.starts_one_by_a_size
       |
-  547 |   charge.start(seen.size, order: order); //~ E-OPEN
+  582 |   charge.start(seen.size, order: order); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: once for all tries: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: once for each try
      = is it right each time? `@assume("why that is right")` on `starts_one_by_a_size` says so, and every report lists it
   error[E-OPEN]: where a pass of the loop has no good answer, the next one asks again under another key, so it may be done twice in one try
-    --> <dir>/main.slg:556:17-556:41  in main.a_call_in_a_value
+    --> <dir>/main.slg:591:17-591:41  in main.a_call_in_a_value
       |
-  556 |   let go = b => http.call(BANK, body: b); //~ E-OPEN
+  591 |   let go = b => http.call(BANK, body: b); //~ E-OPEN
       |                 ^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own for both, and the same one
      = option: one call, and `@retry` asks again under the same key
@@ -519,9 +546,9 @@ check   error    93 errors
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `a_call_in_a_value` says so, and every report lists it
   error[E-OPEN]: where a pass of the loop has no good answer, the next one asks again under another key, so it may be done twice in one try
-    --> <dir>/main.slg:564:30-564:60  in main.until_one_is_well
+    --> <dir>/main.slg:599:30-599:60  in main.until_one_is_well
       |
-  564 |   let r = [1, 2, 3].any(p => http.call(BANK, body: "x {p}").ok()); //~ E-OPEN
+  599 |   let r = [1, 2, 3].any(p => http.call(BANK, body: "x {p}").ok()); //~ E-OPEN
       |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own for both, and the same one
      = option: one call, and `@retry` asks again under the same key
@@ -529,49 +556,49 @@ check   error    93 errors
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `until_one_is_well` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `http.call(BANK, body: "b {order}")` is not done in each try
-    --> <dir>/main.slg:573:3-573:37  in main.behind_an_and
+    --> <dir>/main.slg:608:3-608:37  in main.behind_an_and
       |
-  573 |   http.call(BANK, body: "c {order}"); //~ E-OPEN
+  608 |   http.call(BANK, body: "c {order}"); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own, made of the arguments
      = option: the choice is made in the rule that is the step, which is then done in each try
-     = `http.call(BANK, body: "a {order}")` may be answered otherwise (<dir>/main.slg:570:6)
+     = `http.call(BANK, body: "a {order}")` may be answered otherwise (<dir>/main.slg:605:6)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `behind_an_and` says so, and every report lists it
   error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `http.call(BANK, body: "a {order}")` is not done in each try
-    --> <dir>/main.slg:580:3-580:37  in main.in_an_argument
+    --> <dir>/main.slg:615:3-615:37  in main.in_an_argument
       |
-  580 |   http.call(BANK, body: "c {order}"); //~ E-OPEN
+  615 |   http.call(BANK, body: "c {order}"); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of its own, made of the arguments
-     = `mark` may change `seen` in between (<dir>/main.slg:579:34)
+     = `mark` may change `seen` in between (<dir>/main.slg:614:34)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `in_an_argument` says so, and every report lists it
   error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `to.filter(it => months.size * it > 5)` may be another then
-    --> <dir>/main.slg:587:5-587:35  in main.of_a_chosen_list
+    --> <dir>/main.slg:622:5-622:35  in main.of_a_chosen_list
       |
-  587 |     http.call(BANK, body: "c {o}"); //~ E-OPEN
+  622 |     http.call(BANK, body: "c {o}"); //~ E-OPEN
       |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own, made of the arguments
      = option: a task for each item in place of `of_a_chosen_list`: a rule starts it, and gives it what names the item
-     = `renewed` may change `months` in between (<dir>/main.slg:586:28)
+     = `renewed` may change `months` in between (<dir>/main.slg:621:28)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_a_chosen_list` says so, and every report lists it
   error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `left` may be another then
-    --> <dir>/main.slg:598:19-598:49  in main.of_a_list_that_a_loop_left
+    --> <dir>/main.slg:633:19-633:49  in main.of_a_list_that_a_loop_left
       |
-  598 |   for o in left { http.call(BANK, body: "c {o}"); } //~ E-OPEN
+  633 |   for o in left { http.call(BANK, body: "c {o}"); } //~ E-OPEN
       |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own, made of the arguments
      = option: a task for each item in place of `of_a_list_that_a_loop_left`: a rule starts it, and gives it what names the item
-     = `note` may change `paid` in between (<dir>/main.slg:596:13)
+     = `note` may change `paid` in between (<dir>/main.slg:631:13)
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_a_list_that_a_loop_left` says so, and every report lists it
-  error[E-OPEN]: where `http.call(BANK, body: "b {order}")` (<dir>/main.slg:606:5) has no good answer, this asks again under another key, so it may be done twice in one try
-    --> <dir>/main.slg:606:45-606:79  in main.twice_in_a_branch
+  error[E-OPEN]: where `http.call(BANK, body: "b {order}")` (<dir>/main.slg:641:5) has no good answer, this asks again under another key, so it may be done twice in one try
+    --> <dir>/main.slg:641:45-641:79  in main.twice_in_a_branch
       |
-  606 |     http.call(BANK, body: "b {order}") else http.call(BANK, body: "b {order}"), //~ E-OPEN
+  641 |     http.call(BANK, body: "b {order}") else http.call(BANK, body: "b {order}"), //~ E-OPEN
       |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a key of its own for both, and the same one
      = option: one call, and `@retry` asks again under the same key
@@ -579,295 +606,295 @@ check   error    93 errors
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `twice_in_a_branch` says so, and every report lists it
   error[E-OPEN]: it cannot be told whether the next try has the same key: what `mut n` is then does not follow from the text
-    --> <dir>/main.slg:640:72-640:87  in main.of_a_place_that_was_lent
+    --> <dir>/main.slg:675:72-675:87  in main.of_a_place_that_was_lent
       |
-  640 |   http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{order}-{n}")); //~ E-OPEN
+  675 |   http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{order}-{n}")); //~ E-OPEN
       |                                                                        ^^^^^^^^^^^^^^^
      = option: a key of the arguments, the same in each try
-     = `mut n` stands at <dir>/main.slg:639:8
+     = `mut n` stands at <dir>/main.slg:674:8
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `of_a_place_that_was_lent` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `mark` may change `seen` in between
-    --> <dir>/main.slg:647:72-647:79  in main.of_what_a_task_gives
+    --> <dir>/main.slg:682:72-682:79  in main.of_what_a_task_gives
       |
-  647 |   http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{n}")); //~ E-OPEN
+  682 |   http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{n}")); //~ E-OPEN
       |                                                                        ^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of the arguments, the same in each try
-     = `seen` stands at <dir>/main.slg:617:10
+     = `seen` stands at <dir>/main.slg:652:10
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `of_what_a_task_gives` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `mark` may change `seen` in between
-    --> <dir>/main.slg:654:72-654:79  in main.of_a_function_of_a_state
+    --> <dir>/main.slg:689:72-689:79  in main.of_a_function_of_a_state
       |
-  654 |   http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{n}")); //~ E-OPEN
+  689 |   http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{n}")); //~ E-OPEN
       |                                                                        ^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a key of the arguments, the same in each try
-     = `seen` stands at <dir>/main.slg:620:40
+     = `seen` stands at <dir>/main.slg:655:40
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `of_a_function_of_a_state` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `mark` may change `seen` in between
-    --> <dir>/main.slg:662:70-662:87  in main.of_the_pass_before
+    --> <dir>/main.slg:697:70-697:87  in main.of_the_pass_before
       |
-  662 |     http.call(BANK, body: "c {o}", headers: Map("Idempotency-Key" -> "{order}-{found}")); //~ E-OPEN
+  697 |     http.call(BANK, body: "c {o}", headers: Map("Idempotency-Key" -> "{order}-{found}")); //~ E-OPEN
       |                                                                      ^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(..)` of all that names it reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
      = option: a task for each item in place of `of_the_pass_before`: a rule starts it, and gives it what names the item
-     = `seen` stands at <dir>/main.slg:663:13
+     = `seen` stands at <dir>/main.slg:698:13
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_the_pass_before` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `settled` may change `due` in between
-    --> <dir>/main.slg:671:70-671:88  in main.of_an_item_that_the_try_has_made
+    --> <dir>/main.slg:706:70-706:88  in main.of_an_item_that_the_try_has_made
       |
-  671 |     http.call(BANK, body: "c {n}", headers: Map("Idempotency-Key" -> "bill-{order}-{n}")); //~ E-OPEN
+  706 |     http.call(BANK, body: "c {n}", headers: Map("Idempotency-Key" -> "bill-{order}-{n}")); //~ E-OPEN
       |                                                                      ^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(..)` of all that names it reads `due` and returns it: that reply is kept, the same in each try and each start
      = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
      = option: a task for each item in place of `of_an_item_that_the_try_has_made`: a rule starts it, and gives it what names the item
-     = `due` stands at <dir>/main.slg:670:12
+     = `due` stands at <dir>/main.slg:705:12
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_an_item_that_the_try_has_made` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `drop` may change `bills` in between
-    --> <dir>/main.slg:679:77-679:94  in main.of_a_field_that_may_change
+    --> <dir>/main.slg:714:77-714:94  in main.of_a_field_that_may_change
       |
-  679 |     http.call(BANK, body: "c {b.amount}", headers: Map("Idempotency-Key" -> "bill-{b.amount}")); //~ E-OPEN
+  714 |     http.call(BANK, body: "c {b.amount}", headers: Map("Idempotency-Key" -> "bill-{b.amount}")); //~ E-OPEN
       |                                                                             ^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(..)` of all that names it reads `bills` and returns it: that reply is kept, the same in each try and each start
      = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
      = option: a task for each item in place of `of_a_field_that_may_change`: a rule starts it, and gives it what names the item
-     = `bills` stands at <dir>/main.slg:678:12
+     = `bills` stands at <dir>/main.slg:713:12
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_a_field_that_may_change` says so, and every report lists it
   error[E-OPEN]: a start of `starts_one_by_a_size_and_has_no_tries` after a failure does `charge` again, and the second time it may have another key, and then it is done again: `mark` may change `seen` in between
-    --> <dir>/main.slg:686:3-686:40  in main.starts_one_by_a_size_and_has_no_tries
+    --> <dir>/main.slg:721:3-721:40  in main.starts_one_by_a_size_and_has_no_tries
       |
-  686 |   charge.start(seen.size, order: order); //~ E-OPEN
+  721 |   charge.start(seen.size, order: order); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: once for all tries: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: once for each try
      = is it right each time? `@assume("why that is right")` on `starts_one_by_a_size_and_has_no_tries` says so, and every report lists it
   error[E-OPEN]: a start of `starts_one_that_has_no_key` after a failure does this start again: one more run of `charge_once`
-    --> <dir>/main.slg:696:3-696:27  in main.starts_one_that_has_no_key
+    --> <dir>/main.slg:731:3-731:27  in main.starts_one_that_has_no_key
       |
-  696 |   charge_once.start(order); //~ E-OPEN
+  731 |   charge_once.start(order); //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^
      = option: once for all tries
      = option: once for each try
      = once: `@idempotent(..)` on `charge_once`, with a key that names this run, `order`, and in a loop the item too; each time: `@assume("why that is right")` on `starts_one_that_has_no_key`, which every report lists
   error[E-OPEN]: a start of `emits_for_one_that_has_no_key` after a failure does `wants` again, and the second time it emits `wanted` again
-    --> <dir>/main.slg:713:3-713:15  in main.emits_for_one_that_has_no_key
+    --> <dir>/main.slg:748:3-748:15  in main.emits_for_one_that_has_no_key
       |
-  713 |   wants(order); //~ E-OPEN
+  748 |   wants(order); //~ E-OPEN
       |   ^^^^^^^^^^^^
      = option: once for all tries
      = option: once for each try
      = once: `@idempotent(..)` on `wants`, with a key that names this run, `order`, and in a loop the item too; each time: `@assume("why that is right")` on `emits_for_one_that_has_no_key`, which every report lists
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due.first` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:738:25-738:38  in main.the_first
+    --> <dir>/main.slg:773:25-773:38  in main.the_first
       |
-  738 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  773 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^
      = option: it is chosen before `the_first` is started, and given to it
      = option: a key of its own that names what is asked for
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_first` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `the_first` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due.filter(not (it in paid)).sort().first` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:745:25-745:38  in main.the_first_of_what_is_left
+    --> <dir>/main.slg:780:25-780:38  in main.the_first_of_what_is_left
       |
-  745 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  780 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^
      = option: it is chosen before `the_first_of_what_is_left` is started, and given to it
      = option: a key of its own that names what is asked for
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_first_of_what_is_left` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `the_first_of_what_is_left` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due.min()` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:750:25-750:45  in main.the_least
+    --> <dir>/main.slg:785:25-785:45  in main.the_least
       |
-  750 |   http.call(BANK, body: "charge {due.min()}"); //~ E-OPEN
+  785 |   http.call(BANK, body: "charge {due.min()}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^^^^
      = option: it is chosen before `the_least` is started, and given to it
      = option: a key of its own that names what is asked for
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_least` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `the_least` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due[0]` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:755:25-755:42  in main.at_a_place
+    --> <dir>/main.slg:790:25-790:42  in main.at_a_place
       |
-  755 |   http.call(BANK, body: "charge {due[0]}"); //~ E-OPEN
+  790 |   http.call(BANK, body: "charge {due[0]}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^
      = option: it is chosen before `at_a_place` is started, and given to it
      = option: a key of its own that names what is asked for
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `at_a_place` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `at_a_place` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `of.find(not (it in paid))` may give another then (`note` may change `paid` in between)
-    --> <dir>/main.slg:761:41-761:54  in main.what_is_found
+    --> <dir>/main.slg:796:41-796:54  in main.what_is_found
       |
-  761 |     Some(nr) => { http.call(BANK, body: "charge {nr}"); } //~ E-OPEN
+  796 |     Some(nr) => { http.call(BANK, body: "charge {nr}"); } //~ E-OPEN
       |                                         ^^^^^^^^^^^^^
      = option: it is chosen before `what_is_found` is started, and given to it
      = option: a key of its own that names what is asked for
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `what_is_found` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `what_is_found` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `seen.size` may give another then (`mark` may change `seen` in between)
-    --> <dir>/main.slg:769:52-769:84  in main.under_a_number_of_its_own
+    --> <dir>/main.slg:804:52-804:84  in main.under_a_number_of_its_own
       |
-  769 |   http.call(BANK, body: "charge {order}", headers: Map("x-nr" -> "{seen.size + 1}")); //~ E-OPEN
+  804 |   http.call(BANK, body: "charge {order}", headers: Map("x-nr" -> "{seen.size + 1}")); //~ E-OPEN
       |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `under_a_number_of_its_own` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `random.token()` is drawn again
-    --> <dir>/main.slg:770:25-770:59  in main.under_a_number_of_its_own
+    --> <dir>/main.slg:805:25-805:59  in main.under_a_number_of_its_own
       |
-  770 |   http.call(BANK, body: "charge {order}: {random.token()}");                          //~ E-OPEN
+  805 |   http.call(BANK, body: "charge {order}: {random.token()}");                          //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule for this alone with `@idempotent(order)` draws it and returns it: that reply is kept, the same in each try and each start
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `under_a_number_of_its_own` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `newest` may give another then (`newest_is` may change `newest` in between)
-    --> <dir>/main.slg:775:25-775:42  in main.whatever_the_state_names
+    --> <dir>/main.slg:810:25-810:42  in main.whatever_the_state_names
       |
-  775 |   http.call(BANK, body: "charge {newest}"); //~ E-OPEN
+  810 |   http.call(BANK, body: "charge {newest}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^
      = option: it is chosen before `whatever_the_state_names` is started, and given to it
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `whatever_the_state_names` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `whatever_the_state_names` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due.first` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:783:25-783:46  in main.by_a_function
+    --> <dir>/main.slg:818:25-818:46  in main.by_a_function
       |
-  783 |   http.call(BANK, body: "charge {next_one()}");    //~ E-OPEN
+  818 |   http.call(BANK, body: "charge {next_one()}");    //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^^^^^
      = option: it is chosen before `by_a_function` is started, and given to it
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_a_function` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `by_a_function` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `orders.first` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:784:25-784:49  in main.by_a_function
+    --> <dir>/main.slg:819:25-819:49  in main.by_a_function
       |
-  784 |   http.call(BANK, body: "charge {first_of(due)}"); //~ E-OPEN
+  819 |   http.call(BANK, body: "charge {first_of(due)}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^^^^^^^^
      = option: it is chosen before `by_a_function` is started, and given to it
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_a_function` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `by_a_function` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due.first` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:788:25-788:41  in main.in_a_task_of_its_own
+    --> <dir>/main.slg:823:25-823:41  in main.in_a_task_of_its_own
       |
-  788 |   http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  823 |   http.call(BANK, body: "charge {order}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^
      = option: it is chosen before `in_a_task_of_its_own` is started, and given to it
      = option: a key of its own that names what is asked for
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `in_a_task_of_its_own` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `in_a_task_of_its_own` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due.first` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:799:25-799:40  in main.what_is_said_of_the_first
+    --> <dir>/main.slg:834:25-834:40  in main.what_is_said_of_the_first
       |
-  799 |   http.call(BANK, body: "charge {said}"); //~ E-OPEN
+  834 |   http.call(BANK, body: "charge {said}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^
      = option: it is chosen before `what_is_said_of_the_first` is started, and given to it
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `what_is_said_of_the_first` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `what_is_said_of_the_first` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `due` may give another then (`settled` may change `due` in between)
-    --> <dir>/main.slg:806:25-806:38  in main.by_a_loop_that_ends_with_one
+    --> <dir>/main.slg:841:25-841:38  in main.by_a_loop_that_ends_with_one
       |
-  806 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  841 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^
      = option: it is chosen before `by_a_loop_that_ends_with_one` is started, and given to it
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_a_loop_that_ends_with_one` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `by_a_loop_that_ends_with_one` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `parts_paid.get(order)` may give another then (`part_paid` may change `parts_paid` in between)
-    --> <dir>/main.slg:837:25-837:54  in main.the_next_part
+    --> <dir>/main.slg:872:25-872:54  in main.the_next_part
       |
-  837 |   http.call(BANK, body: "charge part {nr} of {order}"); //~ E-OPEN
+  872 |   http.call(BANK, body: "charge part {nr} of {order}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `parts_paid` and returns it: that reply is kept, the same in each try and each start
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `the_next_part` says so, and every report lists it
   error[E-OPEN]: `@retry` does `part_paid` again, and the second time `nr` is another: `part_paid` may change `parts_paid` in between
-    --> <dir>/main.slg:838:3-838:27  in main.the_next_part
+    --> <dir>/main.slg:873:3-873:27  in main.the_next_part
       |
-  838 |   part_paid(order, nr: nr);                             //~ E-OPEN
+  873 |   part_paid(order, nr: nr);                             //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^
      = option: once for all tries: before the call that needs it a rule with `@idempotent(order)` reads `parts_paid` alone and returns it; this step stays behind the call
      = option: once for each try
      = is it right each time? `@assume("why that is right")` on `the_next_part` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `serves[at]` may give another then (`served` may change `serves` in between)
-    --> <dir>/main.slg:845:25-845:38  in main.who_is_at_the_till
+    --> <dir>/main.slg:880:25-880:38  in main.who_is_at_the_till
       |
-  845 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  880 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^
      = option: it is chosen before `who_is_at_the_till` is started, and given to it
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `who_is_at_the_till` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `who_is_at_the_till` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `next` may give another then (`served` may change `next` in between)
-    --> <dir>/main.slg:852:25-852:38  in main.the_next_number
+    --> <dir>/main.slg:887:25-887:38  in main.the_next_number
       |
-  852 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  887 |   http.call(BANK, body: "charge {nr}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^
      = option: it is chosen before `the_next_number` is started, and given to it
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `the_next_number` names without `@idempotent(..)`
      = is it right each time? `@assume("why that is right")` on `the_next_number` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `what.sent` may give another then (`one_is_sent` may change `bought` in between)
-    --> <dir>/main.slg:862:25-862:43  in main.by_a_field_that_a_step_writes
+    --> <dir>/main.slg:897:25-897:43  in main.by_a_field_that_a_step_writes
       |
-  862 |   http.call(BANK, body: "send {what.sent}");          //~ E-OPEN
+  897 |   http.call(BANK, body: "send {what.sent}");          //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `bought` and returns it: that reply is kept, the same in each try and each start
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `by_a_field_that_a_step_writes` says so, and every report lists it
   error[E-OPEN]: the next try may ask for another one under the same key, and then whoever is asked answers for the first: the app sends the number of the step as the key, and `what.sent` may give another then (`one_is_sent` may change `bought` in between)
-    --> <dir>/main.slg:863:25-863:52  in main.by_a_field_that_a_step_writes
+    --> <dir>/main.slg:898:25-898:52  in main.by_a_field_that_a_step_writes
       |
-  863 |   http.call(BANK, body: "send {left_to_send(what)}"); //~ E-OPEN
+  898 |   http.call(BANK, body: "send {left_to_send(what)}"); //~ E-OPEN
       |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(order)` reads `bought` and returns it: that reply is kept, the same in each try and each start
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `by_a_field_that_a_step_writes` says so, and every report lists it
   error[E-OPEN]: `@retry` does `one_is_sent` again, and the second time `what.sent + 1` is another: `one_is_sent` may change `bought` in between
-    --> <dir>/main.slg:864:3-864:40  in main.by_a_field_that_a_step_writes
+    --> <dir>/main.slg:899:3-899:40  in main.by_a_field_that_a_step_writes
       |
-  864 |   one_is_sent(order, nr: what.sent + 1);              //~ E-OPEN
+  899 |   one_is_sent(order, nr: what.sent + 1);              //~ E-OPEN
       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      = option: once for all tries: before the call that needs it a rule with `@idempotent(order)` reads `bought` alone and returns it; this step stays behind the call
      = option: once for each try
      = is it right each time? `@assume("why that is right")` on `by_a_field_that_a_step_writes` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `i` is the place of an item, and another one may stand there then
-    --> <dir>/main.slg:871:78-871:90  in main.by_its_place_in_a_task
+    --> <dir>/main.slg:906:78-906:90  in main.by_its_place_in_a_task
       |
-  871 |   http.call(BANK, body: "charge {due[i]}", headers: Map("Idempotency-Key" -> "settle-{i}")); //~ E-OPEN
+  906 |   http.call(BANK, body: "charge {due[i]}", headers: Map("Idempotency-Key" -> "settle-{i}")); //~ E-OPEN
       |                                                                              ^^^^^^^^^^^^
      = option: a loop over the items, and a key that names each by what it is
-     = `i` stands at <dir>/main.slg:876:34
+     = `i` stands at <dir>/main.slg:911:34
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_its_place_in_a_task` names without `@idempotent(..)`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `by_its_place_in_a_task` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `price_is` may change `price_now` in between
-    --> <dir>/main.slg:883:79-883:92  in main.of_a_number_in_a_list
+    --> <dir>/main.slg:918:79-918:92  in main.of_a_number_in_a_list
       |
-  883 |     http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{n}")); //~ E-OPEN
+  918 |     http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{n}")); //~ E-OPEN
       |                                                                               ^^^^^^^^^^^^^
      = option: a rule with `@idempotent(..)` of all that names it reads `price_now` and returns it: that reply is kept, the same in each try and each start
      = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
      = option: a task for each item in place of `of_a_number_in_a_list`: a rule starts it, and gives it what names the item
-     = `price_now` stands at <dir>/main.slg:882:13
+     = `price_now` stands at <dir>/main.slg:917:13
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_a_number_in_a_list` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `renewed` may change `months` in between
-    --> <dir>/main.slg:890:79-890:93  in main.of_what_a_map_holds
+    --> <dir>/main.slg:925:79-925:93  in main.of_what_a_map_holds
       |
-  890 |     http.call(BANK, body: "charge {month}", headers: Map("Idempotency-Key" -> "bill-{month}")); //~ E-OPEN
+  925 |     http.call(BANK, body: "charge {month}", headers: Map("Idempotency-Key" -> "bill-{month}")); //~ E-OPEN
       |                                                                               ^^^^^^^^^^^^^^
      = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
      = option: a task for each item in place of `of_what_a_map_holds`: a rule starts it, and gives it what names the item
-     = `months` stands at <dir>/main.slg:889:16
+     = `months` stands at <dir>/main.slg:924:16
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `of_what_a_map_holds` names without `@idempotent(..)`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_what_a_map_holds` says so, and every report lists it
   error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `settled` may change `due` in between
-    --> <dir>/main.slg:898:79-898:93  in main.of_an_item_that_is_not_asked_for
+    --> <dir>/main.slg:933:79-933:93  in main.of_an_item_that_is_not_asked_for
       |
-  898 |     http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}")); //~ E-OPEN
+  933 |     http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}")); //~ E-OPEN
       |                                                                               ^^^^^^^^^^^^^^
      = option: a rule with `@idempotent(..)` of all that names it reads `due` and returns it: that reply is kept, the same in each try and each start
      = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
      = option: a task for each item in place of `of_an_item_that_is_not_asked_for`: a rule starts it, and gives it what names the item
-     = `due` stands at <dir>/main.slg:897:13
+     = `due` stands at <dir>/main.slg:932:13
      = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
      = is it right each time? `@assume("why that is right")` on `of_an_item_that_is_not_asked_for` says so, and every report lists it

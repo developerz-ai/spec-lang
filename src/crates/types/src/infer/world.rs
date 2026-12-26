@@ -4,13 +4,13 @@ use super::Body;
 use crate::over::{Over, Worlds, behind_the_bracket, given, written_args};
 use crate::ty::erase;
 use spec_lang_diag::Edit;
-use spec_lang_ir::{DeclRef, Expr, ExprKind, FnId};
+use spec_lang_ir::{DeclRef, Expr, ExprKind, FnId, Param, Ty};
 use spec_lang_syntax::Span;
 
 impl<'p> Body<'_, 'p> {
     /// How a law asks for `name`, which `e` asks of the world `recv`; `word` is where the name stands.
     pub(super) fn asked_of_a_world(
-        &self,
+        &mut self,
         e: &Expr,
         recv: &Expr,
         name: &str,
@@ -56,21 +56,40 @@ impl<'p> Body<'_, 'p> {
         Some((format!("a world has the states alone, and `{name}` is a `fn`: {call}"), edit.into_iter().collect()))
     }
 
-    /// The states of `world` that the first parameters of `f` take where `e` leaves so many out. `None` where that is not
-    /// one state alone for each.
-    fn given_by_a_world(&self, e: &Expr, f: FnId, world: &str) -> Option<Vec<String>> {
-        let args = if let ExprKind::Method { args, .. } = &e.kind { args.len() } else { 0 };
+    /// The states of `world` for the parameters of `f` that `e` leaves out and that have no default, as they stand before
+    /// what `e` gives. `None` where that is not one state alone for each, or where they could not stand there.
+    fn given_by_a_world(&mut self, e: &Expr, f: FnId, world: &str) -> Option<Vec<String>> {
+        let args = if let ExprKind::Method { args, .. } = &e.kind { args.as_slice() } else { &[] };
         let params = &self.p.func(f).params;
-        if args >= params.iter().filter(|x| x.default.is_none()).count() {
-            return Some(Vec::new());
+        let is_named = |x: &Param| args.iter().any(|a| a.name.as_ref().is_some_and(|name| *name == x.name));
+        let unnamed: Vec<&Expr> = args.iter().filter(|a| a.name.is_none()).map(|a| &a.value).collect();
+        let open: Vec<(usize, &Param)> =
+            params.iter().enumerate().filter(|(_, x)| x.default.is_none() && !is_named(x)).collect();
+        // What `e` gives without a name is for the last of them.
+        let left = &open[..open.len().saturating_sub(unnamed.len())];
+        let is_first = left.iter().enumerate().all(|(i, (at, _))| i == *at);
+        if !is_first && !unnamed.is_empty() {
+            return None;
         }
-        let left = params.get(..params.len().checked_sub(args)?)?;
-        let one = |ty| {
+        for (i, x) in unnamed.into_iter().enumerate() {
+            let want = erase(self.p, &params.get(left.len() + i)?.ty, &[]);
+            // Its type is found by now; a function has none by itself.
+            if let Some(found) = self.it.typed.ty(x).cloned()
+                && !self.it.solver.could(&found, &want)
+            {
+                return None;
+            }
+        }
+        let one = |ty: &Ty| {
             let states = self.p.states.iter().filter(|s| s.info.module == self.decl.module);
             let mut fits = states.filter(|s| erase(self.p, &s.ty, &[]) == erase(self.p, ty, &[]));
             let name = &fits.next()?.info.name;
             fits.next().is_none().then(|| format!("{world}.{name}"))
         };
-        left.iter().map(|x| one(&x.ty)).collect()
+        let given = |(_, x): &(usize, &Param)| {
+            let state = one(&x.ty)?;
+            Some(if is_first { state } else { format!("{}: {state}", x.name) })
+        };
+        left.iter().map(given).collect()
     }
 }

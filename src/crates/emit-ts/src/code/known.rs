@@ -184,6 +184,14 @@ impl Code<'_, '_, '_> {
         }
     }
 
+    /// `name` is a `const` that holds `part`, a part of a value as it is read: what is known of it.
+    pub(super) fn learn_part(&mut self, name: &str, part: &str) {
+        let of_it: Vec<Known> = self.known.iter().filter(|k| is_part(&k.subject, part)).cloned().collect();
+        for k in of_it {
+            self.known.push(Known { subject: format!("{name}{}", &k.subject[part.len()..]), ..k });
+        }
+    }
+
     /// What TypeScript knows of a value by the way it is written, each `subject` a path into it: a literal is itself, a
     /// choice is one of what it chooses from, a name is what is known of it, and a tuple and an option keep what is known of
     /// their parts.
@@ -197,14 +205,19 @@ impl Code<'_, '_, '_> {
                 let values = vec![self.expr(value).s];
                 vec![Known { subject: String::new(), values, is: true, functions: self.functions }]
             }
-            _ if self.can_read(value) => {
+            // A part that a pattern reached is read as one of its value.
+            ExprKind::Project { value: whole, .. } if !self.can_read(whole) => Vec::new(),
+            _ if self.can_read(value) || matches!(value.kind, ExprKind::Project { .. }) => {
                 let read = self.expr(value).s;
                 let of_it = self.known.iter().filter(|k| is_part(&k.subject, &read));
                 of_it.map(|k| Known { subject: k.subject[read.len()..].to_string(), ..k.clone() }).collect()
             }
             ExprKind::Tuple(xs) => {
-                xs.iter().enumerate().flat_map(|(i, x)| part(format!("[{i}]"), self.known_of(x))).collect()
+                let parts = xs.iter().enumerate();
+                parts.flat_map(|(i, x)| part(format!("[{i}]"), self.known_in_tuple(x)).collect::<Vec<_>>()).collect()
             }
+            // As it is printed: what stands behind the `else`.
+            ExprKind::Else { value, fallback, .. } if matches!(value.kind, ExprKind::None) => self.known_of(fallback),
             // `rt.some(1n)` is of any number.
             ExprKind::Some(x) if !is_literal(x) => part(".value".into(), self.known_of(x)).collect(),
             ExprKind::If { then, els, .. } => {
@@ -217,6 +230,15 @@ impl Code<'_, '_, '_> {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// The same of a part of a tuple: behind `as const` a text made of parts is a type of its own too, and it is no literal
+    /// that a program can write.
+    fn known_in_tuple(&mut self, x: &Expr) -> Vec<Known> {
+        if matches!(taken(x).kind, ExprKind::Interp(_)) {
+            return vec![Known { subject: String::new(), values: Vec::new(), is: true, functions: self.functions }];
+        }
+        self.known_of(x)
     }
 
     /// `f` prints what a function does that somebody else calls.
@@ -268,16 +290,22 @@ impl Code<'_, '_, '_> {
     pub(super) fn unknown(&mut self, e: &Expr) -> Text {
         let text = self.expr(e);
         if self.known_of(e).is_empty() {
-            // Of an empty list it knows less.
-            return if text.s == "[]" { self.widened(&text, &e.ty) } else { text };
+            // Of an empty list and of `none` it knows less.
+            let is_open = text.s == "[]" || matches!(e.kind, ExprKind::None);
+            return if is_open { self.widened(&text, &e.ty) } else { text };
         }
         // `[0n, 1n] as readonly [bigint, bigint]`: of a tuple `as const` keeps the literals.
         let bare = text.s.strip_suffix(FROZEN).filter(|_| matches!(e.kind, ExprKind::Tuple(_)));
         self.widened(&bare.map_or_else(|| text.clone(), Text::atom), &e.ty)
     }
 
+    /// The start of a fold, whose type says what the fold gives: as its whole type where TypeScript knows more of it.
+    pub(super) fn start(&mut self, start: &Expr, text: &Text) -> Text {
+        if is_read(start) && self.is_narrowed(&text.s) { self.widened(text, &start.ty) } else { text.clone() }
+    }
+
     /// `subject as T`: nothing is known of it.
-    fn widened(&mut self, subject: &Text, ty: &LTy) -> Text {
+    pub(super) fn widened(&mut self, subject: &Text, ty: &LTy) -> Text {
         Text::new(format!("{} as {}", subject.at(prec::AS), self.out.type_text(ty)), prec::AS)
     }
 }

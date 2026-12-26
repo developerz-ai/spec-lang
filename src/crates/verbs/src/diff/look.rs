@@ -158,16 +158,14 @@ pub(super) fn look(duo: &mut Duo<'_>, d: [DeclRef; 2], name: &str, most: usize, 
         }
     }
     if seen.found.is_empty() {
-        sized(duo, d, &mut Rng::new(seed_for(cfg.seed, &format!("size {name}"), 0)))
-            .into_iter()
-            .for_each(|case| seen.put(duo, case));
+        sized(duo, d, &mut Rng::new(seed_for(cfg.seed, &format!("size {name}"), 0)), &mut seen);
     }
     Looked { found: shown(duo, seen.found.into_values().collect(), most), ..seen.looked }
 }
 
 /// Calls with a text or a list that has as many characters or items as a limit says, one less and one more. What is drawn
-/// is never as long.
-fn sized(duo: &Duo<'_>, d: [DeclRef; 2], rng: &mut Rng) -> Vec<Result<Case, Lost>> {
+/// is never as long. Each is asked before the next is made: a program may have a thousand limits, each of a long text.
+fn sized(duo: &Duo<'_>, d: [DeclRef; 2], rng: &mut Rng, seen: &mut Seen) {
     let all = limits(duo, d);
     // Where both have the same, they may still hold different things against them.
     let one = of_one(&all);
@@ -175,12 +173,12 @@ fn sized(duo: &Duo<'_>, d: [DeclRef; 2], rng: &mut Rng) -> Vec<Result<Case, Lost
     let (side, to) = (Which::New, d[1]);
     let params = drawn_of(duo.pairs.program(side), to).unwrap_or_default();
     if sizes.is_empty() || matches!(to, DeclRef::Law(_)) {
-        return Vec::new();
+        return;
     }
+    let until = duo.spent() + ENOUGH;
     let places: Vec<_> = params.iter().map(|x| duo.samplers[side.i()].place(x)).collect();
-    let mut out = Vec::new();
     for i in 0..params.len() {
-        for n in &sizes {
+        for n in sizes.iter().take_while(|_| duo.spent() < until) {
             let drawn = duo.interp(side).and_then(|mut it| {
                 let all = duo.samplers[side.i()].values(&mut it, rng, params[i].span, &places);
                 all.map_err(|d| Lost(d.message))
@@ -189,10 +187,9 @@ fn sized(duo: &Duo<'_>, d: [DeclRef; 2], rng: &mut Rng) -> Vec<Result<Case, Lost
             let Some(arg) = limits::sized(&args[i], *n) else { continue };
             args[i] = arg;
             let asks = Asks::Call(Call { to, args: known(duo, side, to, args) });
-            out.push(Ok(Case { side, given: Vec::new(), world: None, before: Vec::new(), now: 0, asks }));
+            seen.put(duo, Ok(Case { side, given: Vec::new(), world: None, before: Vec::new(), now: 0, asks }));
         }
     }
-    out
 }
 
 /// What the questions came to so far: of each kind of difference the first, or the first after calls.

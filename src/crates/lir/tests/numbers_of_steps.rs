@@ -5,7 +5,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::RuleKind;
-use spec_lang_lir::node::{Expr, ExprKind, Stmt, StmtKind};
+use spec_lang_lir::node::{Expr, ExprKind, Place, PlaceStep, Stmt, StmtKind};
 use spec_lang_lir::{Lir, walk};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -72,9 +72,20 @@ fn of_stmt(s: &Stmt) -> Option<u32> {
         }
         StmtKind::For { iter: before, body, .. } => (of_all(&body.stmts)? == 0).then_some(of(before)?),
         StmtKind::While { cond, body } => (of_all(&body.stmts)? + of(cond)? == 0).then_some(0),
-        StmtKind::Let { value: x, .. } | StmtKind::Expr(x) | StmtKind::Return(Some(x)) => of(x),
-        _ => Some(0),
+        StmtKind::Let { value: x, .. } | StmtKind::Expr(x) | StmtKind::Return(Some(x)) | StmtKind::Assert(x) => of(x),
+        StmtKind::Assign { place, value } => Some(of(value)? + of_keys(place)?),
+        StmtKind::Mutate { place, args, .. } => args.iter().try_fold(of_keys(place)?, |n, x| Some(n + of(x)?)),
+        // Only in a test, and no task is one.
+        StmtKind::Return(None) | StmtKind::Expect { .. } => Some(0),
     }
+}
+
+/// `log[now()]`: what a place is looked up by may take steps too.
+fn of_keys(place: &Place) -> Option<u32> {
+    place.path.iter().try_fold(0, |n, step| match step {
+        PlaceStep::MapKey(key) | PlaceStep::ListIndex(key) | PlaceStep::ArrayIndex(key) => Some(n + of(key)?),
+        PlaceStep::Field { .. } => Some(n),
+    })
 }
 
 /// How many steps each task takes, by its name.
@@ -88,7 +99,11 @@ fn in_the_lir(lir: &Lir) -> BTreeMap<String, Option<u32>> {
 }
 
 /// What the corpus has no task for.
-const MORE: &str = r"
+const MORE: &str = r#"
+use http;
+
+const SHOP: Url = url"https://shop.example/";
+
 state until: Map[Int, Time];
 state seen: Set[Int];
 
@@ -102,12 +117,24 @@ task a_guard_is_no_step(n: Int) = {
   wait_for(n);
 }
 
+@retry(3, on: Unreachable)
+task looks_at_the_clock_in_what_it_sets(n: Int) = {
+  var at = 0ms;
+  var all: List[Time] = [];
+  var by: Map[Time, Int] = Map();
+  at = now();
+  all.push(now());
+  by[now()] = n;
+  if all.size + by.size > 9 or at > 9999h { return; }
+  http.call(SHOP, body: "{n}");
+}
+
 task calls_one_with_a_guard(n: Int) = {
   if n in seen or now() > 1h { return; }
   a_guard_is_no_step(n);
   wait_for(n);
 }
-";
+"#;
 
 /// How many tasks both have counted, and where they differ.
 fn compared(name: &str, prog: spec_lang_ir::Program) -> (usize, Vec<String>) {
@@ -128,7 +155,8 @@ fn the_check_counts_the_steps_that_the_lir_makes() {
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
     let text = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), MORE.into())]);
     let (mut seen, mut wrong) = compared("m.slg", text.unwrap_or_else(|f| panic!("{}", f.render())));
-    assert_eq!(seen, 2);
+    // `http.call` is one too.
+    assert_eq!(seen, 4);
     for dir in std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()) {
         let prog = spec_lang_ir::load_project(&dir).unwrap_or_else(|f| panic!("{}", f.render()));
         let (n, differ) = compared(&dir.display().to_string(), prog);

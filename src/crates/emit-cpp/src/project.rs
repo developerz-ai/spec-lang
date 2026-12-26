@@ -222,7 +222,7 @@ pub fn formatted(g: &Gen<'_>, mut units: Vec<Unit>, keeps: Option<&dyn Keeps>) -
         lines.push((u.path.as_str(), taken.place(&text).map_err(|why| fail(&u.path, why))?));
         files.push(file(&u.path, &text));
     }
-    files.push(provenance::file(lines.iter().map(|(path, lines)| (*path, lines.as_slice()))));
+    files.push(provenance::file(lines.iter().map(|(path, lines)| (*path, lines.as_slice())), &g.lir.checks));
     Ok(files)
 }
 

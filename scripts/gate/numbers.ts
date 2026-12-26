@@ -1,6 +1,6 @@
 // How much a leg asked, by its log, held against what is written down of it in scripts/gate/asked/<leg>.txt. A leg is green
 // with less than there was, when a filter emptied a list or a folder has another name. Its number says so.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 
@@ -56,6 +56,16 @@ export function keptOf(leg: string, root = ROOT): Numbers {
   );
 }
 
+/** Every file is of one of these legs and can be read: no verdict of a leg speaks of it, so it is asked of each run. */
+export function readable(legs: string[], root = ROOT): void {
+  const dir = join(root, DIR);
+  for (const file of existsSync(dir) ? readdirSync(dir) : []) {
+    const leg = file.replace(/\.txt$/, "");
+    if (!legs.includes(leg)) throw new Error(`${DIR}${file}: there is no leg ${leg}`);
+    if (Object.values(keptOf(leg, root)).every((n) => n === 0)) throw new Error(`${DIR}${file}: it has no number`);
+  }
+}
+
 const textOf = (numbers: Numbers): string =>
   HEAD +
   Object.entries(numbers)
@@ -77,18 +87,19 @@ export type Counted = { wrong?: string; wrote?: string };
 
 /**
  * Holds what the legs of one run asked against what is written down of them. Several together have one log, so there only
- * their sum is held. `writes`: a number that is new or has grown goes into the file; else a new one is red.
+ * their sum is held, of those that have numbers. `writes`: a number that is new or has grown goes into the file, and none
+ * gets smaller there, or a tenth less each time would never be red; else a new one is red.
  */
 export function counted(legs: string[], log: string, { isPart = false, writes = false, root = ROOT } = {}): Counted {
   const now = numbersOf(log, isPart);
   const all = legs.map((leg) => keptOf(leg, root));
-  if (all.length > 1 && all.some((kept) => Object.keys(kept).length === 0)) return {};
   const kept = all.reduce((sum, one) => {
     for (const [what, n] of Object.entries(one)) sum[what] = (sum[what] ?? 0) + n;
     return sum;
   }, {} as Numbers);
   const files = legs.map(fileOf).join(", ");
-  if (Object.keys(now).length === 0) return { wrong: `it does not say how much it asked: scripts/lib/asked.ts and asked.sh print that\n` };
+  if (Object.values(now).every((n) => n === 0))
+    return { wrong: `it does not say how much it asked: scripts/lib/asked.ts and asked.sh print that\n` };
   const gone = less(kept, now);
   if (gone.length > 0) return { wrong: `${gone.join("\n")}: ${files}. If that is meant, take the line out of the file\n` };
   if (legs.length > 1 || !isStale(kept, now)) return {};
@@ -96,7 +107,7 @@ export function counted(legs: string[], log: string, { isPart = false, writes = 
   if (writes) {
     const file = join(root, fileOf(leg));
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, textOf(now));
+    writeFileSync(file, textOf({ ...now, ...Object.fromEntries(Object.entries(kept).filter(([what, n]) => n > (now[what] ?? 0))) }));
     return { wrote: fileOf(leg) };
   }
   const missing = Object.entries(now).filter(([what]) => kept[what] === undefined);

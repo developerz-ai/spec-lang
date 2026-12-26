@@ -29,9 +29,10 @@ impl Repeated<'_> {
     pub(super) fn in_one_try(&self, found: &Try<'_, '_>) -> Vec<Diag> {
         let mut out: Vec<Diag> = Vec::new();
         for x in &found.asked {
-            let Some(before) = found.asks_again(x) else { continue };
-            // One of the two has no key of its own.
-            let Some(at) = [x, before].into_iter().find(|y| !matches!(y.key, Key::Own(..))) else { continue };
+            // One of the two has no key of its own, or both have, and not the same.
+            let has_none = |y: &&Asked<'_>| !matches!(y.key, Key::Own(..));
+            let open = found.asks_again(x).and_then(|y| Some(([x, y].into_iter().find(has_none)?, y)));
+            let Some((at, before)) = open.or_else(|| Some((x, found.asks_under_another_key(x)?))) else { continue };
             if !out.iter().any(|d| d.span == Some(at.at)) {
                 out.push(self.asked_twice(at, x, before));
             }
@@ -451,9 +452,13 @@ impl Repeated<'_> {
         };
         let mut d = Diag::error("E-OPEN", at.at, what).with_decl(p.qualified(&self.task.info));
         if is_same {
-            d = d.with_alternative("a key of its own for both, and the same one", Vec::new());
+            let is_own = matches!(at.key, Key::Own(..));
+            let one_key = if is_own { "one key for both" } else { "a key of its own for both, and the same one" };
+            d = d.with_alternative(one_key, Vec::new());
             d = d.with_alternative("one call, and `@retry` asks again under the same key", Vec::new());
-            d = d.with_note("without a key of its own a call is known by its number among the steps");
+            if !is_own {
+                d = d.with_note("without a key of its own a call is known by its number among the steps");
+            }
         } else {
             d = d.with_alternative("a key of its own for each of the two", Vec::new());
         }

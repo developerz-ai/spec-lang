@@ -100,11 +100,13 @@ impl Stopped {
 pub struct Branches(BTreeMap<(Past, Side), Came>);
 
 /// Whether a run came to a branch. What it is in one call of the text, or at one member, is said of the branch: the most.
+/// A call that no run came near says nothing of one of which nobody can tell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Came {
-    /// Of no run do the terms say whether it was there, and it has no text of its own that the evaluator would know of.
-    Untold,
     Never,
+    /// Of some run nobody knows whether it was there: not the terms, and it has no text of its own that the evaluator would
+    /// know of. That others were not, as one that never came near, says nothing of that run.
+    Untold,
     Yes,
 }
 
@@ -144,9 +146,8 @@ impl Branches {
             };
             let came = match went {
                 Went { gone: true, .. } => Came::Yes,
-                Went { told: true, .. } => Came::Never,
-                Went { .. } if way.runs.is_some() || way.to == To::On => Came::Never,
-                Went { .. } => Came::Untold,
+                Went { untold: true, .. } if way.text().is_none() => Came::Untold,
+                Went { .. } => Came::Never,
             };
             if let Some(at) = way.runs.or(way.from) {
                 out.add_one((place(at), side), came);
@@ -245,10 +246,20 @@ pub struct Auditor<'a, 'l> {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Went {
     pub gone: bool,
-    /// Some run was told by the terms whether it goes there.
-    pub told: bool,
+    /// Of some run nobody can tell whether it went there: the terms do not say, or it was stopped, before or behind it.
+    pub untold: bool,
     /// The kernel accepted that no run goes there.
     pub never: bool,
+}
+
+impl Went {
+    /// One more run: whether it `goes` there by the terms, whether it ended, and what had a value on it by the evaluator,
+    /// which knows that of a text and not of which round or call of it.
+    pub fn note(&mut self, way: &Way, goes: Option<bool>, ended: bool, had_a_value: impl Fn(Span) -> bool) {
+        let may = goes != Some(false);
+        self.gone |= may && way.text().is_some_and(&had_a_value) || goes == Some(true) && ended;
+        self.untold |= may && way.needs.is_none_or(&had_a_value);
+    }
 }
 
 /// Whether a run goes this way; `None` where the terms do not say.
@@ -692,9 +703,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
         }
         for (went, way) in self.ways.iter_mut().zip(&ways).filter(|(went, _)| !went.gone) {
             let goes = goes(&mut model, way);
-            let is_past = way.text().is_some_and(|at| ran.trail.past.contains(&place(at)));
-            went.told |= goes.is_some();
-            went.gone = goes != Some(false) && is_past || goes == Some(true) && look.ended;
+            went.note(way, goes, look.ended, |at| ran.trail.past.contains(&place(at)));
             if went.never && goes == Some(true) && look.ended {
                 look.wrong.push(format!(
                     "the run goes where none does: {}",

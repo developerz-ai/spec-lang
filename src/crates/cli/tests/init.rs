@@ -29,6 +29,13 @@ fn commands(guide: &str) -> Vec<Vec<String>> {
     lines.map(|line| line.split_whitespace().skip(1).map(str::to_string).collect()).collect()
 }
 
+#[test]
+fn the_way_into_a_folder_with_a_space_in_its_name_can_be_copied() {
+    let (code, said) = run(&empty("spaced"), &["init", "my game"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("\n  cd 'my game'\n"), "{said}");
+}
+
 /// The program is green without a warning, and each command of the guide does something on it.
 #[test]
 fn a_new_project_is_green_and_its_guide_is_true() {

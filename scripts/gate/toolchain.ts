@@ -16,7 +16,10 @@ const ALIVE = 15_000;
 /** What cargo says of its steps, which are counted instead of shown. That it waits for another build is shown. */
 const STEP = /^ *(Compiling|Downloading|Downloaded|Updating|Locking|Adding|Finished) /;
 
-export const binaryPath = (key: string): string => join(STORE, key, "spec-lang");
+/** What cargo calls it on this system. */
+const BINARY = process.platform === "win32" ? "spec-lang.exe" : "spec-lang";
+
+export const binaryPath = (key: string): string => join(STORE, key, BINARY);
 
 /** The binary for the sources as they are now. SPEC_LANG=<path> names one built elsewhere, and wins. */
 export async function toolchain(tree: Tree): Promise<string> {
@@ -30,7 +33,7 @@ export async function toolchain(tree: Tree): Promise<string> {
   if (existsSync(path)) return path;
 
   // Before anything is built: without a linker cargo says so after half a minute, below the names of the crates.
-  if (Bun.spawnSync([join(ROOT, "scripts/setup/tools.sh"), "need", "cargo", "cc"], { stderr: "inherit" }).exitCode !== 0)
+  if (Bun.spawnSync(["bash", join(ROOT, "scripts/setup/tools.sh"), "need", "cargo", "cc"], { stderr: "inherit" }).exitCode !== 0)
     throw new Error("the toolchain cannot be built without that");
   console.error("building spec-lang from src/: a minute or two on a machine with nothing else to do");
   // The profile the tests are built with, so that a laptop builds the crates once for both. Its evaluators are optimised
@@ -65,7 +68,7 @@ export async function toolchain(tree: Tree): Promise<string> {
   const targetDir = process.env.CARGO_TARGET_DIR ?? join(ROOT, "src/target");
   mkdirSync(join(STORE, key), { recursive: true });
   const partial = `${path}.${process.pid}`;
-  copyFileSync(join(targetDir, "debug/spec-lang"), partial);
+  copyFileSync(join(targetDir, "debug", BINARY), partial);
   renameSync(partial, path);
   prune(key);
   return path;

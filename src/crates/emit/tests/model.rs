@@ -318,6 +318,30 @@ app A(rules: [replay]);",
     assert_eq!(errors[0].span.map(|s| location(&p.lir, s)), Some("m.slg:4".into()));
 }
 
+/// An error is told by its bare name, so an app answers with one of each name: of those that it can raise.
+#[test]
+fn only_errors_that_the_app_raises_are_told_apart() {
+    let of = |test: &str, rules: &str| {
+        let raises = |word: &str| {
+            format!(
+                "use errors;
+error NotPaid(no: Int) = \"{word} {{no}}\";
+@why(\"x\")
+pub rule {word}(no: Int) = {{ if no > 1 {{ fail NotPaid(no: no); }} }}"
+            )
+        };
+        let app = format!("use a;\nuse b;\napp A(rules: [{rules}]);");
+        let libs = directory(test, &[("shell/vocab.slg", SHELL)]);
+        ["errors", "vocab"].iter().for_each(|name| support::copy(&support::libs().join(name), &libs.join(name)));
+        let p = program(libs, &[("a", &raises("ship")), ("b", &raises("post")), ("m", &app)]);
+        let model = AppModel::of(&p.lir, &p.facts, p.app());
+        model.map(|m| m.sentences.len()).map_err(|ds| ds[0].message.clone())
+    };
+    assert_eq!(of("raises_one", "a.ship"), Ok(1));
+    let both = of("raises_both", "a.ship, b.post").unwrap_err();
+    assert!(both.contains("an error with the name of `b.NotPaid`, in an app that answers with both"), "{both}");
+}
+
 #[test]
 fn a_location_is_the_same_wherever_the_build_ran() {
     let p = over_shell("location", &[("todo.board", "\nrule go() = { say.line(\"a\"); }\napp A(rules: [go]);")]);

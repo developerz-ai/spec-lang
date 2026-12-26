@@ -147,3 +147,10 @@ export const LANGUAGES: Record<string, Language> = {
     ],
   },
 };
+
+/** Whether these are languages of the table, each once: two runs of one would print into the same folder. */
+export const areLanguages = (named: string[]): boolean =>
+  named.length > 0 && new Set(named).size === named.length && named.every((lang) => Object.hasOwn(LANGUAGES, lang));
+
+/** The faults of a language with these words in their names. */
+export const named = (lang: string, only: string): Fault[] => LANGUAGES[lang]?.faults.filter((f) => f.name.includes(only)) ?? [];

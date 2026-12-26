@@ -74,7 +74,7 @@ impl Lowerer {
         matches!(&self.prog.ty(t).def, TypeDef::Alias(Ty::Named(of, _)) if self.prog.unknown_type == Some(*of))
     }
 
-    pub(super) fn unknown_ty(&mut self) -> Ty {
+    pub(in crate::lower) fn unknown_ty(&mut self) -> Ty {
         let id = self.prog.unknown_type.unwrap_or_else(|| {
             let nowhere = Span::new(FileId(u32::MAX), 0, 0);
             let info = DeclInfo::new(CORE, "_", nowhere, nowhere);

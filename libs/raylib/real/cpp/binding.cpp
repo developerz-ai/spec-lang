@@ -6,7 +6,6 @@
 //   order, from `<assets>/out/<name>.glb`, where <name> is what the program's one public fn from that sum to
 //   Text gives, else the variant's name in lower case.
 #include <algorithm>
-#include <cctype>
 #include <cstdlib>
 #include <vector>
 
@@ -88,9 +87,7 @@ std::vector<std::string> model_names(const rt::meta::App& app) {
     if (namer != app.fns.end()) {
       names.push_back(namer->call(machine, {rt::Data::fields(i, {})}).text());
     } else {
-      std::string name = variants[i].name;
-      std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-      names.push_back(std::move(name));
+      names.push_back(variants[i].lowered());
     }
   }
   return names;

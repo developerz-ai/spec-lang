@@ -16,12 +16,14 @@
 
 ; Names, by their case: CAP, Seat, then lower case by where it stands. An (identifier) is a value, a type or a pattern;
 ; a (name) declares, labels, selects or calls, so what `none` means elsewhere it does not mean there.
+; A capital is one of Latin-1, `Élan`: Neovim reads these as patterns of Vim, which have no \p{Lu}. A type that begins with any
+; other, `Čas` or `Дом`, has the colour of a name in lower case.
 
 ([(identifier) (name)] @constant
   (#match? @constant "^[A-Z][A-Z0-9_]+$"))
 
 ([(identifier) (name)] @type
-  (#match? @type "^[A-Z]")
+  (#match? @type "^[A-ZÀ-ÖØ-Þ]")
   (#not-match? @type "^[A-Z][A-Z0-9_]+$"))
 
 ((identifier) @type.builtin
@@ -37,11 +39,11 @@
 
 (note "@" @attribute)
 ((note name: (path (name) @attribute))
-  (#not-match? @attribute "^[A-Z]"))
+  (#not-match? @attribute "^[A-ZÀ-ÖØ-Þ]"))
 
 (visibility) @keyword.modifier
 ((declaration kind: (path (name) @keyword))
-  (#not-match? @keyword "^[A-Z]"))
+  (#not-match? @keyword "^[A-ZÀ-ÖØ-Þ]"))
 
 ; What a name is depends on its kind. A helper capture on the kind would take its colour away in Helix, so the kind is
 ; captured again under the name it already has.
@@ -49,31 +51,31 @@
   kind: (path . (name) @keyword .)
   name: (name) @constant)
   (#eq? @keyword "const")
-  (#not-match? @constant "^[A-Z]"))
+  (#not-match? @constant "^[A-ZÀ-ÖØ-Þ]"))
 
 ((declaration
   kind: (path . (name) @keyword .)
   name: (name) @function)
   (#not-any-of? @keyword "const" "state")
-  (#not-match? @keyword "^[A-Z]")
-  (#not-match? @function "^[A-Z]"))
+  (#not-match? @keyword "^[A-ZÀ-ÖØ-Þ]")
+  (#not-match? @function "^[A-ZÀ-ÖØ-Þ]"))
 
 ((declaration
   kind: (path (name) (name))
   name: (name) @function)
-  (#not-match? @function "^[A-Z]"))
+  (#not-match? @function "^[A-ZÀ-ÖØ-Þ]"))
 
 ((parameter name: (name) @variable.parameter)
-  (#not-match? @variable.parameter "^[A-Z]"))
+  (#not-match? @variable.parameter "^[A-ZÀ-ÖØ-Þ]"))
 
 ((named_argument name: (name) @variable.parameter)
-  (#not-match? @variable.parameter "^[A-Z]"))
+  (#not-match? @variable.parameter "^[A-ZÀ-ÖØ-Þ]"))
 
 ((foreign_body language: (name) @module)
-  (#not-match? @module "^[A-Z]"))
+  (#not-match? @module "^[A-ZÀ-ÖØ-Þ]"))
 
 ((use_declaration path: (path (name) @module))
-  (#not-match? @module "^[A-Z]"))
+  (#not-match? @module "^[A-ZÀ-ÖØ-Þ]"))
 
 ; Expressions
 
@@ -81,18 +83,18 @@
   (#any-of? @type.builtin "u8" "u16" "u32" "u64" "i8" "i16" "i32" "i64"))
 
 ((call function: (name) @function)
-  (#not-match? @function "^[A-Z]")
+  (#not-match? @function "^[A-ZÀ-ÖØ-Þ]")
   (#not-any-of? @function "u8" "u16" "u32" "u64" "i8" "i16" "i32" "i64"))
 
 ((method_call name: (name) @function.method)
-  (#not-match? @function.method "^[A-Z]"))
+  (#not-match? @function.method "^[A-ZÀ-ÖØ-Þ]"))
 
 ((member name: (name) @property)
-  (#not-match? @property "^[A-Z]"))
+  (#not-match? @property "^[A-ZÀ-ÖØ-Þ]"))
 
 (hole "?" @punctuation.special)
 ((hole name: (name) @label)
-  (#not-match? @label "^[A-Z]"))
+  (#not-match? @label "^[A-ZÀ-ÖØ-Þ]"))
 
 ; Words
 

@@ -163,7 +163,7 @@ pub struct LawReport {
     pub rules: Vec<String>,
     /// What else writes a state that the law speaks of, a rule or a deadline: nothing is said of what it does.
     pub beside: Vec<Beside>,
-    /// Whether it was looked into here. If not, no run of it was made either: `test` searches it.
+    /// Whether a proof was looked for. If not, there are no runs of it here but those of every trace of a small world.
     pub looked: bool,
     /// Runs in which it was asked where it may have broken, and held.
     pub held: u32,

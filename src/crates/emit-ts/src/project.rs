@@ -6,7 +6,7 @@ use crate::{runtime, support};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_emit::marks::Lines;
 use spec_lang_emit::{Project, provenance};
-use spec_lang_lir::OutFile;
+use spec_lang_lir::{Check, OutFile};
 
 const BIOME: &str = include_str!("../runtime/biome.json");
 const TSCONFIG: &str = include_str!("../runtime/tsconfig.json");
@@ -15,7 +15,7 @@ const LOCK: &str = include_str!("../runtime/bun.lock");
 const LOCK_NAME: &str = "spec-lang-project";
 
 /// Adds the printed files, laid out as the project's own formatter lays them out, and `provenance.json`.
-pub fn sources(files: &mut Project, printed: Vec<Printed>) -> Result<(), Vec<Diag>> {
+pub fn sources(files: &mut Project, printed: Vec<Printed>, checks: &[Check]) -> Result<(), Vec<Diag>> {
     let mut spans: Vec<(String, Vec<Lines>)> = Vec::new();
     let mut errors = Vec::new();
     for file in printed {
@@ -31,7 +31,7 @@ pub fn sources(files: &mut Project, printed: Vec<Printed>) -> Result<(), Vec<Dia
             )),
         }
     }
-    files.add(provenance::file(spans.iter().map(|(path, lines)| (path.as_str(), lines.as_slice()))));
+    files.add(provenance::file(spans.iter().map(|(path, lines)| (path.as_str(), lines.as_slice())), checks));
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 

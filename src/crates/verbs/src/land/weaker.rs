@@ -50,6 +50,16 @@ pub struct Weaker {
     leans: BTreeSet<String>,
 }
 
+/// By the name of a declaration all that another meaning of it may come from.
+pub(super) type Leant = BTreeMap<String, Vec<String>>;
+
+/// Of each of `decls` that the program has.
+pub(super) fn leant(of: &Loaded<Checked>, decls: &[String]) -> Leant {
+    let helpers = Helpers::of(&of.program.prog, of.index());
+    let names = |d| helpers.leans(d).into_iter().filter_map(|x| Some(of.index().get(x)?.name.clone())).collect();
+    decls.iter().filter_map(|decl| Some((decl.clone(), names(of.index().by_name(decl)?.r)))).collect()
+}
+
 impl Weaker {
     fn new(is: Named) -> Weaker {
         Weaker {
@@ -71,14 +81,15 @@ impl Weaker {
     }
 
     /// Whether it was as weak in the program `then`: gone there too, or word for word what it is `now`, and so is all that
-    /// it leans on.
-    pub(super) fn stands(&self, then: &Loaded<Checked>, now: &Loaded<Checked>) -> bool {
+    /// it leans on now, or `leant` on then.
+    pub(super) fn stands(&self, then: &Loaded<Checked>, leant: &Leant, now: &Loaded<Checked>) -> bool {
         let [was, is] = [then, now].map(|of| of.index().by_name(&self.is.decl).map(|e| e.body));
         if self.gone {
             return was.is_none();
         }
         let runs = |of: &Loaded<Checked>, name: &str| of.index().by_name(name).map(|e| e.runs);
-        was == is && self.leans.iter().all(|name| runs(then, name) == runs(now, name))
+        let leant = leant.get(&self.is.decl).into_iter().flatten();
+        was == is && self.leans.iter().chain(leant).all(|name| runs(then, name) == runs(now, name))
     }
 
     pub(super) fn lean_on(&mut self, name: String) {

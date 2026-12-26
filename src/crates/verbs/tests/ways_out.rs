@@ -1721,6 +1721,48 @@ task pay(n: Int) = { http.call(BANK, body: "charge {n}"); }
             ),
         ],
     ),
+    // Each has a key, and not the same one.
+    Case(
+        r#"
+task pay(n: Int) = {
+  http.call(BANK, body: "charge {n}", headers: keyed("first-{n}"))
+    else http.call(BANK, body: "charge {n}", headers: keyed("second-{n}"));
+}
+"#,
+        &[
+            (
+                "one key for both",
+                &[r#"
+task pay(n: Int) = {
+  let key = "shop-charge-{n}";
+  http.call(BANK, body: "charge {n}", headers: keyed(key)) else http.call(BANK, body: "charge {n}", headers: keyed(key));
+}
+
+test one_key_whoever_answers(lost: 0..=1) = {
+  net.drop(lost);
+  pay(7);
+  assert http.calls.map(it.headers["Idempotency-Key"]).distinct() == ["shop-charge-7"];
+}
+"#],
+            ),
+            (
+                "one call, and `@retry` asks again under the same key",
+                &[r#"
+@retry(2, on: Unreachable)
+@idempotent(n)
+task pay(n: Int) = { http.call(BANK, body: "charge {n}", headers: keyed("shop-charge-{n}")); }
+
+test one_key_in_both_tries(lost: 0..=1) = {
+  net.drop(lost);
+  pay.start(7);
+  tasks.drain();
+  assert http.calls.size == lost + 1;
+  assert http.calls.map(it.headers["Idempotency-Key"]).distinct() == ["shop-charge-7"];
+}
+"#],
+            ),
+        ],
+    ),
     // Something else is asked for instead.
     Case(
         r#"

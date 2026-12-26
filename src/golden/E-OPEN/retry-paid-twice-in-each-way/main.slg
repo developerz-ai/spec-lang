@@ -321,6 +321,41 @@ task the_first_has_no_key(order: Order) = {
   }
 }
 
+// Each has a key, so whoever is asked does both.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_under_a_key_of_its_own(order: Order) = {
+  let first = Map("Idempotency-Key" -> "first-{order}");
+  let r = http.call(BANK, body: "charge {order}", headers: first)
+    else http.call(BANK, body: "charge {order}", headers: keyed("second-{order}")); //~ E-OPEN
+  note(order);
+}
+
+@idempotent(order)
+task asked_again_under_another_let(order: Order) = {
+  let first = "first-{order}";
+  let second = "second-{order}";
+  match try_call(http.call(BANK, body: "charge {order}", headers: keyed(first))) {
+    Ok(_) => {}
+    Err(_) => { http.call(BANK, body: "charge {order}", headers: keyed(second)); } //~ E-OPEN
+  }
+}
+
+@idempotent(order)
+task under_the_key_of_the_pass(order: Order) = {
+  var is_done = false;
+  for turn in 1..=3 {
+    if not is_done {
+      let key = "charge-{order}-{turn}";
+      match try_call(http.call(BANK, body: "charge {order}", headers: keyed(key))) { //~ E-OPEN
+        Ok(_) => { is_done = true; }
+        Err(_) => {}
+      }
+    }
+  }
+  if is_done { note(order); }
+}
+
 task asked_again_and_never_tried_again(order: Order) = {
   http.call(BANK, body: "charge {order}") else http.call(BANK, body: "charge {order}"); //~ E-OPEN
 }
@@ -1216,6 +1251,42 @@ task one_or_the_other(order: Order) = {
 task starts_one_that_has_a_key(order: Order) = {
   charge.start(order, order: order);
   tell(order);
+}
+
+// Under one key it is asked twice and done once.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_under_the_same_key(order: Order) = {
+  let key = "charge-{order}";
+  let r = http.call(BANK, body: "charge {order}", headers: keyed(key))
+    else http.call(BANK, body: "charge {order}", headers: keyed(key));
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_under_one_written_the_same(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}", headers: keyed("charge-{order}"))
+    else http.call(BANK, body: "charge {order}", headers: keyed("charge-{order}"));
+  note(order);
+}
+
+// An answer came, and it was no. Under the same key it would be no again.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_after_a_no(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}", headers: keyed("first-{order}"));
+  if not r.ok() { http.call(BANK, body: "charge {order}", headers: keyed("second-{order}")); }
+}
+
+// For another thing it has another key.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task tells_that_it_was_not_charged(order: Order) = {
+  match try_call(http.call(BANK, body: "charge {order}", headers: keyed("charge-{order}"))) {
+    Ok(_) => { note(order); }
+    Err(_) => { http.call(BANK, body: "look at {order}", headers: keyed("look-{order}")); }
+  }
 }
 
 // ---- what is asked under one number is looked up, and not chosen ----

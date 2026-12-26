@@ -4,15 +4,20 @@
 use crate::Runtimes;
 
 /// Asks every check by `bin/test` and shows those that did not pass. Red, too, for one that `provenance.json` names and
-/// nobody asks: a check that was taken out leaves everything else as it was.
+/// nobody asks, a single row of many too: a check that was taken out leaves everything else as it was. And red without
+/// that list, for then nobody knows what is missing.
 pub const CHECKS: &str = r#"# Every check of the program, as `spec-lang test` names and judges it. What did not pass is shown.
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 { bin/test 2>&1 || echo "bin/test ends with $?"; } | tee "$log" | grep -vE '^\{.*"status": ?"pass"' || true
-# provenance.json says which tests and laws were printed.
-gone=$(LC_ALL=C comm -23 \
-  <(sed -nE 's/.*"kind":"(test|law)","decl":"([^"]*)".*/\2/p' provenance.json | LC_ALL=C sort -u) \
-  <(sed -nE 's/^\{"check": ?"([^" ]*).*/\1/p' "$log" | LC_ALL=C sort -u))
+# provenance.json says which checks were printed. Read by themselves: nobody sees what fails inside a `<( )`.
+if ! grep -qx '"checks":\[' provenance.json; then
+  echo "provenance.json does not say which checks were printed: build again" >&2
+  exit 1
+fi
+printed=$(sed -nE 's/^"([^"]*)",?$/\1/p' provenance.json | LC_ALL=C sort -u)
+asked=$(sed -nE 's/^\{"check": ?"([^"]*)".*/\1/p' "$log" | LC_ALL=C sort -u)
+gone=$(LC_ALL=C comm -23 <(printf '%s\n' "$printed") <(printf '%s\n' "$asked"))
 if [ -n "$gone" ]; then sed 's/^/printed, and not asked any more: /' <<<"$gone" >&2; fi
 if [ -n "$gone" ] || grep -q '^bin/test ends with' "$log"; then
   echo "the program's checks did not all pass" >&2

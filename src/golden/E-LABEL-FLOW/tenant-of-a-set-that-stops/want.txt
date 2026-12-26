@@ -1,5 +1,5 @@
 parse   ok       1 file
-check   error    1 error
+check   error    4 errors
   error[E-LABEL-FLOW]: `seen` tells `by` of a row of `Order` that is not known to be theirs, by whether `owners` comes to an end
     --> <dir>/main.slg:13:69-13:79  in main.seen
      |
@@ -7,3 +7,25 @@ check   error    1 error
      |                                                                     ^^^^^^^^^^
      = `orders` has the rows of every `Order` (<dir>/main.slg:13:36)
      = `owners` is not known to give an answer each time, and is asked where a row is: that it gave none says that there is one. Ask it before the rows, `let found = owners(by);`
+  error[E-LABEL-FLOW]: `seen_as` tells `by` of a row of `Order` that is not known to be theirs, by whether `owners` comes to an end
+    --> <dir>/main.slg:17:55-17:65  in main.seen_as
+     |
+  17 |   orders.values.filter(o => [by].any(me => o.owner in owners(me))); //~ E-LABEL-FLOW
+     |                                                       ^^^^^^^^^^
+     = `orders` has the rows of every `Order` (<dir>/main.slg:17:3)
+     = `owners` is not known to give an answer each time: ask it before the rows, `let found = owners(by);`, and leave out what is not in `found`
+  error[E-LABEL-FLOW]: `all_of_them` tells `by` of rows of any `Order`, by the reply
+    --> <dir>/main.slg:19:43-19:56  in main.all_of_them
+     |
+  19 | fn all_of_them(by: Text) -> List[Order] = orders.values; //~ E-LABEL-FLOW
+     |                                           ^^^^^^^^^^^^^
+     = `orders` has the rows of every `Order` (<dir>/main.slg:19:43)
+     = `owners` is not known to give an answer each time: ask it before the rows, `let found = owners(by);`, and leave out what is not in `found`
+  error[E-LABEL-FLOW]: `noted_as` tells `by` of a row of `Note` that is not known to be theirs, by whether `is_known` comes to an end
+    --> <dir>/main.slg:35:43-35:55  in main.noted_as
+     |
+  35 |   notes.values.filter(n => [by].any(me => is_known(me) and n.who == me)); //~ E-LABEL-FLOW
+     |                                           ^^^^^^^^^^^^
+     = option: only the rows of `by`: insert `.filter(it.who == by)` at 35:15
+     = `notes` has the rows of every `Note` (<dir>/main.slg:35:3)
+     = `is_known` is not known to give an answer each time, and is asked where a row is: that it gave none says that there is one. Ask it before the rows

@@ -41,13 +41,45 @@ describe("a shop whose task is tried again", () => {
     for (let i = 0; i < 60; i++) {
       const text = textOf(draw(new Rng(1, i)));
       const settle = text.slice(text.indexOf("task settle"));
-      expect(settle).toContain("http.call(at, ");
+      expect(settle).toMatch(/http\.call\((at|OTHER), /);
       expect(text).toMatch(/@(retry|idempotent)\([^\n]*\)\n(@[^\n]*\n)*task settle/);
       for (const [, name] of text.matchAll(/^(?:state|rule|fn|event) (\w+)/gm)) {
         if (name === "paid" || name?.startsWith("on_")) continue;
         expect(text.match(new RegExp(`\\b${name}\\b`, "g"))?.length, `${name} in\n${text}`).toBeGreaterThan(1);
       }
     }
+  });
+
+  it("holds each form that the check has a rule for, and that two runs can be compared over", () => {
+    const forms = {
+      "a record of another entry": /\((orders|bills)\[8\] else /,
+      "a record under its own number": /bills\[to\.id\] = to;/,
+      "found by its number": /\.find\(b => b\.id == order\)/,
+      "asked again at once": /else http\.call|Err\(_\) => http\.call/,
+      "a key out of a name": /-> key\d+\)/,
+      "a key by a function": /headers: keyed\(/,
+      "a map that is changed": /heads\d+\["Idempotency-Key"\] = /,
+      "a map that something is taken out of": /heads\d+\.remove\(/,
+      "a map that a condition picks": /then Map\("Idempotency-Key"/,
+      "the key of the run": /\{run\.key\}/,
+      "a reply that is kept": /@idempotent\(order\)\nrule kept_/,
+      "a guard of the task": /@guard\([^\n]*\n(@[^\n]*\n)*task settle/,
+      "a guard of a task that it calls": /@guard\([^\n]*\n(@[^\n]*\n)*task part/,
+      "a guard of a step": /@guard\([^\n]*\n(@[^\n]*\n)*rule guarded_/,
+      "two at a time": /\ball\(/,
+      "whoever is first": /\brace\(/,
+      "a task in a `try_call`": /try_call\(part/,
+      "each entry, in the task": /for one\d+ in \w+\.entries/,
+      "each entry, in a step": /rule sweep_/,
+      "a stage": /match [^\n]* \{\n\s*(New|Taken) =>/,
+      "yes and no": /\n\s*true =>/,
+      "whoever is only looked at": /http\.Get/,
+      "a second address": /http\.call\(OTHER/,
+      "a run beside it": /part\d\.start\(/,
+      "somebody who listens": /@on\(grown_/,
+    };
+    const texts = Array.from({ length: 1500 }, (_, i) => textOf(draw(new Rng(2, i))));
+    for (const [form, is] of Object.entries(forms)) expect(texts.filter((x) => is.test(x)).length, form).toBeGreaterThanOrEqual(10);
   });
 
   it("is cut down by a statement, by the block around some, and by a note", () => {
@@ -68,7 +100,7 @@ describe("a shop whose task is tried again", () => {
 });
 
 describe("a run that lost answers", () => {
-  it("loses each alone, each two, as many in a row as there are tries, and twice as many", () => {
+  it("loses each of the first seven alone and with another, and as many in a row as there are tries", () => {
     const plans = plansOf(2);
     expect(plans).toContain("x");
     expect(plans).toContain(". . x");
@@ -76,6 +108,8 @@ describe("a run that lost answers", () => {
     expect(plans).toContain(". . . x x");
     expect(plans).toContain("x x x x");
     expect(new Set(plans).size).toBe(plans.length);
+    const alone = plans.filter((plan) => plan.split("x").length === 2);
+    expect(alone.map((plan) => plan.length)).toEqual([1, 3, 5, 7, 9, 11, 13]);
   });
 
   it("is held against the one that lost none", async () => {
@@ -134,10 +168,30 @@ describe("a find that the check does not claim to see", () => {
     const dead = row("count = Map()", [], { isOver: true, failsOtherwise: true });
     const guard = { head: "let x = count[order] else fail Gone;" };
     const calls = { head: "let y = need_count(order);" };
-    const engine: Ask = async (text) => saying(same, /need_count|count\[order\] else fail/.test(text) ? dead : same);
-    expect(await unclaimed(engine, shop(calls, call("b")), never)).toBe("called");
-    expect(await unclaimed(engine, shop(guard, calls, call("b")), never)).toBe("called");
-    expect(await unclaimed(engine, shop(guard, call("b")), never)).toBeUndefined();
+    const engine: Ask = async (text) => saying(same, /count\[order\] else fail/.test(text) ? dead : same);
+    const need = "@fails(Gone)\nfn need_count(order: No) -> Int = count[order] else fail Gone;";
+    const needing = (...body: Stmt[]): Shop => {
+      const of = shop(...body);
+      return { ...of, decls: new Map([...of.decls, ["need_count", need]]) };
+    };
+    expect(await unclaimed(engine, needing(calls, call("b")), never)).toBe("called");
+    expect(await unclaimed(engine, needing(guard, calls, call("b")), never)).toBe("called");
+    expect(await unclaimed(engine, needing(guard, call("b")), never)).toBeUndefined();
+    // Nothing in it has a guard, and still it fails: whatever that is, nobody has named it.
+    expect(await unclaimed(answering(same, dead), needing(call("b")), never)).toBeUndefined();
+    expect(await unclaimed(answering(same, dead), needing(calls, call("b")), never)).toBeUndefined();
+    const field = ["set_got_of", "rule set_got_of(order: No, to: Int) = { orders[order].got = to; }"] as const;
+    const sets = { ...shop({ head: "set_got_of(order, to: 1);" }), decls: new Map([field]) };
+    const bare: Ask = async (text) => saying(same, text.includes("= { orders[order].got") ? dead : same);
+    expect(await unclaimed(bare, sets, never)).toBe("called");
+    // What the task itself is guarded by the check does claim to see.
+    const [plain, asks] = [shop(call("b")), "@guard(order in count else Gone)"];
+    const guarded = { ...plain, tasks: plain.tasks.map((t) => ({ ...t, notes: [asks, ...t.notes] })) };
+    const byNote: Ask = async (text) => saying(same, text.includes(asks) ? dead : same);
+    expect(await unclaimed(byNote, guarded, never)).toBeUndefined();
+    const part = { name: "part1", notes: [asks], params: "", body: [call("a")] };
+    const calling = shop({ head: "part1(order, at: at);" }, call("b"));
+    expect(await unclaimed(byNote, { ...calling, tasks: [part, ...calling.tasks] }, never)).toBe("called");
   });
 
   it("saves a number made of the whole state with the record: with another number nothing is red", async () => {
@@ -145,6 +199,22 @@ describe("a find that the check does not claim to see", () => {
     const ask: Ask = async (text) => (text.includes("count.size") ? saying(same, row("count = Map()", [])) : saying(same, same));
     expect(await unclaimed(ask, saves("count.size"), red)).toBe("whole");
     expect(await unclaimed(ask, saves("x.got"), red)).toBeUndefined();
+  });
+
+  it("only looks, and is started again by hand: with `@retry`, or with a call that has a body, it is one that it claims", async () => {
+    const byHand = { ...red, kind: "state" as const, isByHand: true };
+    const get = { head: "http.call(at, method: http.Get, inside: true);" };
+    const other = answering(row("count = Map()", []), row("count = Map()", []));
+    const once = (s: Shop): Shop => ({ ...s, tasks: s.tasks.map((t) => ({ ...t, notes: ["@idempotent(order)"] })) });
+    expect(await unclaimed(other, once(shop(get)), byHand)).toBe("looks");
+    expect(await unclaimed(other, shop(get), byHand)).toBeUndefined();
+    expect(await unclaimed(other, once(shop(get, call("b"))), byHand)).toBeUndefined();
+  });
+
+  it("has the number of a run in a key, which a lost answer moves", async () => {
+    const keyed = (nr: number) => row("count = Map()", [`b 8 Map("Idempotency-Key" -> "#${nr}-b-8")`]);
+    const said = await tried(answering(keyed(2), keyed(3)), shop(), ["x"], ONE);
+    expect("red" in said ? said.red : undefined).toBeUndefined();
   });
 
   it("has a run beside it", async () => {

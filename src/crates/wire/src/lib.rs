@@ -7,7 +7,7 @@
 //! * [`rpc`]: the JSON-RPC messages of a server and the loop that answers them.
 //! * [`Sha256`]: the hash that names declarations, files and results.
 //! * [`Scratch`]: a folder to hand files over in, gone when it is dropped.
-//! * [`shown`]: a path, the same on every system.
+//! * [`shown`]: a path, the same on every system; [`typed`]: the same as a word of a command.
 //!
 //! No dependencies, inside the workspace or out.
 
@@ -23,4 +23,4 @@ pub use json::{Json, Number, Object};
 pub use read::{JsonError, MAX_DEPTH};
 pub use scratch::Scratch;
 pub use sha256::{Sha256, sha256};
-pub use shown::shown;
+pub use shown::{of_windows, shown, typed};

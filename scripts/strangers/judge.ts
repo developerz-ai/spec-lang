@@ -10,7 +10,7 @@ import type { Certificates } from "./certificates.ts";
 import { HEAD, OK, REPLIES } from "./replies.ts";
 import { table } from "./requests.ts";
 import { CALLER, leaks, MARKS } from "./secrets.ts";
-import { listening, stranger } from "./stranger.ts";
+import { listener, listening, stranger } from "./stranger.ts";
 
 /** What one program is asked, and where its answers go. */
 export type Judge = {
@@ -99,7 +99,7 @@ async function room({ app, certificates, is }: Judge): Promise<void> {
 
 /** The bytes of a request, a signature that others can check, and a key for each call that is no other's. */
 async function requests({ app, is }: Judge): Promise<void> {
-  const { port, heard, close } = await stranger((socket) => socket.end(OK));
+  const { port, heard, close } = await listener((socket) => socket.end(OK));
   const own = `Host: 127.0.0.1:${port}\r\nConnection: close\r\nUser-Agent: spec-lang\r\n`;
   const [first, second] = [app(), app()];
 

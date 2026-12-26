@@ -8,8 +8,8 @@ use super::say::Mend;
 use super::term::{Fact, Moment, Term};
 use crate::ty::erase;
 use spec_lang_ir::{
-    Args, Callee, DeclRef, EngineOp, EventId, Expr, ExprKind, Field, FnId, Mode, OnType, Param, RuleId, StateId, TyArg,
-    TypeDef,
+    Args, Callee, DeclRef, EngineOp, EventId, Expr, ExprKind, Field, FnId, Mode, NameTarget, OnType, Param, Program,
+    RuleId, StateId, TyArg, TypeDef,
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
@@ -186,11 +186,19 @@ impl<'p> Walk<'_, 'p> {
         if !known.ends.is_empty() {
             self.halt(ends, at, &what);
         }
-        if let (true, Some(d)) = (is_apart, self.pass.errors.get_mut(said)) {
-            let call = self.pass.p.snippet(at);
+        let unanswered = format!("`{name}` is not known to give an answer each time");
+        if let (true, Some(d)) = (is_apart, self.pass.errors.get_mut(said))
+            && !d.notes.iter().any(|note| note.starts_with(&unanswered))
+        {
+            // Before the rows there is nothing that is named beside them.
+            let how = if is_bound_beside(self.pass.p, at) {
+                String::new()
+            } else {
+                format!(", `let found = {};`", self.pass.p.snippet(at))
+            };
             d.notes.push(format!(
-                "`{name}` is not known to give an answer each time, and is asked where a row is: that it gave none says \
-                 that there is one. Ask it before the rows, `let found = {call};`"
+                "{unanswered}, and is asked where a row is: that it gave none says that there is one. Ask it before the \
+                 rows{how}"
             ));
         }
         let mut needs: Vec<(Need, Flow)> = known.needs.iter().map(|(n, f)| (n.clone(), f.clone())).collect();
@@ -477,4 +485,15 @@ impl<'p> Walk<'_, 'p> {
         self.known.writes.add(writes);
         self.written(writes);
     }
+}
+
+/// Whether what stands at `at` uses a name that the function around it binds, `x` of `x => owners(x)`: outside of that
+/// function there is none.
+fn is_bound_beside(p: &Program, at: Span) -> bool {
+    let holds = |outer: Span, inner: Span| outer.file == inner.file && outer.lo <= inner.lo && inner.hi <= outer.hi;
+    let around: Vec<Span> = p.lambdas.iter().map(|l| l.span).filter(|l| holds(*l, at)).collect();
+    p.names_in(at).any(|n| match n.to {
+        NameTarget::Local(bound) => around.iter().any(|l| holds(*l, bound)) && !holds(at, bound),
+        _ => false,
+    })
 }

@@ -3,6 +3,7 @@
 #include "rt/data.hpp"
 
 #include <algorithm>
+#include <cctype>
 
 #include "rt/meta.hpp"
 
@@ -86,7 +87,20 @@ const NoteValue* arg_of(const std::vector<NoteArg>& args, std::string_view param
   const auto found = std::ranges::find(args, param, &NoteArg::param);
   return found == args.end() ? nullptr : &found->value;
 }
+
+std::string in_lower_case(std::string name) {
+  std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return name;
+}
 }  // namespace
+
+std::string Variant::lowered() const {
+  return low.empty() ? in_lower_case(name) : low;
+}
+
+std::string Type::lowered() const {
+  return low.empty() ? in_lower_case(shown()) : low;
+}
 
 std::string Type::shown() const {
   if (!name.empty()) return name;

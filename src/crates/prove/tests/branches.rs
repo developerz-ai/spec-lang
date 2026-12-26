@@ -84,6 +84,32 @@ fn what_nobody_can_tell_is_said() {
     );
 }
 
+/// A guard has a value for whoever passes it and for whoever is refused, so in a round nobody can tell which it was. Runs do
+/// pass this one and are refused by it, and none of it is said to be missed: not either where some run does not come to
+/// the round, of which the terms do say that it was not there.
+#[test]
+fn a_guard_in_a_round_is_not_said_to_be_missed() {
+    let of = |body: &str, missed: &[(&str, &str)]| {
+        let text = format!(
+            "state n: Int = 0;\n@guard(k > 3 else No)\nrule one(k: Int) = {{ n = k; }}\n\
+             @fails(No)\nrule each(on: Bool, ks: List[Int]) = {{ {body} }}"
+        );
+        let (reports, _) = ruled(&text);
+        let b = reports.iter().find(|r| r.name == "m.each").unwrap().audit.branches.clone();
+        assert_eq!(shown(&text, b.missed()), missed, "{body}");
+        shown(&text, b.untold()).into_iter().map(|(at, side)| (at.to_string(), side)).collect::<Vec<_>>()
+    };
+    let guard = |side| ("k > 3".to_string(), side);
+    for body in ["for k in ks { one(k); }", "if on { for k in ks { one(k); } }"] {
+        let untold = of(body, &[]);
+        assert!(untold.contains(&guard("passes")) && untold.contains(&guard("fails")), "{body}: {untold:?}");
+    }
+    assert_eq!(of("if on { for k in ks { if k > 3 { n = 5; } } }", &[]).len(), 1);
+    // One branch for both calls, and no run comes near the first: the search does not look into products.
+    let untold = of("if n * n == 956662004281 { one(n); } for k in ks { one(k); }", &[("one(n)", "runs")]);
+    assert!(untold.contains(&guard("passes")) && untold.contains(&guard("fails")), "{untold:?}");
+}
+
 /// How the kernel keeps what is at hand is text that no program says: it has no branch, and an `emit` does not fail. What a
 /// start refuses is a branch, for the program declares it.
 #[test]

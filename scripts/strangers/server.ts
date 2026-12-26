@@ -187,6 +187,18 @@ export class Server {
     chmodSync(this.dir, what * 0o100);
   }
 
+  /** Whether its folder takes no file from us now. A mode keeps nobody out who is root. */
+  isShut(): boolean {
+    const probe = join(this.dir, "probe");
+    try {
+      mkdirSync(probe);
+    } catch {
+      return true;
+    }
+    rmdirSync(probe);
+    return false;
+  }
+
   /** As it was before its first write, but for the locks. */
   forgets(): void {
     rmSync(join(this.dir, ".seats.json"));

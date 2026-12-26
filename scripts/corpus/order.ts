@@ -5,27 +5,43 @@ import { basename, dirname } from "node:path";
 import { type Kills, Shell, type Spoken, STRACE } from "./kills.ts";
 import type { Runs } from "./runs.ts";
 
-const TRACED = "write,pwrite64,writev,fsync,fdatasync,rename,renameat,renameat2";
+const TRACED = "write,pwrite64,writev,pwritev,pwritev2,fsync,fdatasync,rename,renameat,renameat2";
 
 /** Turns that write the store, each whole, and lines on standard output only behind one of them. */
-const RIGHT = /^(?:w+frd)(?:s|w+frd)*$/;
+const RIGHT = /^(?:w+frd)+(?:s|w+frd)*$/;
+/** `said`: how many lines there are of the call in the end. A trace that has none of them has not seen who said them. */
+export const isRight = (order: string, said: number): boolean => RIGHT.test(order) && order.includes("s") === said > 0;
+
+/** What a call does to the store, or that it says something: a letter of `orderOf`, or nothing that is asked about. */
+function letterOf(call: string, store: string, output: string): string {
+  const [, name = "", path = ""] = /^(\w+)\((?:\d+<([^>]*)>)?/.exec(call) ?? [];
+  const isNew = path.startsWith(`${store}.`) && /^\.\d+\.tmp$/.test(path.slice(store.length));
+  if (/write/.test(name)) return isNew ? "w" : path === output ? "s" : "";
+  if (/^rename/.test(name)) return call.includes(`"${basename(store)}"`) || call.includes(`/${basename(store)}"`) ? "r" : "";
+  if (/sync$/.test(name)) return isNew ? "f" : path === dirname(store) ? "d" : "";
+  return "";
+}
 
 /**
  * A letter for each call on the store and for each line that is said: `w`rites the new file, `f`lushes it, `r`enames it over
- * the store, flushes the fol`d`er, `s`ays something. Only of who renamed: an app may be started by a script.
+ * the store, flushes the fol`d`er, `s`ays something: writes to `output`, which is what the app has for its standard output,
+ * whichever of its processes does it. A capital for one that did not succeed. What is said may be read from when it begins;
+ * every other call counts once it is over, for somebody else may do something meanwhile.
  */
-export function orderOf(trace: string, store: string): string {
-  const [folder, name] = [basename(dirname(store)), basename(store)];
-  const calls = trace.split("\n").map((line): [string, string] => {
+export function orderOf(trace: string, store: string, output: string): string {
+  /** Of each thread the call that is not over. */
+  const begun = new Map<string, string>();
+  let order = "";
+  for (const line of trace.split("\n")) {
     const [, who = "", what = ""] = /^(\d+) +(.*)$/.exec(line) ?? [];
-    const isNew = new RegExp(`^\\w+\\(\\d+<[^>]*/${RegExp.escape(name)}\\.\\d+\\.tmp>`).test(what);
-    if (/^p?write/.test(what)) return [who, isNew ? "w" : what.replace(/^\w+/, "").startsWith("(1<") ? "s" : ""];
-    if (/^rename/.test(what)) return [who, what.includes(`"${name}"`) || what.includes(`/${name}"`) ? "r" : ""];
-    if (/^f(data)?sync/.test(what)) return [who, isNew ? "f" : what.includes(`/${folder}>`) ? "d" : ""];
-    return [who, ""];
-  });
-  const writers = new Set(calls.flatMap(([who, letter]) => (letter === "r" ? [who] : [])));
-  return calls.map(([who, letter]) => (writers.has(who) ? letter : "")).join("");
+    const goesOn = what.startsWith("<... ");
+    const letter = letterOf(goesOn ? (begun.get(who) ?? "") : what, store, output);
+    if (letter === "s" && !goesOn) order += letter;
+    if (what.endsWith("<unfinished ...>")) begun.set(who, what);
+    else if (!/\) += \d+[^=]*$/.test(what)) order += letter.toUpperCase();
+    else if (letter !== "s") order += letter;
+  }
+  return order;
 }
 
 /** The first call of `kills.txt`, by each app. */
@@ -38,10 +54,11 @@ export async function playOrder(kills: Kills, executables: string[], runs: Runs)
   const under = [...STRACE, "--decode-fds=path", `--output=${trace}`, `--trace=${TRACED}`];
   try {
     for (; turn < executables.length; turn++) {
-      const { code, err } = await shell.call(first.args, undefined, under);
-      const order = orderOf(readFileSync(trace, "utf8"), shell.store);
+      const { code, err, said } = await shell.call(first.args, undefined, under);
+      const order = orderOf(readFileSync(trace, "utf8"), shell.store, shell.log);
       if (code !== 0) wrong.push(`${executables[turn]} under strace ends with ${code}: ${err}`);
-      else if (!RIGHT.test(order)) wrong.push(`${executables[turn]} writes its store in another order: ${order}, not ${RIGHT.source}`);
+      else if (!isRight(order, said.length))
+        wrong.push(`${executables[turn]} writes its store in another order: ${order} with ${said.length} lines said, not ${RIGHT.source}`);
     }
     return wrong;
   } finally {

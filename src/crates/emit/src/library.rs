@@ -511,13 +511,15 @@ fn without_library(info: &Info, symbol: &str) -> Diag {
 
 /// The libraries that have the name of one of the toolchain's and, for `lang`, another runtime.
 pub fn stand_ins(lir: &Lir, lang: &str) -> Vec<StandIn> {
-    let files = |from: &LibFrom, name: &str| -> Option<Vec<(String, Vec<u8>)>> {
-        let files = Real::of(from, name, lang)?.files().ok()?;
-        Some(files.into_iter().map(|f| (f.path, f.bytes)).collect())
+    // All that a build takes of it: `runtime.conf` says which files, and what it starts and links.
+    let runtime = |from: &LibFrom, name: &str| -> Option<(String, Vec<_>)> {
+        let real = Real::of(from, name, lang)?;
+        let files = real.files().ok()?.into_iter().map(|f| (f.path, f.bytes, f.executable));
+        Some((real.conf().ok()?, files.collect()))
     };
     let differs = |l: &&spec_lang_lir::Library| {
-        let own = files(&LibFrom::Bundled, &l.name);
-        l.from != LibFrom::Bundled && own.is_some() && files(&l.from, &l.name) != own
+        let own = runtime(&LibFrom::Bundled, &l.name);
+        l.from != LibFrom::Bundled && own.is_some() && runtime(&l.from, &l.name) != own
     };
     let all = lir.libraries.iter().filter(differs);
     all.map(|l| StandIn { name: l.name.clone(), from: l.from.path(&l.name) }).collect()

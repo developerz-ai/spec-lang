@@ -180,9 +180,11 @@ jobs:
           tools: ${{ matrix.job.tools }}
           compiler: ${{ needs.scope.outputs.compiler }}
 
+  # Of a pull request it is the one that is required, and GitHub takes one that was skipped for green: on a branch that is no
+  # try it always runs, and is red when only a part of the gate was asked for by hand.
   check:
     needs: [scope, toolchain, now, after]
-    if: always() && inputs.run == ''
+    if: always() && (inputs.run == '' || !startsWith(github.ref, 'refs/heads/try/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -194,8 +196,10 @@ jobs:
           NOW_LEGS: ${{ needs.scope.outputs.now }}
           AFTER: ${{ needs.after.result }}
           AFTER_LEGS: ${{ needs.scope.outputs.after }}
+          PART: ${{ inputs.run || inputs.legs }}
         run: |
           fail=0
+          [[ -z $PART || $TRY == true ]] || { echo "only a part of the gate was asked for, which says nothing of the whole: bin/try does that beside the branch"; fail=1; }
           expect() { # <job> <result> <did it have to run>
             echo "$1: $2 (had to run: $3)"
             [[ $2 == success || ($2 == skipped && $3 == no) ]] || fail=1
@@ -208,7 +212,7 @@ jobs:
 
   # `bin/try --run`: one command on one system, with what the legs have, and nothing of the gate.
   run:
-    if: inputs.run != ''
+    if: inputs.run != '' && startsWith(github.ref, 'refs/heads/try/')
     runs-on: ${{ inputs.on }}
     timeout-minutes: 180 # the command has a limit of its own, and what it needs is there in a few
     permissions:
@@ -235,7 +239,9 @@ jobs:
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "4.0"
-      - run: echo "SPEC_LANG=$(bin/toolchain)" >> "$GITHUB_ENV"
+      - run: |
+          built=$(bin/toolchain)
+          echo "SPEC_LANG=$built" >> "$GITHUB_ENV"
         env:
           CARGO_INCREMENTAL: "0"
       - name: the command

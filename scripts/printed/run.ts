@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
-import { type Edit, type Fault, LANGUAGES, type Language } from "./faults.ts";
+import { areLanguages, type Edit, type Fault, LANGUAGES, type Language, named } from "./faults.ts";
 
 const GATES = { app: "bin/check", program: "bin/test" };
 
@@ -66,7 +66,7 @@ async function ask(slg: string, lang: string, only: string, work: string): Promi
     const { code, said } = await gate(join(dir, of), of);
     if (code !== 0) throw new Error(`${lang}: ${GATES[of]} of a project with nothing wrong ends with ${code}\n${said}`);
   }
-  const faults = language.faults.filter((f) => f.name.includes(only));
+  const faults = named(lang, only);
   const unseen: string[] = [];
   for (const fault of faults) {
     const at = join(dir, fault.of);
@@ -90,11 +90,13 @@ async function ask(slg: string, lang: string, only: string, work: string): Promi
 
 if (import.meta.main) {
   const { values, positionals } = parseArgs({ options: { only: { type: "string", default: "" } }, allowPositionals: true });
-  const unknown = positionals.find((lang) => !(lang in LANGUAGES));
-  if (positionals.length === 0 || unknown !== undefined) {
-    console.error(`usage: bun scripts/printed/run.ts <${Object.keys(LANGUAGES).join("|")}>... [--only part of a name]`);
+  if (!areLanguages(positionals)) {
+    console.error(`usage: bun scripts/printed/run.ts <${Object.keys(LANGUAGES).join("|")}>..., each once [--only part of a name]`);
     process.exit(2);
   }
+  // Before minutes of printing and building for nothing.
+  if (positionals.every((lang) => named(lang, values.only).length === 0))
+    throw new Error(`nothing asked: there were no faults with ${JSON.stringify(values.only)} in the name`);
   const built = Bun.spawnSync([join(ROOT, "bin/toolchain")]);
   if (!built.success) throw new Error(built.stderr.toString());
   const work = mkdtempSync(join(tmpdir(), "printed-"));

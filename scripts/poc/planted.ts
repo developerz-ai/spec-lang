@@ -22,7 +22,7 @@ export type Mistake = {
   to: string;
   /** The checks that are there for it, by their whole names. Of a table every row is asked, and one of them has to be red. */
   checks: string[];
-  /** The law that it breaks, by its own name, where seeds see that now and then only and the POC shows it in another way. */
+  /** The law that it breaks, by its own name where no other has it, where seeds see that now and then only and the POC shows it in another way. */
   law?: string;
 };
 
@@ -73,8 +73,17 @@ const WANTED = "name it in a row of mistakes/table.json, or say in mistakes/unpl
  */
 export function forgotten({ result }: Reply, table: Mistake[], reasons: Record<string, string>): string[] {
   const all = (result.checks ?? []).filter((c) => c.kind === "law" || c.kind === "property").map((c) => c.check);
-  const isNamed = (check: string) => table.some((m) => m.checks.includes(check) || (m.law && check.endsWith(`.${m.law}`)));
+  const those = (law: string) => all.filter((c) => c === law || c.endsWith(`.${law}`));
+  const broken = new Map(table.flatMap(({ law }) => (law ? [[law, those(law)] as const] : [])));
+  const only = new Set([...broken.values()].flatMap((laws) => (laws.length === 1 ? laws : [])));
+  const isNamed = (check: string) => only.has(check) || table.some((m) => m.checks.includes(check));
   return [
+    ...[...broken].flatMap(([law, laws]) => {
+      if (laws.length === 1) return [];
+      return [
+        `mistakes/table.json has the law ${law}, and ${laws.length === 0 ? "there is none" : `that is ${laws.join(" and ")}: say which`}`,
+      ];
+    }),
     ...all.filter((c) => !isNamed(c) && !(c in reasons)).map((c) => `no mistake shows that ${c} can turn red: ${WANTED}`),
     ...Object.keys(reasons).flatMap((c) => {
       if (!all.includes(c)) return [`mistakes/unplanted.json speaks of ${c}, which is no law and no property`];

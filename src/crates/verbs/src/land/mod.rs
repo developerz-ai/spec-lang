@@ -34,8 +34,8 @@ mod texts;
 mod weaker;
 mod word;
 
-use weaker::Sides;
 pub use weaker::Weaker;
+use weaker::{Leant, Sides};
 pub use word::Word;
 
 use crate::diff::{Guess, Named, NoSides, Which, diff};
@@ -43,7 +43,7 @@ use crate::test::Suite;
 use crate::{Loaded, Overlay, Project, git};
 use spec_lang_cache::{Store, Tested};
 use spec_lang_ir::DeclRef;
-use spec_lang_testing::{Config, Runner, Status, checks_of};
+use spec_lang_testing::{CheckResult, Config, Kind, Runner, Status, checks_of};
 use spec_lang_types::Checked;
 use spec_lang_wire::shown;
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,7 +68,7 @@ pub struct Landing {
     pub before: Option<String>,
     pub suite: Suite,
     pub tested: Tested,
-    /// The declarations whose checks are red, and were at the base.
+    /// The checks that are red, and were at the base.
     pub red_before: Vec<String>,
     pub weaker: Vec<Weaker>,
     /// What refuses more than it did, and nothing less.
@@ -161,14 +161,17 @@ pub fn land(root: &Path, base: &str, unwritten: &Overlay, config: Config) -> Res
         let why = format!("`{}` is another one: it is no spec-lang, and no check here runs it", shown(&file));
         landing.uncompared.push((is, why));
     }
-    let mut then: BTreeMap<String, Option<Loaded<Checked>>> = BTreeMap::new();
+    let decls: Vec<String> = landing.weaker.iter().map(|w| w.is.decl.clone()).collect();
+    let mut then: BTreeMap<String, Option<(Loaded<Checked>, Leant)>> = BTreeMap::new();
     let now = &landing.suite.loaded;
     landing.unheard = word::give(&mut landing.weaker, words, &mut |word, w| {
         let there = then.entry(word.commit.clone()).or_insert_with(|| {
             let (there, _) = project.at(&word.commit).ok()?;
-            there.check(&Overlay::new()).ok()
+            let there = there.check(&Overlay::new()).ok()?;
+            let leant = weaker::leant(&there, &decls);
+            Some((there, leant))
         });
-        w.is.decl == word::ALL || there.as_ref().is_some_and(|there| w.stands(there, now))
+        w.is.decl == word::ALL || there.as_ref().is_some_and(|(there, leant)| w.stands(there, leant, now))
     });
     Ok(landing)
 }
@@ -181,14 +184,18 @@ impl Landing {
         let difference = diff(&names.old, new, &[], config);
         // Who finds the program red need not look for it in the change.
         let mut runner = Runner::new(&names.old.program, config);
-        let red: BTreeSet<&str> =
-            self.tested.report.checks.iter().filter(|c| c.status == Status::Fail).map(|c| c.decl.as_str()).collect();
-        let mut is_red = |decl: &&str| {
-            let d =
-                names.old.index().by_name(decl).map(|e| checks_of(&names.old.program.prog, e.r)).unwrap_or_default();
-            d.into_iter().any(|check| runner.check(check).check.status == Status::Fail)
+        // A row of a table is known by what it says: one that is new is red for the change, whatever else was red there.
+        let mut there: BTreeMap<String, Vec<CheckResult>> = BTreeMap::new();
+        let mut is_red = |now: &CheckResult| {
+            let reds = there.entry(now.decl.clone()).or_insert_with(|| {
+                let d = names.old.index().by_name(&now.decl).map(|e| checks_of(&names.old.program.prog, e.r));
+                let ran = d.unwrap_or_default().into_iter().map(|c| runner.check(c).check);
+                ran.filter(|was| was.status == Status::Fail).collect()
+            });
+            reds.iter().any(|was| was.kind == now.kind && (now.kind != Kind::Case || was.label == now.label))
         };
-        self.red_before = red.into_iter().filter(|decl| is_red(decl)).map(str::to_string).collect();
+        let red = self.tested.report.checks.iter().filter(|c| c.status == Status::Fail);
+        self.red_before = red.filter(|c| is_red(c)).map(|c| c.name.clone()).collect();
         let checks = &self.tested.report.checks;
         let passing = |decl: &str| checks.iter().filter(|c| c.decl == decl && c.status == Status::Pass).count();
         let blocked = checks.iter().filter(|c| c.blocked_by_foreign());

@@ -399,6 +399,22 @@ test pays = {
     }
 }
 
+/// Each step is the same, and it is asked of another world.
+#[test]
+fn a_test_that_starts_from_another_world() {
+    let shop = "\
+state sold: Int = 0;
+rule sell(n: 1..=9) = { sold = sold + n; }
+test pays = { sell(1); assert sold > 0; }
+";
+    let edits = [("test pays", "@given(sold -> 5)\ntest pays")];
+    one("given", shop, &edits, "hall.pays", "and is `@given(sold -> 5) test pays = ..`");
+    // Where another one asks it of the world this one began in, it may.
+    let both = [("test pays", "test paid = { sell(1); assert sold > 0; }\n@given(sold -> 5)\ntest pays")];
+    let (code, all, _) = ask("given-beside", shop, &both);
+    assert_eq!((code, all), (Some(0), vec![]));
+}
+
 /// The law reads as it did, and what it is about happens elsewhere.
 #[test]
 fn a_law_about_what_its_rules_write_no_more() {
@@ -617,6 +633,8 @@ state left: Int = 5;
 fn has(n: Int) -> Bool = left >= n;
 @guard(has(n) else Empty)
 rule take(n: 1..=9) = { left = left - n; }
+rule fill(n: 1..=2) = { left = 5.min(left + n); }
+rule reset() = { left = 0; }
 law few(t: Trace[take]) = t.states.all(it.left <= 5);
 test one = { take(2); assert left == 3; }
 test two = { take(1); assert left == 4; }
@@ -626,9 +644,16 @@ test two = { take(1); assert left == 4; }
     repo.write_hall(&first);
     repo.commit("less\n\nWeakens: hall.take: one more\nWeakens: hall.has: one more\nWeakens: hall: one test is enough");
     assert_eq!(repo.land(&["HEAD~1"]).0, Some(0), "{}", repo.land(&["HEAD~1"]).1);
-    // A module's word is for what was gone then, and one for a rule for what it asked by then.
+    // A module's word is for what was gone then, and one for a rule for what it asked by then, and for what stood there.
     let law = "law few(t: Trace[take]) = t.states.all(it.left <= 5);\n";
-    for (name, edit, decl) in [("law", (law, ""), "hall.few"), ("helper", ("left + 1", "left + 4"), "hall.take")] {
+    for (name, edit, decl) in [
+        ("law", (law, ""), "hall.few"),
+        ("helper", ("left + 1", "left + 4"), "hall.take"),
+        ("writer", ("5.min(left + n)", "5.min(left + n + n)"), "hall.take"),
+        ("start", ("= 5;", "= 5 + 0;"), "hall.take"),
+        ("no writer", ("rule reset() = { left = 0; }\n", ""), "hall.take"),
+        ("one more writer", ("rule reset()", "rule refill() = { left = 5; }\nrule reset()"), "hall.take"),
+    ] {
         repo.write_hall(&changed(&first, &[edit]));
         let (code, reply) = repo.json("HEAD~1");
         let all = landing::list(&reply, "result.weaker").iter();

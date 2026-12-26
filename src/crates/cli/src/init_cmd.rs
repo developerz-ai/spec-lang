@@ -4,7 +4,7 @@ use crate::args::Args;
 use crate::render::emit;
 use spec_lang_verbs::build::Target;
 use spec_lang_verbs::init::{Asked, Made, init};
-use spec_lang_wire::shown;
+use spec_lang_wire::{shown, typed};
 use std::path::Path;
 
 pub fn run(args: &Args<'_>) -> Result<u8, String> {
@@ -47,7 +47,7 @@ fn said(dir: &str, made: &Made) -> String {
     }
     out += "\nNext\n";
     if dir != "." {
-        out += &format!("  cd {dir}\n");
+        out += &format!("  cd {}\n", typed(dir));
     }
     out += "  spec-lang test                 run its examples and tests, try to break its laws\n";
     if made.example {

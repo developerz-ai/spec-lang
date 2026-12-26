@@ -7,21 +7,27 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::{ConstId, TypeId};
 use spec_lang_lir::eval::Machine;
 use spec_lang_lir::eval::value::Value;
-use spec_lang_lir::node::ExprKind;
-use spec_lang_lir::program::Refusal;
-use spec_lang_lir::{Lir, TypeDef, walk};
+use spec_lang_lir::facts::{Callee, Facts};
+use spec_lang_lir::node::{Expr, ExprKind};
+use spec_lang_lir::plan::reached;
+use spec_lang_lir::program::{Guard, Refusal};
+use spec_lang_lir::{Lir, Manifest, TypeDef, walk};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The part of a kind that an answer reads.
 const STATUS: &str = "status";
 
-pub(crate) fn answers(b: &mut Builder<'_>, called: Vec<&Callable>, refused: &mut Vec<Diag>) -> Answers {
+pub(crate) fn answers(
+    b: &mut Builder<'_>,
+    raised: &Raised<'_>,
+    called: Vec<&Callable>,
+    refused: &mut Vec<Diag>,
+) -> Answers {
     let mut schemas = Schemas::new(b.lir);
     let names: BTreeSet<&String> = called.iter().flat_map(|c| &c.fails).collect();
-    let declared = declared(b.lir);
     let mut errors = Vec::new();
     for name in names {
-        let Some(types) = declared.get(name.as_str()) else { continue };
+        let Some(types) = raised.get(name.as_str()) else { continue };
         match said(b, &mut schemas, name, types) {
             Ok(error) => errors.extend(error),
             Err(d) => refused.push(d),
@@ -37,12 +43,16 @@ pub(crate) fn answers(b: &mut Builder<'_>, called: Vec<&Callable>, refused: &mut
 }
 
 /// The sentences of the errors that a call can end with.
-pub(crate) fn sentences(lir: &Lir, called: &[&Callable], refused: &mut Vec<Diag>) -> BTreeMap<String, Sentence> {
+pub(crate) fn sentences(
+    lir: &Lir,
+    raised: &Raised<'_>,
+    called: &[&Callable],
+    refused: &mut Vec<Diag>,
+) -> BTreeMap<String, Sentence> {
     let names: BTreeSet<&String> = called.iter().flat_map(|c| &c.fails).collect();
-    let declared = declared(lir);
     let mut out = BTreeMap::new();
     for name in names {
-        let Some(types) = declared.get(name.as_str()) else { continue };
+        let Some(types) = raised.get(name.as_str()) else { continue };
         let Some((of, told)) = types.iter().find_map(|t| Some((*t, lir.ty(*t).sentence?))) else { continue };
         if let Err(d) = one_of(lir, types) {
             refused.push(d);
@@ -86,17 +96,32 @@ fn said(
 }
 
 /// The types that a failure of each name is raised with.
-fn declared(lir: &Lir) -> BTreeMap<&str, BTreeSet<TypeId>> {
-    let mut out: BTreeMap<&str, BTreeSet<TypeId>> = BTreeMap::new();
-    let guards = lir.rules.iter().flat_map(|r| &r.guards).chain(lir.fns.iter().flat_map(|f| &f.guards));
-    for Refusal { name, ty, .. } in guards.map(|g| &g.error) {
-        out.entry(name).or_default().extend(ty);
-    }
-    walk::program_exprs(lir, &mut |e| {
-        if let ExprKind::Fail { name, ty, .. } = &e.kind {
+pub(crate) type Raised<'a> = BTreeMap<&'a str, BTreeSet<TypeId>>;
+
+/// What the app can raise. An error of the same name that only the rest of the program raises is never seen here.
+pub(crate) fn raised<'a>(lir: &'a Lir, facts: &Facts, app: &Manifest) -> Raised<'a> {
+    let mut out = Raised::new();
+    for callee in reached(lir, facts, app) {
+        let guards: &[Guard] = match callee {
+            Callee::Rule(r) => &lir.rule(r).guards,
+            Callee::Fn(f) => &lir.func(f).guards,
+            Callee::Const(_) | Callee::Claim(_) => &[],
+        };
+        for Refusal { name, ty, .. } in guards.iter().map(|g| &g.error) {
             out.entry(name).or_default().extend(ty);
         }
-    });
+        let mut fails = |e: &'a Expr| {
+            if let ExprKind::Fail { name, ty, .. } = &e.kind {
+                out.entry(name).or_default().extend(ty);
+            }
+        };
+        match callee {
+            Callee::Rule(r) => walk::rule_exprs(lir.rule(r), &mut fails),
+            Callee::Fn(f) => walk::fn_exprs(lir.func(f), &mut fails),
+            Callee::Const(c) => walk::exprs(&lir.consts[c.index()].value, &mut fails),
+            Callee::Claim(c) => walk::exprs(&lir.claims[c.index()].body, &mut fails),
+        }
+    }
     out
 }
 

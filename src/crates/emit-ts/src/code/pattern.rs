@@ -134,6 +134,7 @@ impl Code<'_, '_, '_> {
         let name = self.bind(&b.name);
         let ty = if self.is_circular(&b.value) { format!(": {}", self.out.type_text(&b.ty)) } else { String::new() };
         self.line(format!("const {name}{ty} = {};", b.value));
+        self.learn_part(&name, &b.value);
     }
 
     /// `at` is in `lo..=hi`, a pattern's constants.

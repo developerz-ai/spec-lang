@@ -25,7 +25,21 @@ pub(super) struct Refusals {
 
 impl Helpers<'_> {
     pub(super) fn refusals(&self) -> Refusals {
-        let read: BTreeSet<DeclRef> = self.p.own().flat_map(|d| self.refuses_by(d)).collect();
+        self.behind(self.p.own().flat_map(|d| self.refuses_by(d)).collect())
+    }
+
+    /// What another meaning of `d` may come from: of a check what says what it asks, of all else what it comes to; and of one
+    /// that refuses by a state whatever says what stands there.
+    pub(super) fn leans(&self, d: DeclRef) -> BTreeSet<DeclRef> {
+        let mut all = self.comes_from(d);
+        if !matches!(d, DeclRef::Law(_) | DeclRef::Test(_)) {
+            all.extend(self.behind(self.refuses_by(d)).behind);
+        }
+        all
+    }
+
+    /// What refusals go by that `read` this.
+    fn behind(&self, read: BTreeSet<DeclRef>) -> Refusals {
         let states: BTreeSet<StateId> = states_of(&read);
         let rules = || (0..).map(RuleId).zip(&self.effects);
         let mut writers: BTreeSet<RuleId> =

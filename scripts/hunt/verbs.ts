@@ -31,7 +31,7 @@ type Reply = {
   table?: string[];
   did?: Did[];
   differs?: { line: number; test?: { edits?: { with?: string }[] } }[];
-  weaker?: { decl: string; what?: string[] }[];
+  weaker?: Weaker[];
   changed?: unknown[];
   added?: unknown[];
   gone?: unknown[];
@@ -216,18 +216,29 @@ export function committed(dir: string): void {
     Bun.spawnSync([...git, ...args]);
 }
 
+type Weaker = { decl?: string; what?: string[]; passesNow?: unknown[] };
+
+/**
+ * Whether nobody can tell of `w` that it does the same: where it has a `let` more, comes to a `foreign` body, stops wherever it is
+ * called, or no world is one that the laws let be. And so few traces meet a premise by luck, which another text has at other
+ * seeds. One reason besides, or a call that passes now, is a weakening all the same.
+ */
+export function isUntold({ what = [], passesNow = [] }: Weaker): boolean {
+  const gap = /only a backend runs it$|^not compared: (?:stops: |a law rules the world out)|^E-VACUOUS: .* in sampled\(/;
+  // Where it comes from is no reason, nor is what makes the gap cost a word (`untold` in verbs/src/land/weaker.rs).
+  const beside = /^(?:it leans on |on it hangs |it is `pub`: others may hang on it$|it is a check$)/;
+  const reasons = what.filter((said) => !beside.test(said));
+  return passesNow.length === 0 && reasons.length > 0 && reasons.every((said) => gap.test(said));
+}
+
 /** Whether `land` calls something weaker in the program that only looks another. */
 async function landed(ask: Ask, dir: string, decls: string[]): Promise<Finding | undefined> {
   const file = join(dir, "m.slg");
   await Bun.write(file, decls.join("\n"));
   committed(dir);
   await Bun.write(file, lookingOther(decls));
-  const { weaker = [] } = (await ask([0, 1], ["land", "HEAD", dir, "--json", "--jobs", "1", ...FEW])) ?? {};
-  // Nobody can tell whether it does the same with a `let` more, where it comes to a `foreign` body, stops wherever it is called,
-  // or no world is one that the laws let be. And so few traces meet a premise by luck, which another text has at other seeds.
-  const isUntold = (what: string): boolean =>
-    /only a backend runs it$|^not compared: (?:stops: |a law rules the world out)|^E-VACUOUS: .* in sampled\(/.test(what);
-  const first = weaker.find((w) => !w.what?.some(isUntold));
+  const { weaker = [] } = (await ask([0, 1, 3], ["land", "HEAD", dir, "--json", "--jobs", "1", ...FEW])) ?? {};
+  const first = weaker.find((w) => !isUntold(w));
   return first && problem(VERBS, "land: something is weaker in a program that only looks another", JSON.stringify(first).slice(0, 800));
 }
 

@@ -44,54 +44,112 @@ enum Limit<'p> {
 }
 
 impl<'p> Settles<'p> {
-    /// What `e` is, `None` where that depends.
+    /// What `e` is, `None` where that depends. Of one that never holds it is not said that the run comes to its end.
     pub fn holds(&self, e: &'p Expr) -> Option<bool> {
+        if self.is_never(e, true) {
+            return Some(false);
+        }
+        (self.is_never(e, false) && self.ends(e)).then_some(true)
+    }
+
+    /// Whether no value makes `e` be `is`: it is the other each time, or stops the run.
+    fn is_never(&self, e: &'p Expr, is: bool) -> bool {
         match &e.kind {
-            ExprKind::Bool(b) => Some(*b),
-            ExprKind::Premise(x) => self.holds(x),
-            ExprKind::Unary(UnOp::Not, x) => self.holds(x).map(|b| !b),
+            ExprKind::Bool(b) => *b != is,
+            // One that fails is one that does not hold.
+            ExprKind::Premise(x) => self.is_never(x, is) && (is || self.is_still(x)),
+            ExprKind::Unary(UnOp::Not, x) => self.is_never(x, !is),
             ExprKind::Binary(op @ (BinOp::And | BinOp::Or), a, b) => {
-                let ends = *op == BinOp::Or;
-                match (self.holds(a), self.holds(b)) {
-                    (Some(x), _) if x == ends => Some(ends),
-                    // The left is asked first, and may fail.
-                    (_, Some(x)) if x == ends && self.is_still(a) => Some(ends),
-                    (Some(_), Some(x)) => Some(x),
-                    _ => self.shuts_out(e, !ends).then_some(ends),
+                // One side alone decides that `and` is false, and that `or` is true.
+                if is == (*op == BinOp::Or) {
+                    return self.is_never(a, is) && self.is_never(b, is);
                 }
+                // The left is asked first, and may fail.
+                self.is_never(a, is) || self.is_still(a) && self.is_never(b, is) || self.shuts_out(e, is)
             }
-            ExprKind::Binary(BinOp::Implies, a, b) if self.are_one(a, b) => Some(true),
-            ExprKind::Binary(BinOp::Implies, a, b) => match (self.holds(a), self.holds(b)) {
-                (Some(false), _) => Some(true),
-                // One that fails is one that does not hold.
-                (_, Some(true)) if matches!(a.kind, ExprKind::Premise(_)) || self.is_still(a) => Some(true),
-                (Some(true), Some(is)) => Some(is),
-                _ => self.shuts_out(e, false).then_some(true),
-            },
+            ExprKind::Binary(BinOp::Implies, a, b) if is => self.is_never(a, false) && self.is_never(b, true),
+            ExprKind::Binary(BinOp::Implies, a, b) => {
+                let is_asked = matches!(a.kind, ExprKind::Premise(_)) || self.is_still(a);
+                self.are_one(a, b)
+                    || self.is_never(a, true)
+                    || is_asked && self.is_never(b, false)
+                    || self.shuts_out(e, false)
+            }
             ExprKind::Compare(first, rest) if self.is_still(e) => {
                 let mut left: &'p Expr = first;
-                let mut all = Some(true);
-                for (op, right) in rest {
-                    match self.compare(*op, left, right) {
-                        Some(false) => return Some(false),
-                        Some(true) => {}
-                        None => all = None,
-                    }
-                    left = right;
-                }
-                all
+                let mut links =
+                    rest.iter().map(|(op, right)| self.compare(*op, std::mem::replace(&mut left, right), right));
+                if is { links.any(|link| link == Some(false)) } else { links.all(|link| link == Some(true)) }
             }
-            ExprKind::Method { recv, name, .. } if self.is_still(recv) => {
-                self.holds(self.asked_of_each(e)?).filter(|is| *is == (name == "all"))
+            ExprKind::Method { recv, name, .. } if self.is_still(recv) && is == (name == "any") => {
+                self.asked_of_each(e).is_some_and(|body| self.is_never(body, is))
             }
-            _ => None,
+            _ => false,
+        }
+    }
+
+    /// Whether `e` gives an answer of every value: nothing in it that is asked can fail, and no number grows too large.
+    pub fn ends(&self, e: &'p Expr) -> bool {
+        match &e.kind {
+            ExprKind::Premise(x) => self.fits(x),
+            ExprKind::Unary(UnOp::Not, x) => self.ends(x),
+            ExprKind::Binary(op @ (BinOp::And | BinOp::Or | BinOp::Implies), a, b) => {
+                self.ends(a) && (self.ends(b) || self.is_never(a, *op != BinOp::Or))
+            }
+            ExprKind::Method { recv, .. } => {
+                self.is_still(recv) && self.fits(recv) && self.asked_of_each(e).is_some_and(|body| self.ends(body))
+            }
+            _ => self.is_still(e) && self.fits(e),
+        }
+    }
+
+    /// Whether what `e` adds, takes away and multiplies has an end that the written types say. The numbers of a run have
+    /// one, and it stops where they pass it.
+    fn fits(&self, e: &'p Expr) -> bool {
+        let mut fits = true;
+        walk_expr(self.p, e, &mut |x| {
+            let is_sum = matches!(
+                x.kind,
+                ExprKind::Unary(UnOp::Neg, _) | ExprKind::Binary(BinOp::Add | BinOp::Sub | BinOp::Mul, ..)
+            );
+            fits &= !is_sum
+                || match self.typed.ty(x) {
+                    Some(Type::Float(_)) => true,
+                    Some(Type::Int(_)) => self.reach(x).is_some(),
+                    _ => false,
+                };
+        });
+        fits
+    }
+
+    /// The numbers that `e` can come to, `None` where no type says it.
+    fn reach(&self, e: &'p Expr) -> Option<Bounds> {
+        match &e.kind {
+            _ if number(e).is_some() => self.bounds(e),
+            ExprKind::Unary(UnOp::Neg, x) => {
+                let (lo, hi) = self.reach(x)?;
+                Some((hi.checked_neg()?, lo.checked_neg()?))
+            }
+            ExprKind::Binary(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul), a, b) => {
+                let ((a, b), (c, d)) = (self.reach(a)?, self.reach(b)?);
+                let of = |x: i128, y: i128| match op {
+                    BinOp::Add => x.checked_add(y),
+                    BinOp::Sub => x.checked_sub(y),
+                    _ => x.checked_mul(y),
+                };
+                let ends = [of(a, c)?, of(a, d)?, of(b, c)?, of(b, d)?];
+                Some((ends.into_iter().min()?, ends.into_iter().max()?))
+            }
+            // Nothing has more items than a machine can count.
+            _ if self.is_size(e) => Some((0, i128::from(u64::MAX))),
+            _ => self.bounds(e),
         }
     }
 
     /// The part of `e`, which is `is`, that makes it so, and what that part is.
     pub fn cause(&self, e: &'p Expr, is: bool) -> (&'p Expr, bool) {
         let of = |sides: [(&'p Expr, bool); 2]| {
-            let one = sides.into_iter().find(|(x, is)| self.holds(x) == Some(*is));
+            let one = sides.into_iter().find(|(x, is)| self.is_never(x, !is));
             one.map_or((e, is), |(x, is)| self.cause(x, is))
         };
         match &e.kind {
@@ -123,8 +181,16 @@ impl<'p> Settles<'p> {
         match &at.kind {
             ExprKind::Compare(a, rest) => match rest.as_slice() {
                 [(op, b)] if *op != CmpOp::In && self.are_one(a, b) => d.with_note("both sides are one"),
-                _ => self.known_in(at).into_iter().fold(d, Diag::with_note),
+                _ => self
+                    .known_in(at)
+                    .into_iter()
+                    .fold(d, |d, note| if d.notes.contains(&note) { d } else { d.with_note(note) }),
             },
+            // Neither side alone makes it so.
+            ExprKind::Binary(op, a, b) if is == (*op == BinOp::And) => {
+                let d = self.because(d, a, is || *op == BinOp::Implies);
+                self.because(d, b, is)
+            }
             ExprKind::Binary(..) if is => d.with_note("one side or the other holds of every value"),
             ExprKind::Binary(..) => d.with_note("the sides shut each other out"),
             _ => d,
@@ -183,7 +249,7 @@ impl<'p> Settles<'p> {
     /// `if` whose sides are one.
     fn kept_of(&self, e: &'p Expr) -> Option<&'p Expr> {
         match &e.kind {
-            ExprKind::If { cond, then, els } if self.is_still(cond) && self.are_one(then, els) => Some(&**then),
+            ExprKind::If { cond, then, els } if self.ends(cond) && self.are_one(then, els) => Some(&**then),
             _ => self.one_of(e),
         }
     }
@@ -212,8 +278,9 @@ impl<'p> Settles<'p> {
         is_open && !is_alone
     }
 
-    /// Whether both are one text that says the same each time, and never fails: names, literals, fields and arithmetic. A
-    /// call runs something, so it is none, a constructor's neither: it may refuse what it is given.
+    /// Whether both are one text that says the same each time: names, literals, fields and arithmetic. A call runs
+    /// something, so it is none, a constructor's neither: it may refuse what it is given. Where a number of the one grows
+    /// too large that of the other does.
     pub fn are_one(&self, a: &Expr, b: &Expr) -> bool {
         a.span != b.span && self.say_one(a, b) && self.is_still(a)
     }
@@ -224,8 +291,7 @@ impl<'p> Settles<'p> {
     }
 
     fn are_one_text(&self, a: &Expr, b: &Expr) -> bool {
-        let words = |e: &Expr| self.p.snippet(e.span).split_whitespace();
-        words(a).eq(words(b))
+        spec_lang_syntax::lexer::are_one(self.p.snippet(a.span), self.p.snippet(b.span))
     }
 
     /// Of two that are one where `b` stands for each `b or b`, whether there was any. Who writes `a or b and c` and
@@ -251,11 +317,12 @@ impl<'p> Settles<'p> {
     fn once<'e>(&self, e: &'e Expr) -> &'e Expr {
         match &e.kind {
             ExprKind::Binary(BinOp::And | BinOp::Or, a, b) if self.say_one(a, b) => self.once(a),
-            ExprKind::If { cond, then, els } if self.is_still(cond) && self.say_one(then, els) => self.once(then),
+            ExprKind::If { cond, then, els } if self.ends(cond) && self.say_one(then, els) => self.once(then),
             _ => e,
         }
     }
 
+    /// Whether `e` says the same each time and cannot fail. A number of it may grow too large ([`Self::ends`]).
     pub fn is_still(&self, e: &Expr) -> bool {
         let mut still = true;
         walk_expr(self.p, e, &mut |x| {
@@ -310,10 +377,7 @@ impl<'p> Settles<'p> {
         if let Some(n) = number(e) {
             return Some((n, n));
         }
-        if let ExprKind::Prop { recv, name } = &e.kind
-            && name == "size"
-            && matches!(self.typed.ty(recv)?, Type::List(_) | Type::Set(_) | Type::Map(..) | Type::Text | Type::Bytes)
-        {
+        if self.is_size(e) {
             return Some((0, i128::MAX));
         }
         match &*open(self.p, self.written(e)?).0 {
@@ -322,6 +386,12 @@ impl<'p> Settles<'p> {
             }
             _ => None,
         }
+    }
+
+    fn is_size(&self, e: &Expr) -> bool {
+        let ExprKind::Prop { recv, name } = &e.kind else { return false };
+        let of = self.typed.ty(recv);
+        name == "size" && matches!(of, Some(Type::List(_) | Type::Set(_) | Type::Map(..) | Type::Text | Type::Bytes))
     }
 
     fn written(&self, e: &'p Expr) -> Option<&'p Ty> {

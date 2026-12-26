@@ -11,15 +11,14 @@ const A_DAY = 24 * 60 * 60;
 
 export class Git {
   constructor(private readonly dir: string) {}
-  private spawn(args: string[], index?: string) {
-    const env = index ? { ...process.env, GIT_INDEX_FILE: index } : process.env;
-    return Bun.spawnSync(["git", ...args], { cwd: this.dir, env, timeout: ANSWER_MS });
+  private spawn(args: string[], more: Record<string, string | undefined> = {}) {
+    return Bun.spawnSync(["git", ...args], { cwd: this.dir, env: { ...process.env, ...more }, timeout: ANSWER_MS });
   }
   ok(...args: string[]): boolean {
     return this.spawn(args).exitCode === 0;
   }
-  bytes(args: string[], index?: string): Buffer {
-    const r = this.spawn(args, index);
+  bytes(args: string[], more?: Record<string, string | undefined>): Buffer {
+    const r = this.spawn(args, more);
     const why = r.exitedDueToTimeout ? `timed out after ${ANSWER_MS / 60_000} minutes` : r.stderr.toString().trim();
     if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${why}`);
     return r.stdout;
@@ -38,9 +37,9 @@ export class Git {
     const dir = mkdtempSync(join(tmpdir(), "try-"));
     try {
       const index = join(dir, "index");
-      this.bytes(["read-tree", "HEAD"], index);
-      this.bytes(["add", "-A", ":/"], index);
-      return this.bytes(["write-tree"], index).toString().trim();
+      this.bytes(["read-tree", "HEAD"], { GIT_INDEX_FILE: index });
+      this.bytes(["add", "-A", ":/"], { GIT_INDEX_FILE: index });
+      return this.bytes(["write-tree"], { GIT_INDEX_FILE: index }).toString().trim();
     } finally {
       rmSync(dir, { recursive: true });
     }
@@ -65,10 +64,16 @@ export class Git {
     return nearest;
   }
 
-  /** The files of a commit, on what is published already: no commit of this machine is published with it. */
+  /** The files of a commit, on what is published already: no commit of this machine is published with it, nor who works at it. */
   onto(published: string, tree: string, ref: string): string {
     const message = `${ref.replace("refs/heads/", "")}: not landed, deleted when its run ends`;
-    return this.run("commit-tree", tree, "-p", published, "-m", message);
+    // Said in the environment, which goes before every setting; and made now, for by its age it is taken away.
+    const nobody = ["AUTHOR", "COMMITTER"].flatMap((who) => [
+      [`GIT_${who}_NAME`, "try"],
+      [`GIT_${who}_EMAIL`, "try@localhost"],
+      [`GIT_${who}_DATE`, undefined],
+    ]);
+    return this.bytes(["commit-tree", tree, "-p", published, "-m", message], Object.fromEntries(nobody)).toString().trim();
   }
 
   /** Takes a branch away that stands at `sha`; false when it does not any more, or cannot be reached. */

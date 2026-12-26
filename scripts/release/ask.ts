@@ -201,7 +201,7 @@ async function inTurn(toy: Toy, ask: Ask): Promise<void> {
   writeFileSync(join(ROOT, other, "till.slg"), TOYS.till.replace("n * 2", "n * 3"));
   await ask(["diff", till, other, "--story"], KEEPS);
   const file = join(ROOT, till, "till.slg");
-  // Beside what is weaker: a rule that writes more, a body that nobody can ask, a guard that refuses more, a name that `edit`
+  // Beside what is weaker: a rule that writes more, a body that nobody can ask, a guard that refuses more, one that lets one in and refuses another, a name that `edit`
   // gives and one that it does not, and what only reads otherwise.
   const rest = `
 state last: Int = 0;
@@ -217,6 +217,10 @@ fn next(n: Int) -> Int = n + 1;
 @guard(n < 9 else Full)
 @uses(last.write)
 rule fill(n: 1..=9) = { last = n; }
+
+@guard(n != 3 else Taken)
+@uses(last.write)
+rule pick(n: 1..=9) = { last = n; }
 `;
   writeFileSync(file, TOYS.till + rest);
   commit(join(ROOT, till));
@@ -226,6 +230,7 @@ rule fill(n: 1..=9) = { last = n; }
     ["half", "halved"],
     ["n + 1", "1 + n"],
     ["n < 9", "n < 5"],
+    ["n != 3", "n != 4"],
   ] as const;
   writeFileSync(file, less + changes.reduce((text, [was, is]) => text.replace(was, is), rest));
   await ask(["edit", till, "--rename", "till.third", "--to", "part"], KEEPS);

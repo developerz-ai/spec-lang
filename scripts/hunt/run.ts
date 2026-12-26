@@ -217,7 +217,9 @@ async function report(sides: Sides, seed: number, found: Found[], whole: boolean
     const name = `${side}_${seed}_${least.index}`;
     const text = async (tree: Node) => (side in TARGETS ? told(sides, { ...least, tree }, seed) : render(tree));
     const path = keep(`${name}_whole.slg`, await text(least.tree));
-    console.log(`\n== ${side}: ${kind}\n   ${all.length} programs, this one from --seed ${seed} --only ${least.index} (${path})`);
+    console.log(
+      `\n== ${side}: ${kind}\n   ${all.length} programs (${all.map((f) => f.index).join(", ")}), this one from --seed ${seed} --only ${least.index} (${path})`,
+    );
     console.log(indented(said, 12));
     if (whole) continue;
     const small = await text(await smallest(sides, asks(seed, least.index), least));

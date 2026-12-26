@@ -302,12 +302,13 @@ impl Printed {
     }
 
     /// Every file, `provenance.json` among them.
-    pub fn finish(mut self) -> Result<Vec<OutFile>, Vec<Diag>> {
+    pub fn finish(mut self, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
         if let Some(needed) = self.own_runtime {
             let named = families(needed, self.project.files().filter_map(|f| std::str::from_utf8(&f.bytes).ok()));
             runtime(&named).into_iter().for_each(|(path, text)| self.project.text(format!("src/rt/{path}"), text));
         }
-        self.project.add(provenance::file(self.lines.iter().map(|(path, lines)| (path.as_str(), lines.as_slice()))));
+        let lines = self.lines.iter().map(|(path, lines)| (path.as_str(), lines.as_slice()));
+        self.project.add(provenance::file(lines, &lir.checks));
         self.project.finish()
     }
 }
@@ -567,7 +568,7 @@ pub fn tests(lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
     out.project.text("Cargo.lock", cargo_lock("spec-program", None));
     out.project.text("src/bin/checks.rs", checks_main("program", cx.lir.has_labels()));
     out.project.script("bin/test", TEST_SCRIPT);
-    out.finish()
+    out.finish(lir)
 }
 
 /// `bin/check` of an app.
@@ -710,7 +711,7 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     project.script("bin/test", TEST_SCRIPT);
     project.script("bin/check", check_script(&libs));
     project.script("bin/build", build_script(&built, exe));
-    out.finish()
+    out.finish(lir)
 }
 
 #[cfg(test)]

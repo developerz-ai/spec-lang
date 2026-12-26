@@ -13,7 +13,7 @@ use spec_lang_verbs::run::Did;
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
 use spec_lang_verbs::view::{Card, Listed};
 use spec_lang_verbs::{Loaded, Reply, Stopped};
-use spec_lang_wire::shown;
+use spec_lang_wire::{shown, typed};
 use std::borrow::Borrow;
 use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -273,9 +273,12 @@ pub fn output(o: &Output) -> String {
     match &o.what {
         What::App(name) => {
             let on = if APPS_RUN { "start it" } else { "it does not run on Windows; on Linux or macOS" };
-            let start = o.starts.as_ref().map(|s| format!("{on}: {dir}/bin/build && {dir}/{s}\n"));
-            let serve = o.serves().filter(|_| APPS_RUN).map(|s| format!("serve it: {dir}/{s}\n"));
-            let check = format!("check it: {dir}/{CHECKS}\n");
+            let [build, check] = ["bin/build", CHECKS].map(|file| typed(o.dir.join(file)));
+            let app = o.starts.as_ref().map(|file| typed(o.dir.join(file)));
+            let start = app.as_ref().map(|app| format!("{on}: {build} && {app}\n"));
+            let serve = app.zip(o.manual.serves.as_ref()).filter(|_| APPS_RUN);
+            let serve = serve.map(|(app, word)| format!("serve it: {app} {word}\n"));
+            let check = format!("check it: {check}\n");
             let forgets = o.manual.forgets.as_ref().map(|f| {
                 format!("forgets when it ends: {}; `{}` on the app keeps it\n", f.states.join(", "), f.kept_by)
             });
@@ -291,6 +294,8 @@ pub fn output(o: &Output) -> String {
             let lines = [start, serve, Some(check), forgets, idle, unheard].into_iter().flatten().collect::<String>();
             format!("{name}  {} -> {dir}\n{lines}", o.written)
         }
-        What::Tests(target) => format!("checks, {target}  {} -> {dir}\nrun them: {dir}/bin/test\n", o.written),
+        What::Tests(target) => {
+            format!("checks, {target}  {} -> {dir}\nrun them: {}\n", o.written, typed(o.dir.join("bin/test")))
+        }
     }
 }

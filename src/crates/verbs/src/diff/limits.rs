@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// Every number up to the first is drawn often enough as a value, and every one up to the second as a size.
-const NEAR: [i128; 2] = [40, 2];
+const NEAR: [u128; 2] = [40, 2];
 
 /// The most characters, and the most items, that a limit is tried with as a size.
 const LARGEST: [usize; 2] = [100_000, 10_000];
@@ -148,7 +148,7 @@ fn compared(duo: &Duo<'_>, which: Which, e: &Expr) -> Limits {
         walk_expr(p, e, &mut |x| {
             is_of_size |= matches!(&x.kind, ExprKind::Prop { name, .. } if name == "size");
         });
-        let is_far = |n: &i128| n.abs() > NEAR[usize::from(is_of_size)];
+        let is_far = |n: &i128| n.unsigned_abs() > NEAR[usize::from(is_of_size)];
         let sides: Vec<&Expr> = std::iter::once(first.as_ref()).chain(rest.iter().map(|(_, x)| x)).collect();
         let typed = &duo.checked[which.i()].typed;
         let links = rest.iter().enumerate().filter_map(|(i, (op, _))| {

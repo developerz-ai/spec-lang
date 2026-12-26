@@ -3,12 +3,13 @@
 
 #![allow(clippy::panic)]
 
+mod support;
+
 use spec_lang_diag::Diag;
 use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use spec_lang_wire::Scratch;
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -716,13 +717,7 @@ law told_alike(a: Trace[close | fill], b: Trace[close | fill], id: 0..=3) =
 /// Writes a printed workspace over the one of an earlier run, whose build it goes on with. The workspace takes every folder
 /// in it as a member, so a program that is not printed any more has to go: it would be linted beside a runtime of today.
 fn write_workspace(dir: &Path, files: Vec<OutFile>) {
-    let printed: BTreeSet<_> = files.iter().filter_map(|f| f.path.split('/').next().map(str::to_string)).collect();
-    for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let name = old.file_name().to_string_lossy().into_owned();
-        if old.path().is_dir() && name != "target" && !printed.contains(&name) {
-            std::fs::remove_dir_all(old.path()).unwrap_or_else(|e| panic!("{name}: {e}"));
-        }
-    }
+    support::without_leftovers(dir, &files);
     for f in files {
         let path = dir.join(&f.path);
         let made = std::fs::create_dir_all(path.parent().unwrap_or(dir));
@@ -742,8 +737,11 @@ fn a_program_that_is_not_printed_any_more_leaves_the_workspace() {
     std::fs::create_dir_all(&built).unwrap_or_else(|e| panic!("{e}"));
     print(&["first", "second"]);
     assert!(dir.join("first").is_dir() && dir.join("second").is_dir());
+    // Nor does a file: such a one has switched a lint off that is on for everybody else.
+    let old = dir.join("second/clippy.toml");
+    std::fs::write(&old, "enum-variant-size-threshold = 9000").unwrap_or_else(|e| panic!("{e}"));
     print(&["second"]);
-    assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir());
+    assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir() && !old.exists());
 }
 
 /// What filters pick out: looked at, kept, given back, and picked from once more.
@@ -987,15 +985,15 @@ fn a_program_that_says_things_twice_passes_as_it_is_printed() {
     }
 }
 
-/// The files of a project, or of a batch, in which a `src/lib.rs` switches nothing off but how wide a function and how
-/// deep a type may be, which its author chooses: what is asked of the printer.
+/// The files of a project, or of a batch, in which a `src/lib.rs` switches nothing off but how wide a function, how deep a
+/// type and how large a variant may be, which its author chooses: what is asked of the printer.
 fn with_nothing_off(mut files: Vec<OutFile>) -> Vec<OutFile> {
     let mut off = 0;
     for f in files.iter_mut().filter(|f| f.path.ends_with("src/lib.rs")) {
         let text = String::from_utf8_lossy(&f.bytes).into_owned();
         let Some(from) = text.find("#![allow") else { continue };
         let Some(to) = text.find("pub mod") else { panic!("{text}") };
-        let shape = "#![allow(clippy::too_many_arguments, clippy::type_complexity)]\n";
+        let shape = "#![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::large_enum_variant)]\n";
         f.bytes = [&text[..from], shape, &text[to..]].concat().into_bytes();
         off += 1;
     }

@@ -239,3 +239,28 @@ fn a_build_of_some_goes_on_past_one_that_fails_and_says_why() {
     assert!(said.contains("now/1"), "{said}");
     assert_eq!(folder.counts().len(), 2, "2 and 3 are built, 4 is not");
 }
+
+/// The folder of raylib is the one that was named to cmake, then the one of the environment. A variable that is there and
+/// empty, as a shell exports one that it has no value for, names none.
+#[test]
+fn the_folder_of_raylib_is_the_one_that_somebody_named() {
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs/raylib/real/cpp/runtime.cmake");
+    let folder = Folder::new("raylib", &[], 0).0;
+    let looks_in = |named: &[&str], of_environment: Option<&str>| {
+        let mut c = Command::new("cmake");
+        c.args(named).arg("-P").arg(&runtime).current_dir(&folder).env_remove("RAYLIB_ROOT");
+        let ran = c.envs(of_environment.map(|dir| ("RAYLIB_ROOT", dir))).output().expect("cmake");
+        let said = String::from_utf8_lossy(&ran.stderr).split_whitespace().collect::<Vec<_>>().join(" ");
+        let found = said.split_once("raylib not found in ").and_then(|(_, rest)| rest.split_once(": build it there"));
+        found.unwrap_or_else(|| panic!("{said}")).0.replace(&*folder.to_string_lossy(), "here")
+    };
+    let given = ["-DRAYLIB_ROOT=/given"];
+    assert_eq!(looks_in(&given, Some("")), "/given");
+    assert_eq!(looks_in(&given, Some("/env")), "/given");
+    assert_eq!(looks_in(&["-DRAYLIB_ROOT=given"], None), "here/given");
+    assert_eq!(looks_in(&[], Some("/env")), "/env");
+    assert_eq!(looks_in(&["-DRAYLIB_ROOT="], Some("/env")), "/env");
+    for none in [None, Some("")] {
+        assert_eq!(looks_in(&[], none), "here/../../vendor/raylib");
+    }
+}

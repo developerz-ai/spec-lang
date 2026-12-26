@@ -135,6 +135,8 @@ struct Asks<'p> {
     claim: String,
     /// The same as the law has it, and what its names are where it breaks.
     body: &'p Expr,
+    /// The premises that are left out.
+    when: Vec<&'p Expr>,
     param: Name,
     env: Env,
 }
@@ -237,8 +239,8 @@ impl<'p> Home<'p> {
         })
     }
 
-    /// Whether the calls of `run`, made by a test, come to a world of which the claim is what it is in the law, with the one
-    /// before the choice at `last` as that before the step.
+    /// Whether the calls of `run`, made by a test, come to a world of which the law asks its claim, and that is what it is in
+    /// the law, with the one before the choice at `last` as that before the step.
     fn goes_so(
         &self,
         ctx: &Ctx<'_>,
@@ -256,20 +258,34 @@ impl<'p> Home<'p> {
         }
         let Some([before, after]) = replays::as_a_test(ctx, law, run, last) else { return false };
         let world = |world: World| Value::World(Rc::new(Snapshot { world, index: 0 }));
-        let mut env = asks.env.clone();
-        let here = match env.get(asks.param) {
+        let here: Vec<Value> = match asks.env.get(asks.param) {
             Some(Value::Step(step)) => {
-                Value::Step(Rc::new(Step { before: world(before), after: world(after), ..(**step).clone() }))
+                let broke = Step { before: world(before), after: world(after), ..(**step).clone() };
+                let is_replaced = matches!(&step.event, Value::Event(e) if e.rule().is_some_and(|r| !self.names(r)));
+                let calls = run.after.turns().skip(last).filter(|(choice, ..)| choice.call().is_some());
+                let calls = calls.filter_map(|(_, made, _)| run.steps.get(made)?.first());
+                // The test makes no call of that name, so what the law asks of its own calls is what decides.
+                let made = calls.map(|(e, reply)| (Value::Event(Rc::clone(e)), reply.clone()));
+                let made = made.map(|(event, reply)| Step { event, reply, ..broke.clone() });
+                let steps: Vec<Step> = if is_replaced { made.collect() } else { vec![broke.clone()] };
+                steps.into_iter().map(|step| Value::Step(Rc::new(step))).collect()
             }
-            _ => world(after),
+            _ => vec![world(after)],
         };
-        env.push(asks.param, here);
-        let Ok(mut it) = ctx.interp() else { return false };
-        let answer = ctx.watched.by.apart(|| it.eval_in(&mut env, asks.body));
-        match how {
-            How::False => matches!(answer, Ok(Value::Bool(false))),
-            How::Stopped(_) => !matches!(answer, Ok(Value::Bool(_))),
-        }
+        let is_so = |here: Value| {
+            let mut env = asks.env.clone();
+            env.push(asks.param, here);
+            let Ok(mut it) = ctx.interp() else { return false };
+            let mut says = |e: &Expr| ctx.watched.by.apart(|| it.eval_in(&mut env, e));
+            let is_asked = asks.when.iter().all(|when| matches!(says(when), Ok(Value::Bool(true))));
+            let answer = says(asks.body);
+            match how {
+                _ if !is_asked => false,
+                How::False => matches!(answer, Ok(Value::Bool(false))),
+                How::Stopped(_) => !matches!(answer, Ok(Value::Bool(_))),
+            }
+        };
+        !here.is_empty() && here.into_iter().all(is_so)
     }
 
     /// Those of each choice.
@@ -372,20 +388,21 @@ impl<'p> Home<'p> {
         how: &How,
         mut env: Env,
     ) -> Option<Asks<'p>> {
-        let mut it = ctx.interp().ok()?;
+        let (mut it, mut left_out) = (ctx.interp().ok()?, Vec::new());
         while let ExprKind::Binary(BinOp::Implies, when, then) = &body.kind {
             if self.reads(of, when, &[]).is_some() || !matches!(how, How::False) {
                 break;
             }
             let holds = ctx.watched.by.apart(|| it.eval_in(&mut env, when));
             matches!(holds, Ok(Value::Bool(true))).then_some(())?;
+            left_out.push(&**when);
             body = &**then;
         }
         let its = Settles { p: self.p, typed: &self.program.typed, params: &law.decl.params, this: None };
         let (claim, reads) = self.claim(of, body, &its.cuts(body))?;
         let named = |(name, at): &(Name, &Expr)| Some(self.said(law, *name, at, env.get(*name)?));
         let lets = reads.names.iter().filter_map(named).collect::<Option<_>>()?;
-        Some(Asks { before: reads.before, lets, claim, body, param: of.1, env })
+        Some(Asks { before: reads.before, lets, claim, body, when: left_out, param: of.1, env })
     }
 
     /// `let by: Id[User] = Id(3);`, for a name of the law that is `v` where it breaks. `None`: the module has no name for

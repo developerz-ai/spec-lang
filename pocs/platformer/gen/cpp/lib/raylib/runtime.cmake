@@ -2,12 +2,15 @@
 # adapters of `foreign c "raylib#Name"` and the screen of the `game` library's window loop.
 #
 # raylib 5.5 is linked when the app is built and found again at run time through a run path relative to the
-# executable, so the checkout can be moved. RAYLIB_ROOT, of the environment or of cmake, holds include/raylib.h and
-# lib/libraylib.so.
-if(DEFINED ENV{RAYLIB_ROOT})
+# executable, so the checkout can be moved. RAYLIB_ROOT holds include/raylib.h and lib/libraylib.so: the one of cmake's
+# command line, else of the environment, else vendor/raylib two folders above the project. An empty one is none.
+if(RAYLIB_ROOT)
+  # Named as a path, a relative one is of the folder that cmake was called in.
+  set(RAYLIB_ROOT "" CACHE PATH "raylib 5.5: include/ and lib/")
+elseif(NOT "$ENV{RAYLIB_ROOT}" STREQUAL "")
   set(RAYLIB_ROOT "$ENV{RAYLIB_ROOT}")
 else()
-  set(RAYLIB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/raylib" CACHE PATH "raylib 5.5: include/ and lib/")
+  set(RAYLIB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/raylib")
 endif()
 if(NOT EXISTS "${RAYLIB_ROOT}/lib/libraylib.so" OR NOT EXISTS "${RAYLIB_ROOT}/include/raylib.h")
   message(FATAL_ERROR "raylib not found in ${RAYLIB_ROOT}: build it there, or set RAYLIB_ROOT")

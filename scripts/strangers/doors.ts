@@ -165,7 +165,9 @@ export async function doors(program: string, work: string): Promise<{ all: numbe
   shut.forgets();
   shut.may(5);
   const full = await new Server(program, work, shut.dir).opens();
-  is("a server begins where its folder takes no file", await full.post("/texts", '{"t":"a"}'), '503 {"error":"Contended"}');
+  if (shut.isShut())
+    is("a server begins where its folder takes no file", await full.post("/texts", '{"t":"a"}'), '503 {"error":"Contended"}');
+  else console.error("not asked, for root may write anywhere: a server begins where its folder takes no file");
   shut.may(7);
   is("and writes when it takes one", await full.post("/texts", '{"t":"a"}'), "200 1");
   is("its end", (await full.ends()).code, 0);

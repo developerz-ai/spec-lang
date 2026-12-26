@@ -13,8 +13,22 @@ export type Stranger = {
   close: () => void;
 };
 
-/** `says` is asked at the end of each head. */
-export async function stranger(says: (socket: Socket, asked: string) => void, shows?: Certificate): Promise<Stranger> {
+type Says = (socket: Socket, asked: string) => void;
+
+const hasHead = (text: string): boolean => text.includes("\r\n\r\n");
+
+/** Whether as much of the body is there as the head says that there is. */
+export function isWhole(text: string): boolean {
+  const end = text.indexOf("\r\n\r\n");
+  const length = Number(/\r\ncontent-length: *(\d+)/i.exec(text.slice(0, Math.max(end, 0)))?.[1] ?? 0);
+  return end >= 0 && text.length - end - 4 >= length;
+}
+
+/** A stranger whose `says` is asked at the end of each request, for what is asked for stands in the body. */
+export const listener = (says: Says): Promise<Stranger> => stranger(says, undefined, isWhole);
+
+/** `says` is asked at the end of each head, or as soon as `isThere` says so of what has come. */
+export async function stranger(says: Says, shows?: Certificate, isThere = hasHead): Promise<Stranger> {
   const heard: string[] = [];
   const callers: number[] = [];
   const on = (socket: Socket) => {
@@ -24,7 +38,7 @@ export async function stranger(says: (socket: Socket, asked: string) => void, sh
     socket.on("error", () => {});
     socket.on("data", (bytes) => {
       text += bytes.toString("latin1");
-      if (!text.includes("\r\n\r\n")) return;
+      if (!isThere(text)) return;
       heard.push(text);
       says(socket, text);
       text = "";

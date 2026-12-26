@@ -2,7 +2,7 @@
 #include "lib/cli/args.hpp"
 
 #include <algorithm>
-#include <cctype>
+#include <map>
 
 #include "rt/text.hpp"
 
@@ -12,11 +12,6 @@ namespace {
 
 using rt::meta::Kind;
 
-std::string lower(std::string text) {
-  std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return text;
-}
-
 bool is_enum(const rt::meta::Type& type) {
   return type.kind == Kind::Sum && std::ranges::all_of(type.variants, [](const auto& v) { return v.fields.empty(); });
 }
@@ -24,10 +19,10 @@ bool is_enum(const rt::meta::Type& type) {
 // The word of each variant of such a sum: its name in lower case, or the name itself where two are the same in lower case.
 std::vector<std::string> words(const rt::meta::Type& type) {
   std::vector<std::string> out;
-  for (const auto& v : type.variants) {
-    const std::string low = lower(v.name);
-    const auto same = std::ranges::count_if(type.variants, [&](const auto& other) { return lower(other.name) == low; });
-    out.push_back(same == 1 ? low : std::string{v.name});
+  std::map<std::string, int> spelt;
+  for (const auto& v : type.variants) ++spelt[out.emplace_back(v.lowered())];
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    if (spelt[out[i]] > 1) out[i] = type.variants[i].name;
   }
   return out;
 }
@@ -40,7 +35,7 @@ std::string joined(const std::vector<std::string>& words, std::string_view betwe
 
 // What `--help` shows after a flag of this type.
 std::string hint(const rt::meta::Type& type) {
-  return is_enum(type) ? joined(words(type), "|") : "<" + lower(type.shown()) + ">";
+  return is_enum(type) ? joined(words(type), "|") : "<" + type.lowered() + ">";
 }
 
 // An optional minus and ASCII digits, of any length the runtime's Int holds.

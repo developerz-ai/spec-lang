@@ -458,6 +458,10 @@ task the_other_arm_fails(id: Id[Plan]) = {
   http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
 }
 
+rule no_customer(who: Int) = {
+  customers.remove(who);
+}
+
 rule no_plan(id: Id[Plan]) = {
   plans.remove(id);
 }
@@ -474,6 +478,27 @@ task or_there_is_none(id: Id[Plan]) = {
   let cents = (plans.get(id) else fail Gone).cents;
   no_plan(id); //~ E-OPEN
   http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+}
+
+@guard(id in plans else Gone)
+@retry(5, on: Unreachable)
+task guarded_by_what_it_took_away(id: Id[Plan]) = {
+  no_plan(id); //~ E-OPEN
+  http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+}
+
+@guard(who > 0 and not (who in customers) else Gone)
+@retry(5, on: Unreachable)
+task guarded_by_who_is_new(who: Int) = {
+  priced(who, at: 1USD); //~ E-OPEN
+  http.call(BANK, body: "tell {who}", headers: Map("Idempotency-Key" -> "tell-{who}"));
+}
+
+@access(who in customers else Gone)
+@retry(5, on: Unreachable)
+task let_in_by_what_it_took_away(who: Int) = {
+  no_customer(who); //~ E-OPEN
+  http.call(BANK, body: "tell {who}", headers: Map("Idempotency-Key" -> "tell-{who}"));
 }
 
 @retry(5, on: Unreachable)
@@ -536,7 +561,7 @@ task a_stage_is_left_before_it_is_told(id: Id[Plan]) = {
 
 @idempotent((id, nr))
 rule a_month_more_for(id: Id[Plan], nr: Int) = {
-  let was = plans.get(id) else NEW;
+  let was = plans.get(id) else NEW.with(id: id);
   plans[id] = was.with(months: was.months + 1);
 }
 
@@ -792,6 +817,15 @@ task what_nobody_writes(id: Id[Plan]) = {
   http.call(BANK, body: "charge {plan.cents}", headers: Map("Idempotency-Key" -> "shop-{id.text}"));
   month_is(id, to: plan.cents * 2);
   http.call(BANK, body: "mail", headers: Map("Idempotency-Key" -> "shop-mail-{id.text}"));
+}
+
+// The guard is asked again in each try, and nothing is left to do behind what makes it false.
+@guard(id in plans else Gone)
+@retry(5, on: Unreachable)
+@idempotent(id)
+task guarded_and_taken_away_at_the_end(id: Id[Plan]) = {
+  http.call(BANK, body: "tell {id.text}", headers: Map("Idempotency-Key" -> "tell-{id.text}"));
+  no_plan(id);
 }
 
 // It is told of before it is taken away, and what a step sets is there in the next try.

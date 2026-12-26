@@ -2,8 +2,8 @@
 //
 // Who has two cards may put them together. The rule reads well, and its test passes.
 //
-// The law says: whatever is done, no stamp is lost. `t.steps` are the calls of a sequence, each with
-// the world `before` and `after` it.
+// The law says: whoever joins two cards, no stamp is lost, and none is made. `t.steps` are the calls of
+// a sequence, each with the world `before` and `after` it, and `s.event` says which call it was.
 //
 // This one is red, and nobody wrote the case that broke it. Read the counterexample in the report:
 // the world it starts in, the call, what changed. Then say in your own words what somebody at the
@@ -26,7 +26,8 @@ rule join(from: Person, to: Person) = {
 }
 
 law no_stamp_is_lost(t: Trace[buy | join]) =
-  t.steps.all(s => s.after.cards.values.sum() >= s.before.cards.values.sum()); //~ F-LAW
+  t.steps.all(s => s.event.is(join(_, to: _)) implies //~ F-LAW
+    s.after.cards.values.sum() == s.before.cards.values.sum());
 
 @given(cards -> Map(Ana -> 4, Bob -> 7))
 test two_cards_become_one = {

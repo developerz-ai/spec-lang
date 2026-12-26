@@ -61,6 +61,34 @@ fn an_app_without_a_store_is_printed_and_what_it_forgets_is_said() {
     assert_eq!(said.lines().collect::<Vec<_>>(), lines);
 }
 
+/// Whoever copies such a line has one command, whatever the folder is called.
+#[test]
+fn a_command_is_whole_where_a_folder_has_a_space_in_its_name() {
+    const SERVES: &str = "\
+use http;
+state n: Int = 0;
+@access(true)
+@on(http.post(\"/n\"))
+@uses(n.write)
+pub rule more() = { n = n + 1; }
+@target(ts)
+@bin(\"look\")
+app Look(rules: [more]);
+test one = { more(); n -> 1; }
+";
+    let after = |said: &str, words: &str| said.lines().find_map(|l| l.split_once(words)).map(|(_, c)| c.to_string());
+    let typed = |out: &Path, file: &str| format!("'{}/{file}'", shown(out).replace('\'', r"'\''"));
+    let project = project("spaced", SERVES);
+    let (said, out) = build(&project, "of ana's app", &[]);
+    let start = if cfg!(windows) { "on Linux or macOS: " } else { "start it: " };
+    let app = typed(&out, "Look/dist/look");
+    assert_eq!(after(&said, start), Some(format!("{} && {app}", typed(&out, "Look/bin/build"))), "{said}");
+    assert_eq!(after(&said, "check it: "), Some(typed(&out, "Look/bin/check")), "{said}");
+    assert_eq!(after(&said, "serve it: "), (!cfg!(windows)).then(|| format!("{app} serve")), "{said}");
+    let (said, out) = build(&project, "of ana's tests", &["--tests", "--target", "ts"]);
+    assert_eq!(after(&said, "run them: "), Some(typed(&out, "bin/test")), "{said}");
+}
+
 #[test]
 fn the_reply_has_it_in_two_keys() {
     let (said, _) = build(&project("json", TALLY), "json", &["--json"]);

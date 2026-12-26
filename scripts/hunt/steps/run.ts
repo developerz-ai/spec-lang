@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { Tree } from "../../gate/inputs.ts";
 import { toolchain } from "../../gate/toolchain.ts";
 import { ROOT } from "../../lib/files.ts";
+import { countsOf } from "../counts.ts";
 import { Rng } from "../rng.ts";
 import type { Finding } from "../sides.ts";
 import { away } from "./away.ts";
@@ -37,7 +38,7 @@ the tool \`edit\` of \`spec-lang mcp\`, now and then in a session, and in an edi
   --jobs N      sequences at once (default 4)
 
 What ended at a time limit is counted apart: it says nothing of the program. SPEC_LANG=<binary> asks that binary.
-Exit 0 when nothing was found, 1 otherwise.`;
+Exit 0 when something was asked and nothing was found, 1 otherwise.`;
 const WORK = join(ROOT, "tmp/hunt/steps");
 const MOST_BYTES = 5000;
 
@@ -86,7 +87,12 @@ async function main(): Promise<number> {
     console.log(HELP);
     return 0;
   }
-  const [seed, most] = [Number(values.seed), Number(values.steps)];
+  const told = countsOf({ ...values, only: values.only ?? "0" }, { seed: 0, programs: 1, steps: 1, only: 0, jobs: 1 });
+  if (typeof told === "string") {
+    console.error(told);
+    return 2;
+  }
+  const { seed, steps: most } = told;
   const spec = await toolchain(new Tree());
   mkdirSync(WORK, { recursive: true });
   const all = starts();
@@ -96,15 +102,16 @@ async function main(): Promise<number> {
     console.error(`--from ${values.from}: no small program of src/corpus`);
     return 2;
   }
-  const wanted = values.only === undefined ? Array.from({ length: Number(values.programs) }, (_, i) => i) : [Number(values.only)];
+  const wanted = values.only === undefined ? Array.from({ length: told.programs }, (_, i) => i) : [told.only];
   const found: { index: number; name: string; files: Files; steps: Step[]; finding: Finding }[] = [];
-  let [made, asked, less] = [0, 0, 0];
+  /** `done`: those that came to their end and asked something on the way. */
+  let [made, asked, done, less] = [0, 0, 0, 0];
   const late: string[] = [];
   const began = performance.now();
   const cache = mkdtempSync(join(WORK, "cache-"));
   const env = { spec, cache };
   await Promise.all(
-    Array.from({ length: Number(values.jobs) }, async () => {
+    Array.from({ length: told.jobs }, async () => {
       for (let index = wanted.shift(); index !== undefined; index = wanted.shift()) {
         const r = new Rng(seed, index);
         const drawn = r.one(values.both ? several : all);
@@ -131,6 +138,7 @@ async function main(): Promise<number> {
         if (said === undefined) continue;
         const { steps, finding } = said;
         made += steps.length;
+        if (steps.length > 0 || ("isAsked" in said && said.isAsked)) done++;
         if ("isAsked" in said && said.isAsked) less++;
         if (finding !== undefined) found.push({ index, name, files, steps, finding });
       }
@@ -162,6 +170,9 @@ async function main(): Promise<number> {
   console.log(
     `\n${kinds.size} kinds of findings: ${asked} sequences with ${made} steps, ${found.length} of them red, ${((performance.now() - began) / 1000).toFixed(0)} s`,
   );
-  return kinds.size === 0 ? 0 : 1;
+  // One of its own may have nothing that can go.
+  const isNothing = done === 0 || (values.away && less === 0 && values.only === undefined);
+  if (isNothing) console.log("nothing was asked, which is no green one");
+  return kinds.size === 0 && !isNothing ? 0 : 1;
 }
 process.exit(await main());

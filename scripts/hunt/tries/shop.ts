@@ -2,7 +2,7 @@
 // chosen by it, in the same step or in another one, in a rule, a called task or a listener.
 import type { Rng } from "../rng.ts";
 
-type Ty = "Int" | "Time" | "Stage" | "List[Int]" | "Order" | "Text";
+type Ty = "Int" | "Time" | "Stage" | "List[Int]" | "Order" | "Bill" | "Text";
 /** What a task reads and books: `none` is what stands there for an order that nobody has begun. */
 type Place = { name: string; ty: Ty; none: string };
 /** What a statement can name, and how deep it stands. */
@@ -17,6 +17,9 @@ export type Shop = { decls: Map<string, string>; places: string[]; given: string
 const RETRY = /^@retry/;
 
 const NOBODY = "Order(100, got: 0, stage: New, items: [])";
+/** A bill stands under its own number, `bills[to.id] = to`. */
+const NO_BILL = "Bill(order, sum: 0, is_open: true)";
+const OF_ANOTHER = { Order: `(orders[8] else ${NOBODY})`, Bill: "(bills[8] else Bill(8, sum: 0, is_open: true))" };
 const PLACES: Record<string, Place> = {
   count: { name: "count", ty: "Int", none: "0" },
   got: { name: "got", ty: "Int", none: "0" },
@@ -27,6 +30,7 @@ const PLACES: Record<string, Place> = {
   stage: { name: "stage", ty: "Stage", none: "New" },
   items: { name: "items", ty: "List[Int]", none: "[]" },
   orders: { name: "orders", ty: "Order", none: NOBODY },
+  bills: { name: "bills", ty: "Bill", none: NO_BILL },
   label: { name: "label", ty: "Text", none: '""' },
 };
 export const noneOf = (place: string): string => PLACES[place]?.none ?? "none";
@@ -45,6 +49,8 @@ const SHOPS: [number, string[]][] = [
   [6, ["orders"]],
   [2, ["orders", "count"]],
   [2, ["orders", "label"]],
+  [4, ["bills"]],
+  [2, ["bills", "count"]],
   [2, ["label"]],
 ];
 /** What `begin` writes to each. */
@@ -57,6 +63,7 @@ const BEGIN: Record<string, string> = {
   stage: "stage[order] = if n > 1 then Taken else New;",
   items: "items[order] = [n, 4];",
   orders: "orders[order] = Order(n * 100, got: n, stage: New, items: [n]);",
+  bills: "bills[order] = Bill(order, sum: n, is_open: true);",
   label: 'label[order] = "{n}";',
 };
 /** What every shop could have. */
@@ -64,6 +71,9 @@ const DECLS: [string, string][] = [
   ["Stage", "type Stage = New | Taken | Shipped | Done;"],
   ["Gone", 'error Gone = "nothing is there";'],
   ["Order", "type Order(total: Int, got: Int, stage: Stage, items: List[Int]);"],
+  ["Bill", "type Bill(id: No, sum: Int, is_open: Bool);"],
+  ["OTHER", 'const OTHER: Url = url"https://other.example/";'],
+  ["keyed", 'fn keyed(key: Text) -> Map[Text, Text] = Map("Idempotency-Key" -> key);'],
   ...Object.values(PLACES).map((p): [string, string] => [
     p.name,
     p.name === "last" ? "state last: Int = 0;" : `state ${p.name}: Map[No, ${p.ty}];`,
@@ -77,6 +87,7 @@ const DECLS: [string, string][] = [
   ["bump", "rule bump(x: mut Int, by: Int) = { x = x + by; }"],
   ["add_to", "rule add_to(x: mut List[Int], item: Int) = { x.push(item); }"],
   ["note", "rule note(order: No) = { paid.insert(order); }"],
+  ["forget", "rule forget(order: No) = { paid.remove(order); }"],
   ["jot", 'rule jot(order: No, what: Text) = { notes.push("{order}: {what}"); }'],
   ["booked", "@idempotent((order, nr))\nrule booked(order: No, nr: Int) = { whose[nr] = order; }"],
 ];
@@ -99,6 +110,11 @@ class Drawing {
 
   private of(ty: Ty): Place[] {
     return this.places.filter((p) => p.ty === ty);
+  }
+
+  /** The places that have an entry for each order. */
+  private maps(): Place[] {
+    return this.places.filter((p) => p.name !== "last");
   }
 
   /** What is drawn of the choices that there are; `false` is none. */
@@ -129,9 +145,15 @@ class Drawing {
     };
     return this.pick(
       [6, () => this.now(p)],
+      p.ty === "Bill" && [3, () => `(bills.values.find(b => b.id == order) else ${p.none})`],
       [1, () => `${this.rule(`${p.name}_of`, `fn ${p.name}_of(order: No) -> ${p.ty} = ${this.now(p)};`)}(order)`],
       [1, () => bound(`${this.rule(`look_${p.name}`, `rule look_${p.name}(order: No) -> ${p.ty} = ${this.now(p)};`)}(order)`)],
       p.name !== "last" && [1, () => this.matched(p, before)],
+      [
+        1,
+        () =>
+          bound(`${this.rule(`kept_${p.name}`, `@idempotent(order)\nrule kept_${p.name}(order: No) -> ${p.ty} = ${this.now(p)};`)}(order)`),
+      ],
     );
   }
 
@@ -149,6 +171,7 @@ class Drawing {
       Stage: this.r.one(["Taken", "Shipped", "Done"]),
       "List[Int]": `[${n}]`,
       Order: NOBODY,
+      Bill: `Bill(order, sum: ${n}, is_open: false)`,
       Text: this.r.one(['"a"', '"done"']),
     };
     return of[ty];
@@ -160,10 +183,12 @@ class Drawing {
     const lists = env.vars.filter((v) => v.ty === "List[Int]");
     const field: Partial<Record<Ty, string[]>> = { Int: ["got", "got", "total"], Stage: ["stage"], "List[Int]": ["items"] };
     const fields = field[ty];
+    const bills = this.of("Bill").length > 0;
     return this.pick(
       own.length > 0 && [8, () => this.r.one(own).name],
       this.of(ty).length > 0 && [2, () => this.read(this.r.one(this.of(ty)), before)],
       this.of("Order").length > 0 && fields !== undefined && [6, () => `${this.value("Order", env, before, 2)}.${this.r.one(fields)}`],
+      bills && ty === "Int" && [6, () => `${this.value("Bill", env, before, 2)}.sum`],
       [1, () => this.literal(ty)],
       ty === "Int" && env.item !== undefined && [4, () => env.item as string],
       ty === "Int" && lists.length > 0 && [3, () => this.r.one([".size", ".sum()"].map((end) => `${this.r.one(lists).name}${end}`))],
@@ -182,8 +207,16 @@ class Drawing {
 
   /** What all entries of a place say together. */
   private ofAll(): string {
-    const p = this.r.one(this.places.filter((x) => x.name !== "last").concat({ name: "paid", ty: "Text", none: "" }));
-    return p.ty === "Int" && this.r.chance(0.5) ? `${p.name}.values.sum()` : `${p.name}.size`;
+    const p = this.r.one(this.maps().concat({ name: "paid", ty: "Text", none: "" }));
+    const keys = p.name === "paid" ? "paid" : `${p.name}.keys`;
+    return this.pick(
+      [3, () => `${p.name}.size`],
+      [1, () => `${keys}.filter(k => k == order).size`],
+      p.ty === "Int" && [3, () => `${p.name}.values.sum()`],
+      p.ty === "Int" && [1, () => `(${p.name}.values.max() else 0)`],
+      p.ty === "Bill" && [3, () => "bills.values.sum(it.sum)"],
+      p.ty === "Bill" && [2, () => "bills.values.filter(it.is_open).size"],
+    );
   }
 
   /** A value that is made of another one. */
@@ -196,12 +229,14 @@ class Drawing {
       Stage: () => `next_stage(${e})`,
       "List[Int]": () => this.r.one([`(${e} + [${n()}])`, `${e}.take(2)`, `${e}.drop(1)`]),
       Text: () => (this.r.chance(0.3) ? `${e}.take(2)` : `"{${this.hole(e, before)}}a"`),
+      // One that is read for another order is another record with all its fields.
       Order: () =>
-        `${e}.with(${this.pick(
+        `${this.r.chance(0.4) ? OF_ANOTHER.Order : e}.with(${this.pick(
           [2, () => `got: ${n()}`],
           [1, () => `stage: ${this.value("Stage", env, before, deep + 1)}`],
           [1, () => `items: ${this.value("List[Int]", env, before, deep + 1)}`],
         )})`,
+      Bill: () => `${this.r.chance(0.2) ? OF_ANOTHER.Bill : e}.with(${this.r.chance(0.7) ? `sum: ${n()}` : "is_open: false"})`,
     };
     return made[ty]();
   }
@@ -262,7 +297,16 @@ class Drawing {
     const has = (ty: Ty) => env.vars.some((v) => v.ty === ty) || this.of(ty).length > 0;
     const of = (ty: Ty) => this.value(ty, env, before, 2);
     const isRecord = this.of("Order").length > 0;
+    const maps = this.maps().map((p) => p.name);
+    const place = () => this.r.one(maps);
     return this.pick(
+      maps.length > 0 && [2, () => `order in ${place()}`],
+      maps.length > 0 && [2, () => `not (order in ${place()})`],
+      maps.length > 0 && [1, () => `${place()}.get(order).is(Some(_))`],
+      maps.length > 0 && [1, () => `${place()}.get(order) ${this.r.one(["==", "!="])} none`],
+      maps.length > 0 && [1, () => `${place()}.keys.any(k => k == order)`],
+      [1, () => "paid.any(k => k == order)"],
+      this.of("Bill").length > 0 && [2, () => `${of("Bill")}.is_open`],
       [1, () => "order in paid"],
       [2, () => "not (order in paid)"],
       (isRecord || has("Int")) && [3, () => `${of("Int")} ${this.r.one(["> 1", "< 3", "== 0", ">= 100", "> 0"])}`],
@@ -282,6 +326,7 @@ class Drawing {
       Stage: `next_stage(${old})`,
       "List[Int]": `${old} + [1]`,
       Text: `${old}.take(9)`,
+      Bill: `${old}.with(sum: ${old}.sum + 50)`,
       Order: `${old}.with(${this.r.one([`got: ${old}.got + 50`, `stage: next_stage(${old}.stage)`, `items: ${old}.items + [1]`])})`,
     };
     return on[p.ty];
@@ -290,8 +335,9 @@ class Drawing {
   /** The body of a rule that sets the place to `to`, by one of the ways there are to it. */
   private setting(p: Place): string {
     const at = this.at(p);
-    const by = `place_${{ Int: "n", Time: "t", Stage: "s", "List[Int]": "l", Order: "o", Text: "x" }[p.ty]}`;
+    const by = `place_${{ Int: "n", Time: "t", Stage: "s", "List[Int]": "l", Order: "o", Bill: "b", Text: "x" }[p.ty]}`;
     return this.pick(
+      p.ty === "Bill" && [8, () => "bills[to.id] = to;"],
       [3, () => `${at} = to;`],
       [2, () => `${this.rule(`into_${p.name}`, `rule into_${p.name}(order: No, to: ${p.ty}) = { ${at} = to; }`)}(order, to: to);`],
       [
@@ -313,6 +359,13 @@ class Drawing {
     );
   }
 
+  /** What a task or a step asks before it begins. It is so in a shop that `begin` was called for. */
+  private guard(): string {
+    const isNew = "not (order in paid)";
+    const there = this.maps().map((p) => `order in ${p.name}`);
+    return `@guard(${this.r.one([isNew, ...there])} else Gone)\n`;
+  }
+
   /** A step that books: a call of a rule that writes the place. */
   private booking(env: Env, before: Stmt[]): string {
     const p = this.r.one(this.places);
@@ -320,8 +373,9 @@ class Drawing {
     const n = () => this.value("Int", env, before);
     const NR = "@idempotent((order, nr))\n";
     const step = (name: string, params: string, body: string, given: string, notes = ""): string => {
-      this.rule(name, `${notes}rule ${name}(order: No${params}) = { ${body} }`);
-      return `${name}(order${given})`;
+      const [guard, of] = this.r.chance(0.08) ? [this.guard(), `guarded_${name}`] : ["", name];
+      this.rule(of, `${guard}${notes}rule ${of}(order: No${params}) = { ${body} }`);
+      return `${of}(order${given})`;
     };
     const guard = this.r.weighted([
       [5, ""],
@@ -363,6 +417,7 @@ class Drawing {
         4,
         () => step("set_stage_of", ", to: Stage", `${at} = ${old}.with(stage: to);`, `, to: ${this.value("Stage", env, before)}`),
       ],
+      isRecord && [6, () => step("copy_nr", ", nr: Int", `${at} = ${OF_ANOTHER.Order}.with(got: nr);`, `, nr: ${n()}`, NR)],
       isRecord && [2, () => step("push_item_of", ", item: Int", "orders[order].items.push(item);", `, item: ${n()}`)],
       p.name !== "last" && [1, () => step(`clear_${p.name}`, "", `${p.name}.remove(order);`, "")],
       [
@@ -381,19 +436,77 @@ class Drawing {
             step("move", ", by: Int", `${this.at(from)} = ${this.now(from)} - by; ${this.at(to)} = ${this.now(to)} + by;`, `, by: ${n()}`),
         ],
       [1, () => `jot(order, what: "{${this.hole(this.value(p.ty, env, before), before)}}")`],
+      p.ty === "Bill" && [3, () => step("add_sum", ", by: Int", `bills[order].sum = ${old}.sum + by;`, `, by: ${n()}`)],
+      p.ty === "Bill" && [3, () => step("shut_nr", ", nr: Int", `${at} = ${old}.with(is_open: false, sum: nr);`, `, nr: ${n()}`, NR)],
+      this.maps().length > 0 && [1, () => this.sweep()],
       [2, () => "note(order)"],
+      [1, () => "forget(order)"],
       [1, () => `booked(order, nr: ${n()})`],
     );
   }
 
-  /** Somebody outside is asked. What is meant stands before ` ~ `, and what is only said behind it. */
+  /**
+   * Somebody outside is asked. What is meant stands before ` ~ `, and what is only said behind it. Where nobody answers the
+   * same may be asked once more at once, under the same key or under another one.
+   */
   private call(env: Env, before: Stmt[]): string {
     const site = `${this.r.one(["charge", "mail", "tell", "ship"])}${++this.calls}`;
     const item = env.item === undefined ? "" : ` {${env.item}}`;
     const said = this.r.chance(0.35) ? ` ~ {${this.hole(this.value(this.r.one(this.places).ty, env, before, 1), before)}}` : "";
     const key = `${site}-{order}${item.replace(" ", "-")}`;
-    const headers = this.r.chance(0.35) ? `headers: Map("Idempotency-Key" -> "${key}"), ` : "";
-    return `http.call(at, body: "${site} {order}${item}${said}", ${headers}inside: true)`;
+    const where = this.r.chance(0.1) ? "OTHER" : "at";
+    const under = (key: string) => `headers: ${this.headers(key, before)}, `;
+    const asked = (headers: string) => `http.call(${where}, body: "${site} {order}${item}${said}", ${headers}inside: true)`;
+    if (this.r.chance(0.08)) {
+      const [first, again] = [asked(under(key)), asked(under(this.r.chance(0.5) ? key : `again-${key}`))];
+      return this.pick([1, () => `(${first} else ${again})`], [1, () => `match try_call(${first}) { Ok(r) => r; Err(_) => ${again}; }`]);
+    }
+    return asked(this.r.chance(0.35) ? under(key) : "");
+  }
+
+  /** The map with the key of a call, by one of the ways there are to it. */
+  private headers(key: string, before: Stmt[]): string {
+    const map = (key: string) => `Map("Idempotency-Key" -> ${key})`;
+    const bound = (of: string, value: string, isVar = false): string => {
+      const x = this.fresh(of);
+      before.push({ head: `${isVar ? "var" : "let"} ${x} = ${value};` });
+      return x;
+    };
+    const steady = this.places.filter((p) => p.ty !== "Text");
+    return this.pick(
+      [6, () => map(`"${key}"`)],
+      [2, () => map(bound("key", `"${key}"`))],
+      [2, () => `keyed("${key}")`],
+      [1, () => bound("heads", map(`"${key}"`))],
+      [1, () => `keyed("{run.key}-${key}")`],
+      [1, () => `(if order in paid then ${map(`"${key}"`)} else keyed("${key}"))`],
+      [1, () => map(`${bound("names", `Map("this" -> "${key}")`)}["this"]`)],
+      [
+        1,
+        () => {
+          const x = bound("heads", `Map("Idempotency-Key" -> "${key}", "X-From" -> "shop")`, true);
+          before.push({ head: `${x}.remove("X-From");` });
+          return x;
+        },
+      ],
+      [
+        1,
+        () => {
+          const x = bound("heads", 'Map("X-From" -> "shop")', true);
+          before.push({ head: `${x}["Idempotency-Key"] = "${key}";` });
+          return x;
+        },
+      ],
+      steady.length > 0 && [
+        1,
+        () => {
+          const p = this.r.one(steady);
+          const name = `key_by_${p.name}`;
+          this.rule(name, `@idempotent(order)\nrule ${name}(order: No) -> Text = "{${this.now(p)}}";`);
+          return map(`"${key}-{${bound("kept", `${name}(order)`)}}"`);
+        },
+      ],
+    );
   }
 
   private statement(env: Env): Stmt[] {
@@ -443,8 +556,8 @@ class Drawing {
           return lets("x", p.ty, `${x} else ${p.none}`);
         },
       ],
-      this.places.some((p) => p.name !== "last") && [3, () => this.needing(lets)],
-      isTop && this.places.some((p) => p.name !== "last") && [1, () => this.found(env, inner)],
+      this.maps().length > 0 && [3, () => this.needing(lets)],
+      isTop && this.maps().length > 0 && [1, () => this.found(env, inner)],
       [6, () => [...before, ...this.asking(env)]],
       [
         6,
@@ -458,12 +571,24 @@ class Drawing {
         () => {
           const asks = this.condition(env, before);
           const out: Stmt[] = [{ head: r.one(["return;", "return;", "fail Gone;"]) }];
-          const body = r.chance(0.3) ? out : this.block(inner());
+          if (r.chance(0.15)) {
+            const ways = [this.block(inner()), r.chance(0.5) ? [{ head: "return;" }] : this.block(inner())] as const;
+            return [
+              ...before,
+              { head: `match ${asks}`, body: ["true", "false"].map((is, i) => ({ head: `${is} =>`, body: ways[i] ?? [] })) },
+            ];
+          }
+          const goesHome: Stmt[] = r.chance(0.25) ? [{ head: "return;" }] : [];
+          const body = r.chance(0.3) ? out : [...this.block(inner()), ...goesHome];
           const other = r.chance(0.4) ? { other: body !== out && r.chance(0.5) ? out : this.block(inner()) } : {};
           return [...before, { head: `if ${asks}`, body, ...other }];
         },
       ],
       isTop && env.item === undefined && [2, () => this.loop(env, inner)],
+      isTop && env.item === undefined && this.maps().length > 0 && [2, () => this.overAll()],
+      isTop && (this.of("Stage").length > 0 || this.of("Order").length > 0) && [2, () => this.byStage(env, before, inner)],
+      [1, () => this.besideEachOther(env)],
+      [1, () => this.looking(inner)],
       isTop &&
         env.item === undefined &&
         numbers.length > 0 && [
@@ -471,9 +596,11 @@ class Drawing {
           () => {
             const p = r.one(numbers);
             const x = this.fresh("x");
-            this.rule(`set_${p.name}`, `rule set_${p.name}(order: No, to: Int) = { ${this.at(p)} = to; }`);
+            // One that sets it whatever stands there: the loop has to end.
+            const name = `reach_${p.name}`;
+            this.rule(name, `rule ${name}(order: No, to: Int) = { ${this.at(p)} = to; }`);
             const body = this.block(inner(x, [...env.vars, { name: x, ty: "Int" }]));
-            const on = { head: `set_${p.name}(order, to: ${x} + 1);` };
+            const on = { head: `${name}(order, to: ${x} + 1);` };
             return [{ head: `while ${this.now(p)} < 3`, body: [{ head: `let ${x} = ${this.now(p)};` }, ...body, on] }];
           },
         ],
@@ -483,7 +610,7 @@ class Drawing {
 
   /** What stands at a place, and a failure where nothing does: a way out that no `if` shows. */
   private needing(lets: (of: string, ty: Ty, value: string) => Stmt[]): Stmt[] {
-    const p = this.r.one(this.places.filter((x) => x.name !== "last"));
+    const p = this.r.one(this.maps());
     const value = `${p.name}[order] else fail Gone`;
     const name = `need_${p.name}`;
     return this.pick(
@@ -499,9 +626,84 @@ class Drawing {
     );
   }
 
+  /** What stands at a place for `e`: what it is in the second try too, or one more than there was. */
+  private other(p: Place, e: string): string {
+    const less: Partial<Record<Ty, string>> = { Int: "3", Order: `${e}.with(got: 3)`, Bill: `${e}.with(is_open: false)` };
+    const more: Partial<Record<Ty, string>> = {
+      Int: `${e} + 1`,
+      Order: `${e}.with(got: ${e}.got + 1)`,
+      Bill: `${e}.with(sum: ${e}.sum + 1)`,
+    };
+    return (this.r.chance(0.6) ? less : more)[p.ty] ?? e;
+  }
+
+  /** A step that goes over a whole place by itself. */
+  private sweep(): string {
+    const p = this.r.one(this.maps());
+    const name = this.fresh(`sweep_${p.name}_`);
+    const [over, key, one] = this.pick<[string, string, string]>(
+      [1, () => ["keys", "one", `${p.name}[one]`]],
+      [2, () => ["entries", "one.key", "one.value"]],
+      p.ty === "Bill" && [3, () => ["values", "one.id", "one"]],
+    );
+    this.rule(name, `rule ${name}() = { for one in ${p.name}.${over} { ${p.name}[${key}] = ${this.other(p, one)}; } }`);
+    return `${name}()`;
+  }
+
+  /** Each entry of a place: by its key, by the pair of both, or by what stands there. */
+  private overAll(): Stmt[] {
+    const p = this.r.one(this.maps());
+    const [set, grow, it] = [`put_${p.name}`, `grow_${p.name}`, this.fresh("one")];
+    this.rule(set, `rule ${set}(order: No, to: ${p.ty}) = { ${this.at(p)} = to; }`);
+    this.rule(grow, `rule ${grow}(order: No) = { ${this.at(p)} = ${this.grown(p)}; }`);
+    const [over, step] = this.pick<[string, string]>(
+      [2, () => ["keys", `${set}(${it}, to: ${this.other(p, `${p.name}[${it}]`)});`]],
+      [1, () => ["keys", `${grow}(${it});`]],
+      [3, () => ["entries", `${set}(${it}.key, to: ${this.other(p, `${it}.value`)});`]],
+      p.ty === "Bill" && [3, () => ["values", `${set}(${it}.id, to: ${this.other(p, it)});`]],
+    );
+    const asks = { head: `http.call(at, body: "each${++this.calls} {order}", inside: true);` };
+    return [{ head: `for ${it} in ${p.name}.${over}`, body: [{ head: step }] }, ...(this.r.chance(0.5) ? [asks] : [])];
+  }
+
+  /** A `match` whose arms do something by a stage. */
+  private byStage(env: Env, before: Stmt[], inner: () => Env): Stmt[] {
+    const on = this.value("Stage", env, before, 1);
+    const out: Stmt[] = [{ head: this.r.one(["return;", "fail Gone;"]) }];
+    const other = this.r.chance(0.5) ? out : this.block(inner());
+    return [
+      ...before,
+      {
+        head: `match ${on}`,
+        body: [
+          { head: `${this.r.one(["New", "Taken"])} =>`, body: this.block(inner()) },
+          { head: "_ =>", body: other },
+        ],
+      },
+    ];
+  }
+
+  /** Somebody is asked for no more than an answer, which is well here: whatever hangs on it is done. */
+  private looking(inner: () => Env): Stmt[] {
+    const x = this.fresh("found");
+    const asks = { head: `let ${x} = http.call(at, method: http.Get, inside: true);` };
+    return [asks, { head: `if ${x}.ok()`, body: this.block(inner()) }];
+  }
+
+  /** Two calls at a time, or one and a step that has a key or none. */
+  private besideEachOther(env: Env): Stmt[] {
+    const before: Stmt[] = [];
+    const call = this.call(env, before);
+    const other = this.r.chance(0.5) ? this.call(env, before) : this.booking(env, before);
+    // Each branch is one call.
+    const isOne = (x: string) => !x.startsWith("(") && !x.startsWith("match ");
+    if (!isOne(call) || !isOne(other)) return [...before, ...this.asking(env)];
+    return [...before, { head: `all(${call}, ${other});` }];
+  }
+
   /** The same as a `match` whose one arm goes home. */
   private found(env: Env, inner: (item?: string, vars?: Env["vars"]) => Env): Stmt[] {
-    const p = this.r.one(this.places.filter((x) => x.name !== "last"));
+    const p = this.r.one(this.maps());
     const v = this.fresh("v");
     const body = this.block(inner(env.item, [...env.vars, { name: v, ty: p.ty }]));
     const out = this.r.one(["return;", "fail Gone;"]);
@@ -519,9 +721,15 @@ class Drawing {
   private asking(env: Env): Stmt[] {
     const before: Stmt[] = [];
     const call = this.call(env, before);
-    if (this.r.chance(0.8)) return [...before, { head: `${call};` }];
+    const isAskedOnce = call.startsWith("http.call(");
+    if (isAskedOnce && this.r.chance(0.8)) return [...before, { head: `${call};` }];
+    if (isAskedOnce && this.r.chance(0.2)) return [...before, { head: `race(${call}, timeout(1s)) else fail Unreachable;` }];
     const x = this.fresh("reply");
-    return [...before, { head: `let ${x} = ${call};` }, { head: `if not ${x}.ok()`, body: [{ head: "fail Unreachable;" }] }];
+    return [
+      ...before,
+      { head: `let ${x} = ${call}${call.startsWith("match ") ? "" : ";"}` },
+      { head: `if ${this.r.chance(0.7) ? `not ${x}.ok()` : `${x}.status >= 300`}`, body: [{ head: "fail Unreachable;" }] },
+    ];
   }
 
   private loop(env: Env, inner: (item: string) => Env): Stmt[] {
@@ -547,13 +755,19 @@ class Drawing {
       [1, ["@idempotent(order)"]],
       [1, [RETRIED, "@idempotent(order)"]],
     ]);
-    const task: Task = { name, notes, params: `given: ${ty}, `, body: [] };
+    const asked = this.r.chance(0.1) ? [this.guard().trimEnd()] : [];
+    const task: Task = { name, notes: [...asked, ...notes], params: `given: ${ty}, `, body: [] };
     this.tasks.push(task);
     const own: Env = { vars: [{ name: "given", ty }], depth: 1 };
     // What is tried again asks somebody.
     task.body = [...this.block(own), ...(notes.includes(RETRIED) ? this.asking(own) : this.block(own))];
     const starts = notes.length > 0 && this.r.chance(0.4) ? ".start" : "";
-    return [...before, { head: `${name}${starts}(order, given: ${given}, at: at);` }];
+    const call = `${name}${starts}(order, given: ${given}, at: at)`;
+    if (starts === "" && this.r.chance(0.2)) {
+      const fails = { head: "Err(_) =>", body: [{ head: "fail Unreachable;" }] };
+      return [...before, { head: `match try_call(${call})`, body: [{ head: "Ok(_) =>", body: this.block({ ...env, depth: 2 }) }, fails] }];
+    }
+    return [...before, { head: `${call};` }];
   }
 
   private block(env: Env): Stmt[] {
@@ -573,6 +787,7 @@ class Drawing {
       ...(!isKeyed || r.chance(0.75) ? [`@retry(${r.int(2, 4)}, backoff: 10ms, on: Unreachable)`] : []),
       ...(isKeyed ? ["@idempotent(order)"] : []),
     ];
+    if (r.chance(0.12)) notes.unshift(this.guard().trimEnd());
     this.tasks.push({ name: "settle", notes, params: given === undefined ? "" : `given: ${given.ty}, `, body });
     return {
       decls: this.decls,
@@ -607,7 +822,8 @@ export function textOf(shop: Shop): string {
   const needy: string[] = [];
   for (const t of shop.tasks) {
     const body = lines(t.body).join("\n");
-    const isNeedy = /fail Gone|\bneed_/.test(body) || needy.some((name) => body.includes(`${name}(`));
+    const isNeedy =
+      /else Gone/.test(t.notes.join(" ")) || /fail Gone|\b(need|guarded)_/.test(body) || needy.some((name) => body.includes(`${name}(`));
     if (isNeedy) needy.push(t.name);
     all.set(t.name, taskText(t, isNeedy ? "Unreachable, Gone" : "Unreachable"));
   }
@@ -625,7 +841,7 @@ export function textOf(shop: Shop): string {
   follow(commands.join(" "));
   follow("paid");
   const parts = [
-    "use cli;\nuse errors;\nuse http;",
+    `use cli;\nuse errors;\nuse http;${shop.tasks.some((t) => taskText(t, "").includes("run.key")) ? "\nuse jobs;" : ""}`,
     '@bin("shop")\n@store(file(".shop.json"))\n@target(bun)\napp Shop(rules: [pay, begin]);',
     "type No = 1..=1_000_000;",
     ...[...all].filter(([name]) => kept.has(name)).map(([, text]) => text),

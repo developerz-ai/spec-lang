@@ -312,7 +312,8 @@ impl<'p> Try<'_, 'p> {
         // Of a number or a text that hangs on such things, what is known of it is all that there is to know.
         let is_plain = matches!(self.w.typed.ty(e), Some(Type::Bool | Type::Int(_) | Type::Text | Type::Id(_)))
             && effects.world.is_empty();
-        let what = args.iter().map(|x| (given(&x.hangs), x.found, x.is_bare, x.spot.clone()));
+        let of_any = |x: &Val| x.spot.clone().map(|spot| Spot { entry: None, ..spot });
+        let what = args.iter().map(|x| (given(&x.hangs), x.found, x.is_bare, of_any(x)));
         let of_what = (f, self.behind.len(), what.collect::<Vec<_>>());
         if let Some((known, there)) = self.known.get(&of_what).filter(|_| is_plain) {
             let why = |of: Option<Why>| all.moves.or(all.chosen).filter(|_| of.is_some());
@@ -336,7 +337,7 @@ impl<'p> Try<'_, 'p> {
         let d = self.p.rule(r);
         let key = self.keyed(r, &given, e.span);
         self.one_step(e.span);
-        let writes = if self.step.is_none() { writes::given(self.p, r, &given) } else { Vec::new() };
+        let writes = if self.step.is_none() { self.w.causes.given(r, &given) } else { Vec::new() };
         if let ExprKind::Call { args, .. } = &e.kind {
             self.is_given(e, r, args, &given);
         }
@@ -388,7 +389,7 @@ impl<'p> Try<'_, 'p> {
         }
         self.calls.push((e.span, r));
         if body.is_none() {
-            self.wrote(r, e.span, writes::of(self.p, r), key.as_ref());
+            self.wrote(r, e.span, self.w.causes.of(r).to_vec(), key.as_ref());
         }
         let out = self.block_of_steps(e.span, |t| {
             if t.run == Some(r) {

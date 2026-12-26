@@ -68,7 +68,7 @@ function asCommand({
   keep?: string[];
 }): Command | undefined {
   if (run === undefined) return undefined;
-  if (!(on in SYSTEMS)) throw new UsageError(`--on ${on}: one of ${Object.keys(SYSTEMS).join(", ")}`);
+  if (!Object.hasOwn(SYSTEMS, on)) throw new UsageError(`--on ${on}: one of ${Object.keys(SYSTEMS).join(", ")}`);
   if (!/^\d+$/.test(minutes) || +minutes < 1 || +minutes > MOST) throw new UsageError(`--minutes ${minutes}: 1 to ${MOST}`);
   if (run.trim() === "") throw new UsageError("--run: which command?");
   return { run, on: on as Command["on"], minutes: Number(minutes), keep };
@@ -139,6 +139,7 @@ async function main(): Promise<number> {
   if (values.release && legs.length > 0) throw new UsageError("--release takes no legs: a release has none");
   const command = asCommand(values);
   if (command && legs.length > 0) throw new UsageError("--run takes one command, as one argument");
+  if (command && values.release) throw new UsageError("--release rehearses a release, --run runs a command: one of them");
   let { repo, name } = values;
   if (values.status) {
     const here = asking(new Git(repo ?? ROOT));

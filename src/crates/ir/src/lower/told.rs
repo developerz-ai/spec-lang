@@ -77,8 +77,14 @@ impl Lowerer {
         });
         let at: Vec<Span> = names.collect();
         drop(recorded);
+        // `weigh.again`, or what stands behind the dot.
+        let is_of = |at: &Span, x: Span| {
+            let is_behind = at.file == x.file && at.hi + 1 == x.lo;
+            at.meets(x) || is_behind && self.prog.snippet(Span { lo: at.hi, hi: x.lo, ..x }) == "."
+        };
         let is_brought = |e: &IrError| {
-            ["E-NAME-KIND", "E-NOTE-DUP"].contains(&e.code) && e.span.is_some_and(|x| at.iter().any(|at| at.meets(x)))
+            ["E-NAME-KIND", "E-NAME-UNKNOWN", "E-NOTE-DUP"].contains(&e.code)
+                && e.span.is_some_and(|x| at.iter().any(|at| is_of(at, x)))
         };
         self.errors.retain(|e| !is_brought(e));
     }

@@ -143,3 +143,63 @@ test a_number_of_a_match_is_an_int = {
   assert told_of_each(true) == ["13", "[-13]", "6000000000", "13 1", "Some(78)", "3000000000"];
   assert told_of_each(false).last == "13";
 }
+
+// A text or a number in a tuple is compared with one that it cannot be, as a program may: also what a rule gives beside a
+// place that it was lent.
+@post(result != "")
+rule named(seen: mut Bool, n: Int) -> Text = {
+  seen = true;
+  return "a{n}";
+}
+
+@post(result != 0)
+rule numbered(seen: mut Bool) -> Int = {
+  seen = not seen;
+  return 7;
+}
+
+fn is_b(n: Int) -> Bool = match (n, "a{n}") {
+  (_, x) => x == "b";
+}
+
+fn or_nothing() -> Bool = match none else (0, "") {
+  (_, "x") => true;
+  _ => false;
+}
+
+test a_part_is_compared_with_what_it_is_not = {
+  var seen = false;
+  assert named(mut seen, n: 3) == "a3" and seen;
+  assert numbered(mut seen) == 7 and not seen;
+  assert not is_b(1);
+  assert not or_nothing();
+}
+
+// What is known of a part in its arm is not known of what is made of it; and a `none`, or an empty list, says nothing of a type.
+type Part = Small | Big(ns: List[Int]) | Gone;
+
+fn in_nothing(is: Bool) -> Bool = is in (none else []);
+
+fn folded(p: Part, xs: List[Int]) -> Int = match p {
+  Big(ns) => match xs.fold(p, (_, x) => if x > 9 then Gone else p) {
+    Small => 0;
+    Big(same) => ns.size + same.size;
+    Gone => 1;
+  }
+  _ => 3;
+}
+
+fn none_of(n: Int) -> Int = match none {
+  Some(Small | Gone) => 1;
+  _ => n;
+}
+
+fn nothing_or(n: Int) -> Int = (none else [n]).size + ([] + (none else [1, n])).size;
+
+test what_is_made_of_a_part_is_of_the_whole_type = {
+  assert not in_nothing(true);
+  assert folded(Big([1]), xs: [2]) == 2 and folded(Big([1]), xs: [10]) == 1;
+  assert folded(Small, xs: []) == 3;
+  assert none_of(4) == 4;
+  assert nothing_or(4) == 3;
+}

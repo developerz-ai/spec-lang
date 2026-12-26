@@ -11,6 +11,7 @@ test("the versions that are tried are those that doctor names", () => {
   for (const [lang, { tools }] of Object.entries(OLDEST)) {
     for (const { tool, word, version } of tools.filter((t) => !t.between)) {
       const least = new RegExp(`name: "${RegExp.escape(tool)}",[^}]*?\\("${word}", &\\[([\\d, ]+)\\]\\)`).exec(doctor)?.[1];
+      expect([lang, tool, word, least]).toEqual([lang, tool, word, expect.stringMatching(/^\d+(, \d+)*$/)]);
       const named = least?.split(", ") ?? [];
       expect(`${lang} ${version.split(".").slice(0, named.length).join(".")}`).toBe(`${lang} ${named.join(".")}`);
     }

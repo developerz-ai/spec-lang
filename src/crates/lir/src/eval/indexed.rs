@@ -9,11 +9,12 @@ use crate::facts::drawn::{corpus, runs};
 use crate::program::Index;
 use spec_lang_ir::StateId;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Whether anybody asks: other tests run the same programs, and have no time for it.
-static ASKED: AtomicBool = AtomicBool::new(false);
-/// How many commits the program has made, and how often there was something to compare in any.
+/// Where the program is that is asked about, 0 for none: other tests run programs at the same time, and what those commit
+/// counts for nothing.
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+/// How many commits that program has made, and how often there was something to compare in any.
 static COMMITS: AtomicUsize = AtomicUsize::new(0);
 static COMPARED: AtomicUsize = AtomicUsize::new(0);
 /// Each of so many commits of a program is asked, then one in `SELDOM`: some make a hundred thousand.
@@ -25,6 +26,9 @@ const MANY: usize = 10;
 impl Machine<'_> {
     /// `Kernel.index` makes the indices again; those that every write kept are the same.
     pub(super) fn index_holds(&self) {
+        if ASKED.load(Ordering::Relaxed) != std::ptr::from_ref(self.lir).addr() {
+            return;
+        }
         let Some(index) = self.kernel().and_then(|k| k.index.as_ref()) else { return };
         let before = COMMITS.fetch_add(1, Ordering::Relaxed);
         let held: usize = self.kernel().map_or(0, |k| {
@@ -32,7 +36,7 @@ impl Machine<'_> {
             runs.chain([k.queue]).map(|s| self.world[s.index()].size_of_copy()).sum()
         });
         let every = if before < EACH { 1 } else { SELDOM }.max(held / MANY);
-        if !ASKED.load(Ordering::Relaxed) || !before.is_multiple_of(every) {
+        if !before.is_multiple_of(every) {
             return;
         }
         let mut again = self.fork();
@@ -67,12 +71,13 @@ impl Machine<'_> {
 
 #[test]
 fn an_index_has_what_the_table_says() {
-    ASKED.store(true, Ordering::Relaxed);
     let mut programs = 0;
     for (_, lir) in corpus() {
         if lir.kernel.as_ref().is_some_and(|k| k.index.is_some()) {
             COMMITS.store(0, Ordering::Relaxed);
+            ASKED.store(std::ptr::from_ref(&lir).addr(), Ordering::Relaxed);
             run_all(&lir, runs());
+            ASKED.store(0, Ordering::Relaxed);
             programs += 1;
         }
     }

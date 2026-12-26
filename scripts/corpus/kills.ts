@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmdirSync,
   rmSync,
@@ -113,9 +114,11 @@ export type Told = { code: number | null; said: string[]; err: string; ms: numbe
 
 /** The app at a shell of its own: one store, one clock, and one file for what all its processes say. */
 export class Shell {
-  private readonly dir = mkdtempSync(join(tmpdir(), "corpus-kills-"));
+  /** By the name that the system has for it: `strace` says that one. */
+  private readonly dir = realpathSync(mkdtempSync(join(tmpdir(), "corpus-kills-")));
   private readonly clock = join(this.dir, ".clock");
-  private readonly log = join(this.dir, ".lines");
+  /** The standard output of all its processes. */
+  readonly log = join(this.dir, ".lines");
   /** What the outside was asked, between `kill` and `dead` the time of a kill, and after `out` the calls that were out then. */
   private readonly asked = join(this.dir, ".asked");
   readonly store: string;

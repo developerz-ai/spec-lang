@@ -500,7 +500,8 @@ fn seed_world<P: Waits>(m: &mut P, seed: u64) {
     m.set_counters(Counters { seed, words, ..counters });
 }
 
-/// A trace begins, in a world of this seed. Of what was said where it starts only the seed of chance goes on, not a fault.
+/// A trace begins, in a world of this seed. Of what was said where it starts the seed of chance goes on, and the faults
+/// that nothing has come to yet: `@given(net.drop(1))` of a law spoils a call of its trace.
 pub fn trace<P: Waits>(m: &mut P, seed: u64) {
     let Between { faults, base, seeded, .. } = *m.between();
     *m.between() = Between { faults, base, seeded, ..Between::default() };

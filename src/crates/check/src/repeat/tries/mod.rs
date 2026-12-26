@@ -5,6 +5,7 @@
 //! whether any rule can, and of no failure whether it ends the try: whoever starts the task again begins with its first step.
 
 mod calls;
+mod entry;
 mod exprs;
 mod loops;
 mod skips;
@@ -13,6 +14,7 @@ mod writes;
 use super::next::{Entries, Entry, Found, Hangs, Of, Parts, Spot, There, Val, What, Why, Written, add};
 use crate::effects::Effects;
 use crate::fails::Fails;
+pub(super) use entry::Which;
 use skips::Part;
 use spec_lang_ir::visit::{inside, walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
 use spec_lang_ir::*;
@@ -20,6 +22,7 @@ use spec_lang_syntax::Span;
 use spec_lang_types::{Member, Type, TypeArg, Typed};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+pub(super) use writes::Causes;
 
 /// So many expressions of one task are read, those of what it calls included, each time it calls it.
 const MOST: u32 = 20_000;
@@ -30,6 +33,8 @@ pub(super) struct Whole<'a, 'p> {
     pub(super) typed: &'a Typed,
     pub(super) fns: &'a [Effects],
     pub(super) fails: &'a Fails<'p>,
+    /// What each rule writes and causes.
+    pub(super) causes: writes::Causes,
     /// The states that a rule writes, or that move by themselves.
     pub(super) written: BTreeSet<StateId>,
     /// The rules and tasks that ask somebody outside for more than an answer, or that call or start one that does.
@@ -291,7 +296,7 @@ impl<'a, 'p> Try<'a, 'p> {
             asked: Vec::new(),
             again: Vec::new(),
             is_out: false,
-            own: writes::of(w.p, task),
+            own: w.causes.of(task).to_vec(),
             sites,
             wrote: Vec::new(),
             behind: Vec::new(),
@@ -326,7 +331,7 @@ impl<'a, 'p> Try<'a, 'p> {
             known: BTreeMap::new(),
             fuel: MOST,
         };
-        d.access.iter().chain(&d.guards).for_each(|g| out.guard(&g.cond));
+        d.access.iter().chain(&d.guards).for_each(|g| out.own_guard(&g.cond));
         if let Some(body) = d.body.expr() {
             out.whole(body);
         }
@@ -349,26 +354,40 @@ impl<'a, 'p> Try<'a, 'p> {
         x.because.iter().find_map(of).or_else(|| x.before.iter().filter_map(of).find(is_same))
     }
 
+    /// The call after which `x` asks for the same thing for the want of its answer, where each has a key of its own and not
+    /// the same one: whoever did the first does the second too.
+    pub(super) fn asks_under_another_key(&self, x: &Asked<'p>) -> Option<&Asked<'p>> {
+        let Key::Own(_, on) = &x.key else { return None };
+        let is_other = |y: &&Asked<'p>| {
+            let is_another_pass = on.by_pass && !x.by_pass && !x.is_elsewhere;
+            let is_other = if x.at == y.at { is_another_pass } else { !self.is_the_key_of(x, y) };
+            matches!(y.key, Key::Own(..)) && x.asks_for_the_same(y) && is_other
+        };
+        x.because.iter().filter_map(|at| self.asked.iter().find(|y| y.at == *at)).find(is_other)
+    }
+
+    /// Whether the key of `x` is that of `y`: the same `let`, or written the same out of the same names.
+    fn is_the_key_of(&self, x: &Asked<'p>, y: &Asked<'p>) -> bool {
+        let (Key::Own(key, _), Key::Own(at, _)) = (&x.key, &y.key) else { return false };
+        let is_named_so = y.key_let.is_some() && y.key_let == x.key_let;
+        let is_of_the_same = x.key_names.is_some() && x.key_names == y.key_names && x.run == y.run;
+        at == key || is_named_so || is_of_the_same && self.p.snippet(*at) == self.p.snippet(*key)
+    }
+
     /// The call whose key `x` has too, for another thing at the same address: another one that is given the same `let`, or
     /// `x` itself in the pass before.
     pub(super) fn has_the_key_of(&self, x: &Asked<'p>) -> Option<&Asked<'p>> {
-        let Key::Own(key, on) = &x.key else { return None };
+        let Key::Own(_, on) = &x.key else { return None };
         if x.is_in_loop && x.by_pass && !x.is_elsewhere && !on.by_pass && !x.because.contains(&x.at) {
             return self.asked.iter().find(|y| y.at == x.at);
         }
         let of = |at: &Span| self.asked.iter().find(|y| y.at == *at);
         let is_other = |y: &&Asked<'p>| {
-            let is_named_so = y.key_let.is_some() && y.key_let == x.key_let;
-            let is_written_so = |at: &Span| {
-                let is_same = x.key_names.is_some() && x.key_names == y.key_names && x.run == y.run;
-                is_same && self.p.snippet(*at) == self.p.snippet(*key)
-            };
-            let is_its_key = matches!(&y.key, Key::Own(at, _) if at == key || is_named_so || is_written_so(at));
             // In a loop each of them is before the other: it is told at the second one.
             let is_second = !y.before.contains(&x.at)
                 || self.asked.iter().find(|z| [x.at, y.at].contains(&z.at)).is_some_and(|z| z.at == y.at);
             let is_another = y.at != x.at && y.thing != x.thing && y.place == x.place;
-            is_its_key && is_another && is_second && !x.because.contains(&y.at)
+            self.is_the_key_of(x, y) && is_another && is_second && !x.because.contains(&y.at)
         };
         x.before.iter().filter_map(of).find(is_other)
     }
@@ -398,8 +417,12 @@ impl<'a, 'p> Try<'a, 'p> {
 
     /// All that a guard looks at is one look, and no step.
     fn guard(&mut self, cond: &'p Expr) {
+        self.one_look(|t| drop(t.expr(cond)));
+    }
+
+    fn one_look(&mut self, look: impl FnOnce(&mut Self)) {
         let (steps, done, first, moved) = (self.steps, self.done, self.first, self.moved);
-        self.expr(cond);
+        look(self);
         (self.steps, self.done, self.first, self.moved) = (steps, done, first, moved);
     }
 
@@ -601,7 +624,7 @@ impl<'a, 'p> Try<'a, 'p> {
             }
             StmtKind::For { var, iter, body } => {
                 let items = self.expr(iter);
-                let item = self.item_of(&items, *var, iter, body);
+                let item = self.told_from_others(self.item_of(&items, *var, iter, body), iter);
                 // Whoever goes over an answer has one.
                 let cond = Hangs { answered: Vec::new(), ..items.hangs };
                 self.passes(iter.span, cond.clone(), &assigned(self.p, body), &mut |t| {
@@ -662,6 +685,7 @@ impl<'a, 'p> Try<'a, 'p> {
         };
         self.versions += 1;
         let version = self.versions;
+        let val = val.of_any();
         let Some(x) = self.env.iter_mut().rev().find(|x| x.name == *name) else { return };
         x.version = version;
         let Some(key) = key else {
@@ -719,7 +743,10 @@ impl<'a, 'p> Try<'a, 'p> {
     /// The names that `pattern` gives to parts of `val`.
     fn bind(&mut self, pattern: &'p Pattern, val: &Val) {
         match pattern {
-            Pattern::Bind(name, _) => self.env.push(local(*name, val.clone())),
+            Pattern::Bind(name, at) => {
+                let is = val.is.clone().or(Some(Which::Name(*at, 0)));
+                self.env.push(local(*name, Val { is, ..val.clone() }));
+            }
             Pattern::Variant { args, .. } => {
                 for (i, a) in args.iter().enumerate() {
                     let part = a.name.as_ref().map_or_else(|| format!("#{i}"), String::clone);

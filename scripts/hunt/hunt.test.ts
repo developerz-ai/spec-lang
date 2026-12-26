@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fewNames, renamed, without } from "./again.ts";
@@ -11,15 +11,26 @@ import { filesOf, parted } from "./modules.ts";
 import { program } from "./program.ts";
 import { Rng } from "./rng.ts";
 import { shrink } from "./shrink.ts";
-import { whyOf } from "./sides.ts";
-import { isNamedTwice, partsOf } from "./steps/away.ts";
+import { SILENT, Sides, whyOf } from "./sides.ts";
+import { isNamedTwice, landedOf, partsOf } from "./steps/away.ts";
+import { both } from "./steps/both.ts";
 import { declsOf, drawn, untidy } from "./steps/draw.ts";
 import { another } from "./steps/play.ts";
+import { Late } from "./steps/ways.ts";
 import { counted, inWords, leastOf, type Partly, quiet, Tally } from "./tally.ts";
 import { mutant, shortened } from "./texts.ts";
 import { at, isList, list, type Node, put, render, type Value, walk } from "./tree.ts";
 import { INT, listOf } from "./types.ts";
-import { met, promised, proofs, provingOf } from "./verbs.ts";
+import { isUntold, met, promised, proofs, provingOf } from "./verbs.ts";
+
+/** A toolchain that does this, whatever it is asked. */
+function answering(script: string): { dir: string; checker: string } {
+  const dir = mkdtempSync(join(tmpdir(), "hunt-"));
+  const checker = join(dir, "spec-lang");
+  writeFileSync(checker, `#!/bin/sh\n${script}\n`);
+  chmodSync(checker, 0o755);
+  return { dir, checker };
+}
 
 const int = (of: Node): Value => ({ ty: INT.name, least: "0", of });
 const ints = (...items: Node[]): Value => ({ ty: listOf(INT).name, least: "[]", of: ["[", list("item", ", ", items), "]"] });
@@ -386,6 +397,17 @@ describe("a program that only looks another", () => {
     );
   });
 
+  it("may be one that nobody can compare, and is weaker all the same for one thing besides", () => {
+    const gap = "not compared: stops: E-RUNTIME: too deep";
+    for (const why of ["on it hangs `m.t1`", "it is `pub`: others may hang on it", "it is a check"])
+      expect(isUntold({ what: ["it leans on m.f", gap, why] })).toBe(true);
+    expect(isUntold({ what: [gap, "on it hangs `m.r1`", "what is refused by `m.r1` is another thing with it"] })).toBe(false);
+    expect(isUntold({ what: [gap, "`f` comes to `foreign` and only a backend runs it"] })).toBe(true);
+    expect(isUntold({ what: [gap, "`@guard(n > 1 else No)` is gone"] })).toBe(false);
+    expect(isUntold({ what: ["it leans on m.f", gap], passesNow: [{ asks: "f(1)" }] })).toBe(false);
+    expect(isUntold({ what: ["it leans on m.f"] })).toBe(false);
+  });
+
   it("has a name for each result of a rule, and its tests as they were", () => {
     const text = lookingOther(["rule r1() -> Int = {\nreturn 1;\n}", "test t2(n3: Int) -> Bool = {\nreturn true;\n}"]);
     expect(text).toContain("rule r1() -> Int = {\nlet given = 1;\nreturn given;\n}");
@@ -494,11 +516,8 @@ describe("how much a hunt stands for", () => {
   });
 
   it("ends a run red whose checker takes no program", () => {
-    const dir = mkdtempSync(join(tmpdir(), "hunt-"));
-    const checker = join(dir, "spec-lang");
     const refused = { ok: false, result: { stage: "check" }, diagnostics: [{ severity: "error", code: "E-NONE", message: "no" }] };
-    writeFileSync(checker, `#!/bin/sh\necho '${JSON.stringify(refused)}'\nexit 1\n`);
-    chmodSync(checker, 0o755);
+    const { dir, checker } = answering(`echo '${JSON.stringify(refused)}'\nexit 1`);
     const hunt = (...args: string[]) => {
       const env = { ...process.env, SPEC_LANG: checker };
       const ran = Bun.spawnSync([process.execPath, join(import.meta.dir, "run.ts"), "--programs", "2", ...args], { env });
@@ -510,6 +529,46 @@ describe("how much a hunt stands for", () => {
       // Texts are not asked beside one program.
       expect(hunt("--only", "0", "--texts", "5", "--without", "lir")).toEqual({ code: 1, said: ["engine", "texts"].map(none) });
       expect(hunt("--least", "rust=5").code).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("asks for a number that asks something, in the hunts of steps and of tries too", () => {
+    const { dir, checker } = answering("exit 1");
+    const ends = (hunt: string, ...args: string[]) => {
+      const env = { ...process.env, SPEC_LANG: checker };
+      return Bun.spawnSync([process.execPath, join(import.meta.dir, hunt, "run.ts"), ...args], { env }).exitCode;
+    };
+    try {
+      for (const hunt of ["steps", "tries"])
+        for (const none of [
+          ["--jobs", "0"],
+          ["--programs", "0"],
+          ["--programs", "x"],
+          ["--seed", "1.5"],
+        ])
+          expect(ends(hunt, ...none)).toBe(2);
+      expect(ends("steps", "--steps", "0")).toBe(2);
+      // No program is one for this checker, so no sequence begins.
+      expect(ends("steps", "--programs", "2")).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("finds by long traces what is cut down by long traces", async () => {
+    const check = (status: string) => ({ check: "m.one", status, digest: status });
+    const of = (status: string) => JSON.stringify({ ok: true, result: { stage: "test", checks: [check(status)] }, diagnostics: [] });
+    // Only of many steps the two sides part, and only with four checks at once the engine ends.
+    const { dir, checker } = answering(
+      `case "$*" in *"--jobs 4"*) echo no >&2; exit 101;; lir*400*) echo '${of("fail")}';; *) echo '${of("pass")}';; esac`,
+    );
+    const sides = new Sides(checker, dir, 1);
+    try {
+      const alone = new Map([["m.one", { status: "pass" as const, digest: "pass" }]]);
+      const [long, jobs] = [await sides.long("m.slg"), await sides.atOnce("m.slg", alone)];
+      expect([long, jobs].map((said) => (said === SILENT ? "silent" : said?.side))).toEqual(["long", "jobs"]);
     } finally {
       rmSync(dir, { recursive: true });
     }
@@ -588,6 +647,31 @@ describe("a sequence of edits", () => {
     expect(steps(1)).toEqual(steps(1));
     expect(steps(1)).not.toEqual(steps(2));
     expect(new Set(steps(1).flatMap((s) => s.map((e) => e.op)))).toEqual(new Set(["rename", "move", "add", "replace", "remove", "create"]));
+  });
+
+  it("takes no answer of `land` for none, and not for something weaker", () => {
+    const landed = { weaker: [{ decl: "m.f", what: ["it is gone"] }] };
+    expect(landedOf({ code: 3, out: JSON.stringify({ result: landed }), err: "" })).toEqual(landed);
+    const none = landedOf({ code: 101, out: "", err: "thread main panicked" });
+    expect("kind" in none && [none.kind, none.said]).toEqual(["land ends with n and gives no reply", "thread main panicked"]);
+  });
+
+  it("goes on when one of three on a folder is late, only when nobody writes there any more", async () => {
+    // Whoever tests is ended by the clock, and an edit goes on for a while.
+    const { dir, checker } = answering(
+      `case "$1" in test) kill -TERM $$;; edit) sleep 0.3; mkdir -p "$2"; echo late > "$2/late.slg"; echo '{"ok":true,"result":{"written":true},"diagnostics":[]}';; esac`,
+    );
+    const work = join(dir, "work");
+    try {
+      const env = { spec: checker, cache: join(dir, "cache") };
+      const step = [{ op: "add" as const, target: "m", with: "const A: Int = 1;" }];
+      const files = new Map([["m.slg", "const B: Int = 1;\n"]]);
+      expect(await both(env, work, files, (_, i) => (i < 9 ? step : undefined), true).catch((e) => e instanceof Late)).toBe(true);
+      await Bun.sleep(600);
+      expect(existsSync(work)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it("takes away a clause, a claim or a check, and leaves the rest as it stands", () => {

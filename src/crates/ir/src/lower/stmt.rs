@@ -12,6 +12,7 @@ use crate::ids::{DeclRef, RuleId};
 use crate::name::Name;
 use crate::names::NameTarget;
 use crate::program::Mode;
+use crate::ty::Ty;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, StmtKind as SK};
 
@@ -166,21 +167,18 @@ impl Lowerer {
 
     fn stmt(&mut self, cx: &mut Cx, s: &ast::Stmt) -> R<Stmt> {
         let kind = match &s.kind {
-            SK::Let { mutable, name, ty, value } => {
-                let mut value = self.lower_value(cx, value)?;
-                let ty = match ty {
-                    Some(t) => {
-                        let ty = self.lower_ty(cx.module, t).map(Some);
-                        let ty = self.or(ty, None, || None)?;
-                        if ty.is_none() {
-                            value = Expr::wrong(value.span);
-                        }
-                        ty
-                    }
-                    None => None,
-                };
+            SK::Let { mutable, name, ty: ty_of, value } => {
+                let value = self.lower_value(cx, value)?;
+                let (mut ty, mut is_known) = (None, false);
+                if let Some(t) = ty_of {
+                    let got = self.lower_ty(cx.module, t);
+                    is_known = got.is_ok();
+                    // What is wrong in the value is told all the same, and nothing of what the name is used for.
+                    let other = if is_known { Ty::Unit } else { self.unknown_ty() };
+                    ty = Some(self.or(got, None, || other)?);
+                }
                 let is = self.bind_local(cx, &name.name, *mutable, name.span)?;
-                if let Some(ty) = &ty {
+                if let Some(ty) = ty.as_ref().filter(|_| is_known) {
                     cx.type_last(ty);
                 }
                 StmtKind::Let { name: is, mutable: *mutable, ty, value }

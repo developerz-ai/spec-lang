@@ -35,6 +35,18 @@ fn is_callable(p: &Program, d: DeclRef) -> bool {
     matches!(d, DeclRef::Fn(_) | DeclRef::Rule(_)) && (p.info(d).is_pub || !triggers(p, d).iter().all(is_by_itself))
 }
 
+/// The words by which somebody has it called, `http.post`: who comes that way is another one than who comes by `cli`, or than
+/// another module.
+fn ways_in(p: &Program, d: DeclRef) -> BTreeSet<String> {
+    let called = triggers(p, d).iter().filter(|t| !is_by_itself(t));
+    let word = |t: &Trigger| match t {
+        Trigger::Word { word, .. } if word.library == word.name => Some(word.name.clone()),
+        Trigger::Word { word, .. } => Some(format!("{}.{}", word.library, word.name)),
+        Trigger::Event { .. } => None,
+    };
+    called.filter_map(word).collect()
+}
+
 impl Finder<'_> {
     /// Whether a caller is told something of the states by `d`, and the two answers are not the same: who may see what is
     /// said there and in no clause.
@@ -61,15 +73,20 @@ impl Finder<'_> {
     pub(super) fn goes_round(&self, d: DeclRef) -> Vec<String> {
         let (q, does) = (self.pairs.program(Which::New), &self.helpers[1]);
         let there = self.pairs.there(Which::New, d);
-        let is_open = match there {
-            Some(was) => is_callable(q, d) && !is_callable(self.pairs.program(Which::Old), was),
+        let is_new = match there {
             // What an event starts does what whoever announces it wants.
-            None => is_callable(q, d) || runs_by_itself(q, d),
+            None if is_callable(q, d) || runs_by_itself(q, d) => "is new".to_string(),
+            Some(was) if is_callable(q, d) => {
+                let p = self.pairs.program(Which::Old);
+                let new: Vec<String> = ways_in(q, d).difference(&ways_in(p, was)).map(|w| format!("`{w}`")).collect();
+                match new.as_slice() {
+                    _ if !is_callable(p, was) => "can be called now".into(),
+                    [] => return Vec::new(),
+                    new => format!("can be called by {} now", in_a_row(new)),
+                }
+            }
+            _ => return Vec::new(),
         };
-        if !is_open {
-            return Vec::new();
-        }
-        let is_new = if there.is_none() { "is new" } else { "can be called now" };
         let clauses = |d: DeclRef, notes: &[&str]| -> Vec<String> {
             let all = self.pairs.index(Which::New).clauses(q, d).into_iter();
             let refuse = all.filter(|c| notes.contains(&c.note.as_str()));

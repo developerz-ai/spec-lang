@@ -9,9 +9,9 @@ import { again, redIn, triedTwice } from "./again.ts";
 import { annotation } from "./annotation.ts";
 import { each } from "./each.ts";
 import { shardOf, Tree, wholeOf } from "./inputs.ts";
-import { asked, isLong, isQuick, type Leg, lacking, select, UsageError } from "./legs.ts";
+import { asked, isLong, isQuick, LEGS, type Leg, lacking, select, UsageError } from "./legs.ts";
 import { changedSince, sinceMain } from "./main.ts";
-import { counted } from "./numbers.ts";
+import { counted, readable } from "./numbers.ts";
 import { Progress } from "./progress.ts";
 import { leftBehind, Scratch } from "./scratch.ts";
 import { type Item, redOf, soonest, together } from "./together.ts";
@@ -206,6 +206,7 @@ async function main(): Promise<number> {
     if (without) console.log(without);
     return await Bun.spawn(command, { stdio: ["inherit", "inherit", "inherit"] }).exited;
   }
+  readable(LEGS.map(wholeOf));
   const jobs = Number(values.jobs ?? (values.verbose ? 1 : 2));
   const streams = values.verbose && jobs === 1;
   if (!Number.isInteger(jobs) || jobs < 1) throw new UsageError(`--jobs ${values.jobs}: a whole number from 1`);

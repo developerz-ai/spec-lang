@@ -4,19 +4,24 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
-import { copy, env, git, home, land, onBranch, read, start, take, titles, together, toys, until, waits, write } from "./toy.ts";
+import { copy, env, git, hold, home, land, onBranch, read, runs, start, take, titles, together, toys, until, waits, write } from "./toy.ts";
 
 /**
  * Files in its folder make it do otherwise: `dead` is what each question is answered with, `hangs` runs that do not end, from the
  * number in it on,
  * `mute` jobs that are red and say nothing, `pull` a pull request that waits for a machine, `elsewhere` one of another repository,
- * `line` runs that have no machine yet, `refuses` how many questions about a run get what other answer. Leg toy comes in two parts.
+ * `line` runs that have no machine yet, `slow` lets it think about whether it is there at all as long as it stands, `refuses` how many questions about a run get what other answer. Leg toy comes in two parts.
  */
 const GH = `#!/usr/bin/env bun
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync, rmSync } from "node:fs";
 import { told } from ${JSON.stringify(join(ROOT, "scripts/gate/told.ts"))};
 const [dir, args] = [process.env.FAKE, process.argv.slice(2)];
 const has = (name) => existsSync(dir + "/" + name);
+if (has("slow") && args.at(-1) === "repos/{owner}/{repo}") {
+  writeFileSync(dir + "/thinks", "");
+  while (has("slow")) Bun.sleepSync(10);
+  process.on("exit", () => rmSync(dir + "/thinks", { force: true }));
+}
 // One at a time: each reads the runs there are and writes them back, and the queue asks about several at once.
 for (;;) {
   try {
@@ -376,6 +381,37 @@ describe("a landing that GitHub does not check", () => {
     const { code, out } = await landing;
     expect([code, ran().length, titles()]).toEqual([0, 2, ["from a", "from z", "start"]]);
     expect(out).toContain("GitHub answers again, and is asked what is not green yet\n");
+  }, 60_000);
+
+  it("does not end the next check when it answers again too late for the one before", async () => {
+    await before();
+    has("dead", "error connecting to api.github.com");
+    for (const [name, text] of [
+      ["a", "BAD\n"],
+      ["b", "b\n"],
+    ] as const) {
+      await take(name);
+      write(name, { [`${name}.txt`]: text });
+    }
+    const keep = (nth: number) => writeFileSync(join(home, "tmp/queue/hold"), String(nth));
+    keep(1);
+    const release = await hold();
+    const both = ["a", "b"].map((name) => land(name));
+    for (const name of ["a", "b"]) await waits(name);
+    release();
+    await until(() => wasAskedHere());
+    has("slow");
+    writeFileSync(join(home, "tmp/queue/github.json"), JSON.stringify({ why: "it is over", until: 0 }));
+    await until(() => existsSync(join(fake(), "thinks")));
+    keep(2);
+    await until(() => runs().length > 1); // the one without a, or without b
+    for (const name of ["dead", "slow"]) rmSync(join(fake(), name));
+    await until(() => !existsSync(join(fake(), "thinks")));
+    await Bun.sleep(1000); // whoever asked has heard it
+    rmSync(join(home, "tmp/queue/hold"));
+    const [a, b] = await Promise.all(both);
+    expect(`${a?.out}${b?.out}`).not.toContain("stopped"); // whichever of them leads
+    expect([a?.code, a?.out.includes("a.txt"), b?.code, b?.out]).toEqual([1, true, 0, expect.stringContaining("landed on queue")]);
   }, 60_000);
 
   it("for its run has no end is checked here, and that run is ended", async () => {

@@ -11,9 +11,8 @@ cp "$here/install.sh" "$here/install.ps1" "$release/"
 "$here/sbom.sh" "$release/spec-lang.cdx.json"
 "$here/sums.sh" "$release"
 bun "$here/npm.ts" "$release" "$packages"
-# A copy of the program goes with the notices of what is in it, whatever way it takes.
+# A copy of the program goes with the notices of what is in it, whatever way it takes; `npm.ts` sees to those of its packages.
 for archive in "$release"/spec-lang-*.tar.gz; do tar -tzf "$archive" LICENSES.txt > /dev/null; done
-for package in "$packages"/*.tgz; do tar -tzf "$package" | grep -E '^package/(LICENSES\.txt|spec-lang\.cjs)$' > /dev/null; done
 bun "$here/homebrew.ts" "$release" > "$packages/spec-lang.rb"
 # A rehearsal has no date yet, and a tag has to have one.
 if [[ ${GITHUB_REF_TYPE:-} == tag ]]; then bun "$here/changelog.ts" > "$packages/notes.md"; fi

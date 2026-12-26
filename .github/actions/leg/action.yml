@@ -226,5 +226,4 @@ runs:
         path: |
           ~/.cargo/registry
           src/target
-          !src/target/tmp
         key: ${{ steps.rust.outputs.key }}

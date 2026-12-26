@@ -23,6 +23,7 @@ use crate::error::IrError;
 use crate::ids::ModuleId;
 use crate::lower::cx::R;
 use crate::lower::library::form;
+use crate::lower::nearest;
 use crate::lower::note::{clauses, core_places, is_core_on, slots, written};
 use crate::lower::text::{holes, note_text, quote};
 use crate::native::{CheckOp, ExpandOp, Native};
@@ -737,6 +738,14 @@ impl<'a, 't> Opening<'a, 't> {
                 self.argument(self.note(*i), name).map(Some)
             }
             Some([]) => {
+                if let Some(n) = self.note_nobody_knows() {
+                    let said = n.path.dotted();
+                    let d = IrError::error("E-NOTE-UNKNOWN", n.span, format!("no note `@{said}`"));
+                    return Err(match nearest(&said, [word].into_iter()) {
+                        Some(best) => d.with_edit(n.path.span, &best).with_note(format!("did you mean `@{best}`?")),
+                        None => d.with_note(format!("the kind reads `@{word}` of each use")),
+                    });
+                }
                 let has = self
                     .note_named(word)
                     .is_some_and(|(_, note)| note.params.iter().flatten().any(|p| p.name.name == name.name));
@@ -749,6 +758,12 @@ impl<'a, 't> Opening<'a, 't> {
             }
             Some(_) => Err(form(of.span, format!("a use may have `@{word}` more than once: `@each(u in {word})`"))),
         }
+    }
+
+    /// A note of the use that neither the language nor a library has: it may be meant for the one that is missed.
+    fn note_nobody_knows(&self) -> Option<&Note> {
+        let is_known = |name: &str| core_places(name).is_some() || self.words.note(self.module, name).is_some();
+        self.of.notes.iter().find(|n| !is_known(&n.path.dotted()))
     }
 
     /// Whether a use may have the note that the template calls `name` more than once: that note has `@repeats`.

@@ -3,10 +3,10 @@
 
 use super::Suite;
 use spec_lang_cache::Tested;
-use spec_lang_engine::display::show;
+use spec_lang_engine::display::show_as;
 use spec_lang_engine::{Env, Interp};
 use spec_lang_ir::one_answer::{OneAnswer, Told, one_answers};
-use spec_lang_ir::{ExprKind, Param};
+use spec_lang_ir::{ExprKind, LabelSet, Param};
 use spec_lang_wire::Object;
 
 impl Suite {
@@ -48,7 +48,11 @@ impl Suite {
         for (param, value) in pretend.config.iter().zip(config).chain(pretend.state.iter().zip(holds)) {
             env.push(param.name, value);
         }
-        it.eval_in(&mut env, &arm.body).ok().map(|v| show(p, &v))
+        let v = it.eval_in(&mut env, &arm.body).ok()?;
+        // No labelled value goes to an answer that is declared without a label.
+        let result = p.effect_op(x.op).and_then(|op| op.result.as_ref());
+        let labels = result.map_or(LabelSet::NONE, |ty| p.labels_of(&[], ty));
+        Some(show_as(p, labels, &v))
     }
 
     /// `http.reply(status)`, `Bank(refuses: true)`: what is left to fill in has the name of its parameter.

@@ -15,6 +15,7 @@ use crate::story::words;
 use spec_lang_engine::Value;
 use spec_lang_engine::display::{goes_without_saying, is_said, is_written, show, show_in};
 use spec_lang_ir::*;
+use spec_lang_syntax::lexer::are_one;
 use spec_lang_testing::{Check, Table, checks};
 use spec_lang_types::Checked;
 use std::borrow::Cow;
@@ -66,10 +67,9 @@ impl Pinned {
 
     /// The check that this edit makes, in a program that has it.
     pub(crate) fn check(&self, there: &Program, name: &str) -> Option<Check> {
-        let plain = |text: &str| text.split_whitespace().collect::<String>();
         let is_it = |c: &Check| match (c, &self.what) {
             (Check::Row(Table::Fn(f), i), What::Row(row)) => {
-                DeclRef::Fn(*f) == self.of && plain(there.snippet(there.func(*f).cases[*i].span)) == plain(row)
+                DeclRef::Fn(*f) == self.of && are_one(there.snippet(there.func(*f).cases[*i].span), row)
             }
             (Check::Test(t), What::Test { .. }) => {
                 let info = &there.test(*t).info;

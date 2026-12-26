@@ -8,8 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
-
-const LANGUAGES = ["ts", "ruby", "rust", "cpp"];
+import { areLanguages, LANGUAGES } from "./faults.ts";
 
 type App = {
   app: string;
@@ -89,18 +88,21 @@ async function run(cwd: string, command: string[]): Promise<Ran> {
 export const startsOf = (said: string): string[] => [...said.matchAll(/^start it: .* && (.*)$/gm)].map((m) => m[1] ?? "");
 
 /** What is wrong with the app of that name, whose file is `exe`; empty when it answers to it. */
-async function problems({ rules, file, variables }: App, exe: string, dir: string): Promise<string[]> {
+export async function problems({ rules, file, variables }: App, exe: string, dir: string): Promise<string[]> {
   const found: string[] = [];
-  const is = (what: string, got: string | undefined, want: string | undefined) => {
+  const is = (what: string, got: string | number | undefined, want: string | number | undefined) => {
     if (got !== want) found.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
   };
   is("its file", basename(exe), file);
   if (!rules.includes("mark")) return found;
-  is("its help", (await run(dir, [exe, "--help"])).out.split("\n")[0], `usage: ${file} <command> [args]`);
+  const help = await run(dir, [exe, "--help"]);
+  is("its help", help.out.split("\n")[0], `usage: ${file} <command> [args]`);
+  is("the end of its help", help.code, 0);
   const line = `${variables}_STORE=other.json ${variables}_LOG=calls.log '${exe}' mark`;
   for (const count of ["1\n", "2\n"]) {
-    const { out, err } = await run(dir, ["sh", "-c", line]);
+    const { code, out, err } = await run(dir, ["sh", "-c", line]);
     is(line, out + err, count);
+    is(`the end of ${line}`, code, 0);
   }
   const kept = (name: string) => {
     try {
@@ -149,8 +151,8 @@ async function ask(slg: string, lang: string, work: string): Promise<string[]> {
 
 if (import.meta.main) {
   const langs = process.argv.slice(2);
-  if (langs.length === 0 || langs.some((lang) => !LANGUAGES.includes(lang))) {
-    console.error(`usage: bun scripts/printed/apps.ts <${LANGUAGES.join("|")}>...`);
+  if (!areLanguages(langs)) {
+    console.error(`usage: bun scripts/printed/apps.ts <${Object.keys(LANGUAGES).join("|")}>..., each once`);
     process.exit(2);
   }
   const built = Bun.spawnSync([join(ROOT, "bin/toolchain")]);

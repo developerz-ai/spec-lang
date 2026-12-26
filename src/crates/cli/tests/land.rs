@@ -603,7 +603,18 @@ fn a_red_check_and_a_program_with_errors() {
     repo.commit("Red");
     let (code, out, _) = repo.land(&["HEAD"]);
     assert_eq!(code, Some(1));
-    assert!(out.starts_with("red at HEAD (") && out.contains(") too, before this change: `shop.cut`\n"), "{out}");
+    assert!(
+        out.starts_with("red at HEAD (") && out.contains(") too, before this change: `shop.cut case[1]`\n"),
+        "{out}"
+    );
+    // Another row of the same table is red for the change, wherever the two stand.
+    repo.write(&SHOP.replace("(50, 100) -> 0", "(50, 1) -> 7, (50, 100) -> 0"));
+    let (_, reply) = repo.json("HEAD");
+    assert_eq!(at(&reply, "result.red").to_string(), r#"["shop.cut case[1]"]"#);
+    assert!(list(&reply, "result.redBefore").is_empty(), "{reply}");
+    repo.write(&SHOP.replace("(50, 100) -> 0", "(50, 0) -> 50, (50, 100) -> 2"));
+    let (_, reply) = repo.json("HEAD");
+    assert_eq!(at(&reply, "result.redBefore").to_string(), r#"["shop.cut case[2]"]"#);
     repo.write("fn f() -> Int = ;\n");
     let (code, reply) = repo.json("HEAD");
     assert_eq!((code, at(&reply, "result.stage").as_str()), (Some(1), Some("parse")));

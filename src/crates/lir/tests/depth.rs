@@ -41,7 +41,8 @@ fn every_recursion_ends_as_a_failed_check() {
     let sources = vec![("m".into(), "m.slg".into(), PROGRAM.into())];
     let program = Checked::typed(load_sources(sources).unwrap_or_else(|f| panic!("{}", f.render()))).unwrap();
     let cfg = Config { runs: 16, traces: 16, jobs: 8, ..Config::default() };
-    let too_deep = |d: &Diag| d.limit == Some(Limit::Depth) && d.message.contains("nested 30000 deep");
+    let too_deep =
+        |d: &Diag| d.code == "E-RUNTIME" && d.limit == Some(Limit::Depth) && d.message.contains("nested 30000 deep");
 
     let report = run_all(&program, cfg);
     let (last, deep) = report.checks.split_last().unwrap();

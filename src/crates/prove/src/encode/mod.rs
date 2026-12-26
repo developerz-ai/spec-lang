@@ -199,6 +199,8 @@ pub struct Way {
     pub to: To,
     /// It is a guard that stands there, which has a value either way.
     pub asks: bool,
+    /// What has a value in every run that goes there, and in others: the condition of the branch that it is or is in.
+    pub needs: Option<Span>,
     /// It is in the text of the declaration that is looked at, and not in what that calls.
     pub own: bool,
     /// It is a refusal that no text says: of an `@access`, to a write.
@@ -260,6 +262,8 @@ pub struct Encoder<'l> {
     pub ways: Vec<Way>,
     /// Those of the branches that were entered of which nothing was looked at yet.
     entered: Vec<usize>,
+    /// The condition of the branch around here, where a text says one.
+    decided: Option<Span>,
     /// What is looked at, and when a run comes to it that is on the path.
     now: Option<Span>,
     live: TermId,
@@ -360,6 +364,7 @@ impl<'l> Encoder<'l> {
             holes: Vec::new(),
             ways: Vec::new(),
             entered: Vec::new(),
+            decided: None,
             now: None,
             live: Terms::TRUE,
             elsewhere: Vec::new(),
@@ -757,7 +762,8 @@ impl<'l> Encoder<'l> {
             return;
         }
         let (at, when) = (self.log.len(), self.path.clone());
-        self.ways.push(Way { at, when, runs: None, from: self.now, to, asks: false, own: self.own, refuses: false });
+        let (from, needs, own) = (self.now, self.decided, self.own);
+        self.ways.push(Way { at, when, runs: None, from, to, asks: false, needs, own, refuses: false });
     }
 
     /// The way behind what may fail or refuse. A run that has the value of what stands here went there.

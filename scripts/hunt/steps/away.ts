@@ -1,12 +1,13 @@
 // A program that got other names and places by a tool that knows nothing of `spec-lang.lock`, and the same with one thing less
 // that it guaranteed. `land` calls nothing weaker in the first, and names what is gone from the second.
 import { mkdirSync, rmSync } from "node:fs";
+import { replyOf } from "../../corpus/reply.ts";
 import type { Rng } from "../rng.ts";
 import { type Finding, problem } from "../sides.ts";
 import { committed } from "../verbs.ts";
 import { type Decl, declsIn, drawn, type Files, type Step } from "./draw.ts";
 import { EMPTY_LOCK, FEW, STEPS } from "./play.ts";
-import { type Env, filesIn, LOCK, put, run } from "./ways.ts";
+import { type Env, filesIn, LOCK, put, type Ran, run } from "./ways.ts";
 
 /** What guarantees something above a declaration. */
 const HOLDS = /^ *@(?:guard|access|pre|post|edge|idempotent|within|alloc|tenant)\b/gm;
@@ -54,17 +55,16 @@ export function isNamedTwice(steps: Step[]): boolean {
   });
 }
 
+/** What `land` replied. One that is none says nothing of what is weaker. */
+export function landedOf({ code, out, err }: Ran): Landed | Finding {
+  const reply = replyOf(out) as { result: Landed } | undefined;
+  return reply?.result ?? problem(STEPS, `land ends with ${code} and gives no reply`, err || out);
+}
+
 /** `isAsked`: whether something was there to be taken away, and the program is one without it. */
 export async function away(env: Env, work: string, start: Files, r: Rng): Promise<{ steps: Step[]; isAsked: boolean; finding?: Finding }> {
   const steps: Step[] = [];
-  const landed = async (): Promise<Landed> => {
-    const ran = await run(env, ["land", "HEAD", work, "--json", ...FEW]);
-    try {
-      return (JSON.parse(ran.out) as { result: Landed }).result;
-    } catch {
-      return { weaker: [{ decl: "land", what: [`ends with ${ran.code}: ${ran.err}`] }] };
-    }
-  };
+  const landed = async (): Promise<Landed | Finding> => landedOf(await run(env, ["land", "HEAD", work, "--json", ...FEW]));
   mkdirSync(work, { recursive: true });
   try {
     put(work, new Map([[LOCK, EMPTY_LOCK], ...start]));
@@ -78,7 +78,9 @@ export async function away(env: Env, work: string, start: Files, r: Rng): Promis
     }
     // Whoever has `edit` has the names written down. What has another name and other parameters too is a guess without.
     if (r.chance(0.8) && !isNamedTwice(steps)) put(work, new Map([[LOCK, EMPTY_LOCK]]));
-    const [first] = (await landed()).weaker ?? [];
+    const before = await landed();
+    if ("side" in before) return { steps, isAsked: false, finding: before };
+    const [first] = before.weaker ?? [];
     if (first !== undefined)
       return { steps, isAsked: false, finding: problem(STEPS, "land: something is weaker for a new name", JSON.stringify(first)) };
     const files = own();
@@ -90,7 +92,9 @@ export async function away(env: Env, work: string, start: Files, r: Rng): Promis
     );
     put(work, new Map([[path, (files.get(path) ?? "").replace(text, () => left)]]));
     if ((await run(env, ["lir", work])).code !== 0) return { steps, isAsked: false };
-    const { weaker = [], tighter = [] } = await landed();
+    const after = await landed();
+    if ("side" in after) return { steps, isAsked: true, finding: after };
+    const { weaker = [], tighter = [] } = after;
     const found = gone.trimStart().startsWith("@edge") ? [...weaker, ...tighter] : weaker;
     // Of what a kind or a note stands for, each declaration that uses it is told.
     const isNamed = found.some((w) => isInTemplate || w.gone || w.decl === `${module}.${name}`);

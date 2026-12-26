@@ -23,11 +23,10 @@ use crate::trace::{Moves, Start, generate};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_engine::display::show_state;
 use spec_lang_engine::{Value, World};
-use spec_lang_ir::laws::writers;
+use spec_lang_ir::laws::writers_of_each;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, seed_for};
-use std::collections::BTreeSet;
 
 /// Reached traces sampled to test a candidate law.
 const SAMPLE: u64 = 40;
@@ -97,7 +96,8 @@ fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &TraceSet) -> Vec<World>
 /// keeps other laws from starting where it is false, and a trace of a state is that. What no rule writes has none: then
 /// it is the trace of `law`. `None` when a state has no name there.
 fn trace_of(prog: &Program, law: &LawDecl, states: &[StateId]) -> Option<String> {
-    let written = states.iter().filter(|s| !writers(prog, &BTreeSet::from([**s])).is_empty());
+    let writers = writers_of_each(prog, &states.iter().copied().collect());
+    let written = states.iter().filter(|s| writers.get(s).is_some_and(|by| !by.is_empty()));
     let names: Vec<String> =
         written.map(|s| prog.name_in(law.info.module, DeclRef::State(*s))).collect::<Option<_>>()?;
     if names.is_empty() {

@@ -8,41 +8,77 @@ import { asked } from "../lib/asked.ts";
 const PROGRAMS = "scripts/room/programs";
 /** GB. What a machine of 16 has for one check, with another one beside it. */
 const MEMORY = 4;
+/** Of `dashboard`: one for each thread is enough, for every one of them is long. */
+const TRACES = 16;
 /** Who is asked, each with the threads it takes by itself. */
 const SIDES = {
   engine: ["test", "--no-cache", "--json"],
   evaluator: ["lir", "--eval", "--json"],
-  // `--check`: it writes no ledger beside the program.
-  prover: ["prove", "--check", "--json"],
-  // The engine on a law that holds. A trace for each thread is enough: every one of them is long.
-  sound: ["test", "--no-cache", "--json", "--traces", "16"],
+  // Of the law by its name: so it writes no ledger beside the program, and asks for none.
+  prover: ["prove", "--json"],
+  // The engine on a law that holds.
+  sound: ["test", "--no-cache", "--json", "--traces", String(TRACES)],
 };
 type Side = keyof typeof SIDES;
 /**
  * The evaluator, which `test` does not use, is asked for one. `each_other` takes it half a minute a thread, for it looks
  * through all deliveries at each, and `runs` half a gigabyte, for it copies a list whole at each write.
  */
-const RUNS: [string, Side][] = [
-  ["each_other", "engine"],
-  ["map", "engine"],
-  ["map", "evaluator"],
-  ["runs", "engine"],
-  ["runs", "prover"],
-  ["dashboard", "sound"],
+const RUNS: [string, string, Side][] = [
+  ["each_other", "few", "engine"],
+  ["map", "few", "engine"],
+  ["map", "few", "evaluator"],
+  ["runs", "few", "engine"],
+  ["runs", "few", "prover"],
+  ["dashboard", "is_served", "sound"],
 ];
 
+type Diagnostic = { code: string; limit?: string; decl?: string };
+type Answer = {
+  /** Of the evaluator, which answers with a check on each line. */
+  check?: string;
+  status?: string;
+  diagnostic?: Diagnostic;
+  diagnostics?: Diagnostic[];
+  result?: {
+    checks?: { check: string; status: string; traces?: { judged: number } }[];
+    laws?: { name: string; level: string }[];
+  };
+};
+
+function answer(out: string): Answer | undefined {
+  try {
+    return JSON.parse(out) as Answer;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * What is wrong with an answer, if anything is: a trace without an end has to be stopped by the limit on its steps. `prove`
- * draws no trace in which something happens that nobody calls, so it has to say what it knows of the law. A program that is
- * sound has to be green.
+ * What is wrong with an answer about `law`, `map.few`, if anything is: a trace without an end has to be red, stopped by the
+ * limit on what its steps hold. `prove` draws no trace in which something happens that nobody calls, so it has to say that
+ * it does not know of the law. One that holds has to be green, and tried.
  */
-export function wrong(ran: Pick<Ran, "code" | "out" | "err" | "ended">, side: Side = "engine"): string | undefined {
+export function wrong(ran: Pick<Ran, "code" | "out" | "err" | "ended">, law: string, side: Side = "engine"): string | undefined {
   if (ran.ended !== undefined) return ran.err.trim().split("\n").at(-1) ?? ran.ended;
   if (ran.out === "") return `exit ${ran.code} without an answer: ${ran.err.trim().slice(-300)}`;
-  if (side === "prover")
-    return /"laws":\[\{[^\]]*"level":/.test(ran.out) ? undefined : `nothing is said of the law: ${ran.out.slice(0, 300)}`;
-  if (side === "sound") return ran.code === 0 ? undefined : `a law that holds is red: ${ran.out.slice(0, 300)}`;
-  return /"limit":"kept"/.test(ran.out) ? undefined : `it was not stopped for what its steps hold: ${ran.out.slice(0, 300)}`;
+  const said = answer(ran.out);
+  const but = `exit ${ran.code}: ${ran.out.slice(0, 300)}`;
+  if (said === undefined) return `no answer in JSON, ${but}`;
+  if (side === "prover") {
+    const level = said.result?.laws?.find((l) => l.name === law)?.level;
+    return ran.code === 0 && level === "unknown" ? undefined : `${law} is ${level ?? "not there"} and not unknown, ${but}`;
+  }
+  const checks = said.result?.checks ?? [];
+  const check = said.check === law ? { status: said.status, traces: undefined } : checks.find((c) => c.check === law);
+  if (side === "sound") {
+    const held = ran.code === 0 && check?.status === "pass" && check.traces?.judged === TRACES;
+    return held ? undefined : `a law that holds is not green on ${TRACES} traces, ${but}`;
+  }
+  const by = said.diagnostics ?? [said.diagnostic];
+  const isStopped = by.some((d) => d?.code === "E-RUNTIME" && d.limit === "kept" && d.decl === law);
+  if (ran.code === 1 && check?.status === "fail" && isStopped) return undefined;
+  return `it was not stopped for what its steps hold, ${but}`;
 }
 
 async function main(): Promise<number> {
@@ -50,8 +86,9 @@ async function main(): Promise<number> {
   const limits: Limits = { ...RUN_LIMITS, memory: MEMORY };
   let red = 0;
   // One after another: each takes every thread there is.
-  for (const [program, side] of RUNS) {
-    const why = wrong(await capture([spec, ...SIDES[side], `${PROGRAMS}/${program}.slg`], limits), side);
+  for (const [program, law, side] of RUNS) {
+    const asks = [spec, ...SIDES[side], `${PROGRAMS}/${program}.slg`, ...(side === "prover" ? [law] : [])];
+    const why = wrong(await capture(asks, limits), `${program}.${law}`, side);
     if (why !== undefined) red++;
     console.log(`${why === undefined ? "ok  " : "RED "} ${program}, ${side}${why === undefined ? "" : `: ${why}`}`);
   }

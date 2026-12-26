@@ -47,7 +47,8 @@ fn first_of(p: &Program, s: &StateDecl) -> Option<String> {
         Ty::Text => "\"\"".into(),
         Ty::Range(r) if r.base == Ty::Int => {
             let (lo, hi) = r.whole().ok()?;
-            0.clamp(lo, hi.max(lo)).to_string()
+            let last = if r.inclusive { hi } else { hi.checked_sub(1)? };
+            (lo <= last).then(|| 0.clamp(lo, last).to_string())?
         }
         Ty::Named(t, _) if p.ty(*t).info.module == s.info.module => match &p.ty(*t).def {
             TypeDef::Sum(variants) => variants.iter().find(|v| v.fields.is_empty())?.name.to_string(),

@@ -2,10 +2,12 @@
 //! next try because this one was here.
 
 use super::super::last::Last;
+use super::entry::{self, Given, StandsBy, Stored, Stores};
 use super::*;
+use std::rc::Rc;
 
 /// A place that is written: of which fields of which state.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Write {
     state: StateId,
     fields: Vec<Name>,
@@ -17,8 +19,8 @@ pub(super) struct Write {
     is_one_more: bool,
     /// It says alone that there may be an entry behind it where there was none.
     is_new: bool,
-    /// What is written is this parameter of the rule, as it was given: its number.
-    is_param: Option<usize>,
+    /// What is written is a record that the rule was given.
+    given: Option<Given>,
 }
 
 /// A step of the task, a call or a start, and what it writes with all that it causes.
@@ -62,60 +64,109 @@ impl Write {
     }
 }
 
-/// What `r` writes when it is given `args`. A record that is what stood there but for some fields writes those.
-pub(super) fn given(p: &Program, r: RuleId, args: &[Val]) -> Vec<Write> {
-    let mut out = Vec::new();
-    for w in of(p, r) {
-        let arg = w.is_param.and_then(|i| args.get(i)).filter(|x| w.fields.is_empty() && x.is_of(w.state));
-        match arg.and_then(|x| x.changed.as_ref()) {
-            Some(changed) => out.extend(changed.iter().map(|name| Write { fields: vec![*name], ..w.clone() })),
-            None => out.push(w),
+/// What each rule writes and causes, read once for all tasks.
+pub(in super::super) struct Causes {
+    /// Of each rule by its id: what its own body writes, and the rules that it calls, starts, or causes by an event.
+    each: Vec<(Vec<Write>, Vec<RuleId>)>,
+    /// With all that is caused, of those that somebody has asked about.
+    all: RefCell<BTreeMap<RuleId, Rc<[Write]>>>,
+    pub(super) stands_by: StandsBy,
+}
+
+impl Causes {
+    pub(in super::super) fn new(p: &Program) -> Causes {
+        let stands_by = entry::stands_by(p);
+        let each = p.rules.iter().map(|d| (written_by(p, d, &stands_by), caused_by(p, d))).collect();
+        Causes { each, all: RefCell::default(), stands_by }
+    }
+
+    /// The places that `task` writes with the rules that it causes: those it calls or starts, by whatever they call, start or
+    /// emit.
+    pub(super) fn of(&self, task: RuleId) -> Rc<[Write]> {
+        if let Some(known) = self.all.borrow().get(&task) {
+            return known.clone();
         }
+        let mut seen = vec![false; self.each.len()];
+        let (mut out, mut held, mut todo) = (Vec::new(), BTreeSet::new(), vec![task]);
+        seen[task.index()] = true;
+        while let Some(r) = todo.pop() {
+            let (writes, next) = &self.each[r.index()];
+            for w in writes {
+                // Only of what `task` itself is given somebody knows what it is.
+                let given = w.given.clone().filter(|_| r == task);
+                let w = Write { given, ..w.clone() };
+                if held.insert(w.clone()) {
+                    out.push(w);
+                }
+            }
+            todo.extend(next.iter().filter(|r| !std::mem::replace(&mut seen[r.index()], true)));
+        }
+        let out: Rc<[Write]> = out.into();
+        self.all.borrow_mut().insert(task, out.clone());
+        out
+    }
+
+    /// What `r` writes when it is given `vals`. A record that goes back to where it was read writes the fields that are other
+    /// ones in it.
+    pub(super) fn given(&self, r: RuleId, vals: &[Val]) -> Vec<Write> {
+        let mut out = Vec::new();
+        for w in self.of(r).iter() {
+            match w.given.as_ref().and_then(|x| x.changes(w.state, vals, &self.stands_by)) {
+                Some(changed) => out.extend(changed.iter().map(|name| Write { fields: vec![*name], ..w.clone() })),
+                None => out.push(w.clone()),
+            }
+        }
+        out
+    }
+}
+
+/// What a rule causes by itself.
+fn caused_by(p: &Program, d: &RuleDecl) -> Vec<RuleId> {
+    let mut out: Vec<RuleId> = d.retry.iter().filter_map(|x| x.exhausted.as_ref()).map(|x| x.rule).collect();
+    if let Some(body) = d.body.expr() {
+        walk_expr(p, body, &mut |x| match &x.kind {
+            ExprKind::Call { callee: Callee::Rule(r), .. } | ExprKind::Start { task: r, .. } => out.push(*r),
+            ExprKind::Emit { event, .. } => out.extend(p.event(*event).listeners.iter().map(|x| x.rule)),
+            _ => {}
+        });
     }
     out
 }
 
-/// The places that `task` writes with the rules that it causes: those it calls or starts, by whatever they call, start or
-/// emit.
-pub(super) fn of(p: &Program, task: RuleId) -> Vec<Write> {
-    let params = &p.rule(task).params;
-    let (mut out, mut seen, mut todo) = (Vec::new(), BTreeSet::from([task]), vec![task]);
-    while let Some(r) = todo.pop() {
-        let d = p.rule(r);
-        let mut next: Vec<RuleId> = d.retry.iter().filter_map(|x| x.exhausted.as_ref()).map(|x| x.rule).collect();
-        if let Some(body) = d.body.expr() {
-            walk_expr(p, body, &mut |x| match &x.kind {
-                ExprKind::Call { callee: Callee::Rule(r), .. } | ExprKind::Start { task: r, .. } => next.push(*r),
-                ExprKind::Emit { event, .. } => next.extend(p.event(*event).listeners.iter().map(|x| x.rule)),
-                ExprKind::Borrow { mutable: true, place } => out.extend(write(place, true)),
-                _ => {}
-            });
-            walk_stmts_in_expr(p, body, &mut |s| match &s.kind {
-                StmtKind::Assign { place, value } => match (&value.kind, put(place)) {
-                    // `orders[n] = orders[n].with(status: Paid)`; `(orders.get(n) else NEW).with(..)` may put it there.
-                    (ExprKind::With { fields, recv }, Some(x)) => {
-                        let of = |name: &Name| [&x.fields[..], &[*name]].concat();
-                        out.extend(fields.iter().map(|(name, _)| Write { fields: of(name), ..x.clone() }));
-                        if !stands_there(p, body, recv) {
-                            out.push(Write { is_new: true, ..x });
-                        }
-                    }
-                    (ExprKind::Local(name), Some(x)) if r == task => {
-                        out.push(Write { is_param: params.iter().position(|x| x.name == *name), ..x });
-                    }
-                    (_, x) => out.extend(x),
-                },
-                // `m.insert(k, v)` is an entry, and `s.insert(v)` one more.
-                StmtKind::Mutate { place, op, args } => {
-                    let is_one_more = *op == MutOp::Insert && args.len() == 1;
-                    out.extend(write(place, args.len() > 1).map(|x| Write { is_one_more, ..x }));
-                }
-                StmtKind::MemberCall { place, .. } => out.extend(write(place, true)),
-                _ => {}
-            });
+/// What the body of a rule writes itself.
+fn written_by(p: &Program, d: &RuleDecl, by: &StandsBy) -> Vec<Write> {
+    let mut out = Vec::new();
+    let Some(body) = d.body.expr() else { return out };
+    let stores = Stores { p, params: &d.params, body, by };
+    walk_expr(p, body, &mut |x| {
+        if let ExprKind::Borrow { mutable: true, place } = &x.kind {
+            out.extend(write(place, true));
         }
-        todo.extend(next.into_iter().filter(|r| seen.insert(*r)));
-    }
+    });
+    walk_stmts_in_expr(p, body, &mut |s| match &s.kind {
+        StmtKind::Assign { place, value } => {
+            let Some(x) = put(place) else { return };
+            match stores.stored(place, value) {
+                // `orders[n] = orders[n].with(status: Paid)`; `(orders.get(n) else NEW).with(..)` may put it there.
+                Stored::There { changed, is_sure } => {
+                    let of = |name: &Name| [&x.fields[..], &[*name]].concat();
+                    out.extend(changed.iter().map(|name| Write { fields: of(name), ..x.clone() }));
+                    if !is_sure {
+                        out.push(Write { is_new: true, ..x });
+                    }
+                }
+                Stored::Given(given) => out.push(Write { given: Some(given), ..x }),
+                Stored::Another => out.push(x),
+            }
+        }
+        // `m.insert(k, v)` is an entry, and `s.insert(v)` one more.
+        StmtKind::Mutate { place, op, args } => {
+            let is_one_more = *op == MutOp::Insert && args.len() == 1;
+            out.extend(write(place, args.len() > 1).map(|x| Write { is_one_more, ..x }));
+        }
+        StmtKind::MemberCall { place, .. } => out.extend(write(place, true)),
+        _ => {}
+    });
     out
 }
 
@@ -245,16 +296,6 @@ fn write(place: &Place, is_entry: bool) -> Option<Write> {
         is_put: false,
         is_one_more: false,
         is_new: false,
-        is_param: None,
+        given: None,
     })
-}
-
-/// Whether `e`, in `body`, is what stands at a place, which fails where there is nothing: itself, or by a `let`.
-fn stands_there(p: &Program, body: &Expr, e: &Expr) -> bool {
-    let ExprKind::Local(of) = &e.kind else { return matches!(e.kind, ExprKind::Index { .. } | ExprKind::Prop { .. }) };
-    let mut found = false;
-    walk_stmts_in_expr(p, body, &mut |s| {
-        found |= matches!(&s.kind, StmtKind::Let { name, value, .. } if name == of && stands_there(p, body, value));
-    });
-    found
 }

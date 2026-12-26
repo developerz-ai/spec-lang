@@ -52,7 +52,6 @@ runs:
         path: |
           ~/.cargo/registry
           src/target
-          !src/target/tmp
         key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ steps.key.outputs.prefix }}
     - if: inputs.target != ''

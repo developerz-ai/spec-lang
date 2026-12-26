@@ -6,6 +6,7 @@ use crate::rows::{args, in_a_test, params_of, row, set};
 use spec_lang_engine::Value;
 use spec_lang_engine::display::{is_named, is_said, show};
 use spec_lang_ir::*;
+use spec_lang_syntax::lexer::are_one;
 use std::collections::BTreeSet;
 
 /// `refund(1, today: 31)`.
@@ -85,11 +86,8 @@ pub(super) fn of<'a>(
     let (mut out, mut own) = (Vec::new(), Vec::new());
     for (world, now, rows) in &worlds {
         if let (DeclRef::Fn(f), true) = (d, world.is_empty()) {
-            let is_there = |r: &&String| {
-                let plain = |text: &str| text.split_whitespace().collect::<String>();
-                !p.func(f).cases.iter().any(|c| plain(p.snippet(c.span)) == plain(r))
-            };
-            let new: Vec<String> = rows.iter().filter(is_there).cloned().collect();
+            let is_new = |r: &&String| !p.func(f).cases.iter().any(|c| are_one(p.snippet(c.span), r));
+            let new: Vec<String> = rows.iter().filter(is_new).cloned().collect();
             if !new.is_empty() {
                 out.push(note(&new));
                 own = new;

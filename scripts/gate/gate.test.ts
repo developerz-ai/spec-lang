@@ -139,6 +139,21 @@ describe("a leg's inputs", () => {
     for (const l of judges) expect([l.name, files.filter((f) => !matching(reads(l), [f]).length)]).toEqual([l.name, []]);
   });
 
+  it("a leg reads each file of scripts/ that its commands source or run by its path", () => {
+    const files = new Set(treeFiles());
+    const inText = (text: string) => (text.match(/scripts\/[\w./-]+\.(?:sh|ts)\b/g) ?? []).filter((f) => files.has(f));
+    // A script of the shell says itself what it sources, by its path from here or from its own folder.
+    const sourced = (f: string) =>
+      (f.endsWith(".sh") ? readFileSync(join(ROOT, f), "utf8").split("\n") : []).filter((l) => /^\s*(source|\.) /.test(l)).flatMap(inText);
+    const named = (l: Leg) => new Set(l.run.flatMap(inText).flatMap((f) => [f, ...sourced(f)]));
+    const lacks = LEGS.flatMap((l) => {
+      const read = new Set([...matching(l.inputs, [...files]), ...matching(COMMON_INPUTS, [...files])]);
+      return [...named(l)].filter((f) => !read.has(f)).map((f) => `${l.name} does not name ${f}`);
+    });
+    expect(lacks).toEqual([]);
+    expect(LEGS.filter((l) => named(l).has("scripts/lib/asked.sh")).length).toBeGreaterThan(2);
+  });
+
   it("every glob of every leg names something", () => {
     const files = treeFiles();
     const mayBeEmpty = (g: string) => g.startsWith("!pocs/"); // not every proof of concept has docs/ or out/
@@ -423,6 +438,24 @@ describe("what cargo built in an earlier run", () => {
     expect(withoutTests(root)).toBe(1);
     expect(readdirSync(join(root, "src/target/debug/build/spec-lang-x")).sort()).toEqual(["2", "3"]);
     rmSync(join(root, "src/target"), { recursive: true });
+  });
+
+  it("has nothing in it that a test of an earlier run wrote, neither when it is kept nor when it is taken up", () => {
+    const written = "src/target/tmp/printed/clippy.toml";
+    for (const step of [keep, reuse]) {
+      write(written, "enum-variant-size-threshold = 9000");
+      write("src/target/debug/x", "");
+      step(new Tree([], root), root);
+      expect([existsSync(join(root, written)), existsSync(join(root, "src/target/debug/x"))]).toEqual([false, true]);
+    }
+    rmSync(join(root, "src/target"), { recursive: true });
+  });
+
+  it("names no folder of the cache that it leaves out: that does nothing where the one above it is taken", () => {
+    for (const file of matching([".github/**/*.yml"], treeFiles())) {
+      const left = readFileSync(join(ROOT, file), "utf8").match(/^ *!\S+$/gm) ?? [];
+      expect([file, left]).toEqual([file, []]);
+    }
   });
 
   it("stays good for the files with the same content, and for the folders with the same files", () => {

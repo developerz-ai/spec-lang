@@ -1,6 +1,6 @@
 // The builds and tests that somebody has started in a folder: with other files under it, cargo makes a program of both.
 import { readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { commandOf } from "../lib/lock.ts";
 
 type Process = { pid: number; parent: number; args: string[] };
@@ -24,9 +24,14 @@ function isEditors(process: Process): boolean {
   return false;
 }
 
-function isIn(folder: string, pid: number): boolean {
+/** The folder that a cargo builds: that of the manifest it is given, else the one it stands in. */
+function isIn(folder: string, { pid, args }: Process): boolean {
   try {
-    return `${readlinkSync(`/proc/${pid}/cwd`)}/`.startsWith(`${folder}/`);
+    const cwd = readlinkSync(`/proc/${pid}/cwd`);
+    const at = args.findIndex((a) => /^--manifest-path(=|$)/.test(a));
+    const manifest = args[at]?.includes("=") ? args[at]?.slice("--manifest-path=".length) : args[at + 1];
+    const built = at < 0 || !manifest ? cwd : realpathSync(dirname(resolve(cwd, manifest)));
+    return `${built}/`.startsWith(`${folder}/`);
   } catch {
     return false;
   }
@@ -41,7 +46,7 @@ export function builds(folder: string): string[] {
     return [];
   }
   const at = realpathSync(folder);
-  const cargos = all.flatMap((pid) => read(Number(pid)) ?? []).filter((p) => isCargo(p) && isIn(at, p.pid) && !isEditors(p));
+  const cargos = all.flatMap((pid) => read(Number(pid)) ?? []).filter((p) => isCargo(p) && isIn(at, p) && !isEditors(p));
   // `cargo nextest` starts another cargo: the first of them is what somebody typed.
   return cargos.filter((p) => !cargos.some((other) => other.pid === p.parent)).map((p) => `\`${commandOf(p.pid)}\` (process ${p.pid})`);
 }

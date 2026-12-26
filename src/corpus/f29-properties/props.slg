@@ -44,7 +44,8 @@ test ints_obey_arithmetic(a: Int, b: Int) = {
 }
 
 test bools_are_two(b: Bool) = {
-  assert either(b, other: not b) and not both(b, other: not b);
+  assert either(b, other: not b);
+  assert not both(b, other: not b);
   assert (b == true) != (b == false);
 }
 

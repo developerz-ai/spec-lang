@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { LANGUAGES } from "./faults.ts";
+import { areLanguages, LANGUAGES, named } from "./faults.ts";
 import { edited, missed } from "./run.ts";
 
 test("a fault without its place, or with several, is not planted", () => {
@@ -25,4 +25,15 @@ test("every language is asked for a wrong rule, a check taken out and an app tha
     expect([lang, names.some((n) => /^a (test|law) is taken out$/.test(n))]).toEqual([lang, true]);
     expect([lang, faults.some((f) => f.of === "program")]).toEqual([lang, true]);
   }
+});
+
+test("a language is named once, and is one of the table", () => {
+  expect(areLanguages(["ts", "cpp"])).toBe(true);
+  for (const wrong of [[], ["ts", "ts"], ["ts", "cobol"], ["toString"]]) expect([wrong, areLanguages(wrong)]).toEqual([wrong, false]);
+});
+
+test("words choose the faults that have them in the name", () => {
+  expect(named("ruby", "")).toEqual(LANGUAGES.ruby?.faults ?? []);
+  expect(named("ruby", "counts by two").map((f) => f.name)).toEqual(["a rule counts by two"]);
+  expect(named("ruby", "no such words")).toEqual([]);
 });

@@ -283,7 +283,7 @@ impl<'l> Encoder<'l> {
             if not != Terms::FALSE && holds != Terms::FALSE {
                 self.goes_on(fl, holds)?;
                 if let Some(way) = self.ways.last_mut() {
-                    way.asks = true;
+                    (way.asks, way.needs) = (true, Some(g.cond.span));
                 }
             }
             let mut other = self.enter(fl, not)?;

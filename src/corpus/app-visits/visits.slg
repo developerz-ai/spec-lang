@@ -75,7 +75,7 @@ pub rule count(at: Set[Url] = Set()) = {
 /// Two of them are the same but for their capitals.
 type Guest = Ana | ANA | Bo | Cy | Dee | Eve | Fay;
 type Host = Guest where self != ANA and self != Bo;
-type Room = Small | Large;
+type Room = Small | Large | Élan;
 
 @why("no app names it, so nobody calls it from a shell")
 @on(cli("welcome"))

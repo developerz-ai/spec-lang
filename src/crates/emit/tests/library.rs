@@ -9,6 +9,8 @@ use spec_lang_emit::gate;
 use spec_lang_emit::library::{Forgets, Manual, Runtimes};
 use spec_lang_emit::model::{AppModel, Journal, Needs, Waits};
 use spec_lang_emit::project::location;
+use spec_lang_emit::stand_ins;
+use std::fs;
 use support::{Program, SHELL, directory, program};
 
 /// A library with an app shape, which needs something to draw on.
@@ -396,4 +398,28 @@ fn an_executable_is_a_plain_file_name_and_its_variables_can_be_set_in_a_shell() 
     for name in ["../up", "..", ".a", "-rf", "", "a b", "é"] {
         assert!(named(&format!("@bin(\"{name}\")\n")).is_err(), "{name:?}");
     }
+}
+
+/// What a build takes of a runtime beside its files: what `runtime.conf` says, and what may be run.
+#[cfg(unix)]
+#[test]
+fn a_library_of_ones_own_differs_by_its_configuration_and_by_what_can_be_run() {
+    use std::os::unix::fs::PermissionsExt;
+    let libs = directory("stand_ins", &[("shell/vocab.slg", SHELL)]);
+    let own = libs.join("cli");
+    support::copy(&support::libs().join("cli"), &own);
+    let p = program(libs, &[("m", "use cli;\n@on(cli(\"go\"))\nrule go() = { }\napp A(rules: [go]);")]);
+    let named = || stand_ins(&p.lir, "rust").into_iter().map(|s| s.name).collect::<Vec<_>>();
+    assert!(named().is_empty(), "a copy is none");
+
+    let conf = own.join("real/rust/runtime.conf");
+    let text = fs::read_to_string(&conf).unwrap();
+    fs::write(&conf, format!("{text}# another\n")).unwrap();
+    assert_eq!(named(), ["cli"]);
+    fs::write(&conf, text).unwrap();
+    assert!(named().is_empty());
+
+    let file = own.join("real/rust/mod.rs");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(named(), ["cli"]);
 }

@@ -22,15 +22,25 @@ const COMMON = {
 export const NAME = "@developerz.ai/spec-lang";
 export const nameOf = ({ os, cpu }: Platform): string => `${NAME}-${os}-${cpu[0]}`;
 
-/** Writes one package below `out`, and packs it there as npm would. */
-async function pack(out: string, manifest: { name: string }, files: (dir: string) => void | Promise<void>): Promise<void> {
+/** Which of these files a package does not have in it. */
+export async function lacks(tgz: string, needs: string[]): Promise<string[]> {
+  const holds = (await Bun.$`tar -tzf ${tgz}`.quiet().text()).split("\n");
+  return needs.filter((file) => !holds.includes(`package/${file}`));
+}
+
+type Manifest = { name: string; files: string[] };
+
+/** Writes one package below `out`, and packs it there as npm would: with its licence and all that it names, or not at all. */
+async function pack(out: string, manifest: Manifest, files: (dir: string) => void | Promise<void>): Promise<void> {
   const dir = join(out, "unpacked", manifest.name.replaceAll("/", "-").replace("@", ""));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   copyFileSync(join(ROOT, "LICENSE"), join(dir, "LICENSE"));
   await files(dir);
-  await Bun.$`bun pm pack --quiet --destination ${out}`.cwd(dir).quiet();
+  const packed = (await Bun.$`bun pm pack --quiet --destination ${out}`.cwd(dir).quiet().text()).trim();
+  const missing = await lacks(packed, ["LICENSE", ...manifest.files]);
+  if (missing.length > 0) throw new Error(`${packed} has no ${missing.join(", no ")} in it`);
 }
 
 export async function packages(release: string, out: string): Promise<void> {

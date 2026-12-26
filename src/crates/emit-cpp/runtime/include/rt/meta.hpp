@@ -39,6 +39,10 @@ struct Field {
 struct Variant {
   std::string name;
   std::vector<Field> fields;
+  // The name in lower case where it is more than ASCII: the printer has the table of the other letters.
+  std::string low = {};
+
+  std::string lowered() const;
 };
 
 // The data of an error: by the names of a record's fields, or by places.
@@ -65,6 +69,8 @@ struct Journal {
 struct Type {
   Kind kind = Kind::Unit;
   std::string name = {};
+  // As of a variant.
+  std::string low = {};
   // As whoever has to send a value of it reads it, its names taken apart: `Text[1..=20]`.
   std::string wanted = {};
   // Option, List, Set: the item; Map: key and value; Tuple: each item.
@@ -82,6 +88,7 @@ struct Type {
 
   // The name a message uses: the declared one, or the shape's.
   std::string shown() const;
+  std::string lowered() const;
 };
 
 struct NoteArg;

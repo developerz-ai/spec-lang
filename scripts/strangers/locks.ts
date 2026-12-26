@@ -5,10 +5,17 @@ import { join } from "node:path";
 import { BUILD_LIMITS, capture } from "../corpus/process.ts";
 import type { Judge } from "./judge.ts";
 
-/** By language: its lock, a line that it cannot do without, and what is run. Ruby is printed without a lock, C++ has no packages. */
-const LOCKS: Readonly<Record<string, { file: string; line: string; script: string }>> = {
-  rust: { file: "Cargo.lock", line: ' "zeroize",\n', script: "bin/build" },
-  ts: { file: "bun.lock", line: '    "undici-types": [', script: "bin/check" },
+/**
+ * By language: its lock, the same as it was before the project asked for what it asks for now, and what is run. Such a lock is
+ * well formed: whoever does not hold to it writes it anew and says nothing. Ruby is printed without a lock, C++ has no packages.
+ */
+const LOCKS: Readonly<Record<string, { file: string; older: (lock: string) => string; script: string }>> = {
+  rust: { file: "Cargo.lock", older: (lock) => lock.replace(' "zeroize",\n', ""), script: "bin/build" },
+  ts: {
+    file: "bun.lock",
+    older: (lock) => lock.replace(/"typescript": "[^"]+"/, '"typescript": "5.0.2"').replace(/"typescript@[^"]+"/, '"typescript@5.0.2"'),
+    script: "bin/check",
+  },
 };
 
 export async function locked(project: string, target: string, is: Judge["is"]): Promise<void> {
@@ -16,14 +23,13 @@ export async function locked(project: string, target: string, is: Judge["is"]): 
   if (lock === undefined) return;
   const file = join(project, lock.file);
   const right = readFileSync(file, "utf8");
-  const [start, end] = [right.indexOf(lock.line), right.indexOf("\n", right.indexOf(lock.line)) + 1];
-  if (start < 0) throw new Error(`${file} has no line ${JSON.stringify(lock.line)}`);
-  const wrong = right.slice(0, start) + right.slice(end);
-  writeFileSync(file, wrong);
+  const older = lock.older(right);
+  if (older === right) throw new Error(`${file} has not what is to be older in it`);
+  writeFileSync(file, older);
   try {
     const { code } = await capture([join(project, lock.script)], BUILD_LIMITS);
-    is(`${lock.script} with a line less in ${lock.file}`, code === 0, false);
-    is(`${lock.file} is as it was`, readFileSync(file, "utf8") === wrong, true);
+    is(`${lock.script} with an older ${lock.file}`, code === 0, false);
+    is(`${lock.file} is as it was`, readFileSync(file, "utf8") === older, true);
   } finally {
     writeFileSync(file, right);
   }

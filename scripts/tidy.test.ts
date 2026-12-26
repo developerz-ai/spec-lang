@@ -1,9 +1,11 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PRINTERS } from "./gate/sources.ts";
 import { ROOT } from "./lib/files.ts";
-import { tidy, tidyTmp } from "./tidy.ts";
+import { lock } from "./lib/lock.ts";
+import { LANGUAGES, tidy, tidyTmp } from "./tidy.ts";
 
 const target = mkdtempSync(join(tmpdir(), "tidy-"));
 afterAll(() => rmSync(target, { recursive: true }));
@@ -232,7 +234,7 @@ describe("the tmp/ of a worktree", () => {
     return file;
   };
 
-  it("loses what judges printed and built and have not used since, a language at a time, and keeps what they know", () => {
+  it("loses what judges printed and built and have not used since, a language at a time, and keeps what they know", async () => {
     const old = [write("corpus/apps/cpp/app-a/build/a", 300), write("strangers/ruby/a.rb", 300)];
     const kept = [
       write("corpus/apps/rust/app-a/main.rs", 300), // of a build with the next
@@ -240,20 +242,36 @@ describe("the tmp/ of a worktree", () => {
       write("corpus/results/ts/a.jsonl", 9000),
       write("notes.md", 9000),
     ];
-    expect(tidyTmp(root, { dryRun: true })).toBeGreaterThanOrEqual(10_000);
+    expect(await tidyTmp(root, { dryRun: true })).toBeGreaterThanOrEqual(10_000);
     expect([...old, ...kept].filter((p) => !existsSync(p))).toEqual([]);
-    tidyTmp(root);
+    await tidyTmp(root);
     expect([old.filter((p) => existsSync(p)), kept.filter((p) => !existsSync(p))]).toEqual([[], []]);
   });
 
-  it("keeps the newest toolchain however old, and each that a run may have begun with", () => {
+  it("is left to a judge that is at work there, in its language, with the lock that says so", async () => {
+    const held = [write("corpus/projects/ts/a.ts", 300), write("strangers/apps/ts/a.ts", 300)];
+    const free = [write("corpus/projects/ruby/a.rb", 300)];
+    const judges = [await lock(join(root, "tmp/corpus/locks/ts"), () => {}), await lock(join(root, "tmp/strangers/locks/ruby"), () => {})];
+    const locks = ["corpus/locks/ts", "strangers/locks/ruby"].map((at) => join(root, "tmp", at));
+    for (const at of locks) utimesSync(at, new Date(0), new Date(0)); // it has been at work for long
+    await tidyTmp(root);
+    expect([...held, ...locks].filter((p) => !existsSync(p))).toEqual([]);
+    expect(free.filter((p) => existsSync(p))).toEqual([]);
+    expect(LANGUAGES).toEqual(Object.keys(PRINTERS));
+    for (const release of judges) release();
+    await tidyTmp(root);
+    expect(held.filter((p) => existsSync(p))).toEqual([]);
+    expect(readdirSync(join(root, "tmp/corpus/locks"))).toEqual([]);
+  });
+
+  it("keeps the newest toolchain however old, and each that a run may have begun with", async () => {
     const old = write("toolchain/a/spec-lang", 500);
     const kept = [write("toolchain/b/spec-lang", 200), write("toolchain/c/spec-lang", 100)];
-    tidyTmp(root, { minutes: 1 });
+    await tidyTmp(root, { minutes: 1 });
     expect([existsSync(old), ...kept.map((p) => existsSync(p))]).toEqual([false, true, true]);
     const alone = join(target, "alone");
     mkdirSync(join(alone, "tmp/toolchain/a"), { recursive: true });
-    expect(tidyTmp(alone)).toBe(0);
+    expect(await tidyTmp(alone)).toBe(0);
     expect(existsSync(join(alone, "tmp/toolchain/a"))).toBe(true);
   });
 });

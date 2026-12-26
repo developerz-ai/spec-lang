@@ -187,7 +187,9 @@ impl Finder<'_> {
         let others: Vec<Vec<&Stmt>> = q
             .own()
             .filter_map(|d| if let DeclRef::Test(t) = d { Some((d, q.test(t))) } else { None })
-            .filter(|(d, t)| itself == Some(*d) || t.params.is_empty() && t.given.is_empty() && t.cases.is_empty())
+            // One that starts from another world now asks nothing of the one that this began in, itself too.
+            .filter(|(_, t)| t.given.is_empty())
+            .filter(|(d, t)| itself == Some(*d) || t.params.is_empty() && t.cases.is_empty())
             .map(|(_, t)| t.body.stmts.iter().collect())
             .collect();
         (0..old.body.stmts.len()).all(|i| {

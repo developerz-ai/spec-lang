@@ -432,7 +432,7 @@ export const LEGS: Leg[] = [
     name: "workflows",
     area: "scripts",
     about: "the workflows and actions of .github/: their syntax and shell (actionlint), and what an attacker could do with them (zizmor)",
-    inputs: [".github/**"],
+    inputs: [".github/**", "scripts/lib/asked.sh"],
     tools: [],
     calls: ["uv", "shellcheck"],
     // What uv builds of the first leaves a lock behind in TMPDIR.
@@ -499,7 +499,7 @@ export const LEGS: Leg[] = [
     name: "rust-lint",
     area: "src",
     about: "rustfmt, clippy with warnings denied",
-    inputs: ["src/crates/**", "src/*.toml", "src/.cargo/**", "src/Cargo.lock", "rust-toolchain.toml"],
+    inputs: ["src/crates/**", "src/*.toml", "src/.cargo/**", "src/Cargo.lock", "rust-toolchain.toml", "scripts/lib/asked.sh"],
     tools: ["rust"],
     run: [
       "cd src && cargo fmt --all --check",
@@ -668,7 +668,7 @@ export const LEGS: Leg[] = [
     inputs: [
       "src/crates/{syntax,diag,cli}/src/**",
       "{libs,docs/learn,src/corpus,src/libs,play/examples,pocs/*/src,pocs/*/libs}/**/*.{slg,md}",
-      "scripts/lib/help.sh",
+      "scripts/lib/{asked,help}.sh",
     ],
     tools: ["compiler"],
     // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
@@ -812,7 +812,7 @@ export const LEGS: Leg[] = [
       "libs/cli/**",
       "README.md",
       "scripts/docs/try-it.sh",
-      "scripts/lib/help.sh",
+      "scripts/lib/{asked,help}.sh",
     ],
     tools: ["compiler"],
     run: ["scripts/docs/try-it.sh"],

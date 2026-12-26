@@ -15,16 +15,14 @@ use spec_lang_ir::{EngineOp, RuleId, RuleKind, StateId};
 use spec_lang_syntax::Span;
 use spec_lang_world::Rng;
 use spec_lang_world::kept::Kept;
-use std::collections::BTreeSet;
+use spec_lang_world::ring;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// How many of the commits of one call may lose a race.
 const CONFLICTS: u32 = 5;
 /// How much falls due in one advance of a trace: a second and a week in one program would be a law without an end.
 const FALLEN: u32 = 100;
-
-const NEXT: &str = "a timer is due next at one time, whenever before it is asked: count from the beginning of time and not \
-                    from `after`, as `every` does, `(after.div(d, floor) + 1) * d`";
 
 /// The fields of `Kernel.counters`, in order.
 const COMMITS: usize = 0;
@@ -102,6 +100,8 @@ pub(super) struct Around<'l> {
     pub(super) seeded: bool,
     /// The world is the end of another test's: its seed too.
     pub(super) goes_on: bool,
+    /// When each timer was found to be due next, by its number: nobody asks again until that is another time.
+    pub(super) rings: BTreeMap<u32, i128>,
 }
 
 /// Something that falls due: when, what, and the fields of its variant.
@@ -369,23 +369,32 @@ impl<'l> Machine<'l> {
                 if self.around.traced.as_ref().is_some_and(|traced| !traced.fires.contains(&timer.rule)) {
                     continue;
                 }
-                self.is_due_at(timer, *at)?;
+                self.is_due_at(*i, timer, *at)?;
             }
             out.push((*at, fall, args.clone()));
         }
         Ok(out)
     }
 
-    /// A moment before it is due it is still due then: a `fn` that counts from when it is asked would ring at another time
-    /// wherever it is asked again.
-    fn is_due_at(&mut self, timer: &'l Timer, at: i128) -> Halted<'l, ()> {
-        let Some((again, info)) = self.next_after(timer, at - 1)? else { return Ok(()) };
-        if again == at {
+    /// On the way there it is still due then: a `fn` that counts from when it is asked, or that leaves out a time, would ring
+    /// at another one wherever it is asked again.
+    fn is_due_at(&mut self, number: u32, timer: &'l Timer, at: i128) -> Halted<'l, ()> {
+        if timer.next.is_none() || self.around.rings.insert(number, at) == Some(at) {
             return Ok(());
         }
-        let [at, late, again] = [at, at - 1, again].map(|t| show(self.lir, &Value::Time(t)));
-        let what = format!("`{}` gave {at} as the next time, and {again} after {late}", info.name);
-        Err(Diag::error("E-CLAIM-NEXT", info.span, what).with_note(NEXT).into())
+        let is_own = timer.next.as_ref().is_some_and(|next| match &next.kind {
+            ExprKind::CallFn { func, .. } => !self.lir.is_of_a_library(&self.lir.func(*func).info),
+            _ => true,
+        });
+        for later in ring::again(self.now().min(at - 1), at, is_own) {
+            let Some((again, info)) = self.next_after(timer, later)?.filter(|(again, _)| *again != at) else {
+                continue;
+            };
+            let [at, late, again] = [at, later, again].map(|t| show(self.lir, &Value::Time(t)));
+            let what = format!("`{}` gave {at} as the next time, and {again} after {late}", info.name);
+            return Err(Diag::error("E-CLAIM-NEXT", info.span, what).with_note(ring::ONE_TIME).into());
+        }
+        Ok(())
     }
 
     /// A timer that has rung rings again later, or it would for ever.

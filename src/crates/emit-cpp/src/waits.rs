@@ -395,6 +395,13 @@ fn member(roles: &Roles<'_, '_>, name: &str, rules: &BTreeSet<RuleId>) -> String
     }
 }
 
+/// The name of a function beside what stands for the task `name`: another task may be called `foo_given`.
+fn beside(g: &Gen<'_>, name: &str, what: &str) -> String {
+    let is_free = |s: &String| !g.names.rule_numbers.contains(s);
+    let numbered = (2..).map(|n| format!("{name}_{what}{n}"));
+    std::iter::once(format!("{name}_{what}")).chain(numbered).find(is_free).unwrap_or_default()
+}
+
 /// Prints the function that gives the arguments of a run, which keeps a record of them; gives its name.
 fn given(g: &Gen<'_>, t: &TaskRuns, name: &str, out: &mut String) -> String {
     let lir = g.lir;
@@ -409,15 +416,16 @@ fn given(g: &Gen<'_>, t: &TaskRuns, name: &str, out: &mut String) -> String {
         .zip(&lir.rule(t.task).params)
         .map(|(i, _)| format!("rt::Dyn{{{}}}", g.field("of", *kept, None, i)))
         .collect();
+    let given = beside(g, name, "given");
     let _ = writeln!(
         out,
-        "// What a run of {} was given.\nrt::Task::Args {name}_given(const {}&{}) {{\nreturn {{{}}};\n}}\n",
+        "// What a run of {} was given.\nrt::Task::Args {given}(const {}&{}) {{\nreturn {{{}}};\n}}\n",
         info.qualified,
         g.ty(&LTy::Named(*kept)),
         if all.is_empty() { "" } else { " of" },
         all.join(", ")
     );
-    format!("{name}_given")
+    given
 }
 
 /// What `rt::TaskOf` is told of a task.
@@ -433,9 +441,10 @@ fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
         let plain = params(g, &mut fx, &rule.params, Some(&machine_param())).plain;
         let mut body = String::new();
         guards(&mut fx, &rule.guards, GuardKind::Access, &mut body);
-        let head = format!("// Who may call {} from outside.\nvoid {name}_access({plain})", rule.info.qualified);
+        let access = beside(g, name, "access");
+        let head = format!("// Who may call {} from outside.\nvoid {access}({plain})", rule.info.qualified);
         let _ = writeln!(out, "{}\n", fx.resolve(&format!("{head} {{\n{body}}}")));
-        parts.push(format!("{name}_access"));
+        parts.push(access);
     }
     // Null for each that it lacks, up to the last that it has.
     let more = [

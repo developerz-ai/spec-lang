@@ -56,6 +56,11 @@ rule whisper(n: Int) = {
   door.says("psst {n}");
 }
 
+// It changes no state of the program.
+rule tally(n: Int) = {
+  door.counts(n);
+}
+
 test one_came = {
   enter(1);
   assert door.lines == ["open", "hello 1"] and door.counted == [1] and door.marked == Set(1);
@@ -131,8 +136,26 @@ test what_a_test_took_away_stays_away = {
   assert door.counted == [2];
 }
 
-// False: the count is no record, for a test may change it, and the two counted differently.
-@given(one_came, one_is_uncounted)
+test one_is_counted = {
+  tally(1);
+}
+
+test one_is_counted_too = {
+  tally(1);
+}
+
+test two_are_counted = {
+  tally(1);
+  tally(2);
+}
+
+@given(one_is_counted, one_is_counted_too)
+test two_that_count_alike_agree = {
+  assert inside == Set() and door.counted == [1];
+}
+
+// False: the count is no record, for a test may change it, and the two counted differently. In all else they are alike.
+@given(one_is_counted, two_are_counted)
 test two_that_count_differ = {
-  assert inside == Set(1);
+  assert inside == Set();
 }

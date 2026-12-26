@@ -7,6 +7,11 @@ fn wide(s: Shape) -> Int = match s {
   Box(w, h) => w; //~ W-LINT-UNUSED-LOCAL
 }
 
+fn is_flat(s: Shape) -> Bool = match s {
+  Circle(r) | Square(r) => false; //~ W-LINT-UNUSED-LOCAL
+  Box(w, h) => w == 0 or h == 0;
+}
+
 fn is_round(s: Shape) -> Bool = s.is(Circle(r)); //~ W-LINT-UNUSED-LOCAL
 
 fn told(s: Shape) -> Text = {
@@ -21,6 +26,7 @@ fn high(s: Shape) -> Int = if s.is(Box(_, h)) and h > 3 then h else 0;
 test t = {
   assert wide(Box(1, h: 2)) == 1
     and is_round(Circle(1))
+    and is_flat(Box(1, h: 0))
     and told(Circle(2)) == "2"
     and high(Box(1, h: 4)) == 4;
 }

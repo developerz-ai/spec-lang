@@ -416,11 +416,9 @@ impl<'a, 'l> Trial<'a, 'l> {
                 continue;
             }
             let goes = goes(&mut model, &ways[w]);
-            self.ways[w].told |= goes.is_some();
             // Of a member the terms do not say it, and the evaluation of the law does.
-            let is_past =
-                ways[w].text().is_some_and(|at| self.past.get(&l).is_some_and(|past| past.contains(&place(at))));
-            self.ways[w].gone = goes == Some(true) || goes.is_none() && is_past;
+            let had_a_value = |at| self.past.get(&l).is_some_and(|past| past.contains(&place(at)));
+            self.ways[w].note(&ways[w], goes, true, had_a_value);
             if goes == Some(true) && self.ways[w].never {
                 wrong.push(format!("`{}` goes where the terms say that no run does", lir.law(l).info.name));
             }

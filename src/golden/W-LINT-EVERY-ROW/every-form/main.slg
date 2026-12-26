@@ -226,6 +226,131 @@ pub rule for_another(no: Int) -> Order = orders[no]; //~ W-LINT-EVERY-ROW
 @uses(orders.read)
 pub rule price_of(by: Id[User], no: Int) -> Int = orders[no].price; //~ W-LINT-EVERY-ROW
 
+// Told: the row that was asked about is another one.
+
+@why("one is asked about, the other goes out")
+@access(orders[no_a].owner == by)
+@uses(orders.read)
+pub rule second_of_two(by: Id[User], no_a: Int, no_b: Int) -> Order = orders[no_b]; //~ W-LINT-EVERY-ROW
+
+@why("one is written, the other goes out")
+@access(by in users)
+@uses(orders[no_a].write)
+pub rule closed_and_told(by: Id[User], no_a: Int, no_b: Int) -> Order = {
+  orders[no_a].open = false;
+  return orders[no_b]; //~ W-LINT-EVERY-ROW
+}
+
+@why("another rule has asked about one")
+@access(by in users)
+@uses(orders[no_a].write, out.write)
+pub rule closed_elsewhere(by: Id[User], no_a: Int, no_b: Int) -> Text = {
+  closed(by, no: no_a);
+  return orders[no_b].what; //~ W-LINT-EVERY-ROW
+}
+
+@why("a subject has asked about one")
+@access(owns(by, no_a))
+@uses(orders.read)
+pub rule owns_the_first(by: Id[User], no_a: Int, no_b: Int) -> Text = text_by(no_b);
+
+fn text_by(no: Int) -> Text = orders[no].what; //~ W-LINT-EVERY-ROW
+
+@why("a guard has asked about one")
+@access(by in users)
+@on(cli("second-line"))
+@guard(orders[no_a].owner == by else NotYours)
+rule second_line(by: Id[User], no_a: Int, no_b: Int) = {
+  out.line(orders[no_b].what); //~ W-LINT-EVERY-ROW
+}
+
+@why("the name is of another by then")
+@access(by in users)
+@uses(orders.read)
+pub rule by_a_var(by: Id[User], no_a: Int, no_b: Int) -> Order = {
+  var no = no_a;
+  if orders[no].owner != by { fail NotFound; }
+  no = no_b;
+  return orders[no]; //~ W-LINT-EVERY-ROW
+}
+
+@why("the name is perhaps of another by then")
+@access(by in users)
+@uses(orders.read)
+pub rule by_a_var_again(by: Id[User], no_a: Int, no_b: Int, third: Int) -> Order = {
+  var no = no_a;
+  if no_b > no_a { no = no_b; }
+  if orders[no].owner != by { fail NotFound; }
+  if third > no_a { no = third; }
+  return orders[no]; //~ W-LINT-EVERY-ROW
+}
+
+@why("the one beside it")
+@access(orders[no].owner == by)
+@uses(orders.read)
+pub rule the_next(by: Id[User], no: Int) -> Order = orders[no + 1]; //~ W-LINT-EVERY-ROW
+
+@why("and each before it")
+@access(orders[no].owner == by)
+@uses(orders.read)
+pub rule and_those_before(by: Id[User], no: Int) -> List[Text] = chain(no);
+
+fn chain(no: Int) -> List[Text] = if no <= 0 then [] else [orders[no].what] + chain(no - 1); //~ W-LINT-EVERY-ROW
+
+// Told: what was asked sends nobody away.
+
+@why("every arm goes on")
+@access(by in users)
+@uses(orders.read, passed.write, roles.read)
+pub rule after_a_match(by: Id[User]) -> List[Order] = {
+  match roles[by] {
+    Staff => { passed = passed + 1; }
+    Shopper => { passed = passed + 2; }
+  }
+  return orders.values; //~ W-LINT-EVERY-ROW
+}
+
+@why("both sides of an `if` go on")
+@access(by in users)
+@uses(orders.read, passed.write, roles.read)
+pub rule after_an_if(by: Id[User]) -> List[Order] = {
+  if roles[by] == Shopper { passed = passed + 1; }
+  return orders.values; //~ W-LINT-EVERY-ROW
+}
+
+@why("whoever leaves has them too")
+@access(by in users)
+@uses(orders.read, roles.read)
+pub rule all_the_sooner(by: Id[User]) -> List[Order] = {
+  if roles[by] == Shopper { return orders.values; }
+  return orders.values; //~ W-LINT-EVERY-ROW
+}
+
+@why("the same in each arm")
+@access(by in users)
+@uses(orders.read, roles.read)
+pub rule all_in_each_arm(by: Id[User]) -> List[Order] = match roles[by] {
+  Staff => orders.values; //~ W-LINT-EVERY-ROW
+  Shopper => orders.values; //~ W-LINT-EVERY-ROW
+}
+
+@why("written only where it is to be closed")
+@access(by in users)
+@uses(orders[no].write)
+pub rule perhaps_closed(by: Id[User], no: Int, close: Bool) -> Order = {
+  if close { orders[no].open = false; }
+  return orders[no]; //~ W-LINT-EVERY-ROW
+}
+
+@why("over before anybody is asked")
+@access(by in users)
+@on(cli("told-too-soon"))
+rule told_too_soon(by: Id[User], no: Int, quick: Bool) = {
+  out.line(orders[no].what); //~ W-LINT-EVERY-ROW
+  if quick { return; }
+  orders[no].open = false;
+}
+
 // Not told.
 
 @why("each order has a row")
@@ -558,4 +683,88 @@ rule heard(no: Int) = {
 @given(users -> Map(Id(1) -> User()))
 test an_order_has_the_next_number = {
   place(Id(1), what: "tea") -> 1;
+}
+
+// Not told: what was asked is asked of the row that goes out.
+
+@why("the same key by another name")
+@access(by in users)
+@uses(orders.read)
+pub rule by_another_name(by: Id[User], no: Int) -> Order = {
+  let same = no;
+  if orders[same].owner != by { fail NotFound; }
+  return orders[no];
+}
+
+@why("a key that is worked out twice")
+@access(orders[page * 10].owner == by)
+@uses(orders.read)
+pub rule first_of_a_page(by: Id[User], page: Int) -> Order = orders[page * 10];
+
+@why("whichever of the two it is")
+@access(by in users)
+@uses(orders.read)
+pub rule whichever(by: Id[User], no_a: Int, no_b: Int) -> Order = {
+  var no = no_a;
+  if no_b > no_a { no = no_b; }
+  if orders[no].owner != by { fail NotFound; }
+  return orders[no];
+}
+
+@why("each of many is asked about")
+@access(nos.all(orders[it].owner == by))
+@uses(orders.read)
+pub rule many(by: Id[User], nos: List[Int]) -> List[Order] = nos.map(orders[it]);
+
+@why("each of many, in a loop")
+@access(by in users)
+@uses(orders.read)
+pub rule many_in_a_loop(by: Id[User], nos: List[Int]) -> List[Text] = {
+  for no in nos {
+    if orders[no].owner != by { fail NotFound; }
+  }
+  return nos.map(orders[it].what);
+}
+
+@why("those of many that are theirs")
+@access(by in users)
+@uses(orders.read)
+pub rule theirs_of_many(by: Id[User], nos: List[Int]) -> List[Order] =
+  nos.filter(orders[it].owner == by).map(orders[it]);
+
+@why("written on every way")
+@access(by in users)
+@uses(orders[no].write)
+pub rule opened_or_closed(by: Id[User], no: Int, open: Bool) -> Order = {
+  if open { orders[no].open = true; } else { orders[no].open = false; }
+  return orders[no];
+}
+
+@why("told and closed, each of them")
+@access(by in users)
+@on(cli("close-two"))
+rule close_two(by: Id[User], no_a: Int, no_b: Int) = {
+  for no in [no_a, no_b] {
+    out.line(orders[no].what);
+    orders[no].open = false;
+  }
+}
+
+@why("an arm sends the others away")
+@access(by in users)
+@uses(orders.read, passed.write, roles.read)
+pub rule staff_goes_on(by: Id[User]) -> List[Order] = {
+  match roles[by] {
+    Staff => { passed = passed + 1; }
+    Shopper => { fail NotFound; }
+  }
+  return orders.values;
+}
+
+@why("the others leave with less")
+@access(by in users)
+@uses(orders.read, roles.read)
+pub rule less_for_others(by: Id[User]) -> List[Order] = {
+  if roles[by] == Shopper { return []; }
+  return orders.values;
 }

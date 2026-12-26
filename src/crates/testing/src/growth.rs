@@ -18,7 +18,9 @@ pub(crate) fn grown(v: &Value, times: u32) -> Value {
     let times = times.min(FAR.ilog2());
     let all = |of: &[Value]| of.iter().map(|x| grown(x, times)).collect();
     match v {
-        Value::Int(n) => Value::Int(n.checked_mul(1 << times).filter(|n| n.abs() <= FAR).unwrap_or(*n)),
+        Value::Int(n) => {
+            Value::Int(n.checked_mul(1 << times).filter(|n| n.unsigned_abs() <= FAR.unsigned_abs()).unwrap_or(*n))
+        }
         Value::Text(t) => {
             let has = t.chars().count();
             let many = (has << times).min(CHARS).max(has);

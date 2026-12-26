@@ -200,19 +200,21 @@ test it_closes_once = {
 
 ## `E-CLAIM`
 
-> runtime refusal with a typed error, checked before the body
+> a range is also a type
 
 ```slg
 state stamps: 0..=10 = 9;
 
-@guard(stamps < 10 else Full)
+// Every write lies within the type, so a full card stays full. Where the caller should hear of it, a guard before the
+// body refuses the call: `@guard(stamps < 10 else Full)`.
 rule stamp() = {
-  stamps = stamps + 1;
+  stamps = (stamps + 1).min(10);
 }
 
 test ten_fill_a_card = {
   stamp();
-  stamp() -> fail Full;
+  stamp();
+  assert stamps == 10;
 }
 ```
 
@@ -452,7 +454,8 @@ task charge(order: Int) = {
   let was = as_ordered(order);
   if was.is_vip { http.call(BANK, body: "a present for {order}"); }
   let key = "shop-charge-{was.code}";
-  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key));
+  let reply = http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key));
+  if not reply.ok() { fail Declined; }
   http.call(BANK, body: "mail {order}", headers: Map("Idempotency-Key" -> key_of_the_mail(order)));
 }
 
@@ -460,8 +463,9 @@ task charge(order: Int) = {
 task charge_all() = {
   for bill in bills {
     let key = "shop-bill-{bill.id.text}";
-    http.call(BANK, body: "charge {bill.cents}", headers: Map("Idempotency-Key" -> key));
-    paid(bill.id);
+    let reply =
+      http.call(BANK, body: "charge {bill.cents}", headers: Map("Idempotency-Key" -> key));
+    if reply.ok() { paid(bill.id); }
   }
 }
 
@@ -486,6 +490,16 @@ test each_bill_once_and_in_the_next_round(lost: 0..=8) = {
     tasks.drain();
   }
   assert bills == [] and http.calls.map(it.headers["Idempotency-Key"]).distinct().size == 2;
+}
+
+test nobody_who_was_declined_has_paid = {
+  put(7, is: Order("k7"));
+  owe(5);
+  http.reply(402);
+  charge.start(7);
+  charge_all.start();
+  tasks.drain();
+  assert bills.size == 1 and http.calls.all(it.body.starts_with("charge"));
 }
 ```
 
@@ -516,7 +530,10 @@ rule renewed(order: Int, member: Text) -> Time = {
 @idempotent(order)
 @retry(5, backoff: exponential, on: Unreachable)
 task renew(order: Int, member: Text) = {
-  http.call(BANK, body: "charge {member}", headers: Map("Idempotency-Key" -> "shop-renew-{order}"));
+  let key_of_charge = "shop-renew-{order}";
+  let reply =
+    http.call(BANK, body: "charge {member}", headers: Map("Idempotency-Key" -> key_of_charge));
+  if not reply.ok() { fail Declined; }
   let to = renewed(order, member: member);
   let key = "shop-mail-{order}";
   http.call(BANK, body: "mail {member}: paid until {to}", headers: Map("Idempotency-Key" -> key));
@@ -536,6 +553,13 @@ test and_two_for_two(lost: 0..=4) = {
   renew.start(2, member: "ana");
   tasks.drain();
   assert until["ana"] == 60d;
+}
+
+test no_month_without_payment = {
+  http.reply(402);
+  renew.start(1, member: "ana");
+  tasks.drain();
+  assert until == Map() and http.calls.size == 1;
 }
 ```
 
@@ -566,7 +590,9 @@ rule goes(order: Int, to: Stage) = {
 @retry(5, backoff: exponential, on: Unreachable)
 task ship(order: Int) = {
   if stages.get(order) == none {
-    http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "shop-{order}"));
+    let key = "shop-{order}";
+    let reply = http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key));
+    if not reply.ok() { fail Declined; }
     goes(order, to: Charged);
   }
   http.call(BANK, body: "mail {order}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
@@ -581,6 +607,13 @@ test charged_and_sent_in_the_end(lost: 0..=9) = {
   }
   assert stages[7] == Sent;
   assert http.calls.map(it.body).distinct() == ["charge 7", "mail 7"];
+}
+
+test nothing_is_sent_without_payment = {
+  http.reply(402);
+  ship.start(7);
+  tasks.drain();
+  assert stages == Map() and http.calls.map(it.body) == ["charge 7"];
 }
 ```
 

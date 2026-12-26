@@ -25,7 +25,7 @@ use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::{Type, Typed};
 use std::collections::BTreeSet;
-use tries::{Again, Does, Try, Whole};
+use tries::{Again, Causes, Does, Try, Whole};
 
 /// `E-OPEN` for each step of a task that is tried again and would do something else then; `E-DECL-CYCLE` for a task that
 /// waits for itself.
@@ -125,7 +125,7 @@ fn whole<'a, 'p>(
 ) -> Whole<'a, 'p> {
     let mut written = p.moved_by_time();
     written.extend(rules.iter().flat_map(|r| &r.writes));
-    Whole { p, typed, fns, fails, written, asking: asking(p) }
+    Whole { p, typed, fns, fails, written, asking: asking(p), causes: Causes::new(p) }
 }
 
 /// The rules and tasks that ask somebody outside for more than an answer, or that cause one to run that does: by a call, a

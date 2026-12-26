@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { privateIn } from "../docs/private.ts";
 import { ask, jobLog, POLL_MS } from "../pr/gh.ts";
 import { failure } from "../pr/state.ts";
-import { type Job, jobs, type Run } from "./github.ts";
+import { type Job, jobs, type Run, runOf } from "./github.ts";
 
 /** What each system is called there. */
 export const SYSTEMS = { linux: "ubuntu-24.04", macos: "macos-15", windows: "windows-2025" };
@@ -23,10 +23,14 @@ export const inputs = ({ run, on, minutes, keep }: Command): Record<string, stri
 /** The places of a command that must not be published: it stands in the log for everybody to read. */
 export const hits = ({ run, keep }: Command): string[] => privateIn("command.sh", new TextEncoder().encode([run, ...keep].join("\n")));
 
-async function over(run: Run): Promise<Job> {
+/** The job when it is over; nothing when the run has ended without one. */
+async function over(run: Run): Promise<Job | undefined> {
   for (;;) {
-    const job = (await jobs(run.id)).find((j) => j.name === "run");
+    const its = async () => (await jobs(run.id)).find((j) => j.name === "run");
+    const job = await its();
     if (job?.status === "completed") return job;
+    // Of a run that is over they are all there: the job may have come and ended between the two questions.
+    if (job === undefined && (await runOf(run.id)).done) return await its();
     await Bun.sleep(POLL_MS);
   }
 }
@@ -34,6 +38,10 @@ async function over(run: Run): Promise<Job> {
 /** Shows what the command said, lays what was to be kept into `to`, and gives the command's exit code. */
 export async function result(run: Run, { minutes }: Command, to: string): Promise<number> {
   const job = await over(run);
+  if (job === undefined) {
+    console.error(`bin/try: the run has ended before it came to the command: ${run.url}`);
+    return 1;
+  }
   const dir = mkdtempSync(join(tmpdir(), "try-run-"));
   try {
     try {
@@ -50,7 +58,12 @@ export async function result(run: Run, { minutes }: Command, to: string): Promis
       cpSync(join(dir, "kept"), to, { recursive: true });
       console.error(`kept in ${to}`);
     }
-    if (existsSync(join(dir, "code"))) return Number(readFileSync(join(dir, "code"), "utf8"));
+    if (existsSync(join(dir, "code"))) {
+      const code = Number(readFileSync(join(dir, "code"), "utf8"));
+      if (code !== 0 || job.conclusion === "success") return code;
+      console.error(`bin/try: the command ended well, and what it was to leave did not come whole: ${job.url}`);
+      return 1;
+    }
     console.error(`bin/try: ended after ${minutes} minutes; --minutes N gives it more`);
     return 124;
   } finally {

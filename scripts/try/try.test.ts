@@ -88,7 +88,8 @@ else if (url.includes("/jobs?")) {
     const end = ++r.polls > 2 ? (r.red || r.long ? "failure" : "success") : null; // one that bin/try started
     if (end) Object.assign(r, { status: "completed", conclusion: end });
     save();
-    all = r.command ? [job(0, "scope", "skipped"), job(1, "run", end)] : [scope, job(1, "docs", "success"), job(2, "rust-ir", end && r.long ? "cancelled" : end), job(3, "check", end)];
+    if (r.command?.includes("dropped")) all = [job(0, "scope", "skipped")]; // the run was ended before it had a machine
+    else all = r.command ? [job(0, "scope", "skipped"), job(1, "run", end && r.command.includes("in part") ? "failure" : end)] : [scope, job(1, "docs", "success"), job(2, "rust-ir", end && r.long ? "cancelled" : end), job(3, "check", end)];
   }
   say({ jobs: all });
 } else if (url.endsWith("/logs")) {
@@ -120,9 +121,10 @@ const others = (...runs: object[]): void => {
   renameSync(join(dir, "others"), join(dir, "runs.json"));
 };
 
-function start(...args: string[]) {
+const start = (...args: string[]) => startWith({}, ...args);
+function startWith(more: Record<string, string>, ...args: string[]) {
   const child = Bun.spawn([process.execPath, join(ROOT, "scripts/try/run.ts"), "--repo", work(), ...args], {
-    env: { ...process.env, FAKE: dir, PATH: `${dir}/bin:${process.env.PATH}`, GH_POLL_MS: "50" },
+    env: { ...process.env, ...more, FAKE: dir, PATH: `${dir}/bin:${process.env.PATH}`, GH_POLL_MS: "50" },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -160,13 +162,17 @@ describe("a try", () => {
     write("new.txt", "3\n");
     write("tmp", "ignored\n");
     const [head, status] = [git("rev-parse", "HEAD"), git("status", "--porcelain")];
-    const { code, out } = await start("rust-ir", "docs", "--name", "ana").done;
+    // Neither who works here nor when, also where the environment says it, which goes before the settings of git.
+    const mine = { GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_EMAIL: "a@example.com", GIT_COMMITTER_DATE: "@0 +0000" };
+    const { code, out } = await startWith(mine, "rust-ir", "docs", "--name", "ana").done;
     expect(out).toContain("green: 4 jobs");
     expect(code).toBe(0);
     expect(branches()).toEqual(["feat"]);
     expect([git("rev-parse", "HEAD"), git("status", "--porcelain")]).toEqual([head, status]);
     const { head_sha: sha } = JSON.parse(readFileSync(join(dir, "runs.json"), "utf8"))[0];
     expect(git("rev-parse", `${sha}^`)).toBe(git("rev-parse", "origin/feat"));
+    expect(git("log", "-1", "--format=%an %ae %cn %ce", sha)).toBe("try try@localhost try try@localhost");
+    expect(Date.now() / 1000 - Number(git("log", "-1", "--format=%ct", sha))).toBeLessThan(60);
     expect(git("ls-tree", "--name-only", sha).split("\n")).toEqual([".gitignore", "a.txt", "new.txt"]);
     expect(asked()).toContain("ref=try/ana -f inputs[scratch]=false -f inputs[legs]=rust-ir docs -f inputs[verdicts]=refs/pull/7/merge");
   }, 30_000);
@@ -224,8 +230,19 @@ describe("a try", () => {
     expect((await run("true")).code).toBe(0);
     expect(await run("sleep 9999")).toEqual({ code: 124, out: expect.stringContaining("ended after 30 minutes") });
     expect(await run("never")).toEqual({ code: 1, out: expect.stringContaining("which has not run") });
+    expect(await run("dropped")).toEqual({ code: 1, out: expect.stringContaining("the run has ended before it came to the command") });
+    const inPart = await run("kept in part", "--keep", "x.log");
+    expect(inPart).toEqual({ code: 1, out: expect.stringContaining("what it was to leave did not come whole") });
+    rmSync(kept, { recursive: true });
     const before = asked();
-    for (const wrong of [["a", "docs"], ["a", "--on", "beos"], ["a", "--minutes", "0"], [" "]])
+    for (const wrong of [
+      ["a", "docs"],
+      ["a", "--on", "beos"],
+      ["a", "--on", "constructor"],
+      ["a", "--minutes", "0"],
+      ["a", "--release"],
+      [" "],
+    ])
       expect((await run(...(wrong as [string]))).code).toBe(2);
     const home = ["", "home", "ana", "x"].join("/");
     expect([await run(`ls ${home}`), asked()]).toEqual([{ code: 1, out: expect.stringContaining("nothing was pushed") }, before]);

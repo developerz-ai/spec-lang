@@ -11,7 +11,7 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 | `bundle.sh <release> <packages>` | the built files become a release: the installers, `sbom.sh`, `sums.sh`, `npm.ts`, `homebrew.ts`, `changelog.ts` |
 | `install.sh`, `install.ps1` | what a user runs: the file for the machine, checked against its sum, put into place |
 | `try-npm.sh`, `try-brew.sh` | installs what npm and Homebrew would get, from a registry and a tap on this machine |
-| `publish-npm.sh <tag>` | puts the packages of a published release on npm: `publish.yml` runs it, and [somebody the first time](#npm) |
+| `publish-npm.sh <tag>` | puts the packages of a published release on npm, all or, where one is not right, none: `publish.yml` runs it, and [somebody the first time](#npm) |
 | `version.sh`, `bump.ts <version>` | the version of this commit, from `src/Cargo.toml`; and setting it there and where it is repeated |
 | `promises.ts`, `promised.json` | what people and programs go by, as the last release had it: codes, words, names, notes, options, tools, the keys of `--json` ([stability](../../docs/STABILITY.md)) |
 | `promised.ts` | whether all of that is there still, and what is new; the leg `promises`. `ask.ts` has its questions, `replies.ts` takes the answers apart. Before 1.0 what is meant to go goes with `--write` |
@@ -83,7 +83,7 @@ npm login
 scripts/release/publish-npm.sh v<version>
 ```
 
-It checks that `release.yml` has built the six files, publishes the five programs, waits until npm serves them, which takes minutes, and publishes the starter. One that broke off is run again and goes on.
+Before anything goes up it looks at all of it: `release.yml` has built each file from the commit of that tag, the files are the starter and the programs it names, each once and of that version ([`npm-set.cjs`](npm-set.cjs)), and npm has nothing else under one of these names and this version. Then it publishes the five programs, waits until npm serves them, which takes minutes, publishes the starter and waits for that. npm may ask for the second factor at each. One that broke off is run again and goes on, also when npm has taken a package and does not serve it yet.
 
 **The ones after it go up by themselves** when a release is published, with provenance and without a password. To switch that on, on the day of the second release and not before, for npm drops a trust that no publish has used within two days:
 

@@ -61,9 +61,9 @@ function argType(t: rt.Type): ArgType {
   const checked = (v: unknown): unknown => (v !== undefined && t.conform(v) === undefined ? v : undefined);
   if (b instanceof rt.SumType && b.variants.every((v) => v.fields.length === 0)) {
     const names = b.variants.map((v) => v.name);
-    const isAlone = (low: string) => names.filter((n) => n.toLowerCase() === low).length === 1;
+    const spelt = Map.groupBy(names, (n) => n.toLowerCase());
     // The word of a variant: its name in lower case, or the name itself where two are the same in lower case.
-    const words = names.map((n) => (isAlone(n.toLowerCase()) ? n.toLowerCase() : n));
+    const words = names.map((n) => (spelt.get(n.toLowerCase())?.length === 1 ? n.toLowerCase() : n));
     const parse = (text: string): unknown => {
       const kind = names.includes(text) ? text : names[words.indexOf(text)];
       return checked(kind === undefined ? undefined : b.make(kind));

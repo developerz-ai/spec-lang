@@ -146,12 +146,41 @@ export function tidy(target: string, { minutes = 45, dryRun = false, goesOn = ()
 
 /**
  * What the judges of src/bin/corpus and src/bin/strangers print and build, a folder for each language, whose programs share a
- * build. They make it again. What they know, tmp/corpus/results, is small, saves whole runs, and is not among it.
+ * build. They make it again. What they know, tmp/corpus/results, is small, saves whole runs, and is not among it, nor are the
+ * locks of those that are at work.
  */
 const judged = (root: string): string[] =>
-  ["corpus/apps", "corpus/printed", "corpus/printed-apps", "corpus/projects", "strangers", "strangers-long"].flatMap((dir) =>
-    folders(join(root, "tmp", dir)),
-  );
+  ["corpus/apps", "corpus/printed", "corpus/printed-apps", "corpus/projects", "strangers", "strangers-long"]
+    .flatMap((dir) => folders(join(root, "tmp", dir)))
+    .filter((dir) => basename(dir) !== LOCKS);
+const LOCKS = "locks";
+/** What programs are printed in, as PRINTERS of scripts/gate/sources.ts: the toy repositories of the queue have no gate. */
+export const LANGUAGES = ["rust", "ts", "ruby", "cpp"];
+
+/** Which folders of a worktree no judge is at work in; none begins there before `release`. */
+type Judges = { isFree: (dir: string) => boolean; release: () => void };
+
+/** Takes the lock of each language where a judge has it while it builds or runs what is there: scripts/corpus/target.ts, `alone`. */
+async function takeJudges(root: string): Promise<Judges> {
+  const taken: (() => void)[] = [];
+  const busy: { work: string; language: string }[] = [];
+  for (const work of ["corpus", "strangers", "strangers-long"].map((dir) => join(root, "tmp", dir)).filter((dir) => existsSync(dir)))
+    for (const language of LANGUAGES) {
+      const release = await tryLock(join(work, LOCKS, language));
+      if (release) taken.push(release);
+      else busy.push({ work, language });
+    }
+  // A folder that is of no one language is in use while any is; so is a toolchain, which prints for all of them.
+  const isIn = (dir: string, { work, language }: (typeof busy)[number]): boolean =>
+    basename(dirname(dir)) === "toolchain" ||
+    (dir.startsWith(`${work}/`) && (basename(dir) === language || !LANGUAGES.includes(basename(dir))));
+  return {
+    isFree: (dir) => !busy.some((one) => isIn(dir, one)),
+    release: () => {
+      for (const release of taken.splice(0)) release();
+    },
+  };
+}
 
 /** The binaries of bin/toolchain, a folder each. */
 const toolchains = (root: string): string[] => folders(join(root, "tmp/toolchain"));
@@ -159,17 +188,24 @@ const toolchains = (root: string): string[] => folders(join(root, "tmp/toolchain
 const RUN_MINUTES = 240;
 
 /** Takes out of the tmp/ of a worktree what judges left and have not used since, and the toolchains that others have followed. */
-export function tidyTmp(root: string, { minutes = 45, dryRun = false, goesOn = () => true }: How = {}): number {
+export async function tidyTmp(root: string, { minutes = 45, dryRun = false, goesOn = () => true }: How = {}): Promise<number> {
   const ago = (m: number): number => Date.now() - m * 60_000;
-  const old = judged(root).filter((dir) => !isUsed(dir, ago(minutes)));
-  const tools = several(toolchains(root), dirname).map((path) => unit(path, "toolchain"));
-  let freed = 0;
-  for (const { path, bytes } of [...old.map((path) => unit(path)), ...superseded(tools, ago(Math.max(minutes, RUN_MINUTES)))]) {
-    if (!goesOn()) break;
-    if (!dryRun) rmSync(path, { recursive: true, force: true });
-    freed += bytes;
+  // An app may run for longer than that without a new file in its folder.
+  const judges = await takeJudges(root);
+  if (dryRun) judges.release(); // whoever only looks keeps nobody waiting
+  try {
+    const old = judged(root).filter((dir) => judges.isFree(dir) && !isUsed(dir, ago(minutes)));
+    const tools = several(toolchains(root), dirname).map((path) => unit(path, "toolchain"));
+    let freed = 0;
+    for (const { path, bytes } of [...old.map((path) => unit(path)), ...superseded(tools, ago(Math.max(minutes, RUN_MINUTES)))]) {
+      if (!goesOn()) break;
+      if (!dryRun) rmSync(path, { recursive: true, force: true });
+      freed += bytes;
+    }
+    return freed;
+  } finally {
+    judges.release();
   }
-  return freed;
 }
 
 /** Empties a folder of what was built in it; a folder where a cargo builds is left, and given back. */
@@ -237,7 +273,7 @@ function kind(root: string, path: string): string {
     : `${place}${relative(root, path)}`;
 }
 
-const building = (dir: string): string => `cargo builds in ${relative(PROJECT, dir)}`;
+const building = (dir: string): string => `somebody builds in ${relative(PROJECT, dir)}`;
 
 const QUEUE = join(PROJECT, "tmp/queue");
 const GROUND = join(QUEUE, "ground");
@@ -252,14 +288,14 @@ const isWaitedFor = (): boolean => {
  * Does this in the folder where landings are checked, with the lock of the queue, which nobody has for longer. Nothing, and it
  * is not waited for, when the queue is at work or a landing waits: that goes first.
  */
-async function inGround<T>(work: () => T): Promise<T | undefined> {
+async function inGround<T>(work: () => T | Promise<T>): Promise<T | undefined> {
   const release = isWaitedFor() ? undefined : await tryLock(join(QUEUE, "lock"));
   if (!release) {
     console.log(`left as it is: ${relative(PROJECT, GROUND)}, where a landing is checked`);
     return undefined;
   }
   try {
-    return work();
+    return await work();
   } finally {
     release();
   }
@@ -272,8 +308,8 @@ async function freeOld(roots: string[], how: How): Promise<Tidied> {
     const target = join(root, "src/target");
     // Whoever only looks takes nothing away from under a landing.
     const isShared = root === GROUND && !how.dryRun;
-    const both = (h: How) => ({ ...tidy(target, h), tmp: tidyTmp(root, h) });
-    const old = isShared ? await inGround(() => both({ ...how, goesOn: () => !isWaitedFor() })) : both(how);
+    const both = async (h: How) => ({ ...tidy(target, h), tmp: await tidyTmp(root, h) });
+    const old = isShared ? await inGround(() => both({ ...how, goesOn: () => !isWaitedFor() })) : await both(how);
     if (old === undefined) continue;
     for (const [freed, dir] of [
       [old.freed, target],
@@ -302,10 +338,19 @@ function list(held: Held[]): number {
 }
 
 async function freeAll(held: Held[], bytes: number): Promise<Tidied> {
-  const of = (isShared: boolean): string[] => held.filter((h) => (h.root === GROUND) === isShared).map((h) => h.path);
-  const [shared, others] = [of(true), of(false)];
-  const busy = others.flatMap(empty);
-  if (shared.length > 0) busy.push(...((await inGround(() => shared.flatMap((path) => (isWaitedFor() ? [] : empty(path))))) ?? []));
+  const busy: string[] = [];
+  for (const [root, those] of Map.groupBy(held, (h) => h.root)) {
+    const goesOn = (): boolean => root !== GROUND || !isWaitedFor();
+    const work = async (): Promise<string[]> => {
+      const judges = await takeJudges(root);
+      try {
+        return those.flatMap(({ path }) => (!goesOn() ? [] : judges.isFree(path) ? empty(path) : [path]));
+      } finally {
+        judges.release();
+      }
+    };
+    busy.push(...((root === GROUND ? await inGround(work) : await work()) ?? []));
+  }
   return { busy, freed: bytes - sum(sizes(held.map((h) => h.path)).values()) };
 }
 

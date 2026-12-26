@@ -39,6 +39,9 @@ test one = {
 law fits(n: 0..=9) =
   LEAST <= MOST;
 
+@pre(t == "a  b" or t == "a b")
+fn letters(t: Text) -> Int = t.size;
+
 law ran(n: 0..=9) =
   half(n) == half(n);
 

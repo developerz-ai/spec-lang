@@ -175,6 +175,21 @@ describe("a planted mistake", () => {
       "mistakes/unplanted.json speaks of m.any, and a row names it",
       "mistakes/unplanted.json speaks of m.gone, which is no law and no property",
     ]);
+    // Two laws of one name: the row shows it of one of them, and nobody knows of which.
+    const two = reply([
+      { check: "m.late", kind: "law", status: "pass" },
+      { check: "other.late", kind: "law", status: "pass" },
+    ]);
+    const row = (law: string) => [{ ...m, checks: ["m.one"], law }];
+    expect(forgotten(two, row("late"), {})).toEqual([
+      "mistakes/table.json has the law late, and that is m.late and other.late: say which",
+      expect.stringMatching(/^no mistake shows that m\.late /),
+      expect.stringMatching(/^no mistake shows that other\.late /),
+    ]);
+    expect(forgotten(two, row("m.late"), { "other.late": "it is of a library" })).toEqual([]);
+    expect(forgotten(two, row("gone"), { "m.late": "?", "other.late": "?" })).toEqual([
+      "mistakes/table.json has the law gone, and there is none",
+    ]);
   });
 
   it("is named and red when nothing is known of it, and counted", () => {

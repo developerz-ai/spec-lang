@@ -2,7 +2,7 @@
 
 **Status:** accepted, 2026-12-25. The checker holds both rules; [`cli`](../../libs/cli/README.md) and [`http`](../../libs/http/README.md) say the sentence in all four languages.
 
-**Decision.** Whoever a printed app refuses reads the sentence that the program has for it. On the command line it stands behind the name, in the answer of a server it is `why`, and `run` and `story` have the same words:
+**Decision.** Whoever a printed app refuses reads the name of the error, always, and the sentence that the program has for it, unless the sentence itself stops (below). On the command line it stands behind the name, in the answer of a server it is `why`, a member that may be missing, and `run` and `story` have the same words:
 
 ```slg
 use errors;
@@ -20,7 +20,7 @@ error: NotPaid: ticket 2 is not paid
 | The sentence is made of the data of its error and of constants: no state, no clock, no answer of a handler (`E-EFFECT-KIND`) | a refusal takes its writes back. A sentence that reads the world would say one thing before that and another after, and a third to whoever finds the error a day later |
 | Nothing with a label goes into it, `@pii` neither (`E-LABEL-FLOW`) | the standard error of a program ends in logs, where nobody asked who may read it |
 | The data of an error holds no `@secret`: not on a field, not by the field's type, not in what that holds, not by the default of a field (`E-LABEL-FLOW`, where the error is declared) | the data goes to whoever is refused, and that is whoever tried |
-| A sentence that stops, by a division or an entry that is not there, is left out | the call was refused for a reason of its own, and that is what is answered. A fault in the words of it is no fault of the server |
+| A sentence that stops, by a division or an entry that is not there, is left out: no words behind the name, no `why` | the call was refused for a reason of its own, and that is what is answered. A fault in the words of it is no fault of the server |
 
 `@pii` stays allowed in the data: who is refused may be the person, and only the program knows.
 

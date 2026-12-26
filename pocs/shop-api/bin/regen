@@ -7,8 +7,12 @@ cd "$(dirname "$0")/.."
 source ../../scripts/lib/regen.sh
 regen "$@"
 
-# Printed TypeScript runs from its source, with nothing installed or built.
-document=$(bun gen/bun/src/main.ts openapi)
+# Of a fresh print, whichever backends were asked for: gen/bun may be an older one. Printed TypeScript runs from its source, with
+# nothing installed or built.
+fresh=$(mktemp -d)
+trap 'rm -rf "$fresh"' EXIT
+"$(../../bin/toolchain)" build src --app ShopBun --out "$fresh" >/dev/null
+document=$(bun "$fresh/src/main.ts" openapi)
 if [ "${1:-}" != --check ]; then
   printf '%s\n' "$document" >openapi.json
 elif [ "$document" != "$(<openapi.json)" ]; then

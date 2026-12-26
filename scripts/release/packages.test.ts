@@ -9,7 +9,7 @@ import { CHANGELOG, notes, sections } from "./changelog.ts";
 import { middle, tooSlow } from "./compare.ts";
 import { formula, sums } from "./homebrew.ts";
 import { library, linked, page } from "./licenses.ts";
-import { NAME, nameOf, packages } from "./npm.ts";
+import { lacks, NAME, nameOf, packages } from "./npm.ts";
 import { archive, binary, PLATFORMS } from "./platforms.ts";
 import { registry } from "./registry.ts";
 import { version } from "./version.ts";
@@ -68,6 +68,34 @@ describe("the packages for npm", () => {
       await server.stop(true);
     }
   }, 60_000);
+
+  it("have their licence in them, and with a program the notices of what is in it, or are not made", async () => {
+    const of = (name: string) => join(work, "npm", `${name.slice(1).replace("/", "-")}-${version()}.tgz`);
+    expect(await lacks(of(NAME), ["LICENSE", "spec-lang.cjs", "LICENSES.txt"])).toEqual(["LICENSES.txt"]);
+    for (const p of PLATFORMS)
+      expect([p.target, await lacks(of(nameOf(p)), ["LICENSE", "LICENSES.txt", binary(p)])]).toEqual([p.target, []]);
+    // As a packer leaves it that passes over a file.
+    const dir = join(work, "bare");
+    mkdirSync(join(dir, "package"), { recursive: true });
+    writeFileSync(join(dir, "package/spec-lang.cjs"), "");
+    await Bun.$`tar -czf bare.tgz package`.cwd(dir).quiet();
+    expect(await lacks(join(dir, "bare.tgz"), ["LICENSE", "spec-lang.cjs"])).toEqual(["LICENSE"]);
+  });
+
+  it("are the whole of a release to who publishes them, the starter last", async () => {
+    const files = [...new Bun.Glob("*.tgz").scanSync({ cwd: join(work, "npm"), absolute: true })];
+    const ask = (of: string, some: string[]) =>
+      Bun.spawnSync([Bun.which("node") ?? process.execPath, join(import.meta.dir, "npm-set.cjs"), of, ...some]);
+    const { exitCode, stdout } = ask(version(), files);
+    const lines = stdout.toString().trimEnd().split("\n");
+    expect([exitCode, lines.map((line) => line.split(" ")[0]).sort()]).toEqual([
+      0,
+      [NAME, ...PLATFORMS.map(nameOf)].map((name) => `${name}@${version()}`).sort(),
+    ]);
+    expect(lines.at(-1)).toStartWith(`${NAME}@${version()} sha512-`);
+    expect(ask("0.0.1", files).exitCode).toBe(1);
+    expect(ask(version(), files.slice(1)).exitCode).toBe(1);
+  });
 
   it("are called in the docs as they are called here", () => {
     const told = ["scripts/release/README.md", "scripts/release/npm/README.md", "docs/idea/20-roadmap.md"].map((file) =>

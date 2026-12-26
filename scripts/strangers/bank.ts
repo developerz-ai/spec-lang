@@ -3,7 +3,7 @@
 import type { Subprocess } from "bun";
 import type { App } from "./app.ts";
 import { OK } from "./replies.ts";
-import { stranger } from "./stranger.ts";
+import { listener } from "./stranger.ts";
 
 type Is = (name: string, got: unknown, want: unknown) => void;
 
@@ -17,18 +17,22 @@ const PATIENCE_MS = 60_000;
 
 const keyOf = (asked: string): string => /\r\nIdempotency-Key: ([^\r]+)\r\n/i.exec(asked)?.[1] ?? "none";
 
-/** Orders by `args`, kills the app in the third try of the calls that `counts` names, and gives the key of each of them. */
+/**
+ * Orders by `args`, kills the app in the third try of the calls that `counts` names, and gives the key of each of them.
+ * `isCut`: the process that was killed is the one that made that call, for its connection broke.
+ */
 async function until(
   app: App,
   args: (port: number) => string[],
   counts: (asked: string) => boolean,
-): Promise<{ keys: string[]; all: string[] }> {
+): Promise<{ keys: string[]; all: string[]; isCut: boolean }> {
   const all: string[] = [];
   const keys: string[] = [];
   let isCustomer = false;
   const third = Promise.withResolvers<void>();
+  const cut = Promise.withResolvers<true>();
   const last = Promise.withResolvers<void>();
-  const { port, close } = await stranger((socket, asked) => {
+  const { port, close } = await listener((socket, asked) => {
     if (asked.startsWith("GET")) return void socket.end(isCustomer ? OK : NOBODY);
     all.push(asked);
     if (!counts(asked)) {
@@ -36,7 +40,10 @@ async function until(
       return void socket.end(OK);
     }
     keys.push(keyOf(asked));
-    if (keys.length === KILLED) return third.resolve();
+    if (keys.length === KILLED) {
+      socket.on("close", () => cut.resolve(true));
+      return third.resolve();
+    }
     if (keys.length <= LOST) return void socket.destroy();
     socket.end(OK);
     last.resolve();
@@ -44,12 +51,13 @@ async function until(
   const alive: Subprocess[] = [];
   const serves = () => alive[alive.push(app.start(["serve", "--port", "0"])) - 1];
   const inTime = Bun.sleep(PATIENCE_MS);
-  const first = serves();
+  // A command makes the first try and is gone when that has failed: all others are made by the one that stays.
   await app.run(args(port));
-  // Either process may make the call: the command, or the one that stays.
+  const first = serves();
   await Promise.race([third.promise, inTime]);
   first?.kill("SIGKILL");
   await first?.exited;
+  const isCut = (await Promise.race([cut.promise, Bun.sleep(2_000)])) === true;
   serves();
   await Promise.race([last.promise, inTime]);
   // What the answer changes is written a moment later.
@@ -57,14 +65,14 @@ async function until(
   for (const one of alive) one.kill("SIGKILL");
   await Promise.all(alive.map((one) => one.exited));
   close();
-  return { keys, all };
+  return { keys, all, isCut };
 }
 
 /** Loses the first answer to each thing that is asked for, and gives the keys under which each was asked. */
 async function each(app: App, args: (port: number) => string[], end: string): Promise<Map<string, Set<string>>> {
   const keys = new Map<string, Set<string>>();
   const last = Promise.withResolvers<void>();
-  const { port, close } = await stranger((socket, asked) => {
+  const { port, close } = await listener((socket, asked) => {
     const body = asked.split("\r\n\r\n")[1] ?? "";
     const known = keys.get(body);
     keys.set(body, (known ?? new Set()).add(keyOf(asked)));
@@ -91,16 +99,18 @@ export async function bank(app: () => App, is: Is): Promise<void> {
     (asked) => asked.endsWith("\r\n\r\ncharge"),
   );
   is("the money is asked for in five tries, once more after the kill, under one key", charged.keys, Array(LOST + 1).fill("charge-7"));
+  is("whoever was killed had asked for it", charged.isCut, true);
   is("the customer is made once", charged.all.filter((asked) => asked.endsWith("customer")).map(keyOf), ["customer-7"]);
   is("and it is paid", (await pays.run(["list"])).out, "7 paid\n");
 
   const tells = app();
-  const { keys } = await until(
+  const { keys, isCut } = await until(
     tells,
     (port) => ["tell", "8", `http://127.0.0.1:${port}/8`],
     () => true,
   );
   is("one that the app gives is asked under as often", keys.length, LOST + 1);
+  is("also when it was killed", isCut, true);
   is("and is one key", [new Set(keys).size, /^[0-9a-f]{32}$/.test(keys[0] ?? "")], [1, true]);
   is("and it is told", (await tells.run(["list"])).out, "8 told\n");
 

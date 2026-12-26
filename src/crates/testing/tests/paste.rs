@@ -317,6 +317,20 @@ fn an_entry_of_an_app_is_what_it_calls() {
     assert!(test.contains("  let before_n = n;\n  up(") && test.matches("  up(").count() == 2, "{test}");
 }
 
+/// The calls that a test makes in the place of an entry have other names, and the law may ask of the entry's own.
+#[test]
+fn what_is_asked_of_an_entry_is_not_asked_of_its_calls() {
+    let desk = "use m;\nuse cli;\n@on(cli(\"again\"))\nrule again(k: 1..=9) = { m.up(k); m.up(k); }\napp Desk(rules: [again]);\n";
+    let count = COUNT.replace("rule up", "@uses(n.write)\npub rule up");
+    let shown = |law: &str| shown_of(&all_checks(&format!("{count}{law}"), Some(desk)).0);
+    let c =
+        shown("law step(t: Trace[n]) = t.steps.all(s => not s.event.is(up(_)) implies s.after.n < s.before.n + 10);");
+    assert!(c.trace.iter().any(|call| call.starts_with("desk.again(")), "{c:?}");
+    assert_eq!((c.test, c.yet), (None, false));
+    let c = shown("law step(t: Trace[n]) = t.steps.all(s => s.event.is(up(_)) implies s.after.n < s.before.n + 4);");
+    assert!(c.test.is_some_and(|test| test.matches("  up(").count() == 1));
+}
+
 /// Behind each call a test lets happen all it causes. A trace may stop before that, or do it in another order.
 #[test]
 fn what_a_call_causes_happens_in_a_test_too() {

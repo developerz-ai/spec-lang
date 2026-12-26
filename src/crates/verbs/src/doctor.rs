@@ -6,10 +6,10 @@ use spec_lang_ir::Program;
 use spec_lang_wire::{Json, Object};
 use std::borrow::Borrow;
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What a printed project of one language is built and tested with.
 struct Kit {
@@ -118,6 +118,7 @@ fn found(target: &'static str, tool: &Tool, said: Said) -> Found {
 
 /// The first line that a tool says, if it ends well and in time. One that does not is ended.
 fn said(mut tool: Command, patience: Duration) -> Said {
+    let over = Instant::now() + patience;
     let started = tool.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let Ok(mut running) = started else { return Said::Nothing };
     let Some(mut out) = running.stdout.take() else { return Said::Nothing };
@@ -133,11 +134,27 @@ fn said(mut tool: Command, patience: Duration) -> Said {
         let _ = running.wait();
         return Said::NotInTime;
     };
-    match (text, running.wait()) {
-        (Ok(text), Ok(status)) if status.success() => {
+    match (text, ended(&mut running, over)) {
+        (_, None) => Said::NotInTime,
+        (Ok(text), Some(status)) if status.success() => {
             Said::Version(String::from_utf8_lossy(&text).lines().next().unwrap_or_default().trim().to_string())
         }
         _ => Said::Nothing,
+    }
+}
+
+/// How it ended. One that has said all and still runs when the time is over is ended, and that is no answer.
+fn ended(running: &mut Child, over: Instant) -> Option<ExitStatus> {
+    loop {
+        if let Ok(Some(status)) = running.try_wait() {
+            return Some(status);
+        }
+        if Instant::now() >= over {
+            let _ = running.kill();
+            let _ = running.wait();
+            return None;
+        }
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -224,9 +241,13 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn one_that_never_answers_is_ended_and_told() {
+        let begun = Instant::now();
+        // One that has closed what it says and goes on is no better than one that says nothing.
+        let mut closed = Command::new("sh");
+        closed.args(["-c", "echo 1.2.3; exec sleep 600 >&-"]);
+        assert!(matches!(said(closed, Duration::from_millis(500)), Said::NotInTime));
         let mut never = Command::new("sleep");
         never.arg("600");
-        let begun = std::time::Instant::now();
         let said = said(never, Duration::from_millis(50));
         assert!(matches!(said, Said::NotInTime) && begun.elapsed() < Duration::from_secs(60));
         let cargo = &Tool { name: "cargo", least: &[], get: "there" };

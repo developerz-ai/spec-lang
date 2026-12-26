@@ -39,7 +39,7 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
         files.extend(copied.map_err(|d| vec![d])?);
     }
     scripts(&mut files, &model, &runtimes);
-    project::sources(&mut files, printed)?;
+    project::sources(&mut files, printed, &plan.lir.checks)?;
     project::finish(files)
 }
 

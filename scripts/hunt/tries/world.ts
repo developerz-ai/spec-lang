@@ -47,14 +47,18 @@ fn probe_answer(is_lost: Bool) -> http.Reply = {
   return http.Reply(200, body: "done");
 }
 
+// Who only looks may look as often as they like.
 fn probe_answered(came: List[http.Call], plan: Text) -> List[Text] = (0..<came.size)
-  .filter(i => not probe_is_lost([plan], i: i))
-  .map(i => "{came[i].body} {came[i].headers}")
+  .filter(i => came[i].method != http.Get and not probe_is_lost([plan], i: i))
+  .map(i => "{came[i].body} {came[i].headers} {came[i].url}")
   .distinct()
   .sort();
 `;
 
-/** Every answer lost alone, every two, as many in a row as there are tries, and twice as many. */
+/**
+ * Each of the first seven answers lost alone, and each two of them; as many in a row as there are tries, from each of the first
+ * four on; and from the first on twice as many. An answer behind the seventh is lost only as one of such a row.
+ */
 export function plansOf(tries: number): Plan[] {
   const at = (...ks: number[]): Plan => Array.from({ length: Math.max(...ks) + 1 }, (_, i) => (ks.includes(i) ? LOST : ".")).join(" ");
   const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -139,7 +143,8 @@ function runOf(found: string): Run {
     isOver: is(isOver),
     failsOtherwise: is(failsOtherwise),
     calls: Number(calls),
-    world: text.slice(at + 1),
+    // The engine numbers its runs, and `run.key` is that number: a lost answer moves those of the runs that begin later.
+    world: text.slice(at + 1).replace(/#\d+-/g, "#-"),
   };
 }
 
@@ -239,7 +244,11 @@ export const UNCLAIMED = {
     "a way, or a pass of a loop, that the next try alone takes",
     "that the first try did not go there, and that nothing done twice makes the difference",
   ],
-  called: ["a failure, in what is called, for what a step took away", "that a step does take it away: the task has no guard of its own"],
+  called: ["a failure, in what is called, for what a step took away", "that a step does take it away, and that it did so once"],
+  looks: [
+    "a task without `@retry` that asks outside for nothing but an answer, and is started again after a failure",
+    "that `settle` has no `@retry`, and that each call that it comes to is a `Get`",
+  ],
   whole: ["a number made of a whole state, saved with a record of it", "that the record is read, changed by `with` and put back"],
 } as const;
 export type Unclaimed = keyof typeof UNCLAIMED;
@@ -255,12 +264,33 @@ const everywhere = (shop: Shop, change: (head: string) => string | undefined): S
   tasks: shop.tasks.map((t) => ({ ...t, body: changed(t.body, change) })),
 });
 
-/** The shop whose `settle` has no guard of its own: it goes on with what stands there for nobody. */
-function unguarded(shop: Shop): Shop {
-  const guard = /(\w+)(\[order\] else |\.get\(order\) \{ .* none => )fail Gone/;
-  const open = (head: string) => (head === "fail Gone;" ? undefined : head.replace(guard, (_, p, on) => `${p}${on}${noneOf(p)}`));
-  return { ...shop, tasks: shop.tasks.map((t) => (t.name === "settle" ? { ...t, body: changed(t.body, open) } : t)) };
-}
+const GUARD = /(\w+)(\[order\] else |\.get\(order\) \{ .* none => )fail Gone/;
+/** Goes on with what stands there for nobody. */
+const open = (text: string): string => text.replace(GUARD, (_, p, on) => `${p}${on}${noneOf(p)}`);
+const opened = (body: Stmt[]): Stmt[] => changed(body, (head) => (head === "fail Gone;" ? undefined : open(head)));
+
+const asksFirst = (note: string): boolean => note.startsWith("@guard(");
+
+/** The shop whose `settle` has no guard of its own, by a note or in its body. */
+const unguarded = (shop: Shop): Shop => ({
+  ...shop,
+  tasks: shop.tasks.map((t) => (t.name === "settle" ? { ...t, notes: t.notes.filter((n) => !asksFirst(n)), body: opened(t.body) } : t)),
+});
+
+/**
+ * The shop in which nothing that is called fails either where nothing stands: a function, another task, by its guard too, a
+ * step that sets a field. The guard of a step stays: the check does look at that.
+ */
+const forgiving = (shop: Shop): Shop => ({
+  ...shop,
+  decls: new Map(
+    [...shop.decls].map(([name, text]) => {
+      const sets = /(?<= = \{ )((orders|bills)\[order\]\.[^;]*;)(?= \}$)/;
+      return [name, open(text).replace("@fails(Gone)\n", "").replace(sets, "if order in $2 { $1 }")];
+    }),
+  ),
+  tasks: shop.tasks.map((t) => ({ ...t, notes: t.notes.filter((n) => !asksFirst(n)), body: opened(t.body) })),
+});
 
 /** The shop without a run beside `settle`: a task is called and not started, and nobody listens. The same one when it has none. */
 export const alone = (shop: Shop): Shop =>
@@ -272,9 +302,15 @@ export const alone = (shop: Shop): Shop =>
  */
 export async function unclaimed(ask: Ask, shop: Shop, red: Red): Promise<Unclaimed | undefined> {
   if (textOf(alone(shop)) !== textOf(shop)) return "beside";
+  const isRetried = shop.tasks.some((t) => t.name === "settle" && t.notes.some((n) => n.startsWith("@retry(")));
+  if (red.isByHand && !isRetried && !textOf(shop).includes("body: ")) return "looks";
   if (red.kind === "never ends") {
-    const said = await tried(ask, unguarded(shop), [red.plan], [WORLDS[red.world] as string[]]);
-    if (!("broken" in said) && said.red?.kind === "never ends") return "called";
+    // Without a guard of its own it fails still, and no more where what it calls takes nothing for an answer.
+    const ends = async (other: Shop): Promise<boolean | undefined> => {
+      const said = await tried(ask, other, [red.plan], [WORLDS[red.world] as string[]]);
+      return "broken" in said ? undefined : said.red?.kind !== "never ends";
+    };
+    if ((await ends(unguarded(shop))) === false && (await ends(forgiving(shop))) === true) return "called";
   }
   const without = async (less: Shop): Promise<string | undefined> => {
     const said = await tried(ask, less, [red.plan], [WORLDS[red.world] as string[]]);

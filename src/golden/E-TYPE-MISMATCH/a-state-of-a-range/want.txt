@@ -1,0 +1,30 @@
+parse   ok       1 file
+check   error    4 errors
+  error[E-TYPE-MISMATCH]: `from_none` needs a first value: only a collection and an `Option` begin without one
+    --> <dir>/main.slg:3:7-3:16  in main.from_none
+    |
+  3 | state from_none: 0..=9; //~ E-TYPE-MISMATCH
+    |       ^^^^^^^^^
+     = option: there is one from the start: insert ` = 0` at 3:23
+     = option: there is none until a rule writes it: `Option[0..=9]` begins as `none`
+  error[E-TYPE-MISMATCH]: `till_none` needs a first value: only a collection and an `Option` begin without one
+    --> <dir>/main.slg:4:7-4:16  in main.till_none
+    |
+  4 | state till_none: -2..<0; //~ E-TYPE-MISMATCH
+    |       ^^^^^^^^^
+     = option: there is one from the start: insert ` = -1` at 4:24
+     = option: there is none until a rule writes it: `Option[-2..<0]` begins as `none`
+  error[E-TYPE-MISMATCH]: `from_two` needs a first value: only a collection and an `Option` begin without one
+    --> <dir>/main.slg:5:7-5:15  in main.from_two
+    |
+  5 | state from_two: 2..<5; //~ E-TYPE-MISMATCH
+    |       ^^^^^^^^
+     = option: there is one from the start: insert ` = 2` at 5:22
+     = option: there is none until a rule writes it: `Option[2..<5]` begins as `none`
+  error[E-TYPE-MISMATCH]: `below` needs a first value: only a collection and an `Option` begin without one
+    --> <dir>/main.slg:6:7-6:12  in main.below
+    |
+  6 | state below: Below; //~ E-TYPE-MISMATCH
+    |       ^^^^^
+     = option: there is one from the start: insert ` = -4` at 6:19
+     = option: there is none until a rule writes it: `Option[Below]` begins as `none`

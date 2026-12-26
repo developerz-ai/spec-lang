@@ -8,16 +8,19 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
     let bodies: Vec<Body<'_>> = p.own().map(|d| Body::of(p, d)).collect();
-    let writes: BTreeSet<Word> = bodies.iter().flat_map(|b| &b.writes).copied().collect();
+    let writes = bodies.iter().flat_map(|b| &b.writes).copied();
+    // The `n` of the second side of `A(n) | B(n)` is said to be that of the first.
+    let sides = bodies.iter().flat_map(|b| b.binds.iter().flatten()).map(|(_, at)| word(*at));
+    let not_read: BTreeSet<Word> = writes.chain(sides).collect();
     let read: BTreeSet<Word> = p
         .names
         .iter()
         .filter_map(|n| match n.to {
-            NameTarget::Local(bound) if bound != n.span && !writes.contains(&word(n.span)) => Some(word(bound)),
+            NameTarget::Local(bound) if bound != n.span && !not_read.contains(&word(n.span)) => Some(word(bound)),
             _ => None,
         })
         .collect();
@@ -48,14 +51,15 @@ pub(crate) fn unread(p: &Program, out: &mut Vec<Diag>) {
         for arm in &body.binds {
             // `A(n) | B(n) => n` is an arm for each side, and the `n` it reads is said to be that of one of them.
             let is_read = |name: &str| arm.iter().any(|(n, at)| *n == name && read.contains(&word(*at)));
-            for (name, at) in arm.iter().filter(|(name, _)| !is_read(name)) {
-                // The names of a template are none of the program's.
-                if binder(p, *at, name).is_none() {
-                    continue;
-                }
+            let mut names: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
+            arm.iter().filter(|(n, _)| !is_read(n)).for_each(|(n, at)| names.entry(n).or_default().push(*at));
+            // The names of a template are none of the program's.
+            names.retain(|name, at| binder(p, at[0], name).is_some());
+            // Every side of a `|` binds the same names, so one goes from all of them or from none.
+            for (name, at) in names {
                 let what = format!("nothing reads `{name}`");
-                let d = Diag::warning("W-LINT-UNUSED-LOCAL", *at, what).with_decl(p.qualified(info));
-                out.push(d.with_edit(*at, "_"));
+                let d = Diag::warning("W-LINT-UNUSED-LOCAL", at[0], what).with_decl(p.qualified(info));
+                out.push(at.iter().fold(d, |d, at| d.with_edit(*at, "_")));
             }
         }
         for (name, span) in &body.lets {

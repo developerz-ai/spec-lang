@@ -7,7 +7,7 @@ use std::fmt;
 pub struct FileId(pub u32);
 
 /// A half-open byte range `lo..hi` in one file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Span {
     pub file: FileId,
     pub lo: u32,

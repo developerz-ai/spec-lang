@@ -280,7 +280,7 @@ test it_is_told_once_the_shop_is_there_again = {
 | `reply.ok()` | the status is one of 200 to 299 |
 | `sign: Some(secret)` | the receiver can tell who sent it: in a test `call.verifies(secret)` |
 | `http.is_public(host)` | whether everybody reaches this host, as far as its spelling says: not this machine, not what stands inside a network. For an address that somebody else gave. Public is only what is written in one of three ways, in any case: a name of letters, digits and `-` whose last label is none that IANA or a network keeps (`localhost`, `internal`, `lan`); four numbers without a zero before them; an IPv6 address in its `[ ]`. An address must also lie outside of what [IANA](https://www.iana.org/assignments/iana-ipv4-special-registry) lists as special, and one of IPv6 inside of what it has [given out](https://www.iana.org/assignments/ipv6-unicast-address-assignments). All else is refused, for others read more: `0x7f.1`, `127.1` and `[::ffff:7f00:1]` are 127.0.0.1 to a resolver |
-| `http.reply(503, body: "..")` | in a test: what is answered from here on, in the tests and laws that start there too. Until then it is 200, so a law without it never sees a refusal: `@given(http.reply(503))` |
+| `http.reply(503, body: "..")` | in a test: what is answered from here on, in the tests and laws that start there too. Until then it is 200 for each call that may leave, so a law without it never sees another status: `@given(http.reply(503))`. A call that may not leave is `Unreachable` there too |
 | `http.calls` | in a test: every request that came there in this test, in order, whether or not its answer was heard; none of those of a test it starts from |
 | `net.drop(1)`, `net.drop(1, leg: request)` | in a test: the next answer is lost, or the next request |
 
@@ -312,7 +312,7 @@ A key is worth something only where the next try has the same one, so `spec-lang
 | gives none, and asks with something that is chosen, `due.first` or `random.token()`, or that a step of the task moves on, `parts[order] + 1` | the number of the step is the same, and what is asked for another. Whoever is asked answers for the first. Let a rule with the key of the task choose it and return it, for that reply is kept, or give the call a key that names it |
 | asks once more where the first call had no good answer, `call else call` | two calls, two keys. Give both the same one, or leave the asking again to `@retry` |
 
-A key of your own is your promise: the same for the same thing in each try, and another for any other thing. So it names your app, the call and all that makes the run this one, the month too where a member is charged each month, and in a loop the item and never its place. **Where money moves, give one**: the number of the step is another where an update of the app has put one more step before the call, and a run that goes on then asks again. The key is `Idempotency-Key`, in any letters. Whoever knows its calls by another header, `PayPal-Request-Id`, gets that of the app beside it, and `@assume` on the task says why that is right. A `Get` has no key and needs none. What is asked with may change under a steady key, a body with `now()` in it: then whoever is asked decides, and some refuse it.
+A key of your own is your promise: the same for the same thing in each try, and another for any other thing. So it names your app, the call and all that makes the run this one, the month too where a member is charged each month, and in a loop the item and never its place. **Where money moves, give one**: the number of the step is another where an update of the app has put one more step before the call, and whoever starts the task again then, for all its tries had failed, asks anew. The key is `Idempotency-Key`, in any letters. Whoever knows its calls by another header, `PayPal-Request-Id`, gets that of the app beside it, and `@assume` on the task says why that is right. A `Get` has no key and needs none. What is asked with may change under a steady key, a body with `now()` in it: then whoever is asked decides, and some refuse it.
 
 **A reply** is a status and a body, whatever the status: a 503 is one, and so is a 302, for no redirect is ever followed. Nothing else of it is told. **Every other end is `Unreachable`**, never a hang and never half a reply; it may have been done all the same. Why is said on standard error in one of these words:
 
@@ -342,7 +342,7 @@ A key of your own is your promise: the same for the same thing in each try, and 
 
 [`src/bin/strangers`](../../scripts/strangers/README.md) plays such an app in every language against machines that answer as they like.
 
-[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and each property, a test with parameters, of [the suite](tests/), and one for the key that a call has in every try, which a test without parameters asks for. The gate plants them one at a time: each has to turn red.
 
 ## Limits
 

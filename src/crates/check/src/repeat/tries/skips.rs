@@ -139,6 +139,14 @@ impl<'p> Try<'_, 'p> {
         self.ways.extend(way.map(|x| Way { part: None, is_found: true, ..x }));
     }
 
+    /// `@guard(cond else Gone)` of the task itself, which each try asks anew: whoever comes to the body has found it so.
+    pub(super) fn own_guard(&mut self, cond: &'p Expr) {
+        let mut found = Val::default();
+        self.one_look(|t| found = t.expr(cond));
+        let way = self.way_of(&found.hangs, &[Part::Nothing], 0);
+        self.ways.extend(way.map(|x| Way { part: None, is_found: found.there.0, ..x }));
+    }
+
     /// Whether one of the first `done` steps was done since that was read by which `cond` decides.
     fn has_turned(&mut self, cond: &Hangs, done: usize) {
         let read = self.read.borrow();

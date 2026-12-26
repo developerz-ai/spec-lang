@@ -37,6 +37,7 @@ pub mod list;
 pub mod memo;
 pub mod outcome;
 pub mod parallel;
+pub mod ring;
 pub mod rng;
 pub mod room;
 pub mod stack;

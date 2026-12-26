@@ -12,6 +12,7 @@ use spec_lang_ir::{
     Block, Callee, DeclRef, Expr, ExprKind, Place, PlaceRoot, PlaceStep, Program, Reach, Stand, Stmt, StmtKind,
 };
 use spec_lang_syntax::Span;
+use spec_lang_syntax::lexer::are_one;
 
 pub(crate) fn check_vacuous(acts: &Acts<'_>) -> Vec<Diag> {
     let (p, stands) = (acts.p, acts.p.stands());
@@ -67,7 +68,7 @@ fn statement(p: &Program, stands: &[Stand], s: &Stmt) -> Option<Diag> {
 
 /// Whether two places of the source say one thing, comments included. Nothing shadows, so one text names one thing.
 fn is_same(p: &Program, a: Span, b: Span) -> bool {
-    a != b && p.snippet(a).split_whitespace().eq(p.snippet(b).split_whitespace())
+    a != b && are_one(p.snippet(a), p.snippet(b))
 }
 
 fn calls_a_rule(p: &Program, e: &Expr) -> bool {

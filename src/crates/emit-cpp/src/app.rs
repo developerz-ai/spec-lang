@@ -240,6 +240,12 @@ fn type_ref(model: &AppModel, t: TypeIndex) -> String {
     format!("type_{}", model.types[t].word)
 }
 
+/// A name beyond ASCII in lower case, as a literal: the runtime of an app lowers ASCII alone, for the table of all letters
+/// is in no app but one whose program lowers text.
+fn low(name: &str) -> Option<String> {
+    (!name.is_ascii()).then(|| string_literal(&name.to_lowercase()))
+}
+
 /// The descriptions of the types the manifest names.
 fn types(g: &Gen<'_>, model: &AppModel) -> String {
     let refs = |ts: &[TypeIndex]| ts.iter().map(|t| format!("&{}", type_ref(model, *t))).collect::<Vec<_>>().join(", ");
@@ -283,7 +289,8 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
             Shape::Record { fields: fs, .. } => ("Record", Some(format!(".fields = {{{}}}", fields(fs)))),
             Shape::Sum { variants, .. } => {
                 let one = |v: &spec_lang_emit::model::VariantShape| {
-                    format!("{{{}, {{{}}}}}", string_literal(&v.name), fields(&v.fields))
+                    let low = low(&v.name).map_or_else(String::new, |low| format!(", {low}"));
+                    format!("{{{}, {{{}}}{low}}}", string_literal(&v.name), fields(&v.fields))
                 };
                 let all: Vec<String> = variants.iter().map(one).collect();
                 ("Sum", Some(format!(".variants = {{{}}}", all.join(", "))))
@@ -291,7 +298,9 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
         };
         let mut all = vec![format!(".kind = rt::meta::Kind::{kind}")];
         let word = worded(g, &t.declared);
-        all.extend(name_of(g, &t.declared).map(|n| format!(".name = {}", string_literal(&n))));
+        let name = name_of(g, &t.declared);
+        all.extend(name.iter().map(|n| format!(".name = {}", string_literal(n))));
+        all.extend(name.and_then(|n| low(&n)).map(|low| format!(".low = {low}")));
         all.push(format!(".wanted = {}", string_literal(&t.wanted)));
         all.extend(parts);
         all.extend(word.and_then(|w| Some((w.ty, w.read?))).map(|(ty, read)| {

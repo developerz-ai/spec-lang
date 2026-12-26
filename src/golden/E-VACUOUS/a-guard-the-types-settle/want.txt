@@ -17,7 +17,8 @@ check   error    5 errors
      |
   18 | @guard(lift.doors < 3 and to >= 0 else Stuck) //~ E-VACUOUS
      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
-     = one side or the other holds of every value
+     = `lift.doors` is `1..=2` by its type
+     = `to` is `1..=9` by its type
   error[E-VACUOUS]: this always holds, so it refuses nobody
     --> <dir>/main.slg:23:9-23:17  in main.stop
      |

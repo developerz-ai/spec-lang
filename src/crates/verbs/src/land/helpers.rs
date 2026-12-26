@@ -185,7 +185,7 @@ impl<'p> Helpers<'p> {
     }
 
     /// What another meaning of `d` may come from: of a check what says what it asks, of all else what it comes to.
-    pub(super) fn leans(&self, d: DeclRef) -> BTreeSet<DeclRef> {
+    pub(super) fn comes_from(&self, d: DeclRef) -> BTreeSet<DeclRef> {
         match d {
             DeclRef::Law(_) | DeclRef::Test(_) => {
                 self.of_decl(d).into_iter().filter(|(_, by)| *by != By::Subject).map(|(x, _)| x).collect()

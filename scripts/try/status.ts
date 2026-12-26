@@ -1,7 +1,7 @@
 // Who asks GitHub what now, and how the last ones ended: for whoever else waits for its machines, or has lost sight of a try.
-import { existsSync, readFileSync, readlinkSync } from "node:fs";
+import { readFileSync, readlinkSync } from "node:fs";
 import { basename } from "node:path";
-import { alive } from "../lib/lock.ts";
+import { alive, holder } from "../lib/lock.ts";
 import { A_ROUND, type Job, jobs, type Run, runs } from "./github.ts";
 import { waiting } from "./line.ts";
 
@@ -29,9 +29,9 @@ function said(run: Run, all: Job[]): string {
 
 /** Those who wait for their turn on this machine, the first first: who has the lock at `path` asks for the others too. */
 function inLine(path: string): string[] {
-  const holder = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const by = holder(path) ?? "";
   const minutes = (since: number): string => `${Math.max(0, Math.round((Date.now() - since) / 60_000))} min`;
-  const next = alive(holder) ? [`${nameOf(holder.split(" ")[0])}: next, once there are machines`] : [];
+  const next = alive(by) ? [`${nameOf(by.split(" ")[0])}: next, once there are machines`] : [];
   const others = waiting(path).map((place) => place.split("-") as [string, string]);
   return [...next, ...others.map(([at, pid]) => `${nameOf(pid)}: in line for ${minutes(Number(at))}`)];
 }

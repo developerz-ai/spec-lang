@@ -46,21 +46,22 @@ export async function both(
     }
   };
   const change = async (): Promise<void> => {
-    for (let i = 0; finding === undefined; i++) {
+    for (let i = 0; !isOver && finding === undefined; i++) {
       const own = new Map([...filesIn(work)].filter(([path]) => path !== SIDE));
       const step = next(own, i);
       if (step === undefined) break;
       steps.push(step);
       await edit(step);
     }
-    isOver = true;
   };
   const add = async (): Promise<void> => {
     for (let i = 0; !isOver && finding === undefined; i++)
       if (await edit([{ op: "add", target: "beside", with: `const Side${i}: Int = ${i};` }])) added.push(`Side${i}`);
   };
   try {
-    await Promise.all([ask(), change(), add()]);
+    // Whoever ends early ends the others: nobody may still write when the folder goes.
+    const all = [ask(), change(), add()].map((one) => one.finally(() => (isOver = true)));
+    for (const one of await Promise.allSettled(all)) if (one.status === "rejected") throw one.reason;
     const left = filesIn(work).get(SIDE) ?? "";
     const lost = added.find((name) => !left.includes(`const ${name}:`));
     if (lost !== undefined) finding ??= problem(STEPS, "an edit that was written is lost", lost);

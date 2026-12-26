@@ -1,6 +1,7 @@
 //! What a value is in the next try of a task: the same, or not, or nobody can tell. It is the same only where that is known: what is
 //! made of the arguments of the task, of constants, of a state that no rule writes. All else is told apart by what it hangs on.
 
+use super::tries::Which;
 use spec_lang_ir::{Name, RuleId, StateId, TypeId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
@@ -160,6 +161,8 @@ pub(super) struct Val {
     /// The `let` whose name it was called by first, wherever it was given since.
     pub(super) of_let: Option<Span>,
     pub(super) there: There,
+    /// Which one it is, where that is known.
+    pub(super) is: Option<Which>,
 }
 
 /// Whether an entry is surely there: where a condition holds, `n in orders`, or something was found, `orders.get(n)`; and
@@ -174,6 +177,8 @@ pub(super) struct Spot {
     pub(super) of: Of,
     /// So many steps were behind when it was read.
     pub(super) behind: usize,
+    /// Of the entry that was looked up: which one.
+    pub(super) entry: Option<Which>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -336,8 +341,11 @@ impl Val {
         let made = if arms.iter().all(is_sure) { made } else { Hangs { moves: made.asked().moves, ..made } };
         let found = arms.iter().map(|x| if x.is_same() { Found::Items } else { x.found }).min().unwrap_or_default();
         // `orders.get(id) else NEW`: what is taken from it is what stood there, or the same in each try.
-        let mut read = arms.iter().filter(|x| x.hangs != Hangs::default());
-        let spot = read.next().and_then(|x| x.spot.clone()).filter(|spot| read.all(|x| x.spot.as_ref() == Some(spot)));
+        let read: Vec<_> = arms.iter().filter(|x| x.hangs != Hangs::default()).map(|x| x.spot.clone()).collect();
+        let is_one = read.windows(2).all(|x| x[0] == x[1]);
+        let of_any = |spot: Option<Spot>| spot.map(|x| Spot { entry: x.entry.filter(|_| is_one), ..x });
+        let mut read = read.into_iter().map(of_any);
+        let spot = read.next().flatten().filter(|spot| read.all(|x| x.as_ref() == Some(spot)));
         Val { parts, found, spot, ..Val::of(made.with(&cond.asked())) }
     }
 }

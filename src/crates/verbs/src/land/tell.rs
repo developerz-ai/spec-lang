@@ -137,7 +137,7 @@ impl Landing {
 
     /// What was red without this change.
     fn already_red(&self) -> Option<String> {
-        let all: Vec<String> = self.red_before.iter().map(|decl| format!("`{decl}`")).collect();
+        let all: Vec<String> = self.red_before.iter().map(|name| format!("`{name}`")).collect();
         (!all.is_empty()).then(|| format!("red at {} too, before this change: {}", self.base, all.join(", ")))
     }
 

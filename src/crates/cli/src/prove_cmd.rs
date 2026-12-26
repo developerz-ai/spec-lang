@@ -148,7 +148,7 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
     out + &aside(&proved.laws, sources)
 }
 
-/// The laws that nothing looked into: those with one reason together, and that once.
+/// The laws that were not run here: those with one reason together, and that once.
 fn aside(laws: &[LawReport], sources: &SourceMap) -> String {
     let mut by_reason: Vec<(&Lack, Vec<&LawReport>)> = Vec::new();
     for l in laws.iter().filter(|l| is_aside(l)) {

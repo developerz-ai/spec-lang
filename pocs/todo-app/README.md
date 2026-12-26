@@ -53,7 +53,7 @@ Not written anywhere in `src/`: argument parsing, `--help`, exit codes, the JSON
 
 ## What its laws see
 
-[`mistakes/table.json`](mistakes/table.json) has a mistake for each law, a line or two of `src/` that are changed. `bin/check planted` makes one at a time in a copy of the program, and every check beside it has to turn red. On seeds 0 to 9 each did.
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law but `refusal_changes_nothing` ([why](mistakes/unplanted.json)), a line or two of `src/` that are changed. `bin/check planted` makes one at a time in a copy of the program, and every check beside it has to turn red. On seeds 0 to 9 each did.
 
 | Planted mistake | Seen by |
 |---|---|
@@ -65,7 +65,7 @@ Not written anywhere in `src/`: argument parsing, `--help`, exit codes, the JSON
 | a task says another number than it stands under | `stored_under_its_number` |
 | a number that is not there is removed | `scenarios.unknown_numbers_are_refused` |
 
-`refusal_changes_nothing` has none, for nothing in `src/` can break it: the language takes back what a refused rule has written.
+Nothing in `src/` can break `refusal_changes_nothing`: the language takes back what a refused rule has written.
 
 ## Written by hand
 

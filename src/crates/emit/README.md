@@ -90,7 +90,7 @@ let printed = marks.around(Mark { level: Level::Decl, kind: "rule", decl, origin
 let taken = marks.take(&file_text)?;     // before the formatter
 let formatted = format(&taken.text)?;
 let lines = taken.place(&formatted)?;    // after it
-project.add(provenance::file([(path, lines.as_slice())]));
+project.add(provenance::file([(path, lines.as_slice())], &lir.checks));
 ```
 `place` counts words (letters, digits, `_`), so a formatter may move anything else. One that adds, drops or cuts a word is an error. One `Marks` per file. A text literal must not hold a mark's characters raw: escape every `c` with `marks::is_mark(c)`.
 

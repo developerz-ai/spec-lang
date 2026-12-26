@@ -1,0 +1,6 @@
+// A state of a range begins with a number that is in it, and the one that is offered is.
+type Below = -9..<-3;
+state from_none: 0..=9; //~ E-TYPE-MISMATCH
+state till_none: -2..<0; //~ E-TYPE-MISMATCH
+state from_two: 2..<5; //~ E-TYPE-MISMATCH
+state below: Below; //~ E-TYPE-MISMATCH

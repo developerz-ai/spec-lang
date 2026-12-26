@@ -149,6 +149,7 @@ const ana: Id[User] = Id(1);
 @idempotent(key)
 task charge(by: Id[User], order: Id[Order], key: Text) -> Receipt = {
   let reply = http.call(url"https://pay.example.com/", headers: Map("key" -> key), body: "{by} {order}");
+  if not reply.ok() { fail Unreachable; }
   return Receipt(reply.body);
 }
 -->

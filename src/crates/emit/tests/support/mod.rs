@@ -4,7 +4,7 @@ use spec_lang_ir::LibPath;
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::{Lir, Manifest};
 use spec_lang_types::Checked;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub struct Program {
     pub lir: Lir,
@@ -29,6 +29,26 @@ pub fn directory(test: &str, files: &[(&str, &str)]) -> PathBuf {
         std::fs::write(path, text).unwrap();
     }
     root
+}
+
+/// The libraries of the toolchain.
+#[allow(dead_code)]
+pub fn libs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs")
+}
+
+/// A directory with all that is in it.
+#[allow(dead_code)]
+pub fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().map(Result::unwrap) {
+        let into = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy(&entry.path(), &into);
+        } else {
+            std::fs::copy(entry.path(), into).unwrap();
+        }
+    }
 }
 
 /// Modules by name and text, over the libraries in `libs`.

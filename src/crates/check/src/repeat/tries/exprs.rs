@@ -39,18 +39,25 @@ impl<'p> Try<'_, 'p> {
         let p = self.p;
         match &e.kind {
             ExprKind::Text(text) => Val::written(Written::Text(text.clone())),
-            ExprKind::Variant { ty, tag } => Val::written(Written::Variant(*ty, *tag)),
-            ExprKind::Unit | ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Num(_) | ExprKind::Lit(_) => {
-                Val::default()
+            ExprKind::Variant { ty, tag } => {
+                Val { is: Some(Which::Text(p.snippet(e.span).into())), ..Val::written(Written::Variant(*ty, *tag)) }
             }
+            ExprKind::Int(_) => Val { is: Some(Which::Text(p.snippet(e.span).into())), ..Val::default() },
+            ExprKind::Unit | ExprKind::Bool(_) | ExprKind::Num(_) | ExprKind::Lit(_) => Val::default(),
             ExprKind::Local(name) | ExprKind::Take { name, .. } => {
                 let known = self.env.iter().rev().find(|x| x.name == *name);
-                let named = known.map(|x| Val { of_let: x.named(), ..x.val.clone() });
+                let named = known.map(|x| {
+                    // Of a pair of pairs each would be twice as large as the one before.
+                    let is = x.val.is.clone().filter(|is| !matches!(is, Which::All(_)));
+                    let is = is.or_else(|| Some(Which::Name(x.named()?, x.version)));
+                    Val { of_let: x.named(), is, ..x.val.clone() }
+                });
                 named.unwrap_or_else(|| Val::of(self.unknown(e.span)))
             }
             ExprKind::Const(c) => self.expr(&p.constant(*c).value),
             ExprKind::State(s) => {
-                let spot = Some(Spot { state: *s, fields: Vec::new(), of: Of::One, behind: self.behind.len() });
+                let behind = self.behind.len();
+                let spot = Some(Spot { state: *s, fields: Vec::new(), of: Of::One, behind, entry: None });
                 self.read(Val { is_bare: true, spot, ..Val::found(self.state(*s, e.span)) }, e)
             }
             ExprKind::EffectRead(op) => self.operation(e, *op, &[]),
@@ -61,7 +68,7 @@ impl<'p> Try<'_, 'p> {
                 let key = self.keyed(*task, &vals, e.span);
                 self.is_given(e, *task, args, &vals);
                 if self.step.is_none() {
-                    self.wrote(*task, e.span, writes::of(p, *task), key.as_ref());
+                    self.wrote(*task, e.span, self.w.causes.of(*task).to_vec(), key.as_ref());
                 }
                 Val::default()
             }
@@ -104,8 +111,9 @@ impl<'p> Try<'_, 'p> {
             ExprKind::Tuple(xs) => {
                 let vals = self.all(xs);
                 let made = Val::made(&vals);
+                let is = vals.iter().map(|x| x.is.clone()).collect::<Option<_>>().map(Which::All);
                 let fields = (0..).zip(vals).map(|(i, x): (u32, _)| (format!("#{i}"), x)).collect();
-                Val { parts: Parts::Fields(fields), ..made }
+                Val { parts: Parts::Fields(fields), is, ..made }
             }
             ExprKind::MapOf(pairs) => {
                 let (mut entries, mut made) = (Entries::default(), Val::default());
@@ -446,7 +454,14 @@ impl<'p> Try<'_, 'p> {
         args: impl Iterator<Item = &'p Expr>,
     ) -> Val {
         match self.w.typed.member(e) {
-            Some(Member::Field { .. }) => return self.read(of.its_field(Name::new(name)), e),
+            Some(Member::Field { .. }) => {
+                let name = Name::new(name);
+                // The `value` of an entry is what stands there, and no field of it.
+                let is_entry = matches!(self.w.typed.ty(recv), Some(Type::Named(t, _)) if *t == self.p.core.ids.entry);
+                let val = if is_entry { of.field(name.as_str()) } else { of.its_field(name) };
+                let is = val.is.clone().or_else(|| of.which_field(name, &self.w.causes.stands_by));
+                return Val { is, ..self.read(val, e) };
+            }
             Some(Member::VariantField { .. } | Member::GroupItem(_)) => return of.field(name),
             Some(Member::Decl(DeclRef::Fn(f))) => {
                 let mut vals = vec![of.clone()];
@@ -544,7 +559,12 @@ impl<'p> Try<'_, 'p> {
                 let one = self.picked(one, of, e);
                 if key.hangs.by_pass { one.each_pass() } else { one }
             }
-            _ => self.read(Val { spot: of.spot.clone(), ..made }, e),
+            _ => {
+                // Of a map in a map nobody asks which one it is.
+                let entry = key.is.clone().filter(|_| of.is_bare);
+                let spot = of.spot.clone().map(|x| Spot { entry, ..x });
+                self.read(Val { spot, ..made }, e)
+            }
         }
     }
 }

@@ -181,6 +181,18 @@ pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
     rules(p).zip(all_writes(&Refs::of(p))).filter(|(_, w)| !w.is_disjoint(states)).map(|(r, _)| r).collect()
 }
 
+/// The same of each state by itself. The whole program is gone through once, however many they are.
+pub fn writers_of_each(p: &Program, states: &BTreeSet<StateId>) -> BTreeMap<StateId, Vec<RuleId>> {
+    let mut out: BTreeMap<StateId, Vec<RuleId>> = states.iter().map(|s| (*s, Vec::new())).collect();
+    if out.is_empty() {
+        return out;
+    }
+    for (r, written) in rules(p).zip(all_writes(&Refs::of(p))) {
+        written.intersection(states).for_each(|s| out.entry(*s).or_default().push(r));
+    }
+    out
+}
+
 /// The states that `e` reads, itself or in what it calls.
 pub fn asked(p: &Program, e: &Expr) -> BTreeSet<StateId> {
     let refs = Refs::of(p);

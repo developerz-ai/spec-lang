@@ -24,7 +24,7 @@ env:
 jobs:
   npm:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60 # npm takes minutes until it serves what it took, and the script waits for it twice
     environment: npm
     permissions:
       contents: read

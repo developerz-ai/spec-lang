@@ -179,6 +179,38 @@ fn a_handler_that_answers_one_way() {
     assert_eq!(said(&[]), None);
 }
 
+/// What it answers is hidden like any value of a report, by the label of its type: no labelled value goes to an answer that
+/// has none (`E-LABEL-FLOW`).
+#[test]
+fn an_answer_with_a_label_is_not_said() {
+    let program = |result: &str, config: &str, arm: &str| {
+        format!(
+            "@secret\ntype Token = Text;\ntype Key(@secret code: Text, of: Text);\n\
+             @uses(vault.ask)\nhandler vault {{\n  @uses(vault.ask)\n  task ask() -> {result};\n  test shut();\n}}\n\
+             handler Vault({config}shuts: mut List[Int] = []) = {{\n  vault.ask() -> {arm};\n  vault.shut() -> shuts.push(1);\n}}\n\
+             state asked: 0..=1 = 0;\nrule ask_once() = {{ asked = 1; }}\n@assume(\"no harm in it\")\n\
+             task ask() = {{\n  let _ = vault.ask();\n  ask_once();\n}}\n\
+             test asks = {{ ask(); assert asked == 1; }}\n\
+             law once(t: Trace[ask]) = t.steps.all(s => s.before.asked <= s.after.asked);\n"
+        )
+    };
+    let place = Place::new("one-answer-hidden", "");
+    for (result, config, arm, hidden) in [
+        ("Token", "", "if shuts.size > 0 then \"\" else \"sk-live-1\"", "?secret"),
+        ("Option[Token]", "", "if shuts.size > 0 then none else Some(\"sk-live-1\")", "?secret"),
+        ("Token", "key: Token = \"sk-live-1\", ", "if shuts.size > 0 then \"\" else key", "?secret"),
+        ("Key", "", "Key(if shuts.size > 0 then \"\" else \"sk-live-1\", of: \"ana\")", "Key(?secret, of: \"ana\")"),
+    ] {
+        place.write(&program(result, config, arm));
+        let (_, reply) = place.reply(&[]);
+        let rows = at(&reply, "result").get("alwaysAnswered").unwrap_or_else(|| panic!("{arm}: {reply}"));
+        assert_eq!(at(&rows.as_arr().unwrap()[0], "answer").as_str(), Some(hidden), "{arm}");
+        let text = String::from_utf8(place.test(&[]).output().unwrap().stdout).unwrap();
+        assert!(text.contains(&format!("every `vault.ask` is answered `{hidden}`")), "{text}");
+        assert!(!text.contains("sk-live-1") && !reply.to_string().contains("sk-live-1"), "{text}\n{reply}");
+    }
+}
+
 /// A rule whose guard refuses nearly every call that a law makes is named, with how often it was accepted: the law is
 /// green, and hardly saw it do anything.
 #[test]

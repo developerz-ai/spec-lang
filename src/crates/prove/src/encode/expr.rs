@@ -104,8 +104,23 @@ impl<'l> Encoder<'l> {
         Ok(Some(out))
     }
 
-    /// `f` in a branch that is taken when `when` holds, and `otherwise` in the other.
+    /// `then` in a branch that is taken when `when` holds, and `otherwise` in the other. `by`: the text that decides it,
+    /// where there is one.
     pub(super) fn choose(
+        &mut self,
+        fl: &mut Flow<'l>,
+        (when, by): (TermId, Option<Span>),
+        then: impl FnOnce(&mut Self, &mut Flow<'l>) -> R<Sv<'l>>,
+        otherwise: impl FnOnce(&mut Self, &mut Flow<'l>) -> R<Sv<'l>>,
+    ) -> R<Sv<'l>> {
+        let around = self.decided;
+        self.decided = by.or(around);
+        let value = self.either(fl, when, then, otherwise);
+        self.decided = around;
+        value
+    }
+
+    fn either(
         &mut self,
         fl: &mut Flow<'l>,
         when: TermId,
@@ -325,7 +340,7 @@ impl<'l> Encoder<'l> {
             }
             ExprKind::If { cond, then, els } => {
                 let Some(c) = self.value(fl, cond)? else { return Ok(Sv::Dead) };
-                self.choose(fl, c, |s, fl| s.expr(fl, then), |s, fl| s.expr(fl, els))
+                self.choose(fl, (c, Some(cond.span)), |s, fl| s.expr(fl, then), |s, fl| s.expr(fl, els))
             }
             ExprKind::Logic { op, left, right } => {
                 let Some(l) = self.value(fl, left)? else { return Ok(Sv::Dead) };
@@ -334,7 +349,7 @@ impl<'l> Encoder<'l> {
                     Logic::Or => (self.terms.not(l)?, Terms::TRUE),
                     Logic::Implies => (l, Terms::TRUE),
                 };
-                self.choose(fl, when, |s, fl| s.expr(fl, right), |_, _| Ok(Sv::T(decided)))
+                self.choose(fl, (when, Some(left.span)), |s, fl| s.expr(fl, right), |_, _| Ok(Sv::T(decided)))
             }
             ExprKind::Compare { first, links } => {
                 let left = self.expr(fl, first)?;
@@ -480,7 +495,7 @@ impl<'l> Encoder<'l> {
             return Ok(held);
         }
         let held = self.term(&held)?;
-        self.choose(fl, held, |s, fl| s.links(fl, v, &x.ty, rest), |_, _| Ok(Sv::T(Terms::FALSE)))
+        self.choose(fl, (held, Some(x.span)), |s, fl| s.links(fl, v, &x.ty, rest), |_, _| Ok(Sv::T(Terms::FALSE)))
     }
 
     fn or_else(&mut self, fl: &mut Flow<'l>, value: &'l Expr, fallback: &'l Expr, unwrap: bool) -> R<Sv<'l>> {
@@ -547,7 +562,7 @@ impl<'l> Encoder<'l> {
         fl.locals.truncate(mark);
         self.choose(
             fl,
-            hit,
+            (hit, None),
             |s, fl| {
                 fl.locals.extend(bound);
                 let r = s.expr(fl, &arm.value);

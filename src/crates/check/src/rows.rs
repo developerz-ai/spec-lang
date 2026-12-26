@@ -6,6 +6,10 @@
 //! the door was given, through what is called, up to what goes out: the reply, the data of an error, what a rule does outside
 //! (`out.line`). A program without such a state costs a look at its states.
 //!
+//! What is asked settles the row by the key that was asked about ([`Term`]), on the ways through a body that come to the
+//! question ([`Walk::branch`]). What goes out waits until its way ends ([`Here::ends`]), for a rule comes through whole or not
+//! at all: it may still be asked.
+//!
 //! What it does not say, for one warning too few is better than a false one:
 //!
 //! * a count, a sum or a condition over the rows, any arithmetic, and the keys alone;
@@ -13,7 +17,7 @@
 //!   gives the name: `it.owner == by`;
 //! * rows where it is settled who calls: by one of the roles with `read`, or by anything else that is asked of the caller but
 //!   that they are there or own a row of it. Whether the state names that role is not asked;
-//! * one row that is written in the same call, for whoever may not write it finds none; one of which the `@access` asks
+//! * one row that is written on the way that gives it, for whoever may not write it finds none; one of which the `@access` asks
 //!   anything; one by a key that is made of the caller, that is stored somewhere, or that is a `Token`; and one that a rule
 //!   without a `by` gives to another module, for it cannot ask, and whoever calls it is asked instead;
 //! * what a timer or a listener does, what goes into another state or an event, and what a task sends.
@@ -21,11 +25,13 @@
 use crate::access::CALLER;
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::refs::{RefKind, Target, refs_of};
-use spec_lang_ir::visit::inside;
+use spec_lang_ir::visit::{inside, walk_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::{Member, Type, Typed};
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::mem::{replace, take};
 
 pub(crate) fn rows(p: &Program, typed: &Typed) -> Vec<Diag> {
     let states: Vec<Guarded> = (0..).map(StateId).zip(&p.states).filter_map(|(id, s)| Guarded::of(p, id, s)).collect();
@@ -41,13 +47,16 @@ pub(crate) fn rows(p: &Program, typed: &Typed) -> Vec<Diag> {
             states: &states,
             reach: &reach,
             known: BTreeMap::new(),
+            under_way: Vec::new(),
+            tried: 0,
             here: Here::default(),
             in_access: false,
         };
         walk.enter(d);
         for at in walk.here.sent {
             let own = |d: DeclRef| at.is_in(p.info(d).span);
-            match found.iter_mut().find(|(had, _)| *had == at) {
+            let is_same = |had: &At| had.state == at.state && had.span() == at.span();
+            match found.iter_mut().find(|(had, _)| is_same(had)) {
                 Some((_, by)) if own(d) => *by = d,
                 Some(_) => {}
                 None => found.push((at, d)),
@@ -84,7 +93,7 @@ impl Guarded {
     fn say(&self, p: &Program, at: At, door: DeclRef) -> Diag {
         let s = p.state(self.id);
         let (state, info) = (&s.info.name, p.info(door));
-        let what = if at.one {
+        let what = if at.one.is_some() {
             format!(
                 "`{}` gives `{}` to whoever says the key, and nothing asks whose it is",
                 info.name,
@@ -102,7 +111,7 @@ impl Guarded {
         });
         let role = self.roles.iter().next().map(|f| &p.func(*f).info.name);
         let mut ways = Vec::new();
-        if at.one {
+        if at.one.is_some() {
             let row = p.snippet(at.span());
             let row = if row.ends_with(']') { row.to_string() } else { format!("{state}[..]") };
             let whose = owner.map_or_else(|| "..".to_string(), |f| format!("{row}.{f} == {CALLER}"));
@@ -114,14 +123,14 @@ impl Guarded {
             ways.push(format!("{who}ask it first, `@access({whose})`: for anybody else there is none, `NotFound`"));
         }
         ways.push("ask a `fn` that has an `@access`".to_string());
-        if !at.one {
+        if !at.one.is_some() {
             ways.extend(owner.map(|f| format!("leave the others out, `.filter(it.{f} == {CALLER})`")));
         }
         ways.push(match role {
             Some(role) => format!("let in only who may read them all, `@access({role}({CALLER}))`"),
             None => format!("name in the `@access` of `{state}` who may read them all, and let in only them"),
         });
-        let edit = if at.one { self.edit(p, at, door) } else { None };
+        let edit = if at.one.is_some() { self.edit(p, at, door) } else { None };
         let d = Diag::warning("W-LINT-EVERY-ROW", at.span(), what)
             .with_decl(p.qualified(info))
             .with_note(format!(
@@ -208,14 +217,39 @@ fn is_door(p: &Program, d: DeclRef) -> bool {
     }
 }
 
-/// The rows of a state as a whole, or with `true` one of them, by a key that somebody gave.
-type Rows = (StateId, bool);
+/// What a value is, by its text and what stands behind the names in it: two keys with one term are the same key.
+type Term = u64;
+
+fn term_of(x: impl Hash) -> Term {
+    let mut h = DefaultHasher::new();
+    x.hash(&mut h);
+    h.finish()
+}
+
+/// Of what is called `name` from `at` on.
+fn named(name: &Name, at: Span) -> Term {
+    term_of((name, at.file, at.lo))
+}
+
+/// What each item of the list `of` is, where something is settled of all of them.
+fn each(of: Term) -> Term {
+    term_of(("each", of))
+}
+
+/// The rows of a state as a whole, or the one by a key that somebody gave.
+type Rows = (StateId, Option<Term>);
+
+/// What is settled on both of two ways. Whoever may read all may read one.
+fn on_both(a: &BTreeSet<Rows>, b: &BTreeSet<Rows>) -> BTreeSet<Rows> {
+    let is_in = |x: &Rows, of: &BTreeSet<Rows>| of.contains(x) || of.contains(&(x.0, None));
+    a.iter().filter(|x| is_in(x, b)).chain(b.iter().filter(|x| is_in(x, a))).copied().collect()
+}
 
 /// Where they are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct At {
     state: StateId,
-    one: bool,
+    one: Option<Term>,
     file: spec_lang_syntax::FileId,
     lo: u32,
     hi: u32,
@@ -228,7 +262,7 @@ impl At {
 
     /// Whoever may read all may read one.
     fn is_among(self, settled: &BTreeSet<Rows>) -> bool {
-        settled.contains(&(self.state, false)) || settled.contains(&(self.state, self.one))
+        settled.contains(&(self.state, None)) || settled.contains(&(self.state, self.one))
     }
 
     fn is_in(self, of: Span) -> bool {
@@ -251,6 +285,9 @@ struct Flow {
     caller: bool,
     /// What else the door was given.
     given: bool,
+    /// The states of which somebody was asked for the row by each key that is in it.
+    vouched: BTreeSet<StateId>,
+    term: Option<Term>,
 }
 
 impl Flow {
@@ -263,16 +300,22 @@ impl Flow {
         self.rows.extend(&more.rows);
         self.keys.extend(&more.keys);
         self.caller |= more.caller;
+        self.vouched = match (self.given, more.given) {
+            (true, true) => self.vouched.intersection(&more.vouched).copied().collect(),
+            (true, false) => take(&mut self.vouched),
+            _ => more.vouched.clone(),
+        };
         self.given |= more.given;
+        self.term = None;
     }
 
-    /// Of a number or a condition: whom it is about.
+    /// Of a number or a condition: whom it is about. Whoever asked about `no` has not asked about `no + 1`.
     fn told(self) -> Flow {
         Flow { caller: self.caller, given: self.given, ..Flow::default() }
     }
 
     fn keys_of(self) -> Flow {
-        Flow { keys: self.keys.into_iter().chain(self.rows).collect(), rows: BTreeSet::new(), ..self }
+        Flow { keys: self.keys.into_iter().chain(self.rows).collect(), rows: BTreeSet::new(), term: None, ..self }
     }
 
     fn without(mut self, settled: &BTreeSet<Rows>) -> Flow {
@@ -286,7 +329,7 @@ impl Flow {
     }
 }
 
-/// One call under way.
+/// One call under way, on one of the ways through its body.
 #[derive(Clone, Debug, Default)]
 struct Here {
     names: BTreeMap<Name, Flow>,
@@ -297,15 +340,46 @@ struct Here {
     /// All that was looked at since somebody emptied it.
     seen: Flow,
     reply: Flow,
-    /// What went out.
+    /// What goes out when this way comes to its end. Until then it may still be asked, for a rule comes through whole or not at
+    /// all.
+    pending: BTreeSet<At>,
+    /// What went out on the ways that have ended, and what the data of an error says.
     sent: BTreeSet<At>,
+    refused: BTreeSet<At>,
+    /// What is settled on each way that has ended.
+    ended: Option<BTreeSet<Rows>>,
+}
+
+impl Here {
+    /// This way ends here, and what it has done is done.
+    fn ends(&mut self) {
+        let pending = take(&mut self.pending);
+        self.sent.extend(pending.into_iter().filter(|at| !at.is_among(&self.asked)));
+        self.ended = Some(match self.ended.take() {
+            Some(had) => on_both(&had, &self.asked),
+            None => self.asked.clone(),
+        });
+    }
+
+    /// What was settled behind it is settled for what stood before it too.
+    fn settle(&mut self) {
+        self.pending.retain(|at| !at.is_among(&self.asked));
+    }
+}
+
+/// One side of a branch.
+#[derive(Clone, Copy)]
+enum Side<'p> {
+    Value(&'p Expr),
+    Block(&'p Block),
+    Nothing,
 }
 
 /// A call: of what, with what, and what was settled before it.
 type Call = (DeclRef, Vec<Flow>, BTreeSet<Rows>, bool);
 
-/// What a call replies and sends, and what is settled once it has come through.
-type Came = (Flow, BTreeSet<At>, BTreeSet<Rows>);
+/// What a call replies, sends and is refused with, and what is settled once it has come through.
+type Came = (Flow, BTreeSet<At>, BTreeSet<At>, BTreeSet<Rows>);
 
 struct Walk<'p> {
     p: &'p Program,
@@ -314,6 +388,9 @@ struct Walk<'p> {
     reach: &'p BTreeSet<DeclRef>,
     /// One under way is here with nothing, so that a recursion ends.
     known: BTreeMap<Call, Came>,
+    under_way: Vec<DeclRef>,
+    /// So many questions around this one are tried without what they settle.
+    tried: usize,
     here: Here,
     /// While an `@access` is read, which asks who may have the row, whatever it asks of it. A guard asks whether it is time.
     in_access: bool,
@@ -324,32 +401,42 @@ impl<'p> Walk<'p> {
     fn enter(&mut self, d: DeclRef) {
         let params = params(self.p, d);
         let is_asked = self.p.door(d).is_some() || params.iter().any(|x| x.name == CALLER);
-        let of = |x: &Param| {
-            let caller = x.name == CALLER;
-            Flow { caller, given: is_asked && !caller, ..Flow::default() }
-        };
-        let reply = self.run(d, params.iter().map(of).collect());
+        let mut args = Vec::new();
+        for x in params {
+            let (caller, term) = (x.name == CALLER, term_of(("door", x.name)));
+            args.push(Flow { caller, given: is_asked && !caller, term: Some(term), ..Flow::default() });
+        }
+        let reply = self.run(d, args);
+        self.here.ends();
         self.here.sent.extend(reply.rows);
+        let refused = take(&mut self.here.refused);
+        self.here.sent.extend(refused);
     }
 
-    fn run(&mut self, d: DeclRef, args: Vec<Flow>) -> Flow {
+    fn run(&mut self, d: DeclRef, mut args: Vec<Flow>) -> Flow {
         let holds_rows = args.iter().any(|x| !x.rows.is_empty() || !x.keys.is_empty());
         let of = args.iter().cloned().fold(Flow::default(), Flow::and).told();
         // It reads as its caller, or nothing of these at all.
         if matches!(d, DeclRef::Fn(f) if !self.p.func(f).access.is_empty()) || !holds_rows && !self.reach.contains(&d) {
             return of;
         }
+        // The key of each further turn, `chain(no - 1)`, is one key: there is no end of them.
+        if self.under_way.contains(&d) {
+            (0..).zip(&mut args).for_each(|(i, x): (usize, _)| x.term = Some(term_of(("again", d, i))));
+        }
         let is_called = self.here.is_called || params(self.p, d).iter().any(|x| x.name == CALLER);
         let call = (d, args, self.here.asked.clone(), is_called);
-        if let Some((reply, sent, settled)) = self.known.get(&call) {
-            self.here.sent.extend(sent);
+        if let Some((reply, sent, refused, settled)) = self.known.get(&call) {
+            self.here.pending.extend(sent);
+            self.here.refused.extend(refused);
             self.here.asked.extend(settled);
             return reply.clone();
         }
         self.known.insert(call.clone(), Default::default());
+        self.under_way.push(d);
         let names = params(self.p, d).iter().map(|x| x.name).zip(call.1.iter().cloned()).collect();
         let inner = Here { names, asked: call.2.clone(), is_called, ..Here::default() };
-        let outer = std::mem::replace(&mut self.here, inner);
+        let outer = replace(&mut self.here, inner);
         let (access, pre, body): (&[Guard], Vec<&Expr>, &Body) = match d {
             DeclRef::Rule(r) => {
                 let r = self.p.rule(r);
@@ -360,45 +447,101 @@ impl<'p> Walk<'p> {
         };
         for (cond, in_access) in access.iter().map(|g| (&g.cond, true)).chain(pre.into_iter().map(|c| (c, false))) {
             self.expr(cond);
-            let outer = std::mem::replace(&mut self.in_access, in_access);
+            let outer = replace(&mut self.in_access, in_access);
             let settled = self.role(cond, true, 0);
             self.in_access = outer;
             self.here.asked.extend(settled);
         }
         if let Body::Define(e) = body {
-            // A rule comes through whole or not at all: what it writes in the end is settled from its beginning.
-            if let ExprKind::Block(b) = &e.kind {
-                b.stmts.iter().for_each(|s| self.asked_to_write(s));
+            let is_over = if let ExprKind::Block(b) = &e.kind {
+                self.block(b)
+            } else {
+                let value = self.expr(e);
+                self.here.reply.add(&value);
+                false
+            };
+            if !is_over {
+                self.here.ends();
             }
-            let value = self.expr(e);
-            self.here.reply.add(&value);
         }
-        let Here { reply, sent, asked, .. } = std::mem::replace(&mut self.here, outer);
-        self.here.sent.extend(&sent);
-        self.here.asked.extend(&asked);
-        self.known.insert(call, (reply.clone(), sent, asked));
+        self.under_way.pop();
+        let Here { reply, sent, refused, asked, ended, .. } = replace(&mut self.here, outer);
+        let settled = ended.unwrap_or(asked);
+        self.here.pending.extend(&sent);
+        self.here.refused.extend(&refused);
+        self.here.asked.extend(&settled);
+        self.known.insert(call, (reply.clone(), sent, refused, settled));
         reply
     }
 
+    /// What `e` is, as far as it is the same wherever it is written: what a state holds, a rule replies or the outside says is
+    /// not, and is known by its place.
+    fn term(&self, e: &Expr) -> Term {
+        let name = |here: &Here, name: &Name| here.names.get(name).and_then(|x| x.term);
+        if let ExprKind::Local(local) | ExprKind::Take { name: local, .. } = &e.kind
+            && let Some(term) = name(&self.here, local)
+        {
+            return term;
+        }
+        let (mut names, mut is_fixed) = (Vec::new(), true);
+        walk_expr(self.p, e, &mut |x| match &x.kind {
+            ExprKind::Local(local) => names.push(name(&self.here, local)),
+            ExprKind::State(_)
+            | ExprKind::EffectRead(_)
+            | ExprKind::Call { callee: Callee::Rule(_) | Callee::Effect(_), .. } => is_fixed = false,
+            _ => {}
+        });
+        let place = if is_fixed { None } else { Some((e.span.file, e.span.lo)) };
+        term_of((self.p.snippet(e.span), names, place))
+    }
+
+    /// The states of which it is settled that the caller may have the row by the key `term`.
+    fn vouched(&self, term: Term) -> BTreeSet<StateId> {
+        self.here.asked.iter().filter(|x| x.1 == Some(term)).map(|x| x.0).collect()
+    }
+
+    /// What the names are that a lambda has for its items.
+    fn items(&self, f: &Expr) -> Vec<Term> {
+        let ExprKind::Lambda(id) = &f.kind else { return Vec::new() };
+        let lambda = self.p.lambda(*id);
+        lambda.params.iter().map(|x| named(x, lambda.head)).collect()
+    }
+
+    /// One item of `of`, a name for which stands at `at`.
+    fn item_of(&self, of: &Flow, name: &Name, at: Span) -> Flow {
+        let term = named(name, at);
+        let mut item = Flow { term: Some(term), ..of.clone() };
+        if let Some(list) = of.term {
+            let each = each(list);
+            item.vouched.extend(self.vouched(each));
+        }
+        item
+    }
+
     /// A row that the caller may not write is `Missing`, and one that the call has made is theirs.
-    fn asked_to_write(&mut self, s: &Stmt) {
-        let (place, args): (&Place, &[Expr]) = match &s.kind {
+    fn asked_to_write(&mut self, s: &'p Stmt) {
+        let (place, args): (&'p Place, &'p [Expr]) = match &s.kind {
             StmtKind::Assign { place, .. } | StmtKind::MemberCall { place, .. } => (place, &[]),
             StmtKind::Mutate { place, args, .. } => (place, args),
             _ => return,
         };
         let is_made = matches!((&s.kind, &place.path[..]), (StmtKind::Assign { .. }, [PlaceStep::Index(_)]));
         // `orders[no].paid = true`, `orders.remove(no)`.
-        let is_row =
-            matches!(place.path.first(), Some(PlaceStep::Index(_))) || place.path.is_empty() && !args.is_empty();
-        if let Some(state) = place.state().filter(|_| is_made || is_row && self.here.is_called) {
-            self.here.asked.insert((state, true));
+        let key = match (place.path.first(), args) {
+            (Some(PlaceStep::Index(key)), _) => Some(key),
+            (None, [key, ..]) => Some(key),
+            _ => None,
+        };
+        let state = place.state().filter(|_| is_made || self.here.is_called);
+        if let (Some(state), Some(key)) = (state, key) {
+            let term = self.term(key);
+            self.here.asked.insert((state, Some(term)));
         }
     }
 
     /// What the caller may read where `e` is `holds`: all rows, for it is settled who they are, or the one that `e` asks about.
     fn role(&mut self, e: &'p Expr, holds: bool, depth: usize) -> BTreeSet<Rows> {
-        let all = |w: &Self| w.states.iter().flat_map(|s| [(s.id, false), (s.id, true)]).collect::<BTreeSet<_>>();
+        let all = |w: &Self| w.states.iter().map(|s| (s.id, None)).collect::<BTreeSet<Rows>>();
         match &e.kind {
             // Nobody comes there.
             ExprKind::Bool(is) => return if *is == holds { BTreeSet::new() } else { all(self) },
@@ -410,11 +553,11 @@ impl<'p> Walk<'p> {
                     return of_l.into_iter().chain(of_r).collect();
                 }
                 // Theirs, or one that everybody may see: `orders[no].owner == by or orders[no].open`.
-                let mut out: BTreeSet<Rows> = of_l.intersection(&of_r).copied().collect();
+                let mut out = on_both(&of_l, &of_r);
                 for (xs, other) in [(of_l, r), (of_r, l)] {
-                    if xs.iter().any(|x| x.1 && !out.contains(x)) {
+                    if xs.iter().any(|x| x.1.is_some() && !out.contains(x)) {
                         let looked_at = self.look_at(other).1.of();
-                        out.extend(xs.into_iter().filter(|x| x.1 && looked_at.contains(x)));
+                        out.extend(xs.into_iter().filter(|x| x.1.is_some() && looked_at.contains(x)));
                     }
                 }
                 return out;
@@ -422,7 +565,21 @@ impl<'p> Walk<'p> {
             _ => {}
         }
         let (flow, seen) = self.look_at(e);
-        let row: BTreeSet<Rows> = seen.of().into_iter().filter(|x| x.1 && (seen.caller || self.in_access)).collect();
+        // `nos.all(orders[it].owner == by)` asks about each of them.
+        let (mut of_each, mut own) = (None, Vec::new());
+        if let ExprKind::Method { recv, name, args } = &e.kind
+            && let ("all", [f]) = (name.as_str(), &args[..])
+        {
+            let list = self.term(recv);
+            of_each = Some(each(list));
+            own = self.items(&f.value);
+        }
+        let mut row = seen.of();
+        row.retain(|x| x.1.is_some() && (seen.caller || self.in_access));
+        let row: BTreeSet<Rows> = row
+            .into_iter()
+            .map(|(s, of)| (s, if of.is_some_and(|t| own.contains(&t)) { of_each } else { of }))
+            .collect();
         if !flow.caller {
             let is_so = match &e.kind {
                 ExprKind::Compare(_, rest) if matches!(rest[..], [(CmpOp::Eq | CmpOp::Ne, _)]) => {
@@ -443,14 +600,17 @@ impl<'p> Walk<'p> {
             ExprKind::Is { value, .. } => !self.is_caller(value),
             ExprKind::Call { callee: Callee::Fn(f), args, .. } => match self.p.func(*f).body.expr() {
                 Some(body) if depth < 8 && !matches!(body.kind, ExprKind::Block(_) | ExprKind::Match { .. }) => {
-                    let named = self.states.iter().filter(|s| holds && s.roles.contains(f)).map(|s| (s.id, false));
+                    let named = self.states.iter().filter(|s| holds && s.roles.contains(f)).map(|s| (s.id, None));
                     // Who calls and the row: whatever it says of the two, it is asked.
                     let named: BTreeSet<Rows> = named.chain(row.into_iter().filter(|_| holds)).collect();
                     // What it is made of, by the names that it has there.
-                    let given: Vec<Flow> =
-                        args.iter().map(|a| a.as_ref().map_or_else(Flow::default, |a| self.look_at(a).0)).collect();
+                    let mut given = Vec::new();
+                    for x in args.iter() {
+                        let of = |x: &'p Expr| Flow { term: Some(self.term(x)), ..self.look_at(x).0 };
+                        given.push(x.as_ref().map_or_else(Flow::default, of));
+                    }
                     let names = self.p.func(*f).params.iter().map(|x| x.name).zip(given).collect();
-                    let outer = std::mem::replace(&mut self.here.names, names);
+                    let outer = replace(&mut self.here.names, names);
                     let made_of = self.role(body, holds, depth + 1);
                     self.here.names = outer;
                     return named.into_iter().chain(made_of).collect();
@@ -460,15 +620,21 @@ impl<'p> Walk<'p> {
             _ => holds,
         };
         if is_settled {
-            let mut out = all(self);
-            // Whoever may have one row has no more to do with the others: `orders[no].owner == by`.
-            seen.of().iter().filter(|x| x.1).for_each(|(s, _)| {
-                out.remove(&(*s, false));
-            });
-            return out;
+            // Whoever may have one row has no more to do with the others: `orders[no].owner == by`. With the same key they may
+            // have what other states hold by it.
+            if row.is_empty() {
+                let mut out = all(self);
+                seen.of().iter().for_each(|(s, _)| {
+                    out.remove(&(*s, None));
+                });
+                return out;
+            }
+            let states: Vec<StateId> = self.states.iter().map(|s| s.id).collect();
+            let of_key = |x: &Rows| states.iter().map(|s| (*s, x.1)).collect::<Vec<_>>();
+            return row.iter().flat_map(of_key).chain(row.iter().copied()).collect();
         }
         let text = self.p.snippet(e.span);
-        let named = self.states.iter().filter(|s| holds && s.asks.contains(text)).map(|s| (s.id, false));
+        let named = self.states.iter().filter(|s| holds && s.asks.contains(text)).map(|s| (s.id, None));
         let is_so = !matches!(&e.kind, ExprKind::Compare(_, rest) if matches!(rest[..], [(CmpOp::Eq | CmpOp::Ne, _)]));
         named.chain(row.into_iter().filter(|_| is_so)).collect()
     }
@@ -489,7 +655,7 @@ impl<'p> Walk<'p> {
         let before = self.here.clone();
         self.here.seen = Flow::default();
         let flow = self.expr(e);
-        (flow, std::mem::replace(&mut self.here, before).seen)
+        (flow, replace(&mut self.here, before).seen)
     }
 
     /// Looks at a condition: what is settled where it holds, and where it does not.
@@ -498,13 +664,13 @@ impl<'p> Walk<'p> {
             w.expr(e);
         });
         // Of one row it is known on which side it is theirs.
-        both.retain(|x| !x.1);
+        both.retain(|x| x.1.is_none());
         [true, false].map(|holds| both.iter().copied().chain(self.role(e, holds, 0)).collect())
     }
 
     /// The rows of which `look` asks something, where it asks something of the caller too.
     fn asks_both(&mut self, look: impl FnOnce(&mut Self)) -> BTreeSet<Rows> {
-        let before = std::mem::take(&mut self.here.seen);
+        let before = take(&mut self.here.seen);
         look(self);
         let both = if self.here.seen.caller { self.here.seen.of() } else { BTreeSet::new() };
         self.here.seen.add(&before);
@@ -524,17 +690,21 @@ impl<'p> Walk<'p> {
     fn expr(&mut self, e: &'p Expr) -> Flow {
         match &e.kind {
             ExprKind::Local(name) | ExprKind::Take { name, .. } => {
-                let flow = self.here.names.get(name).cloned().unwrap_or_default();
+                let mut flow = self.here.names.get(name).cloned().unwrap_or_default();
+                // Whose it is that the key names has been asked.
+                if let Some(term) = flow.term.filter(|_| flow.given) {
+                    flow.vouched.extend(self.vouched(term));
+                    self.here.seen.caller |= !flow.vouched.is_empty();
+                }
                 self.look(flow)
             }
             ExprKind::State(s) => {
                 let is_one = self.states.iter().any(|x| x.id == *s);
-                let rows = is_one.then(|| At::new((*s, false), e.span)).into_iter().collect();
+                let rows = is_one.then(|| At::new((*s, None), e.span)).into_iter().collect();
                 self.look(Flow { rows, ..Flow::default() })
             }
             ExprKind::Call { callee, args, .. } => {
-                let given: Vec<Flow> =
-                    args.iter().map(|x| x.as_ref().map_or_else(Flow::default, |x| self.expr(x))).collect();
+                let given = self.args(args);
                 let of = |given: Vec<Flow>| given.into_iter().fold(Flow::default(), Flow::and);
                 match callee {
                     Callee::Fn(f) => self.run(DeclRef::Fn(*f), given),
@@ -543,7 +713,7 @@ impl<'p> Walk<'p> {
                     Callee::Effect(op) => {
                         let given = of(given);
                         if self.p.effect_op(*op).is_some_and(|op| op.kind == OpKind::Rule) {
-                            self.here.sent.extend(&given.rows);
+                            self.here.pending.extend(&given.rows);
                         }
                         given.told()
                     }
@@ -551,13 +721,13 @@ impl<'p> Walk<'p> {
                 }
             }
             ExprKind::Start { task, args } => {
-                let given = args.iter().map(|x| x.as_ref().map_or_else(Flow::default, |x| self.expr(x))).collect();
+                let given = self.args(args);
                 self.run(DeclRef::Rule(*task), given);
                 Flow::default()
             }
             ExprKind::Fail(f) => {
                 let data = self.all(f.args.iter().flatten());
-                self.here.sent.extend(&data.rows);
+                self.here.refused.extend(&data.rows);
                 Flow::default()
             }
             ExprKind::Method { recv, name, args } => self.member(e, recv, name, args),
@@ -595,23 +765,109 @@ impl<'p> Walk<'p> {
             }
             ExprKind::If { cond, then, els } => {
                 let [holds, fails] = self.cond(cond);
-                let then = self.within(holds, |w| w.expr(then));
-                then.and(self.within(fails, |w| w.expr(els)))
+                self.branch(e.span, vec![(holds, Side::Value(then)), (fails, Side::Value(els))]).0
             }
             ExprKind::Match { scrutinee, arms } => {
-                let mut of = Flow::default();
-                let mut both = self.asks_both(|w| {
-                    of = w.expr(scrutinee);
-                    arms.iter().for_each(|a| w.bind(&a.pattern, &of));
-                });
-                // `match users[by].role`.
-                if of.caller && !self.is_caller(scrutinee) {
-                    both.extend(self.states.iter().map(|s| (s.id, false)));
-                }
-                let each = arms.iter().map(|a| self.within(both.clone(), |w| w.expr(&a.value)));
-                each.fold(Flow::default(), Flow::and)
+                let both = self.scrutinee(scrutinee, arms.iter().map(|a| &a.pattern));
+                self.branch(e.span, arms.iter().map(|a| (both.clone(), Side::Value(&a.value))).collect()).0
             }
             _ => self.parts(e),
+        }
+    }
+
+    /// Each argument, with what it is.
+    fn args(&mut self, args: &'p Args) -> Vec<Flow> {
+        let mut out = Vec::new();
+        for x in args.iter() {
+            out.push(x.as_ref().map_or_else(Flow::default, |x| Flow { term: Some(self.term(x)), ..self.expr(x) }));
+        }
+        out
+    }
+
+    /// Looks at what a `match` is about: what is settled in its arms.
+    fn scrutinee(&mut self, e: &'p Expr, arms: impl Iterator<Item = &'p Pattern>) -> BTreeSet<Rows> {
+        let mut of = Flow::default();
+        let mut both = self.asks_both(|w| {
+            of = Flow { term: Some(w.term(e)), ..w.expr(e) };
+            arms.for_each(|a| w.bind(a, &of));
+        });
+        // `match users[by].role`.
+        if of.caller && !self.is_caller(e) {
+            both.extend(self.states.iter().map(|s| (s.id, None)));
+        }
+        both
+    }
+
+    /// The sides of a branch, each with what is settled there because the branch came to it. Whether every way ends in it.
+    fn branch(&mut self, at: Span, mut sides: Vec<(BTreeSet<Rows>, Side<'p>)>) -> (Flow, bool) {
+        let claimed = sides.iter().map(|x| x.0.clone()).reduce(|a, b| on_both(&a, &b));
+        let mut claimed = claimed.unwrap_or_default();
+        claimed.retain(|x| !self.here.asked.contains(x));
+        // A question that is answered the same on every side is none: `match users[by].role { Staff => all; Shopper => all; }`.
+        // Each side is tried for that, and so are those in it, but not for ever: every question in a question doubles the work.
+        let mut left_without = BTreeSet::new();
+        if !claimed.is_empty() && self.tried < 3 {
+            self.tried += 1;
+            let mut on_all: Option<BTreeSet<Rows>> = None;
+            for (settled, side) in &sides {
+                let before = self.here.clone();
+                self.here.asked.extend(settled.difference(&claimed));
+                (self.here.reply, self.here.pending) = Default::default();
+                (self.here.sent, self.here.refused) = Default::default();
+                let (flow, ends) = self.side(*side);
+                let Here { reply, pending, sent, .. } = replace(&mut self.here, before);
+                let gives = flow.rows.iter().chain(&reply.rows).chain(&pending).chain(&sent);
+                let gives: BTreeSet<Rows> = gives.map(|at| (at.state, at.one)).collect();
+                if ends {
+                    left_without.extend(claimed.difference(&gives).copied());
+                }
+                on_all = Some(on_all.map_or(gives.clone(), |all| all.intersection(&gives).copied().collect()));
+            }
+            self.tried -= 1;
+            let on_all = on_all.unwrap_or_default();
+            claimed.retain(|x| !on_all.contains(x));
+            sides.iter_mut().for_each(|x| x.0.retain(|x| !on_all.contains(x)));
+        }
+        let here = &self.here;
+        let before = (here.names.clone(), here.asked.clone(), here.pending.clone());
+        let (mut flow, mut went_on, has_sides) = (Flow::default(), Vec::new(), !sides.is_empty());
+        for (settled, side) in sides {
+            // The rest is of all ways together.
+            (self.here.names, self.here.asked, self.here.pending) = before.clone();
+            self.here.asked.extend(settled);
+            let (of, ends) = self.side(side);
+            flow.add(&of);
+            if !ends {
+                self.here.settle();
+                let here = &mut self.here;
+                went_on.push((take(&mut here.names), take(&mut here.asked), take(&mut here.pending)));
+            }
+        }
+        let is_over = went_on.is_empty() && has_sides;
+        let mut ways = went_on.into_iter();
+        if let Some(first) = ways.next() {
+            (self.here.names, self.here.asked, self.here.pending) = first;
+            for (names, asked, pending) in ways {
+                self.join(names, at);
+                self.here.asked = on_both(&self.here.asked, &asked);
+                self.here.pending.extend(pending);
+            }
+            // Behind it stands whoever came through. Where nobody left without the rows, the question has settled nothing.
+            self.here.asked.retain(|x| !claimed.contains(x) || left_without.contains(x));
+        }
+        (flow, is_over)
+    }
+
+    fn side(&mut self, side: Side<'p>) -> (Flow, bool) {
+        match side {
+            Side::Value(e) => {
+                let fails = |e: &Expr| matches!(e.kind, ExprKind::Fail(_));
+                let is_fail = |s: &Stmt| matches!(&s.kind, StmtKind::Expr(e) if fails(e));
+                let ends = fails(e) || matches!(&e.kind, ExprKind::Block(b) if b.stmts.iter().any(is_fail));
+                (self.expr(e), ends)
+            }
+            Side::Block(b) => (Flow::default(), self.block(b)),
+            Side::Nothing => (Flow::default(), false),
         }
     }
 
@@ -632,16 +888,17 @@ impl<'p> Walk<'p> {
 
     /// A block as a value: what it returns.
     fn value(&mut self, b: &'p Block) -> Flow {
-        let outer = std::mem::take(&mut self.here.reply);
+        let outer = take(&mut self.here.reply);
         self.block(b);
-        std::mem::replace(&mut self.here.reply, outer)
+        replace(&mut self.here.reply, outer)
     }
 
     /// `e`, one of what `recv` holds by its key. Whoever has all keys has all rows, and whoever may say any key has any row. A
     /// `Token` is no such key: who has one was given it.
     fn entry(&mut self, e: &'p Expr, recv: &'p Expr, key: &'p Expr) -> Flow {
-        let by = self.expr(key);
+        // What is asked of the key is not asked of the row.
         let seen = self.here.seen.clone();
+        let (by, term) = (self.expr(key), self.term(key));
         let of = self.expr(recv);
         if !matches!(self.typed.ty(recv), Some(Type::Map(..))) {
             return of;
@@ -649,14 +906,12 @@ impl<'p> Walk<'p> {
         self.here.seen = seen;
         let mut rows: BTreeSet<At> =
             by.keys.iter().chain(&by.rows).filter(|at| of.rows.iter().any(|x| x.state == at.state)).copied().collect();
-        if let ExprKind::State(s) = recv.kind
-            && rows.is_empty()
-            && by.given
-            && !by.caller
-            && !of.rows.is_empty()
-            && !matches!(self.typed.ty(key), Some(Type::Token))
-        {
-            rows.insert(At::new((s, true), e.span));
+        if let ExprKind::State(s) = recv.kind {
+            if by.vouched.contains(&s) || self.vouched(term).contains(&s) {
+                rows.clear();
+            } else if rows.is_empty() && by.given && !by.caller && !matches!(self.typed.ty(key), Some(Type::Token)) {
+                rows.insert(At::new((s, Some(term)), e.span));
+            }
         }
         self.look(Flow { rows, caller: by.caller || of.caller, ..Flow::default() })
     }
@@ -671,7 +926,7 @@ impl<'p> Walk<'p> {
                 let of = self.expr(recv);
                 let is_key = *ty == self.p.core.ids.entry && name.as_str() == "key";
                 // The key of one row is what somebody gave.
-                let is_given = name.as_str() == "id" && of.rows.iter().all(|at| at.one);
+                let is_given = name.as_str() == "id" && of.rows.iter().all(|at| at.one.is_some());
                 return if is_key || is_given { of.keys_of() } else { of };
             }
             Some(Member::Core(head)) => *head,
@@ -680,7 +935,7 @@ impl<'p> Walk<'p> {
         if let (CoreHead::Map, "get", [key]) = (head, name.as_str(), args) {
             return self.entry(e, recv, &key.value);
         }
-        let of = self.expr(recv);
+        let of = Flow { term: Some(self.term(recv)), ..self.expr(recv) };
         match name.as_str() {
             "keys" | "size" => of.keys_of(),
             "filter" | "find" => {
@@ -689,9 +944,13 @@ impl<'p> Walk<'p> {
                     let both = self.asks_both(|w| {
                         w.item(&a.value, std::slice::from_ref(&of));
                     });
-                    kept = kept.without(&both).without(&self.role_in(&a.value));
+                    let settled = self.role_in(&a.value);
+                    kept = kept.without(&both).without(&settled);
+                    // `nos.filter(orders[it].owner == by)`.
+                    let own = self.items(&a.value);
+                    kept.vouched.extend(settled.iter().filter(|x| x.1.is_some_and(|t| own.contains(&t))).map(|x| x.0));
                 }
-                kept
+                Flow { term: None, ..kept }
             }
             "map" | "flat_map" => {
                 args.iter().fold(Flow::default(), |all, a| all.and(self.item(&a.value, std::slice::from_ref(&of))))
@@ -731,19 +990,22 @@ impl<'p> Walk<'p> {
     /// `f` of values made of `of`; what is no lambda is a value itself.
     fn item(&mut self, f: &'p Expr, of: &[Flow]) -> Flow {
         if let ExprKind::Lambda(id) = &f.kind {
-            let params = &self.p.lambda(*id).params;
-            // One value for several names is a tuple, taken apart.
-            let each =
-                params.iter().enumerate().map(|(i, x)| (*x, of.get(i).or(of.last()).cloned().unwrap_or_default()));
-            self.here.names.extend(each);
+            let lambda = self.p.lambda(*id);
+            for (i, x) in lambda.params.iter().enumerate() {
+                // One value for several names is a tuple, taken apart.
+                let of = of.get(i).or(of.last()).cloned().unwrap_or_default();
+                let item = self.item_of(&of, x, lambda.head);
+                self.here.names.insert(*x, item);
+            }
         }
         self.expr(f)
     }
 
     fn bind(&mut self, pattern: &'p Pattern, of: &Flow) {
         match pattern {
-            Pattern::Bind(name, _) => {
-                self.here.names.insert(*name, of.clone());
+            Pattern::Bind(name, at) => {
+                let term = named(name, *at);
+                self.here.names.insert(*name, Flow { term: Some(term), ..of.clone() });
             }
             Pattern::Value(e) => {
                 self.expr(e);
@@ -766,11 +1028,11 @@ impl<'p> Walk<'p> {
         self.asked_to_write(s);
         match &s.kind {
             StmtKind::Let { name, value, .. } => {
-                let of = self.expr(value);
+                let of = Flow { term: Some(self.term(value)), ..self.expr(value) };
                 self.here.names.insert(*name, of);
             }
             StmtKind::Assign { place, value } => {
-                let of = self.expr(value);
+                let of = Flow { term: Some(self.term(value)), ..self.expr(value) };
                 self.write(place, of, place.path.is_empty());
             }
             StmtKind::Mutate { place, args, .. } => {
@@ -788,60 +1050,38 @@ impl<'p> Walk<'p> {
             StmtKind::Return(e) => {
                 let of = e.as_ref().map_or_else(Flow::default, |e| self.expr(e));
                 self.here.reply.add(&of);
+                self.here.ends();
                 return true;
             }
             StmtKind::Assert(e) => {
                 self.expr(e);
             }
             StmtKind::For { var, iter, body } => {
-                let of = self.expr(iter);
-                self.again(|w| {
-                    w.here.names.insert(*var, of.clone());
-                    w.block(body);
+                let of = Flow { term: Some(self.term(iter)), ..self.expr(iter) };
+                let item = self.item_of(&of, var, iter.span);
+                let own = self.again(s.span, |w| {
+                    w.here.names.insert(*var, item.clone());
+                    w.block(body)
+                });
+                // `for no in nos { if orders[no].owner != by { fail NotFound; } }`.
+                let each = of.term.map(each);
+                self.here.asked.extend(own.into_iter().filter(|x| x.1 == item.term).map(|x| (x.0, each)));
+            }
+            StmtKind::While { cond, body } => {
+                self.again(s.span, |w| {
+                    let [holds, _] = w.cond(cond);
+                    w.here.asked.extend(holds);
+                    w.block(body)
                 });
             }
-            StmtKind::While { cond, body } => self.again(|w| {
-                let [holds, _] = w.cond(cond);
-                w.here.asked.extend(holds);
-                w.block(body);
-            }),
             StmtKind::If { cond, then, els } => {
                 let [holds, fails] = self.cond(cond);
-                let before = self.here.names.clone();
-                let settled = self.here.asked.clone();
-                self.here.asked.extend(&holds);
-                let then_ends = self.block(then);
-                let after = std::mem::replace(&mut self.here.names, before);
-                self.here.asked = settled.iter().chain(&fails).copied().collect();
-                let else_ends = els.as_ref().is_some_and(|b| self.block(b));
-                self.join(after);
-                self.here.asked = settled;
-                // Behind it stands only who came through: `if not staff(by) { fail NotFound; }`.
-                match (then_ends, else_ends) {
-                    (true, false) => self.here.asked.extend(fails),
-                    (false, true) => self.here.asked.extend(holds),
-                    _ => self.here.asked.extend(holds.intersection(&fails)),
-                }
-                return then_ends && else_ends;
+                let els = els.as_ref().map_or(Side::Nothing, Side::Block);
+                return self.branch(s.span, vec![(holds, Side::Block(then)), (fails, els)]).1;
             }
             StmtKind::Match { scrutinee, arms } => {
-                let mut of = Flow::default();
-                let mut both = self.asks_both(|w| {
-                    of = w.expr(scrutinee);
-                    arms.iter().for_each(|a| w.bind(&a.pattern, &of));
-                });
-                // `match users[by].role`.
-                if of.caller && !self.is_caller(scrutinee) {
-                    both.extend(self.states.iter().map(|s| (s.id, false)));
-                }
-                self.here.asked.extend(both);
-                let (before, mut ends) = (self.here.names.clone(), !arms.is_empty());
-                for a in arms {
-                    let after = std::mem::replace(&mut self.here.names, before.clone());
-                    ends &= self.block(&a.body);
-                    self.join(after);
-                }
-                return ends;
+                let both = self.scrutinee(scrutinee, arms.iter().map(|a| &a.pattern));
+                return self.branch(s.span, arms.iter().map(|a| (both.clone(), Side::Block(&a.body))).collect()).1;
             }
             StmtKind::Expect { subject, .. } => {
                 self.expr(subject);
@@ -850,21 +1090,38 @@ impl<'p> Walk<'p> {
         false
     }
 
-    /// The body of a loop, until a turn of it brings nothing new. What it settles is settled in that turn.
-    fn again(&mut self, mut turn: impl FnMut(&mut Self)) {
+    /// The body of a loop, until a turn of it brings nothing new. What a turn settles is settled in that turn; it is what this
+    /// gives, where a turn comes to its end.
+    fn again(&mut self, at: Span, mut turn: impl FnMut(&mut Self) -> bool) -> BTreeSet<Rows> {
         loop {
-            let (before, settled) = (self.here.names.clone(), self.here.asked.clone());
-            turn(self);
-            self.join(before.clone());
-            self.here.asked = settled;
-            if self.here.names == before {
-                break;
+            let (names, asked, pending) = (self.here.names.clone(), self.here.asked.clone(), self.here.pending.clone());
+            let ends = turn(self);
+            self.here.settle();
+            let settled = replace(&mut self.here.asked, asked);
+            if ends {
+                (self.here.names, self.here.pending) = (names, pending);
+                return BTreeSet::new();
+            }
+            self.here.names.retain(|name, _| names.contains_key(name));
+            self.join(names.clone(), at);
+            self.here.pending.extend(pending);
+            if self.here.names == names {
+                return settled;
             }
         }
     }
 
-    fn join(&mut self, other: BTreeMap<Name, Flow>) {
-        other.into_iter().for_each(|(name, of)| self.here.names.entry(name).or_default().add(&of));
+    /// What the names hold where two ways meet, at `at`.
+    fn join(&mut self, other: BTreeMap<Name, Flow>, at: Span) {
+        for (name, of) in other {
+            // What only one of them has is a name inside it.
+            if let Some(had) = self.here.names.get_mut(&name).filter(|had| **had != of) {
+                // It is one or the other, and from here on one thing.
+                let term = if had.term == of.term { of.term } else { Some(named(&name, at)) };
+                had.add(&of);
+                had.term = term;
+            }
+        }
     }
 
     /// A `var` holds what is written to it. What goes into a state is there for whoever reads that.
@@ -875,8 +1132,14 @@ impl<'p> Walk<'p> {
             }
         }
         if let PlaceRoot::Local { name, .. } = &place.root {
+            let term = named(name, place.span);
             let had = self.here.names.entry(*name).or_default();
-            if whole { *had = of } else { had.add(&of) }
+            if whole {
+                *had = of;
+            } else {
+                had.add(&of);
+                had.term = Some(term);
+            }
         }
     }
 }

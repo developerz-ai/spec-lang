@@ -81,6 +81,12 @@ impl Lir {
         !self.labels.is_empty() || self.types.iter().any(|t| !t.info.labels.is_empty() || of_type(t))
     }
 
+    /// Whether a library declares it, and not the program.
+    pub fn is_of_a_library(&self, info: &Info) -> bool {
+        let name = &self.modules[info.module.index()].name;
+        self.libraries.iter().any(|l| l.name == *name)
+    }
+
     /// `under`, and then `strategy`: why something that a pass makes stands where it does.
     pub fn via(&mut self, under: Via, strategy: &str) -> Via {
         let mut chain = self.vias.get(usize::from(under.0)).cloned().unwrap_or_default();

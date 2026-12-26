@@ -18,7 +18,7 @@ app-bills	4	0	2	1
 app-calls	1	0	2	7
 app-defaults	0	0	2	2
 app-grows	0	0	2	0
-app-hooks	18	0	3	4
+app-hooks	15	0	4	4
 app-hush	5	4	5	1
 app-labels	4	19	7	10
 app-offers	5	0	2	4
@@ -101,6 +101,7 @@ f36-test-rows	0	0	4	0
 f37-place-claims	27	15	18	0
 functions-that-are-kept	9	0	19	24
 functions-that-write	3	0	10	6
+given-told-by-a-rule	0	0	3	1
 given-what-was-told	0	0	1	1
 holes-in-lambdas	0	0	0	7
 laws-beside-claims	0	0	2	0
@@ -137,13 +138,13 @@ machine-ring	8	0	2	7
 machine-uart	0	0	0	6
 machine-widths	0	0	0	4
 map-entries	1	0	1	4
-matched-parts	9	0	7	0
+matched-parts	16	0	9	1
 names-bound-again	2	0	2	7
 names-left-out	5	0	2	2
 names-of-a-runtime	0	0	4	0
 names-of-rust	5	1	11	2
 names-of-the-core	4	0	7	3
-names-that-collide	5	0	31	8
+names-that-collide	5	0	31	16
 narrowed-comparisons	2	0	2	3
 narrowed-parts	0	0	0	18
 notes-budgets	9	0	3	1

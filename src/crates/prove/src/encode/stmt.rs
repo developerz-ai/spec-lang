@@ -95,7 +95,12 @@ impl<'l> Encoder<'l> {
             StmtKind::While { cond, body } => self.rounds(fl, cond, body, span),
             StmtKind::If { cond, then, els } => {
                 let Some(c) = self.value(fl, cond)? else { return Ok(()) };
-                self.branch(fl, c, |s, fl| s.scope(fl, then), |s, fl| els.as_ref().map_or(Ok(()), |b| s.scope(fl, b)))
+                self.branch(
+                    fl,
+                    (c, Some(cond.span)),
+                    |s, fl| s.scope(fl, then),
+                    |s, fl| els.as_ref().map_or(Ok(()), |b| s.scope(fl, b)),
+                )
             }
             StmtKind::Match { scrutinee, arms } => {
                 let Some(v) = self.value(fl, scrutinee)? else { return Ok(()) };
@@ -108,7 +113,7 @@ impl<'l> Encoder<'l> {
     fn branch(
         &mut self,
         fl: &mut Flow<'l>,
-        when: TermId,
+        when: (TermId, Option<Span>),
         then: impl FnOnce(&mut Self, &mut Flow<'l>) -> R<()>,
         otherwise: impl FnOnce(&mut Self, &mut Flow<'l>) -> R<()>,
     ) -> R<()> {
@@ -130,7 +135,7 @@ impl<'l> Encoder<'l> {
         fl.locals.truncate(mark);
         self.branch(
             fl,
-            hit,
+            (hit, None),
             |s, fl| {
                 fl.locals.extend(bound);
                 s.scope(fl, &arm.body)?;
@@ -191,7 +196,7 @@ impl<'l> Encoder<'l> {
         let Some(goes_on) = self.value(&mut round, cond)? else {
             return lost(span, "a loop whose condition never has a value");
         };
-        self.branch(&mut round, goes_on, |s, fl| s.scope(fl, body), |_, _| Ok(()))?;
+        self.branch(&mut round, (goes_on, Some(cond.span)), |s, fl| s.scope(fl, body), |_, _| Ok(()))?;
         self.path.pop();
         self.under.pop();
         let can = self.facts.expr(cond).can_fail() || self.facts.block(body).can_fail();

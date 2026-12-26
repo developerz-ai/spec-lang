@@ -280,6 +280,39 @@ fn a_timer_of_the_program_has_to_go_forward() {
     assert_eq!(stops("after + d"), ("E-CLAIM-NEXT", what.to_string()));
 }
 
+/// It gives the last moment before 4s the right time, and has left out 2s all the same.
+#[test]
+fn a_timer_of_the_program_leaves_out_no_time() {
+    let of = |note: &str, next: &str, end: i128| {
+        let p = program(&format!(
+            "@allows(on) note odd(d: Time) = next_odd; fn next_odd(after: Time, d: Time) -> Time = {next};
+            state n: Int = 0; @on({note}) rule up() = {{ n = n + 1; }}"
+        ));
+        let mut it = Interp::new(&p).unwrap();
+        let ended = it.advance(end);
+        match ended {
+            Ok(()) => Ok(state(&it, "n")),
+            Err(Halt::Check(d) | Halt::Fatal(d)) => Err((d.code, d.message)),
+            other => panic!("{other:?}"),
+        }
+    };
+    let forgets = "if after < 1s then 4s else if after < 2s then 2s else (after.div(4s, floor) + 1) * 4s";
+    let (code, said) = of("odd(1s)", forgets, 2 * S).unwrap_err();
+    assert_eq!(code, "E-CLAIM-NEXT");
+    assert!(said.starts_with("`next_odd` gave 4s as the next time after 0s, and 2s after 1"), "{said}");
+    // On Tuesdays and on Thursdays at nine: whoever asks before a Tuesday is told of the Thursday.
+    let of_day = "(after.div(7d, floor) * 7d)";
+    let week = |before: &str| {
+        format!(
+            "if after - {of_day} < {before} then {of_day} + 1d + 9h \
+             else if after - {of_day} < 3d + 9h then {of_day} + 3d + 9h else {of_day} + 7d + 1d + 9h"
+        )
+    };
+    assert_eq!(of("odd(1s)", &week("1d + 9h"), 21 * 24 * 3600 * S), Ok("6".to_string()));
+    let forgets = format!("if after - {of_day} < 1d then {of_day} + 3d + 9h else {}", week("1d + 9h"));
+    assert_eq!(of("odd(1s)", &forgets, 21 * 24 * 3600 * S).unwrap_err().0, "E-CLAIM-NEXT");
+}
+
 #[test]
 fn time_stands_still_once_enough_has_fallen_due() {
     let p = program("state n: Int = 0; @on(every(1s)) rule up() = { n = n + 1; }");

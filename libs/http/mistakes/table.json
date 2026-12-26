@@ -61,5 +61,12 @@
     "from": "@guard(not (no in seats) else Taken)\n",
     "to": "",
     "checks": ["seats.nobody_loses_a_seat_to_another"]
+  },
+  {
+    "name": "a call leaves without the headers that it was given, and so without its key",
+    "file": "contract.slg",
+    "from": "    headers: headers,\n",
+    "to": "    headers: Map(),\n",
+    "checks": ["call.two_answers_get_lost"]
   }
 ]

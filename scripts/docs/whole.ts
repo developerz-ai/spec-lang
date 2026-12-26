@@ -19,11 +19,15 @@ export const programs = (page: string): Program[] =>
 /** Libraries without a runtime: `spec-lang build` refuses the app that such a page shows, and `test` says so, rightly. */
 const UNBUILT = ["libs/web/README.md"];
 
+/** The last line of a whole answer that has nothing against a program but that. */
+const UNPRINTED = /^red: (\d+) warnings? (?:is|are) denied \(--deny warnings\): E-NOTE-ARG(?: \(\d+ times\))?$/;
+
 /** Whether that is all that `test` has against a program of the page. */
 export function isWell(page: string, exitCode: number | null, said: string): boolean {
   if (exitCode === 0 || !UNBUILT.includes(page)) return exitCode === 0;
+  const denied = UNPRINTED.exec(said.trimEnd().split("\n").at(-1) ?? "")?.[1];
   const told = said.match(/\w+\[[EW]-[\w-]+\]|\bFAIL\b/g) ?? [];
-  return told.length > 0 && told.every((what) => what === "warning[E-NOTE-ARG]");
+  return exitCode === 1 && told.length === Number(denied) && told.every((what) => what === "warning[E-NOTE-ARG]");
 }
 
 if (import.meta.main) {

@@ -40,6 +40,33 @@ fn lines(c: &Compared) -> Vec<String> {
     c.witnesses.iter().map(Witness::line).collect()
 }
 
+/// A size that costs much to ask of is asked of as long as there is time, and the next text is not made before.
+#[test]
+fn many_long_texts_are_asked_one_after_the_other() {
+    let limits: Vec<String> = (0..60).map(|i| format!("t.size > {}", 40_000 + 10 * i)).collect();
+    let program = |next: &str| {
+        format!(
+            "fn dear(t: Text) -> Int = {{\n  let all = (0..<t.size).fold(0, (sum, i) => {next});\n  \
+             return if {} then all else 0;\n}}\n",
+            limits.join(" or ")
+        )
+    };
+    let d = between("long", &program("sum + i mod 7"), &program("i mod 7 + sum"));
+    let dear = of(&d, "m.dear");
+    // Of 180 sizes beside the 400 that are drawn.
+    assert!(dear.witnesses.is_empty() && (401..460).contains(&dear.runs), "{}", dear.runs);
+}
+
+/// Nothing is as far from 0 as the lowest number.
+#[test]
+fn the_lowest_number_is_a_limit_as_any_other() {
+    let low =
+        "const LOW: Int = -170141183460469231731687303715884105727 - 1;\nfn is_there(n: Int) -> Bool = n > LOW;\n";
+    let d = between("lowest", low, &low.replace("n > LOW", "n >= LOW"));
+    let says = "is_there(-170141183460469231731687303715884105728): false -> true";
+    assert_eq!(lines(of(&d, "m.is_there")), [says]);
+}
+
 const SHOP: &str = "\
 type Order(day: Int, paid: Bool = true);
 state orders: Map[Int, Order];

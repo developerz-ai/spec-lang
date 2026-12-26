@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: ignore
 
   # Of what the check of repeated steps lets through, whether a try after a lost answer leaves the world of a run that lost
-  # none. `least` is half of what it let through of 9,000 on one machine on 2026-12-26, reckoned for 20,000.
+  # none. `least` is half of what it let through and could compare of 20,000 on one machine on 2026-12-26.
   tries:
     if: contains(fromJSON('["", "all", "tries"]'), inputs.only || '')
     runs-on: ubuntu-24.04
@@ -117,7 +117,7 @@ jobs:
         with:
           target: rust-cli
       - timeout-minutes: 30
-        run: src/bin/hunt-tries --seed "$SEED" --programs 20000 --jobs 4 --least 2600
+        run: src/bin/hunt-tries --seed "$SEED" --programs 20000 --jobs 4 --least 1650
         env:
           SEED: ${{ inputs.seed || github.run_id }}
       - if: failure()

@@ -44,7 +44,8 @@ pub rule join(from: Person, to: Person) = {
 
 @why("a stamp is a promise")
 law no_stamp_is_lost(t: Trace[buy | join]) =
-  t.steps.all(s => s.after.cards.values.sum() >= s.before.cards.values.sum());
+  t.steps.all(s => s.event.is(join(_, to: _)) implies
+    s.after.cards.values.sum() == s.before.cards.values.sum());
 
 test a_cup_is_a_stamp = {
   buy(Ana);

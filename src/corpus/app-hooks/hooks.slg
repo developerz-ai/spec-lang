@@ -17,6 +17,14 @@ type Asked(
 );
 
 state asked: Map[Int, Asked];
+state last: Int = 0;
+
+// Never one that was given before, also when that one was dropped: a run is known by it.
+@uses(last.write)
+rule numbered() -> Int = {
+  last = last + 1;
+  return last;
+}
 
 @why("asks once, and keeps what came of it")
 @uses(http.call, asked[number].write)
@@ -47,9 +55,9 @@ rule heard(number: Int, said: Said) = {
 
 @why("asks this address")
 @on(cli("get"))
-@uses(asked.write)
+@uses(asked.write, last.write)
 pub rule get(url: Url, inside: Bool = false) = {
-  let number = asked.size + 1;
+  let number = numbered();
   asked[number] = Asked(url, http.Get, body: "", inside: inside);
   ask.start(number);
 }
@@ -84,9 +92,9 @@ type Keyed = Nothing | Number | Pair;
 
 @why("asks this address, and waits for ten seconds at most")
 @on(cli("within"))
-@uses(asked.write)
+@uses(asked.write, last.write)
 pub rule within(url: Url, keyed: Keyed, inside: Bool = false) = {
-  let number = asked.size + 1;
+  let number = numbered();
   asked[number] = Asked(url, http.Get, body: "", inside: inside);
   match keyed {
     Nothing => in_time.start(number);
@@ -107,7 +115,7 @@ fn heads(lines: Set[Text]) -> Map[Text, Text] = {
 
 @why("sends a text there, signed, with a key and with headers of its own when these are given")
 @on(cli("post"))
-@uses(asked.write)
+@uses(asked.write, last.write)
 pub rule post(
   url: Url,
   body: Text,
@@ -119,7 +127,7 @@ pub rule post(
   head: Set[Text] = Set(),
   key_name: Text = "X-Api-Key",
 ) = {
-  let number = asked.size + 1;
+  let number = numbered();
   asked[number] = Asked(
     url,
     method,
@@ -156,6 +164,16 @@ pub rule list() = {
 test a_run_with_a_key_asks_as_one_without = {
   for keyed in [Nothing, Number, Pair] { within(url"https://a.example/", keyed: keyed); }
   assert asked.size == 3 and asked.values.all(it.said == Some(Answered(200, body: "")));
+}
+
+test a_number_is_given_once = {
+  within(url"https://a.example/1", keyed: Number);
+  within(url"https://a.example/2", keyed: Number);
+  tasks.drain();
+  drop(1);
+  within(url"https://a.example/3", keyed: Number);
+  tasks.drain();
+  assert asked.keys == [2, 3] and http.calls.map(it.url).distinct().size == 3;
 }
 
 test it_keeps_what_was_said = {

@@ -228,12 +228,12 @@ impl Finder<'_> {
 
     /// Whether something that the new one comes to stops who calls it in more places than it did, or is new there.
     fn is_asked_elsewhere(&self, [a, b]: [DeclRef; 2]) -> bool {
-        let was = self.helpers[0].leans(a);
+        let was = self.helpers[0].comes_from(a);
         let stopped = |d: DeclRef| {
             let there = self.pairs.there(Which::New, d).filter(|x| was.contains(x));
             there.map_or(0, |x| self.stops(Which::Old, x))
         };
-        self.helpers[1].leans(b).into_iter().any(|d| d != b && self.stops(Which::New, d) > stopped(d))
+        self.helpers[1].comes_from(b).into_iter().any(|d| d != b && self.stops(Which::New, d) > stopped(d))
     }
 
     /// The conditions of these notes, all of one declaration together.

@@ -414,7 +414,10 @@ export class Queue {
     try {
       const ticket = this.waiting().find((t) => t.name === name);
       if (ticket === undefined) {
-        for (const kind of ["back", "verdicts"] as const) rmSync(this.path(kind, name), { force: true });
+        rmSync(this.path("back", name), { force: true });
+        // An answer that is there was given a moment ago, and its bin/land has yet to read it. What older scripts dropped nobody reads.
+        const verdict = this.path("verdicts", name);
+        if (readJson<{ dropped?: true }>(verdict)?.dropped) rmSync(verdict, { force: true });
         return `${name} has nothing handed in`;
       }
       this.answer(ticket, { landed: false, says: "withdrawn", back: { why: "withdrawn", next: "bin/land" } });
@@ -903,16 +906,19 @@ export class Queue {
     });
     closeSync(out);
     // When nobody waits for it any more, those behind them do not have to wait for its end either.
-    let [asks, goesThere] = [false, false];
+    let [asks, goesThere, isOver] = [false, false, false];
     const looks = setInterval(async () => {
       if (isBack && !asks && !goesThere) {
         asks = true;
         goesThere = await isBack();
         asks = false;
       }
+      // While this asked, the check has ended: what runs now is another.
+      if (isOver) return;
       if (goesThere || !this.isWanted(members)) endLeftovers(this.state);
     }, 1000);
     const code = await child.exited;
+    isOver = true;
     clearInterval(looks);
     endLeftovers(this.state); // of the legs that a red one ended
     const said = readJson<Result>(result);
