@@ -80,3 +80,13 @@ devops:
 care:
   docs_drift: "off"
   flaky_tests: "off"
+
+# Added by the developerz.ai maintainer agent: blocks from the current template this file did not have. Each states the value already in effect; edit it like any other key.
+
+# escalate: what stays with a human.
+#   - `always` is the schema default, written out so you can see it.
+#   - `ask_before_acting` is empty by default: no pull request waits on a human
+#     ack. Write categories (e.g. [large_pr, breaking_change]) to opt in.
+#     `pr.human_merge` paths still hold; security, license and CLA still escalate.
+escalate:
+  always: [hostile_tone, direct_mention]
