@@ -119,6 +119,7 @@ ${body}
 <p>spec-lang ${toHtml(version)} · <a href="${REPOSITORY}/blob/main/LICENSE">MIT</a> · <a href="${REPOSITORY}">source</a>${
     page.source ? ` · <a href="${to(page.source.address)}">this page as text</a>` : ""
   } · <a href="${to(LICENSES)}">licences of what is in it</a> · <a href="${to("llms.txt")}">llms.txt</a></p>
+<p>Maintained by <a href="https://www.developerz.ai">developerz.ai</a> · more on <a href="https://sebyx07.com/projects/spec-lang">sebyx07.com</a></p>
 <p>This site asks no other server for anything and sets no cookies.</p>
 </footer>
 </body>
