@@ -269,6 +269,14 @@ describe("the tmp/ of a worktree", () => {
     const kept = [write("toolchain/b/spec-lang", 200), write("toolchain/c/spec-lang", 100)];
     await tidyTmp(root, { minutes: 1 });
     expect([existsSync(old), ...kept.map((p) => existsSync(p))]).toEqual([false, true, true]);
+    // A judge that is still at work asks the binary that it began with again and again, however long it takes.
+    const followed = write("toolchain/a/spec-lang", 500);
+    const release = await lock(join(root, "tmp/corpus/locks/rust"), () => {});
+    await tidyTmp(root);
+    expect(existsSync(followed)).toBe(true);
+    release();
+    await tidyTmp(root);
+    expect(existsSync(followed)).toBe(false);
     const alone = join(target, "alone");
     mkdirSync(join(alone, "tmp/toolchain/a"), { recursive: true });
     expect(await tidyTmp(alone)).toBe(0);

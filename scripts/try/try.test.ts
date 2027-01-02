@@ -1,11 +1,12 @@
 // bin/try against a repository in a folder and a `gh` that answers as GitHub does: a run is red when the work has BAD in it.
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { privateIn } from "../docs/private.ts";
 import { ROOT } from "../lib/files.ts";
-import { tryRef } from "./git.ts";
+import { replace } from "./command.ts";
+import { Git, tryRef } from "./git.ts";
 import { machinesFor } from "./turn.ts";
 
 const all = mkdtempSync(join(tmpdir(), "try-test-"));
@@ -430,6 +431,28 @@ describe("a try", () => {
     expect([machinesFor(["docs", "rust-ir"]), machinesFor(["corpus-ts", "corpus-rust", "docs"])]).toEqual([6, 15]);
     expect(machinesFor(["corpus-ts.3of12"])).toBe(3);
     expect(machinesFor([])).toBe(machinesFor(Array.from({ length: 30 }, () => "docs")));
+  });
+
+  it("has a commit of its own, also beside another of the same files in the same second", () => {
+    const [here, head] = [new Git(work()), git("rev-parse", "HEAD")];
+    const all = Array.from({ length: 5 }, () => here.onto(head, `${head}^{tree}`, tryRef("ana")));
+    expect(new Set(all).size).toBe(5);
+    expect(new Set(all.map((sha) => git("rev-parse", `${sha}^{tree}`))).size).toBe(1);
+  });
+
+  it("keeps what an earlier one brought back until all of the new is there", () => {
+    const [from, to] = [join(dir, "from"), join(dir, "kept/ana")];
+    for (const of of [from, to]) mkdirSync(of, { recursive: true });
+    writeFileSync(join(to, "old.log"), "old");
+    expect(() => replace(join(dir, "is not there"), to)).toThrow();
+    writeFileSync(join(from, "a.log"), "1");
+    const [kept, beside] = [() => readdirSync(to), () => readdirSync(join(dir, "kept"))];
+    expect([kept(), beside()]).toEqual([["old.log"], ["ana"]]);
+    replace(from, to);
+    expect([kept(), beside()]).toEqual([["a.log"], ["ana"]]);
+    rmSync(join(dir, "kept"), { recursive: true });
+    replace(from, to);
+    expect(kept()).toEqual(["a.log"]);
   });
 
   it("can name no branch but one under try/", () => {

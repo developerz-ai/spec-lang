@@ -12,10 +12,11 @@ import { program } from "./program.ts";
 import { Rng } from "./rng.ts";
 import { shrink } from "./shrink.ts";
 import { SILENT, Sides, whyOf } from "./sides.ts";
-import { isNamedTwice, landedOf, partsOf } from "./steps/away.ts";
+import { isNamedTwice, isTold, landedOf, partsOf } from "./steps/away.ts";
 import { both } from "./steps/both.ts";
-import { declsOf, drawn, untidy } from "./steps/draw.ts";
+import { declsOf, drawn, type Step, untidy } from "./steps/draw.ts";
 import { another } from "./steps/play.ts";
+import { byKind, fewer } from "./steps/run.ts";
 import { Late } from "./steps/ways.ts";
 import { counted, inWords, leastOf, type Partly, quiet, Tally } from "./tally.ts";
 import { mutant, shortened } from "./texts.ts";
@@ -649,11 +650,76 @@ describe("a sequence of edits", () => {
     expect(new Set(steps(1).flatMap((s) => s.map((e) => e.op)))).toEqual(new Set(["rename", "move", "add", "replace", "remove", "create"]));
   });
 
+  it("is told of the one that lost something, by its name or the one of before, and not of another", () => {
+    const files = new Map([["till.slg", "rule x3(a: Int) = { x = a; }\n\nrule other(a: Int) = { x = a; }\n"]]);
+    const steps = [[{ op: "rename", target: "main.take", to: "x3" }], [{ op: "move", target: "main.x3", to: "till" }]];
+    const told = (decl: string, gone = false, of = { module: "till", name: "x3" }) => isTold([{ decl, gone, what: [] }], files, steps, of);
+    expect([told("till.x3"), told("main.take", true)]).toEqual([true, true]);
+    expect([told("till.other"), told("main.other", true), told("main.take", true, { module: "till", name: "other" })]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(isTold([], files, steps, { module: "till", name: "x3" })).toBe(false);
+  });
+
+  it("is told of each that a kind made, where the kind lost something", () => {
+    const kind = (name: string, inside: string) => `kind ${name} {\n${inside}}\n\n`;
+    const text = `${kind("kept", "  @guard(a > 0)\n  rule put(a: Int);\n")}${kind("shelf", "  kept cups;\n")}shelf top;\n\nkept jars;\n\nfn free() -> Int = 1;\n`;
+    const told = (decl: string, name = "kept.put") => isTold([{ decl, what: [] }], new Map([["m.slg", text]]), [], { module: "m", name });
+    expect(["m.jars", "m.jars.put", "m.top.cups.put", "m.kept.put"].map((decl) => told(decl))).toEqual([true, true, true, true]);
+    expect([told("m.free"), told("m.jars", "free")]).toEqual([false, false]);
+  });
+
   it("takes no answer of `land` for none, and not for something weaker", () => {
     const landed = { weaker: [{ decl: "m.f", what: ["it is gone"] }] };
     expect(landedOf({ code: 3, out: JSON.stringify({ result: landed }), err: "" })).toEqual(landed);
     const none = landedOf({ code: 101, out: "", err: "thread main panicked" });
     expect("kind" in none && [none.kind, none.said]).toEqual(["land ends with n and gives no reply", "thread main panicked"]);
+  });
+
+  it("that runs out of time before its first step is counted, and ends no other", () => {
+    const { dir, checker } = answering('case "$1" in lir) kill -TERM $$;; esac');
+    try {
+      const run = [process.execPath, join(import.meta.dir, "steps/run.ts"), "--programs", "3"];
+      const { exitCode, stdout } = Bun.spawnSync(run, { env: { ...process.env, SPEC_LANG: checker } });
+      const late = /\n3 sequences ended at a time limit, which says nothing of them: (.*)\n/.exec(stdout.toString())?.[1];
+      expect([exitCode, late?.split(", ").sort()]).toEqual([1, ["0 at `lir`", "1 at `lir`", "2 at `lir`"]]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  const said = (kind: string) => ({ side: "steps", kind, said: "" });
+  const step = (target: string) => [{ op: "remove", target }];
+
+  it("is cut down as far as the time goes", async () => {
+    const all = ["a", "b", "c", "d"].map(step);
+    const shows = (steps: Step[]) => steps.some(([e]) => e?.target === "c");
+    const played = (steps: Step[]) => ({ steps, ...(shows(steps) ? { finding: said("it") } : {}) });
+    // The last is the one after which it showed.
+    expect(await fewer(all, "it", async (left) => played(left))).toEqual(["c", "d"].map(step));
+    let times = 0;
+    const late = async (left: Step[]) => {
+      if (++times > 1) throw new Late("test");
+      return played(left);
+    };
+    expect(await fewer(all, "it", late)).toEqual(["b", "c", "d"].map(step));
+    const broken = async () => Promise.reject(new Error("no answer"));
+    expect(await fewer(all, "it", broken).catch((e: Error) => e.message)).toBe("no answer");
+  });
+
+  it("that shows what another shows too is the first of the shortest, whichever ended first", () => {
+    const found = (index: number, kind: string, n: number) => {
+      return { index, name: "p", files: new Map(), steps: Array.from({ length: n }, () => step("a")), finding: said(kind) };
+    };
+    const all = [found(7, "x", 2), found(3, "y", 4), found(5, "x", 2), found(1, "x", 3)];
+    const shown = (of: typeof all) => byKind(of).map(({ kind, those, least }) => [kind, those.map((f) => f.index), least.index]);
+    expect(shown(all)).toEqual([
+      ["x", [1, 5, 7], 5],
+      ["y", [3], 3],
+    ]);
+    expect(shown(all.toReversed())).toEqual(shown(all));
   });
 
   it("goes on when one of three on a folder is late, only when nobody writes there any more", async () => {
@@ -687,6 +753,17 @@ describe("a sequence of edits", () => {
       none: ["test none = { assert 1 == 1; }\n"],
     });
     expect(partsOf(all[0] as (typeof all)[0])[0]?.left).toBe('@why("it (is) so")\n@post(a > 0)\npub rule go(a: Int) = { x = a; }\n\n');
+  });
+
+  it("finds the end of a clause behind what is only said in it, in a comment too", () => {
+    const goneOf = (text: string) =>
+      declsOf("a.slg", text)
+        .flatMap(partsOf)
+        .map((p) => p.gone);
+    const clause = '@guard(\n  a > 0, // 5" and no :)\n  b == "//" else Bad,\n)\n';
+    expect(goneOf(`${clause}rule go(a: Int) = { x = a; }\n`)).toEqual([clause]);
+    // A text that nothing ends, in a body that is no program yet.
+    expect(goneOf('@guard(a == "b)\nrule go(a: Int) = { x = a; }\n')).toHaveLength(1);
   });
 
   it("types a text anew without another word in it", () => {

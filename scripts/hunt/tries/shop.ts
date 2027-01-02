@@ -765,7 +765,13 @@ class Drawing {
     const call = `${name}${starts}(order, given: ${given}, at: at)`;
     if (starts === "" && this.r.chance(0.2)) {
       const fails = { head: "Err(_) =>", body: [{ head: "fail Unreachable;" }] };
-      return [...before, { head: `match try_call(${call})`, body: [{ head: "Ok(_) =>", body: this.block({ ...env, depth: 2 }) }, fails] }];
+      return [
+        ...before,
+        {
+          head: `match try_call(${call})`,
+          body: [{ head: "Ok(_) =>", body: this.block({ ...env, vars: [...env.vars], depth: 2 }) }, fails],
+        },
+      ];
     }
     return [...before, { head: `${call};` }];
   }

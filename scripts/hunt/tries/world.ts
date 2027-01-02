@@ -304,17 +304,22 @@ export async function unclaimed(ask: Ask, shop: Shop, red: Red): Promise<Unclaim
   if (textOf(alone(shop)) !== textOf(shop)) return "beside";
   const isRetried = shop.tasks.some((t) => t.name === "settle" && t.notes.some((n) => n.startsWith("@retry(")));
   if (red.isByHand && !isRetried && !textOf(shop).includes("body: ")) return "looks";
+  /** What the same loss does to another shop. Nothing is known of one that is no program, or no longer makes the call that loses its answer. */
+  const lost = async (other: Shop) => {
+    const said = await tried(ask, other, [red.plan], [WORLDS[red.world] as string[]]);
+    return "broken" in said || (said.asked === 0 && said.red === undefined) ? undefined : said;
+  };
   if (red.kind === "never ends") {
     // Without a guard of its own it fails still, and no more where what it calls takes nothing for an answer.
     const ends = async (other: Shop): Promise<boolean | undefined> => {
-      const said = await tried(ask, other, [red.plan], [WORLDS[red.world] as string[]]);
-      return "broken" in said ? undefined : said.red?.kind !== "never ends";
+      const said = await lost(other);
+      return said && said.red?.kind !== "never ends";
     };
     if ((await ends(unguarded(shop))) === false && (await ends(forgiving(shop))) === true) return "called";
   }
   const without = async (less: Shop): Promise<string | undefined> => {
-    const said = await tried(ask, less, [red.plan], [WORLDS[red.world] as string[]]);
-    return "broken" in said || (said.red ?? { kind: "text" }).kind !== "text" ? undefined : said.wholes[0];
+    const said = await lost(less);
+    return (said?.red ?? { kind: "text" }).kind === "text" ? said?.wholes[0] : undefined;
   };
   const steady = everywhere(shop, (head) =>
     head.replace(/\b(\w+)\.(size|values\.sum\(\))/g, (all, of) => (shop.places.includes(of) ? "3" : all)),

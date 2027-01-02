@@ -2,7 +2,7 @@
 // README.md says what is asked.
 import { mkdirSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { lastLines } from "../corpus/judge.ts";
 import { Pool } from "../corpus/pool.ts";
@@ -188,7 +188,8 @@ async function main(): Promise<number> {
   console.log(`the interpreter, app-hooks: ${said.all - said.wrong.length} of ${said.all} requests`);
   const servers = new Map<string, string>();
   const open = withoutPermit(programOf("app-hooks"), WORK);
-  const right = await Promise.all(targets.map((target) => both(run, target, shown, servers, open)));
+  const all = Promise.all(targets.map((target) => both(run, target, shown, servers, open)));
+  const right = await all.finally(() => rmSync(dirname(open.path), { recursive: true }));
   right.push(said.wrong.length === 0);
   if (servers.size > 1) {
     const { all, wrong } = await readers(servers, WORK);

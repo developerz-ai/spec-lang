@@ -66,7 +66,8 @@ export class Git {
 
   /** The files of a commit, on what is published already: no commit of this machine is published with it, nor who works at it. */
   onto(published: string, tree: string, ref: string): string {
-    const message = `${ref.replace("refs/heads/", "")}: not landed, deleted when its run ends`;
+    // No two are one commit, though they have the same files and begin in the same second: by it a try knows its run and its branch.
+    const message = `${ref.replace("refs/heads/", "")}: not landed, deleted when its run ends\n\n${crypto.randomUUID()}`;
     // Said in the environment, which goes before every setting; and made now, for by its age it is taken away.
     const nobody = ["AUTHOR", "COMMITTER"].flatMap((who) => [
       [`GIT_${who}_NAME`, "try"],

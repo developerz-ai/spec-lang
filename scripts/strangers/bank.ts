@@ -15,7 +15,9 @@ const KILLED = 3;
 /** So long all of it may take. The tries are 200 ms apart. */
 const PATIENCE_MS = 60_000;
 
-const keyOf = (asked: string): string => /\r\nIdempotency-Key: ([^\r]+)\r\n/i.exec(asked)?.[1] ?? "none";
+/** The key that a request is asked under; nothing where it says none. */
+type Key = string | undefined;
+const keyOf = (asked: string): Key => /\r\nIdempotency-Key: ([^\r]+)\r\n/i.exec(asked)?.[1];
 
 /**
  * Orders by `args`, kills the app in the third try of the calls that `counts` names, and gives the key of each of them.
@@ -25,9 +27,9 @@ async function until(
   app: App,
   args: (port: number) => string[],
   counts: (asked: string) => boolean,
-): Promise<{ keys: string[]; all: string[]; isCut: boolean }> {
+): Promise<{ keys: Key[]; all: string[]; isCut: boolean }> {
   const all: string[] = [];
-  const keys: string[] = [];
+  const keys: Key[] = [];
   let isCustomer = false;
   const third = Promise.withResolvers<void>();
   const cut = Promise.withResolvers<true>();
@@ -69,8 +71,8 @@ async function until(
 }
 
 /** Loses the first answer to each thing that is asked for, and gives the keys under which each was asked. */
-async function each(app: App, args: (port: number) => string[], end: string): Promise<Map<string, Set<string>>> {
-  const keys = new Map<string, Set<string>>();
+async function each(app: App, args: (port: number) => string[], end: string): Promise<Map<string, Set<Key>>> {
+  const keys = new Map<string, Set<Key>>();
   const last = Promise.withResolvers<void>();
   const { port, close } = await listener((socket, asked) => {
     const body = asked.split("\r\n\r\n")[1] ?? "";
@@ -89,6 +91,24 @@ async function each(app: App, args: (port: number) => string[], end: string): Pr
   await serves.exited;
   close();
   return keys;
+}
+
+/** Judges under which keys each of the `things` was asked, by its body. What only asks has none, and a key that nobody has to know. */
+export function known(found: Map<string, Set<Key>>, things: string[], is: Is): void {
+  const named = [...found].filter(([body]) => body !== "");
+  const those = (wrong: (of: Set<Key>) => boolean) => named.filter(([, of]) => wrong(of)).map(([body]) => body);
+  is("each thing is asked for", named.map(([body]) => body).sort(), things.toSorted());
+  is(
+    "under a key in every try",
+    those((of) => of.has(undefined)),
+    [],
+  );
+  is(
+    "which is one key",
+    those((of) => of.size !== 1),
+    [],
+  );
+  is("and no two under the same", new Set(named.flatMap(([, of]) => [...of])).size, things.length);
 }
 
 export async function bank(app: () => App, is: Is): Promise<void> {
@@ -116,18 +136,6 @@ export async function bank(app: () => App, is: Is): Promise<void> {
 
   const closes = app();
   const found = await each(closes, (port) => ["close", "900", `http://127.0.0.1:${port}/900`], "end of 900");
-  const things = ["one", "two", "part 1", "part 2", "end"]
-    .map((of) => `${of} of 900`)
-    .concat("large 900")
-    .sort();
-  // What only asks has no body here, and a key that nobody has to know.
-  const named = [...found].filter(([body]) => body !== "");
-  is("each thing is asked for", named.map(([body]) => body).sort(), things);
-  is(
-    "under one key in every try",
-    named.map(([, of]) => of.size),
-    things.map(() => 1),
-  );
-  is("and no two under the same", new Set(named.flatMap(([, of]) => [...of])).size, things.length);
+  known(found, [...["one", "two", "part 1", "part 2", "end"].map((of) => `${of} of 900`), "large 900"], is);
   is("and it is closed", (await closes.run(["list"])).out, "900 told\n");
 }

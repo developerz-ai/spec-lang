@@ -1,7 +1,7 @@
 // Which requests may leave, as one table that is asked five times: of the interpreter, of the printed apps, and of the same
 // apps whose library lets every request through. `permit` of libs/http/contract.slg answers the first two, the runtimes
 // alone the last. So neither can come to let through what the other does not.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { capture } from "../corpus/process.ts";
 import type { Program } from "../corpus/programs.ts";
@@ -230,11 +230,13 @@ export async function interpreted(spec: string, app = "src/corpus/app-hooks"): P
   };
 }
 
-/** The app once more, with a library whose `permit` lets everything through: what holds then holds by the runtime. */
+/**
+ * The app once more, with a library whose `permit` lets everything through: what holds then holds by the runtime. In a new folder
+ * of `work`, which is the caller's to take away: somebody who asks another language beside this one prints from a folder of their own.
+ */
 export function withoutPermit(p: Program, work: string): Program {
-  const place = join(work, "without-permit");
-  rmSync(place, { recursive: true, force: true });
-  mkdirSync(join(place, "libs"), { recursive: true });
+  const place = mkdtempSync(join(work, "without-permit-"));
+  mkdirSync(join(place, "libs"));
   cpSync(join(ROOT, p.path), join(place, "app-hooks"), { recursive: true });
   cpSync(join(ROOT, "libs/http"), join(place, "libs/http"), { recursive: true });
   const file = join(place, "libs/http/contract.slg");

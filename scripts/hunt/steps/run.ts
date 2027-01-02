@@ -12,7 +12,7 @@ import { away } from "./away.ts";
 import { both } from "./both.ts";
 import type { Files, Step } from "./draw.ts";
 import { again, drawing, play } from "./play.ts";
-import { type Env, filesIn, Late, put, run } from "./ways.ts";
+import { filesIn, inTime, put, run } from "./ways.ts";
 
 const HELP = `Usage: src/bin/hunt-steps [--seed N] [--programs N] [--steps N] [--both | --away] [--only I] [--from P] [--jobs N]
 
@@ -57,15 +57,30 @@ function starts(): { name: string; files: Files }[] {
   });
 }
 
-/** Fewer steps that show the same: each is left out once, from the first on. */
-async function fewer(env: Env, files: Files, steps: Step[], finding: Finding, seed: number[]): Promise<Step[]> {
+type Played = { steps: Step[]; finding?: Finding };
+
+/** Fewer steps that show the same: each is left out once, from the first on. Those there are when the time is not enough. */
+export async function fewer(steps: Step[], kind: string, play: (left: Step[]) => Promise<Played>): Promise<Step[]> {
   for (let i = 0; i < steps.length - 1; ) {
-    const left = steps.toSpliced(i, 1);
-    const now = await play(env, mkdtempSync(join(WORK, "s-")), files, again(left), new Rng(...seed, 1), isProven(seed[1] ?? 0));
-    if (now.finding?.kind === finding.kind) steps = now.steps;
+    const late = (at: string) => console.log(`\nnot cut down any further, for a time limit at \`${at}\``);
+    const now = await inTime(play(steps.toSpliced(i, 1)), late);
+    if (now === undefined) return steps;
+    if (now.finding?.kind === kind) steps = now.steps;
     else i++;
   }
   return steps;
+}
+
+type Found = { index: number; name: string; files: Files; steps: Step[]; finding: Finding };
+
+/** What was found by its kind, each with the sequence of the fewest steps: of several the first, whichever came to its end first. */
+export function byKind(found: Found[]): { kind: string; those: Found[]; least: Found }[] {
+  const kinds = Map.groupBy(
+    found.toSorted((a, b) => a.index - b.index),
+    (f) => f.finding.kind,
+  );
+  const least = (those: Found[]) => those.reduce((a, b) => (a.steps.length <= b.steps.length ? a : b));
+  return [...kinds].map(([kind, those]) => ({ kind, those, least: least(those) }));
 }
 
 async function main(): Promise<number> {
@@ -103,7 +118,7 @@ async function main(): Promise<number> {
     return 2;
   }
   const wanted = values.only === undefined ? Array.from({ length: told.programs }, (_, i) => i) : [told.only];
-  const found: { index: number; name: string; files: Files; steps: Step[]; finding: Finding }[] = [];
+  const found: Found[] = [];
   /** `done`: those that came to their end and asked something on the way. */
   let [made, asked, done, less] = [0, 0, 0, 0];
   const late: string[] = [];
@@ -118,23 +133,19 @@ async function main(): Promise<number> {
         const { name, files } = from ?? drawn;
         const work = mkdtempSync(join(WORK, "s-"));
         put(work, files);
+        const ranOut = (at: string) => late.push(`${index} at \`${at}\``);
         // One that needs a library beside it has no start here.
-        const isSound = (await run(env, ["lir", work])).code === 0;
+        const start = await inTime(run(env, ["lir", work]), ranOut);
         rmSync(work, { recursive: true });
-        if (!isSound) continue;
+        if (start?.code !== 0) continue;
         asked++;
         const next = drawing(r, most);
-        const played = (
-          values.away
-            ? away(env, work, files, r)
-            : values.both
-              ? both(env, work, files, next, index % 2 === 0)
-              : play(env, work, files, next, new Rng(seed, index, 1), isProven(index))
-        ).catch((e) => {
-          if (!(e instanceof Late)) throw e;
-          late.push(`${index} at \`${e.message}\``);
-        });
-        const said = await played;
+        const played = values.away
+          ? away(env, work, files, r)
+          : values.both
+            ? both(env, work, files, next, index % 2 === 0)
+            : play(env, work, files, next, new Rng(seed, index, 1), isProven(index));
+        const said = await inTime(played, ranOut);
         if (said === undefined) continue;
         const { steps, finding } = said;
         made += steps.length;
@@ -144,13 +155,11 @@ async function main(): Promise<number> {
       }
     }),
   );
-  const kinds = Map.groupBy(found, (f) => f.finding.kind);
-  for (const [kind, those] of kinds) {
-    const least = those.reduce((a, b) => (a.steps.length <= b.steps.length ? a : b));
-    const steps =
-      values.whole || values.both || values.away
-        ? least.steps
-        : await fewer(env, least.files, least.steps, least.finding, [seed, least.index]);
+  const kinds = byKind(found);
+  for (const { kind, those, least } of kinds) {
+    const replayed = (left: Step[]) =>
+      play(env, mkdtempSync(join(WORK, "s-")), least.files, again(left), new Rng(seed, least.index, 1), isProven(least.index));
+    const steps = values.whole || values.both || values.away ? least.steps : await fewer(least.steps, kind, replayed);
     console.log(
       `\n== ${kind}\n   ${those.length} sequences (${those.map((t) => `${t.index} ${t.name}`).join(", ")}), this one from --seed ${seed} --only ${least.index}`,
     );
@@ -168,11 +177,12 @@ async function main(): Promise<number> {
   if (late.length > 0) console.log(`\n${late.length} sequences ended at a time limit, which says nothing of them: ${late.join(", ")}`);
   if (values.away) console.log(`\n${less} programs were asked about with something less`);
   console.log(
-    `\n${kinds.size} kinds of findings: ${asked} sequences with ${made} steps, ${found.length} of them red, ${((performance.now() - began) / 1000).toFixed(0)} s`,
+    `\n${kinds.length} kinds of findings: ${asked} sequences with ${made} steps, ${found.length} of them red, ${((performance.now() - began) / 1000).toFixed(0)} s`,
   );
   // One of its own may have nothing that can go.
   const isNothing = done === 0 || (values.away && less === 0 && values.only === undefined);
   if (isNothing) console.log("nothing was asked, which is no green one");
-  return kinds.size === 0 && !isNothing ? 0 : 1;
+  return kinds.length === 0 && !isNothing ? 0 : 1;
 }
-process.exit(await main());
+
+if (import.meta.main) process.exit(await main());

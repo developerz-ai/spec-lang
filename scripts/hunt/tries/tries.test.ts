@@ -82,6 +82,34 @@ describe("a shop whose task is tried again", () => {
     for (const [form, is] of Object.entries(forms)) expect(texts.filter((x) => is.test(x)).length, form).toBeGreaterThanOrEqual(10);
   });
 
+  it("names nothing outside of the block that it is bound in", () => {
+    const nameOf = (head: string) => /^(?:let|var|for) (\w+)/.exec(head)?.[1] ?? /^Some\((\w+)\) =>$/.exec(head)?.[1];
+    /** What is named in a body and not bound there by then, of all that the shop binds. */
+    const unbound = (body: Stmt[], known: Set<string>, all: Set<string>): string[] => {
+      const own = new Set(known);
+      return body.flatMap((s) => {
+        const bound = nameOf(s.head);
+        const words = (s.head.replace(/^(let|var|for) \w+/, "").match(/\w+/g) ?? []).filter(
+          (w) => w !== bound && all.has(w) && !own.has(w),
+        );
+        const inside = s.body === undefined || bound === undefined ? own : new Set([...own, bound]);
+        const deeper = [s.body ?? [], s.other ?? []].flatMap((of) => unbound(of, inside, all));
+        if (s.body === undefined && bound !== undefined) own.add(bound);
+        return [...words, ...deeper];
+      });
+    };
+    const bindsIn = (body: Stmt[]): string[] =>
+      body.flatMap((s) => [nameOf(s.head) ?? [], bindsIn(s.body ?? []), bindsIn(s.other ?? [])].flat());
+    const isTried = (body: Stmt[]): boolean => body.some((s) => s.head === "Ok(_) =>" || isTried(s.body ?? []));
+    let arms = 0;
+    for (let i = 0; i < 1500; i++)
+      for (const task of draw(new Rng(2, i)).tasks) {
+        if (isTried(task.body)) arms++;
+        expect([i, unbound(task.body, new Set(), new Set(bindsIn(task.body)))]).toEqual([i, []]);
+      }
+    expect(arms).toBeGreaterThan(10);
+  });
+
   it("is cut down by a statement, by the block around some, and by a note", () => {
     const whole = shop({ head: "if order in paid", body: [call("a"), call("b")] }, call("c"));
     const bodies = [...less(whole)].map((s) =>
@@ -199,6 +227,23 @@ describe("a find that the check does not claim to see", () => {
     const ask: Ask = async (text) => (text.includes("count.size") ? saying(same, row("count = Map()", [])) : saying(same, same));
     expect(await unclaimed(ask, saves("count.size"), red)).toBe("whole");
     expect(await unclaimed(ask, saves("x.got"), red)).toBeUndefined();
+  });
+
+  it("is none of these where the shop without it no longer makes the call that lost its answer", async () => {
+    const none = row("count = Map()", [], { calls: 0 });
+    const saves = shop({ head: "set_count(order, to: x.with(got: count.size));" }, call("b"));
+    const whole: Ask = async (text) => saying(same, text.includes("count.size") ? row("count = Map()", []) : none);
+    expect(await unclaimed(whole, saves, red)).toBeUndefined();
+    expect(await unclaimed(answering(same, none), shop({ head: "if order in paid", body: [call("a")] }, call("b")), red)).toBeUndefined();
+    const never = { ...red, kind: "never ends" as const };
+    const calls = shop({ head: "let y = need_count(order);" }, call("b"));
+    const needing = {
+      ...calls,
+      decls: new Map([...calls.decls, ["need_count", "@fails(Gone)\nfn need_count(order: No) -> Int = count[order] else fail Gone;"]]),
+    };
+    const dead = row("count = Map()", [], { isOver: true, failsOtherwise: true });
+    const engine: Ask = async (text) => saying(same, text.includes("count[order] else fail") ? dead : none);
+    expect(await unclaimed(engine, needing, never)).toBeUndefined();
   });
 
   it("only looks, and is started again by hand: with `@retry`, or with a call that has a body, it is one that it claims", async () => {

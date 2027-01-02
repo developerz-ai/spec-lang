@@ -9,6 +9,16 @@ import { declsIn, type Edit, type Files, moduleOf, type Step } from "./draw.ts";
 const PATIENCE_MS = 120_000;
 /** Thrown when it was not enough: that says how busy the machine is, and nothing of the program. */
 export class Late extends Error {}
+/** What comes of it; nothing where the time was not enough, and then `late` is told at what. */
+export async function inTime<T>(what: Promise<T>, late: (at: string) => void): Promise<T | undefined> {
+  try {
+    return await what;
+  } catch (e) {
+    if (!(e instanceof Late)) throw e;
+    late(e.message);
+    return undefined;
+  }
+}
 export const LOCK = "spec-lang.lock";
 
 /** Every file of a folder, hidden ones too: a refused edit leaves none behind. One that goes while it is read is none. */

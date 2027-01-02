@@ -1,7 +1,7 @@
 // `bin/try --run`: one command on a machine of GitHub, for what no leg asks. The job `run` of ci.yml carries it out.
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { privateIn } from "../docs/private.ts";
 import { ask, jobLog, POLL_MS } from "../pr/gh.ts";
 import { failure } from "../pr/state.ts";
@@ -35,6 +35,19 @@ async function over(run: Run): Promise<Job | undefined> {
   }
 }
 
+/** Lays a folder there in place of what there was, which stays until the new one is there whole. */
+export function replace(from: string, to: string): void {
+  mkdirSync(dirname(to), { recursive: true });
+  const beside = mkdtempSync(`${to}.`);
+  try {
+    cpSync(from, join(beside, "new"), { recursive: true });
+    if (existsSync(to)) renameSync(to, join(beside, "old"));
+    renameSync(join(beside, "new"), to);
+  } finally {
+    rmSync(beside, { recursive: true, force: true });
+  }
+}
+
 /** Shows what the command said, lays what was to be kept into `to`, and gives the command's exit code. */
 export async function result(run: Run, { minutes }: Command, to: string): Promise<number> {
   const job = await over(run);
@@ -54,8 +67,7 @@ export async function result(run: Run, { minutes }: Command, to: string): Promis
     }
     process.stdout.write(readFileSync(join(dir, "output")));
     if (existsSync(join(dir, "kept"))) {
-      rmSync(to, { recursive: true, force: true });
-      cpSync(join(dir, "kept"), to, { recursive: true });
+      replace(join(dir, "kept"), to);
       console.error(`kept in ${to}`);
     }
     if (existsSync(join(dir, "code"))) {

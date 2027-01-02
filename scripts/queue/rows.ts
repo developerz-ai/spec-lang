@@ -21,13 +21,13 @@ const LIST = /(?<= = &\[\n)(?: {4}\w+,\n)+(?=\];)/g;
 const isSized = (path: string): boolean => /(^|\/)llms\.txt$/.test(path);
 const SIZE = / \((\d+) kB\)$/;
 
-/** One row of both, with the larger of their sizes; nothing when what they say of the page differs in two ways, or one took it away. */
+/** One row of both, with the larger of their sizes; nothing when what they say of the page differs in two ways, or one took it or its size away. */
 function sizedOf(before: string | undefined, our: string | undefined, their: string | undefined): string | undefined {
   if (our === undefined || their === undefined) return undefined;
   const [b, o, t] = [before, our, their].map((line) => line?.replace(SIZE, ""));
   if (o !== t && o !== b && t !== b) return undefined;
-  const size = Math.max(...[our, their].map((line) => Number(SIZE.exec(line)?.[1])));
-  return `${o === b ? t : o} (${size} kB)`;
+  const sizes = [our, their].flatMap((line) => SIZE.exec(line)?.[1] ?? []).map(Number);
+  return sizes.length === 2 ? `${o === b ? t : o} (${Math.max(...sizes)} kB)` : undefined;
 }
 
 /** What names a row, its first cell as a rule; nothing for a line that is no row, or the line under a head. */

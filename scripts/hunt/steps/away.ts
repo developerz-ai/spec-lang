@@ -14,12 +14,20 @@ const HOLDS = /^ *@(?:guard|access|pre|post|edge|idempotent|within|alloc|tenant)
 /** How often a new name or place is drawn until one can be given. */
 const TRIES = 12;
 
+/** A text, also one that nothing ends, or a comment: no bracket in it is one. */
+const SAID = /"(?:[^"\\]|\\.)*"?|\/\/[^\n]*/sy;
+
 /** Where the clause ends that begins at `from`: behind its last bracket, and behind the line when nothing follows. */
 function endOf(text: string, from: number): number {
   let [at, depth] = [text.indexOf("@", from), 0];
   for (; at < text.length; at++) {
+    SAID.lastIndex = at;
+    const said = SAID.exec(text)?.[0];
+    if (said !== undefined) {
+      at += said.length - 1;
+      continue;
+    }
     const c = text[at] ?? "";
-    if (c === '"') while (text[++at] !== '"') if (text[at] === "\\") at++;
     if (c === "(" || c === "[" || c === "{") depth++;
     if (c === ")" || c === "]" || c === "}") depth--;
     if (depth === 0 && (c === ")" || c === "\n")) break;
@@ -55,10 +63,37 @@ export function isNamedTwice(steps: Step[]): boolean {
   });
 }
 
+/** What `shop.x3` was called before these steps: `till.total`. */
+function firstName(steps: Step[], name: string): string {
+  return steps.flat().reduceRight((name, { op, target, at, to }) => {
+    if (at !== undefined || to === undefined) return name;
+    const own = target.slice(target.lastIndexOf(".") + 1);
+    const now = op === "move" ? `${to}.${own}` : target.slice(0, -own.length) + to;
+    // What is inside of it goes along.
+    const isIt = name === now || (/^[.#]/.test(name.slice(now.length)) && name.startsWith(now));
+    return isIt ? target + name.slice(now.length) : name;
+  }, name);
+}
+
 /** What `land` replied. One that is none says nothing of what is weaker. */
 export function landedOf({ code, out, err }: Ran): Landed | Finding {
   const reply = replyOf(out) as { result: Landed } | undefined;
   return reply?.result ?? problem(STEPS, `land ends with ${code} and gives no reply`, err || out);
+}
+
+/**
+ * Whether `land` names the one from which something was taken, by its name or by the one that it had before the steps. Of what
+ * stands in a kind or a note each declaration is told that is made by it, and what it has of it.
+ */
+export function isTold(found: Told, files: Files, steps: Step[], { module, name }: Pick<Decl, "module" | "name">): boolean {
+  const all = declsIn(files);
+  const isMade = (d: Decl) => d.kind === "note" || d.kind === "kind";
+  const from = all.filter((d) => isMade(d) && d.module === module && name.startsWith(`${d.name}.`));
+  // One that is made by another has its own uses.
+  for (const made of from) from.push(...all.filter((d) => isMade(d) && !from.includes(d) && new RegExp(`\\b${made.word}\\b`).test(d.text)));
+  const uses = all.filter((d) => from.some((made) => new RegExp(`\\b${made.word}\\b`).test(d.text)));
+  const names = [...uses.map((d) => `${d.module}.${d.name}`), `${module}.${name}`].flatMap((now) => [now, firstName(steps, now)]);
+  return found.some(({ decl }) => names.some((name) => decl === name || (uses.length > 0 && decl.startsWith(`${name}.`))));
 }
 
 /** `isAsked`: whether something was there to be taken away, and the program is one without it. */
@@ -87,17 +122,13 @@ export async function away(env: Env, work: string, start: Files, r: Rng): Promis
     const parts = declsIn(files).flatMap((d) => partsOf(d).map((part) => ({ ...d, ...part })));
     if (parts.length === 0) return { steps, isAsked: false };
     const { path, module, name, text, gone, left } = r.one(parts);
-    const isInTemplate = declsIn(files).some(
-      (d) => (d.kind === "note" || d.kind === "kind") && d.module === module && name.startsWith(`${d.name}.`),
-    );
     put(work, new Map([[path, (files.get(path) ?? "").replace(text, () => left)]]));
     if ((await run(env, ["lir", work])).code !== 0) return { steps, isAsked: false };
     const after = await landed();
     if ("side" in after) return { steps, isAsked: true, finding: after };
     const { weaker = [], tighter = [] } = after;
     const found = gone.trimStart().startsWith("@edge") ? [...weaker, ...tighter] : weaker;
-    // Of what a kind or a note stands for, each declaration that uses it is told.
-    const isNamed = found.some((w) => isInTemplate || w.gone || w.decl === `${module}.${name}`);
+    const isNamed = isTold(found, files, steps, { module, name });
     const said = `${path}, ${name}: without\n${gone}\n${JSON.stringify(found)}`;
     return { steps, isAsked: true, finding: isNamed ? undefined : problem(STEPS, "land: nobody is told what is gone", said) };
   } finally {

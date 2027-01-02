@@ -184,7 +184,10 @@ async function takeJudges(root: string): Promise<Judges> {
 
 /** The binaries of bin/toolchain, a folder each. */
 const toolchains = (root: string): string[] => folders(join(root, "tmp/toolchain"));
-/** A run goes on with the binary that it began with, also when a newer one is there by now: none takes as long as this. */
+/**
+ * A run goes on with the binary that it began with, also when a newer one is there by now: none takes as long as this, but for a
+ * judge, whose lock says that it is at work.
+ */
 const RUN_MINUTES = 240;
 
 /** Takes out of the tmp/ of a worktree what judges left and have not used since, and the toolchains that others have followed. */
@@ -196,8 +199,9 @@ export async function tidyTmp(root: string, { minutes = 45, dryRun = false, goes
   try {
     const old = judged(root).filter((dir) => judges.isFree(dir) && !isUsed(dir, ago(minutes)));
     const tools = several(toolchains(root), dirname).map((path) => unit(path, "toolchain"));
+    const followed = superseded(tools, ago(Math.max(minutes, RUN_MINUTES))).filter(({ path }) => judges.isFree(path));
     let freed = 0;
-    for (const { path, bytes } of [...old.map((path) => unit(path)), ...superseded(tools, ago(Math.max(minutes, RUN_MINUTES)))]) {
+    for (const { path, bytes } of [...old.map((path) => unit(path)), ...followed]) {
       if (!goesOn()) break;
       if (!dryRun) rmSync(path, { recursive: true, force: true });
       freed += bytes;

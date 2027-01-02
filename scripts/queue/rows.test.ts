@@ -79,6 +79,8 @@ describe("two sides of a table", () => {
     expect(llms([page(154)], [page(207)], [page(160, "more")])).toEqual([page(207, "more")]);
     expect(llms([page(154)], [page(160, "less")], [page(160, "more")])).toBe(1);
     expect(llms([page(154)], [], [page(160)])).toBe(1);
+    const without = "- [Tools](src/README.md): all of it";
+    expect([llms([page(154)], [without], [page(160)]), llms([page(154)], [page(160)], [without])]).toEqual([1, 1]);
   });
 
   it("stay a conflict when a line is no row, or a name stands twice", () => {
