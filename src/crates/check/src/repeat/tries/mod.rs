@@ -11,10 +11,11 @@ mod loops;
 mod skips;
 mod writes;
 
-use super::next::{Entries, Entry, Found, Hangs, Of, Parts, Spot, There, Val, What, Why, Written, add};
+use super::next::{Entries, Entry, Found, Hangs, Known, Of, Parts, Spot, There, Val, What, Why, Written, add};
 use crate::effects::Effects;
 use crate::fails::Fails;
 pub(super) use entry::Which;
+pub(crate) use entry::{StandsBy, stands_by};
 use skips::Part;
 use spec_lang_ir::visit::{inside, walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
 use spec_lang_ir::*;
@@ -60,6 +61,8 @@ pub(super) enum Moved {
     Pass(Span, Why),
     /// It is in a run that each try begins anew.
     Run(RuleId),
+    /// It is in this function, which is kept and called nobody knows when.
+    Kept(Span),
 }
 
 /// A call of somebody who does more than answer, and does it once for a key.
@@ -92,6 +95,8 @@ pub(super) struct Asked<'p> {
     place: Vec<&'p str>,
     is_elsewhere: bool,
     pub(super) is_in_loop: bool,
+    /// It is in a function that is kept, and is called perhaps once.
+    is_kept: bool,
     /// An entry beside that of the key by which somebody may know a call, and why one that calls itself the key of a call is
     /// another in the next try.
     pub(super) beside: Option<(String, Option<(Span, Why)>)>,
@@ -261,6 +266,8 @@ pub(super) struct Try<'a, 'p> {
     /// A failure here is handled.
     handled: u32,
     loops: u32,
+    /// The function around this that is kept.
+    kept: Option<Span>,
     /// Something could fail between two steps.
     slips: bool,
     /// In a task that says itself why its steps may come twice.
@@ -271,15 +278,8 @@ pub(super) struct Try<'a, 'p> {
     fuel: u32,
 }
 
-/// A function, how many steps were done before, and what is known of each of its arguments.
-type OfWhat = (FnId, usize, Vec<(Given, Found, bool, Option<Spot>)>);
-
-/// Whether a value may be another, whether it is chosen, and whether a step of the task moves it on.
-type Given = (bool, bool, bool, bool);
-
-fn given(x: &Hangs) -> Given {
-    (x.moves.is_some(), x.chosen.is_some(), x.own.is_some(), x.pick.is_some())
-}
+/// A function, how many steps were done before, whether it is in a loop, and what is known of each of its arguments.
+type OfWhat = (FnId, usize, bool, Vec<Known>);
 
 impl<'a, 'p> Try<'a, 'p> {
     /// A try of `task`. It is read twice: what the steps write shows which of them moves on what was read before it.
@@ -325,6 +325,7 @@ impl<'a, 'p> Try<'a, 'p> {
             is_keyed: d.idempotent.is_some(),
             handled: 0,
             loops: 0,
+            kept: None,
             slips: false,
             assumed: 0,
             versions: 0,
@@ -347,7 +348,7 @@ impl<'a, 'p> Try<'a, 'p> {
     /// one, or `x` itself in the pass before.
     pub(super) fn asks_again(&self, x: &Asked<'p>) -> Option<&Asked<'p>> {
         let is_same = |y: &&Asked<'p>| {
-            let passes = x.at == y.at && (x.by_pass || x.is_elsewhere);
+            let passes = x.at == y.at && (x.by_pass || x.is_elsewhere || x.is_kept);
             x.is_perhaps && x.asks_for_the_same(y) && !passes
         };
         let of = |at: &Span| self.asked.iter().find(|y| y.at == *at);

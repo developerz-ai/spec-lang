@@ -320,6 +320,7 @@ impl Repeated<'_> {
             }
             Moved::Pass(..) => vec![own, self.one_each()],
             Moved::Run(_) => vec![own],
+            Moved::Kept(_) => vec![own, "the call in the task itself, where it is done".into()],
         }
     }
 
@@ -392,6 +393,13 @@ impl Repeated<'_> {
                 let run = name(self.p, r);
                 let what = format!(
                     "each try asks under another key: it begins another run of `{run}`, and the app makes the key of that"
+                );
+                (what, None)
+            }
+            Moved::Kept(at) => {
+                let what = format!(
+                    "it cannot be told whether {next} asks under the same key: {BY}, and when and how often `{}` is called does not follow from the text",
+                    self.short(at)
                 );
                 (what, None)
             }

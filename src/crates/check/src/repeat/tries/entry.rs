@@ -2,6 +2,7 @@
 //! `orders[n]`; stored at another place it is another record, with all its fields.
 
 use super::*;
+use crate::unread::bound;
 use spec_lang_types::erase;
 
 /// What says which one of many something is. Two that are the same are of the same one; of what has none nobody knows.
@@ -18,7 +19,7 @@ pub(in super::super) enum Which {
 }
 
 /// Of each map of records the fields by which each entry stands: `orders[n].id` is `n` wherever one is put there.
-pub(super) type StandsBy = BTreeMap<StateId, BTreeSet<Name>>;
+pub(crate) type StandsBy = BTreeMap<StateId, BTreeSet<Name>>;
 
 /// A record that a rule stores as it was given it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -114,7 +115,7 @@ impl<'p> Stores<'_, 'p> {
         let root = |root| Some(From { root, path: Vec::new(), changed: Vec::new(), is_sure: true });
         match &e.kind {
             ExprKind::State(s) => root(Root::State(*s)),
-            ExprKind::Local(name) => match self.bound(*name) {
+            ExprKind::Local(name) => match self.bound(*name, e.span) {
                 Bound::To(e) => self.from(e),
                 Bound::Item(over) => root(Root::Item(*name, over)),
                 Bound::Unknown => root(Root::Name(*name)),
@@ -135,32 +136,37 @@ impl<'p> Stores<'_, 'p> {
         }
     }
 
-    /// What `name` was given.
-    fn bound(&self, name: Name) -> Bound<'p> {
-        let mut out = Bound::Unknown;
-        let is_some = |x: &Pattern| {
-            let Pattern::Variant { ty, args, .. } = x else { return false };
-            let [PatArg { pattern: Pattern::Bind(of, _), .. }] = args.as_slice() else { return false };
-            *ty == self.p.option_type && *of == name
-        };
+    /// What `name`, the word at `at`, was given. Nothing shadows, but what stands beside a block may give the same name to
+    /// something else: what it means here is what gave it last before this word.
+    fn bound(&self, name: Name, at: Span) -> Bound<'p> {
+        let (mut met, mut arms) = (Vec::new(), Vec::new());
         walk_stmts_in_expr(self.p, self.body, &mut |s| match &s.kind {
             StmtKind::Let { name: of, mutable, value, .. } if *of == name => {
-                out = if *mutable { Bound::Var } else { Bound::To(value) };
+                met.push((s.span, if *mutable { Bound::Var } else { Bound::To(value) }));
             }
-            StmtKind::For { var, iter, .. } if *var == name => out = Bound::Item(iter),
-            StmtKind::Match { scrutinee, arms } if arms.iter().any(|x| is_some(&x.pattern)) => {
-                out = Bound::To(scrutinee)
-            }
+            StmtKind::For { var, iter, .. } if *var == name => met.push((s.span, Bound::Item(iter))),
+            StmtKind::Match { scrutinee, arms: all } => arms.extend(all.iter().map(|x| (&x.pattern, scrutinee))),
             _ => {}
         });
         walk_expr(self.p, self.body, &mut |x| match &x.kind {
-            ExprKind::Match { scrutinee, arms } if arms.iter().any(|x| is_some(&x.pattern)) => {
-                out = Bound::To(scrutinee)
+            ExprKind::Match { scrutinee, arms: all } => arms.extend(all.iter().map(|x| (&x.pattern, &**scrutinee))),
+            ExprKind::Is { value, pattern, .. } => arms.push((&**pattern, &**value)),
+            ExprKind::Lambda(id) if self.p.lambda(*id).params.contains(&name) => {
+                met.push((self.p.lambda(*id).head, Bound::Unknown));
             }
-            ExprKind::Is { value, pattern, .. } if is_some(pattern) => out = Bound::To(value),
             _ => {}
         });
-        out
+        for (pattern, of) in arms {
+            let mut names = Vec::new();
+            bound(pattern, &mut names);
+            // `Some(o)` is all that is there.
+            let is_all = matches!(pattern, Pattern::Variant { ty, args, .. } if *ty == self.p.option_type
+                && matches!(args[..], [PatArg { pattern: Pattern::Bind(..), .. }]));
+            let names = names.into_iter().filter(|(x, _)| *x == name.as_str());
+            met.extend(names.map(|(_, to)| (to, if is_all { Bound::To(of) } else { Bound::Unknown })));
+        }
+        let before = met.into_iter().filter(|(to, _)| to.file == at.file && to.lo <= at.lo);
+        before.max_by_key(|(to, _)| to.lo).map_or(Bound::Unknown, |(_, is)| is)
     }
 
     /// Whether `path`, out of the same state, is `place`.
@@ -181,7 +187,7 @@ impl<'p> Stores<'_, 'p> {
                 out &= match &x.kind {
                     ExprKind::Local(name) => {
                         let is_mut = self.params.iter().any(|x| x.name == *name && x.mode == Mode::Mut);
-                        !is_mut && !matches!(self.bound(*name), Bound::Var)
+                        !is_mut && !matches!(self.bound(*name, x.span), Bound::Var)
                     }
                     ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Variant { .. } | ExprKind::Const(_) => true,
                     ExprKind::Prop { .. } | ExprKind::Tuple(_) | ExprKind::Interp(_) => true,
@@ -243,7 +249,7 @@ enum Bound<'p> {
 }
 
 /// The fields by which the entries of each map of records stand, by all that is ever put there.
-pub(super) fn stands_by(p: &Program) -> StandsBy {
+pub(crate) fn stands_by(p: &Program) -> StandsBy {
     let mut out = StandsBy::new();
     for (state, d) in (0..).map(StateId).zip(&p.states) {
         let Type::Map(_, of) = erase(p, &d.ty, &[]) else { continue };
@@ -333,10 +339,10 @@ impl<'p> Stores<'_, 'p> {
             ExprKind::Method { recv, name, args } if name == "get" && args.len() == 1 => is_there(recv, &args[0].value),
             ExprKind::Prop { recv, name } if name == "value" => {
                 let ExprKind::Local(item) = recv.kind else { return false };
-                matches!(self.bound(item), Bound::Item(over) if self.is_over(over, "entries", state))
+                matches!(self.bound(item, recv.span), Bound::Item(over) if self.is_over(over, "entries", state))
                     && is_the_key(key, item)
             }
-            ExprKind::Local(of) => match self.bound(*of) {
+            ExprKind::Local(of) => match self.bound(*of, value.span) {
                 Bound::Var => false,
                 _ if self.field_of_itself(key, value) == Some(name) => true,
                 Bound::To(value) => is_put_by(value),

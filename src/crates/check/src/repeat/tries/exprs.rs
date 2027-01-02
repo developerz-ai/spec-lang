@@ -217,7 +217,7 @@ impl<'p> Try<'_, 'p> {
                 }
                 out
             }
-            ExprKind::Lambda(id) => self.lambda(*id, None),
+            ExprKind::Lambda(id) => self.kept(*id),
             ExprKind::Binary(op @ (BinOp::And | BinOp::Or | BinOp::Implies), a, b) => {
                 let left = self.expr(a);
                 let out = self.unless(&left, *op != BinOp::Or, b);
@@ -485,6 +485,7 @@ impl<'p> Try<'_, 'p> {
                     let item = why.map_or_else(Val::default, |why| self.known_by_itself(items, of, why));
                     self.lambda(*l, Some((of, recv.span, item.each_pass())))
                 }
+                ExprKind::Lambda(l) => self.lambda(*l, None),
                 _ => self.expr(x),
             });
         }

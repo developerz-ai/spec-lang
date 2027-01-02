@@ -23,9 +23,10 @@
 //! * what a timer or a listener does, what goes into another state or an event, and what a task sends.
 
 use crate::access::CALLER;
+use crate::repeat::{StandsBy, stands_by};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::refs::{RefKind, Target, refs_of};
-use spec_lang_ir::visit::{inside, walk_expr};
+use spec_lang_ir::visit::{inside, walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::{Member, Type, Typed};
@@ -38,7 +39,7 @@ pub(crate) fn rows(p: &Program, typed: &Typed) -> Vec<Diag> {
     if states.is_empty() {
         return Vec::new();
     }
-    let reach = reach(p, &states);
+    let (reach, stands_by) = (reach(p, &states), keys(p));
     let mut found: Vec<(At, DeclRef)> = Vec::new();
     for d in p.own().filter(|d| reach.contains(d) && is_door(p, *d)) {
         let mut walk = Walk {
@@ -46,6 +47,7 @@ pub(crate) fn rows(p: &Program, typed: &Typed) -> Vec<Diag> {
             typed,
             states: &states,
             reach: &reach,
+            stands_by: &stands_by,
             known: BTreeMap::new(),
             under_way: Vec::new(),
             tried: 0,
@@ -112,8 +114,7 @@ impl Guarded {
         let role = self.roles.iter().next().map(|f| &p.func(*f).info.name);
         let mut ways = Vec::new();
         if at.one.is_some() {
-            let row = p.snippet(at.span());
-            let row = if row.ends_with(']') { row.to_string() } else { format!("{state}[..]") };
+            let row = self.key_of(p, at).map_or_else(|| format!("{state}[..]"), |_| p.snippet(at.span()).to_string());
             let whose = owner.map_or_else(|| "..".to_string(), |f| format!("{row}.{f} == {CALLER}"));
             let who = if params(p, door).iter().any(|x| x.name == CALLER) {
                 ""
@@ -140,6 +141,12 @@ impl Guarded {
         edit.into_iter().fold(d, |d, edit| d.with_alternative("only whoever it is of", vec![edit]))
     }
 
+    /// The `no` of `orders[no]`, where the state is read by its name, which stands in an `@access` too.
+    fn key_of<'p>(&self, p: &'p Program, at: At) -> Option<&'p str> {
+        let (of, key) = p.snippet(at.span()).strip_suffix(']')?.split_once('[')?;
+        (of.rsplit('.').next() == Some(p.state(self.id).info.name.as_str())).then_some(key)
+    }
+
     /// Asks the owner in the `@access` of the door: where the door itself reads the row by one of its parameters, and `by` is
     /// what the row has there.
     fn edit(&self, p: &Program, at: At, door: DeclRef) -> Option<Edit> {
@@ -148,8 +155,7 @@ impl Guarded {
         let owner = fields.get(i as usize)?;
         let params = params(p, door);
         let access: &[Guard] = if let DeclRef::Rule(r) = door { &p.rule(r).access } else { &[] };
-        let (row, info) = (p.snippet(at.span()), p.info(door));
-        let key = row.strip_suffix(']')?.split_once('[')?.1;
+        let (row, info, key) = (p.snippet(at.span()), p.info(door), self.key_of(p, at)?);
         let is_plain = at.is_in(info.span) && params.iter().any(|x| x.name == key);
         if !is_plain || !params.iter().any(|x| x.name == CALLER && x.ty == owner.ty) {
             return None;
@@ -192,6 +198,23 @@ fn reach(p: &Program, states: &[Guarded]) -> BTreeSet<DeclRef> {
             }
         }
     }
+    out
+}
+
+/// The fields by which the rows of each state stand, where a rule puts one there: of a state that nobody fills it is so of
+/// every field, and says nothing.
+fn keys(p: &Program) -> StandsBy {
+    let (mut out, mut filled) = (stands_by(p), BTreeSet::new());
+    for body in p.rules.iter().filter_map(|r| r.body.expr()) {
+        walk_stmts_in_expr(p, body, &mut |s| {
+            if let StmtKind::Assign { place, .. } = &s.kind
+                && matches!(place.path[..], [PlaceStep::Index(_)])
+            {
+                filled.extend(place.state());
+            }
+        });
+    }
+    out.retain(|state, _| filled.contains(state));
     out
 }
 
@@ -386,6 +409,7 @@ struct Walk<'p> {
     typed: &'p Typed,
     states: &'p [Guarded],
     reach: &'p BTreeSet<DeclRef>,
+    stands_by: &'p StandsBy,
     /// One under way is here with nothing, so that a recursion ends.
     known: BTreeMap<Call, Came>,
     under_way: Vec<DeclRef>,
@@ -437,21 +461,17 @@ impl<'p> Walk<'p> {
         let names = params(self.p, d).iter().map(|x| x.name).zip(call.1.iter().cloned()).collect();
         let inner = Here { names, asked: call.2.clone(), is_called, ..Here::default() };
         let outer = replace(&mut self.here, inner);
-        let (access, pre, body): (&[Guard], Vec<&Expr>, &Body) = match d {
+        let (access, pre, guards, body): (&[Guard], &[Contract], &[Guard], &Body) = match d {
             DeclRef::Rule(r) => {
                 let r = self.p.rule(r);
-                (&r.access, r.pre.iter().map(|c| &c.cond).chain(r.guards.iter().map(|g| &g.cond)).collect(), &r.body)
+                (&r.access, &r.pre, &r.guards, &r.body)
             }
-            DeclRef::Fn(f) => (&[], self.p.func(f).pre.iter().map(|c| &c.cond).collect(), &self.p.func(f).body),
-            _ => (&[], Vec::new(), &Body::Declared),
+            DeclRef::Fn(f) => (&[], &self.p.func(f).pre, &[], &self.p.func(f).body),
+            _ => (&[], &[], &[], &Body::Declared),
         };
-        for (cond, in_access) in access.iter().map(|g| (&g.cond, true)).chain(pre.into_iter().map(|c| (c, false))) {
-            self.expr(cond);
-            let outer = replace(&mut self.in_access, in_access);
-            let settled = self.role(cond, true, 0);
-            self.in_access = outer;
-            self.here.asked.extend(settled);
-        }
+        access.iter().for_each(|g| self.asks(&g.cond, None, true));
+        pre.iter().for_each(|c| self.asks(&c.cond, None, false));
+        guards.iter().for_each(|g| self.asks(&g.cond, Some(&g.error), false));
         if let Body::Define(e) = body {
             let is_over = if let ExprKind::Block(b) = &e.kind {
                 self.block(b)
@@ -472,6 +492,26 @@ impl<'p> Walk<'p> {
         self.here.asked.extend(&settled);
         self.known.insert(call, (reply.clone(), sent, refused, settled));
         reply
+    }
+
+    /// What is asked before the body: whoever comes through has what it settles, and whoever does not hears what the error
+    /// says.
+    fn asks(&mut self, cond: &'p Expr, error: Option<&'p Failure>, in_access: bool) {
+        self.expr(cond);
+        let outer = replace(&mut self.in_access, in_access);
+        let (settled, refused) = (self.role(cond, true, 0), self.role(cond, false, 0));
+        self.in_access = outer;
+        if let Some(error) = error {
+            self.within(refused, |w| w.refuses(error));
+        }
+        self.here.asked.extend(settled);
+    }
+
+    /// The data of an error goes to whoever is refused.
+    fn refuses(&mut self, error: &'p Failure) -> Flow {
+        let data = self.all(error.args.iter().flatten());
+        self.here.refused.extend(&data.rows);
+        Flow::default()
     }
 
     /// What `e` is, as far as it is the same wherever it is written: what a state holds, a rule replies or the outside says is
@@ -725,11 +765,7 @@ impl<'p> Walk<'p> {
                 self.run(DeclRef::Rule(*task), given);
                 Flow::default()
             }
-            ExprKind::Fail(f) => {
-                let data = self.all(f.args.iter().flatten());
-                self.here.refused.extend(&data.rows);
-                Flow::default()
-            }
+            ExprKind::Fail(f) => self.refuses(f),
             ExprKind::Method { recv, name, args } => self.member(e, recv, name, args),
             ExprKind::Prop { recv, name } => self.member(e, recv, name, &[]),
             ExprKind::Index { recv, key } => self.entry(e, recv, key),
@@ -906,14 +942,31 @@ impl<'p> Walk<'p> {
         self.here.seen = seen;
         let mut rows: BTreeSet<At> =
             by.keys.iter().chain(&by.rows).filter(|at| of.rows.iter().any(|x| x.state == at.state)).copied().collect();
-        if let ExprKind::State(s) = recv.kind {
+        // The state itself, or whatever holds its rows by their keys: `let copy = orders;`.
+        let states: BTreeSet<StateId> = of.rows.iter().filter(|at| at.one.is_none()).map(|at| at.state).collect();
+        let is_open = !by.caller && !matches!(self.typed.ty(key), Some(Type::Token));
+        for s in states {
             if by.vouched.contains(&s) || self.vouched(term).contains(&s) {
-                rows.clear();
-            } else if rows.is_empty() && by.given && !by.caller && !matches!(self.typed.ty(key), Some(Type::Token)) {
+                rows.retain(|at| at.state != s);
+            } else if is_open && by.given && !rows.iter().any(|at| at.state == s) {
                 rows.insert(At::new((s, Some(term)), e.span));
             }
         }
+        // What one row holds is of that row, by whatever key: `orders[no].lines[i]`.
+        if is_open {
+            rows.extend(of.rows.iter().filter(|at| at.one.is_some()));
+        }
         self.look(Flow { rows, caller: by.caller || of.caller, ..Flow::default() })
+    }
+
+    /// Whether the field `name` of a row of `state` is what it stands by: every rule that puts one there says so, or it is an
+    /// id of what the key is an id of. That it is called `id` says nothing.
+    fn is_the_key(&self, state: StateId, ty: TypeId, name: &Name) -> bool {
+        let held = &self.p.state(state).ty;
+        let (Ty::Map(key, _), Some(Ty::Named(row, _))) = (held, self.p.row_of(held)) else { return false };
+        let TypeDef::Record(fields) = &self.p.ty(ty).def else { return false };
+        let is_id = fields.iter().any(|f| f.name == *name && matches!(f.ty, Ty::Id(_)) && f.ty == **key);
+        row == ty && (is_id || self.stands_by.get(&state).is_some_and(|held| held.contains(name)))
     }
 
     fn member(&mut self, e: &'p Expr, recv: &'p Expr, name: &Name, args: &'p [Arg]) -> Flow {
@@ -926,8 +979,9 @@ impl<'p> Walk<'p> {
                 let of = self.expr(recv);
                 let is_key = *ty == self.p.core.ids.entry && name.as_str() == "key";
                 // The key of one row is what somebody gave.
-                let is_given = name.as_str() == "id" && of.rows.iter().all(|at| at.one.is_some());
-                return if is_key || is_given { of.keys_of() } else { of };
+                let is_given = |at: &At| at.one.is_some() && self.is_the_key(at.state, *ty, name);
+                let is_key = is_key || !of.rows.is_empty() && of.rows.iter().all(is_given);
+                return if is_key { of.keys_of() } else { of };
             }
             Some(Member::Core(head)) => *head,
             _ => return self.parts(e),

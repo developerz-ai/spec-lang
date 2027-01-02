@@ -188,13 +188,14 @@ impl<'p> Try<'_, 'p> {
                     self.asked[*i].moved.get_or_insert(*moved);
                 }
             }
-            let moved = self.moved.or(self.run.map(Moved::Run));
+            let moved = self.moved.or(self.kept.map(Moved::Kept)).or(self.run.map(Moved::Run));
             let mut because = self.way.because.clone();
             add(&mut because, &self.cut.because);
             let is_perhaps = self.way.is_open || self.cut.under.moves.is_some();
             let before = self.before.clone();
             add(&mut self.before, &[at]);
-            let is_in_loop = self.loops > 0;
+            // A function that is kept is read as one.
+            let is_in_loop = self.loops > u32::from(self.kept.is_some());
             self.asked.push(Asked {
                 params,
                 args,
@@ -213,6 +214,7 @@ impl<'p> Try<'_, 'p> {
                 place,
                 is_elsewhere,
                 is_in_loop,
+                is_kept: self.kept.is_some(),
                 beside,
             });
         }
@@ -312,13 +314,16 @@ impl<'p> Try<'_, 'p> {
         // Of a number or a text that hangs on such things, what is known of it is all that there is to know.
         let is_plain = matches!(self.w.typed.ty(e), Some(Type::Bool | Type::Int(_) | Type::Text | Type::Id(_)))
             && effects.world.is_empty();
-        let of_any = |x: &Val| x.spot.clone().map(|spot| Spot { entry: None, ..spot });
-        let what = args.iter().map(|x| (given(&x.hangs), x.found, x.is_bare, of_any(x)));
-        let of_what = (f, self.behind.len(), what.collect::<Vec<_>>());
+        let of_what = (f, self.behind.len(), self.loops > 0, args.iter().map(Known::of).collect::<Vec<_>>());
         if let Some((known, there)) = self.known.get(&of_what).filter(|_| is_plain) {
+            // Whether it fails may hang on more than what it gives does.
+            if self.handled > 0 && self.is_task() {
+                self.seen.add(&all);
+            }
             let why = |of: Option<Why>| all.moves.or(all.chosen).filter(|_| of.is_some());
             let (moves, chosen) = (why(known.moves), why(known.chosen));
-            let hangs = Hangs { moves, chosen, own: known.own, pick: known.pick, ..all };
+            let answered = if known.answered.is_empty() { Vec::new() } else { all.answered };
+            let hangs = Hangs { moves, chosen, answered, ..known.clone() };
             return Val { there: *there, ..Val::of(hangs) };
         }
         let from = self.from;

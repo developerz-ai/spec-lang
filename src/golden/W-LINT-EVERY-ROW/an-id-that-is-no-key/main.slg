@@ -1,0 +1,36 @@
+// Whoever asks by a key knows it, and learns nothing from a row that says it again. A field is that key where each rule that
+// puts a row there says so, or where it is an id of what the key is an id of. That it is called `id` says nothing.
+use http;
+
+type User(name: Text);
+type Order(owner: Id[User], id: Text, no: Int);
+type Bill(id: Id[Bill], owner: Id[User]);
+
+@access(owner -> all)
+state orders: Map[Int, Order];
+
+@access(owner -> all)
+state bills: Map[Id[Bill], Bill];
+
+@why("the number is that of the customer, and the id that of the bank")
+@on(http.post("/orders/{no}"))
+@access(true)
+@uses(orders[no].write)
+pub rule put(by: Id[User], no: Int, id: Text) = {
+  orders[no] = Order(by, id: id, no: no);
+}
+
+@on(http.get("/orders/{no}/id"))
+pub fn id_of(no: Int) -> Text = orders[no].id; //~ W-LINT-EVERY-ROW
+
+@on(http.get("/orders/{no}/no"))
+pub fn no_of(no: Int) -> Int = orders[no].no;
+
+@on(http.get("/bills/{id}"))
+pub fn bill_of(id: Id[Bill]) -> Id[Bill] = bills[id].id;
+
+@given(bills -> Map(Id(1) -> Bill(Id(1), owner: Id(1))))
+test what_the_key_says = {
+  put(Id(1), no: 1, id: "a-7");
+  assert id_of(1) == "a-7" and no_of(1) == 1 and bill_of(Id(1)) == Id(1);
+}

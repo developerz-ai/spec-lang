@@ -81,11 +81,14 @@ impl<'p> Pass<'p> {
         named.into_iter().fold(own, |out, t| out.join(self.whole_type(t)))
     }
 
-    /// The sentence of an error, by the labels that the data says, whatever a test gives it.
+    /// The sentence of an error, by the labels that the data says, whatever a test gives it. It is asked with the fields of
+    /// the error, so a kind whose sentence names one without its label hides nothing.
     fn told(&mut self, error: TypeId, sentence: FnId) -> Option<Diag> {
         let p = self.p;
         let d = p.func(sentence);
-        let data: Vec<Flow> = d.params.iter().map(|x| self.param(x)).collect();
+        let TypeDef::Record(fields) = &p.ty(error).def else { return None };
+        let data = d.params.iter().zip(fields).map(|(x, f)| self.param(x).join(self.field(f)));
+        let data: Vec<Flow> = data.collect();
         let flow = self.fns.get(sentence.index())?.result.called(&data, Flow::NONE);
         let set = flow.set();
         if set.is_empty() {

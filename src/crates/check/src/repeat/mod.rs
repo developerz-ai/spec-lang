@@ -26,6 +26,7 @@ use spec_lang_syntax::Span;
 use spec_lang_types::{Type, Typed};
 use std::collections::BTreeSet;
 use tries::{Again, Causes, Does, Try, Whole};
+pub(crate) use tries::{StandsBy, stands_by};
 
 /// `E-OPEN` for each step of a task that is tried again and would do something else then; `E-DECL-CYCLE` for a task that
 /// waits for itself.

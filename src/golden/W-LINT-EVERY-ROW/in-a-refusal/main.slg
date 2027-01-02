@@ -1,0 +1,32 @@
+// What a guard refuses with goes to whoever is refused. A row in it is given to them.
+use http;
+
+type User(name: Text);
+type Order(owner: Id[User], what: Text);
+
+@access(owner -> all)
+state orders: Map[Int, Order];
+
+@why("the number is taken, and it says by what")
+@on(http.post("/orders/{no}"))
+@access(true)
+@guard(not (no in orders) else Taken(orders[no])) //~ W-LINT-EVERY-ROW
+@uses(orders[no].write)
+pub rule put(by: Id[User], no: Int, what: Text) = {
+  orders[no] = Order(by, what: what);
+}
+
+@why("only whoever it is of comes to the guard")
+@on(http.delete("/orders/{no}"))
+@access(orders[no].owner == by)
+@guard(orders[no].what != "tea" else Taken(orders[no]))
+@uses(orders[no].write)
+pub rule drop(by: Id[User], no: Int) = {
+  orders.remove(no);
+}
+
+@given(orders -> Map(1 -> Order(Id(1), what: "tea")))
+test somebody_else_is_told = {
+  put(Id(2), no: 1, what: "coffee") -> fail Taken(Order(Id(1), what: "tea"));
+  drop(Id(1), no: 1) -> fail Taken(Order(Id(1), what: "tea"));
+}

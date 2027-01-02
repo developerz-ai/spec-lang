@@ -1,0 +1,44 @@
+// The state by another name has the same rows, and one of them has all that is in it.
+use http;
+
+type User(name: Text);
+type Order(owner: Id[User], what: Text, lines: Map[Int, Text] = Map());
+
+@access(owner -> all)
+state orders: Map[Int, Order];
+
+@on(http.get("/orders/{no}"))
+pub fn show(no: Int) -> Order = {
+  let copy = orders;
+  return copy[no]; //~ W-LINT-EVERY-ROW
+}
+
+@on(http.get("/orders/{no}/maybe"))
+pub fn maybe(no: Int) -> Option[Order] = {
+  let copy = orders;
+  return copy.get(no); //~ W-LINT-EVERY-ROW
+}
+
+fn of_all(all: Map[Int, Order], no: Int) -> Order = all[no]; //~ W-LINT-EVERY-ROW
+
+@on(http.get("/orders/{no}/handed"))
+pub fn handed(no: Int) -> Order = of_all(orders, no: no);
+
+@on(http.get("/orders/{no}/lines/{line}"))
+pub fn one_line(no: Int, line: Int) -> Text = orders[no].lines[line]; //~ W-LINT-EVERY-ROW
+
+@why("the row is asked about by the same key")
+@on(http.post("/orders/{no}/mine"))
+@access(orders[no].owner == by)
+@uses(orders.read)
+pub rule mine(by: Id[User], no: Int) -> Order = {
+  let copy = orders;
+  return copy[no];
+}
+
+@given(orders -> Map(1 -> Order(Id(1), what: "tea", lines: Map(1 -> "two cups"))))
+test somebody_else_has_it = {
+  assert show(1) == orders[1] and maybe(1) == Some(orders[1]) and handed(1) == orders[1];
+  assert one_line(1, line: 1) == "two cups";
+  assert mine(Id(1), no: 1) == orders[1];
+}

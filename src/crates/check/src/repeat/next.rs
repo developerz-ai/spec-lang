@@ -130,7 +130,7 @@ pub(super) fn add<T: PartialEq + Clone>(all: &mut Vec<T>, more: &[T]) {
 }
 
 /// What is written in the text, where that says what is asked.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Written {
     Text(String),
     Variant(TypeId, u32),
@@ -347,6 +347,49 @@ impl Val {
         let mut read = read.into_iter().map(of_any);
         let spot = read.next().flatten().filter(|spot| read.all(|x| x.as_ref() == Some(spot)));
         Val { parts, found, spot, ..Val::of(made.with(&cond.asked())) }
+    }
+}
+
+/// A value as a function sees it that makes something of it, without where that is written. It has each field, for `r.key` is
+/// made of that one alone, and a text as it is, for that may say which entry is taken.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Known {
+    /// Whether it may be another, is chosen, is moved on by a step of the task, is picked, and is another in each pass.
+    hangs: [bool; 5],
+    written: Option<Written>,
+    found: Found,
+    is_bare: bool,
+    there: There,
+    spot: Option<Spot>,
+    whole: Option<Spot>,
+    /// Each part with its name, and whether it is there in any case.
+    parts: Vec<(String, bool, Known)>,
+    is_open: bool,
+}
+
+impl Known {
+    pub(super) fn of(x: &Val) -> Known {
+        let of_any = |x: &Option<Spot>| x.clone().map(|spot| Spot { entry: None, ..spot });
+        let Hangs { moves, chosen, own, pick, by_pass, .. } = &x.hangs;
+        let (parts, is_open) = match &x.parts {
+            Parts::Unknown => (Vec::new(), true),
+            Parts::Fields(held) => (held.iter().map(|(name, x)| (name.clone(), true, Known::of(x))).collect(), false),
+            Parts::Entries(held) => {
+                let one = |x: &Entry| (x.name.clone(), x.is_sure, Known::of(&x.val));
+                (held.named.iter().map(one).collect(), held.is_open)
+            }
+        };
+        Known {
+            hangs: [moves.is_some(), chosen.is_some(), own.is_some(), pick.is_some(), *by_pass],
+            written: x.written.clone(),
+            found: x.found,
+            is_bare: x.is_bare,
+            there: x.there,
+            spot: of_any(&x.spot),
+            whole: of_any(&x.whole),
+            parts,
+            is_open,
+        }
     }
 }
 

@@ -99,7 +99,7 @@ fn gives_owned(p: &Program, e: &Expr) -> bool {
     }
 }
 
-type Bound<'p> = Vec<(&'p str, Span)>;
+pub(crate) type Bound<'p> = Vec<(&'p str, Span)>;
 
 /// What the arms bind, those together that are one in the source.
 fn arms<'p>(arms: impl Iterator<Item = (usize, &'p Pattern)>, out: &mut Vec<Bound<'p>>) {
@@ -113,7 +113,7 @@ fn arms<'p>(arms: impl Iterator<Item = (usize, &'p Pattern)>, out: &mut Vec<Boun
 }
 
 /// The names that a pattern binds.
-fn bound<'p>(pattern: &'p Pattern, out: &mut Bound<'p>) {
+pub(crate) fn bound<'p>(pattern: &'p Pattern, out: &mut Bound<'p>) {
     match pattern {
         Pattern::Bind(name, at) => out.push((name, *at)),
         Pattern::Variant { args, .. }

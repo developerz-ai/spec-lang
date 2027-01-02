@@ -59,6 +59,23 @@ const TO_ANOTHER: &[Books] = &[
     ("", "var o = orders[n]; o = orders[n + 1]; put(n, to: o.with(status: Paid));"),
     ("", "let o = orders[n]; put(o.total, to: o.with(status: Paid));"),
     ("", "for o in orders.values { put(n, to: o.with(status: Paid)); }"),
+    // Two branches give one name to two things.
+    (
+        "(n: Int, m: Int) = { if n > 9 { let o = orders[m]; orders[n] = o.with(status: Paid); } \
+         else { let o = orders[n]; orders[n] = o.with(status: Paid); } }",
+        "book(n, m: n + 1);",
+    ),
+    (
+        "(n: Int, m: Int) = { if orders.get(m).is(Some(o)) { orders[n] = o.with(status: Paid); } \
+         for o in orders.values { orders[o.id] = o.with(status: Paid); } }",
+        "book(n, m: n + 1);",
+    ),
+    // A name that is made of one that is made of it, each in a branch of its own.
+    (
+        "(n: Int, said: (Int, Order)) = { if n > 9 { let b = orders[n]; let a = b.with(status: Paid); orders[n] = a; } \
+         match said { (_, a) => { let b = a.with(status: Paid); orders[n] = b; } } }",
+        "book(n, said: (n, orders[n + 1]));",
+    ),
     // Another one stands under its number, so none is known by its own.
     ("", "let o = orders[n]; if n > 90 { put(n + 1, to: NEW); } put_own(o.with(status: Paid));"),
 ];
@@ -71,6 +88,11 @@ const TO_ITS_PLACE: &[Books] = &[
     ("(n: Int) = { orders[n] = (orders.get(n) else NEW.with(id: n)).with(status: Paid); }", "book(n);"),
     ("(n: Int) = { for e in orders.entries { orders[e.key] = e.value.with(status: Paid); } }", "book(n);"),
     ("(n: Int) = { for o in orders.values { orders[o.id] = o.with(status: Paid); } }", "book(n);"),
+    (
+        "(n: Int, m: Int) = { if n > 9 { let o = orders[n]; orders[n] = o.with(status: Paid); } \
+         else { let o = orders[m]; orders[m] = o.with(status: Paid); } }",
+        "book(n, m: n + 1);",
+    ),
     ("", "put(n, to: orders[n].with(status: Paid));"),
     ("", "let o = orders[n]; put(n, to: o.with(status: Paid));"),
     ("", "let o = at(n); put(n, to: o.with(status: Paid));"),

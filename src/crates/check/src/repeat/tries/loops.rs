@@ -180,6 +180,14 @@ impl<'p> Try<'_, 'p> {
         out.part()
     }
 
+    /// A function that is kept, in a `let` or in data or by whoever it is given to: it may be called once, or never, or often.
+    pub(super) fn kept(&mut self, id: LambdaId) -> Val {
+        let outer = self.kept.replace(self.p.lambda(id).span);
+        let out = self.lambda(id, None);
+        self.kept = outer;
+        out
+    }
+
     /// Whether something in it is a step of a task.
     fn has_steps(&self, body: &'p LambdaBody) -> bool {
         let mut found = false;
@@ -239,7 +247,8 @@ fn used_as_a_place(p: &Program, name: Name, read: &Read<'_>, seen: &mut BTreeSet
     for x in &read.exprs {
         let (called, params, body, args) = match &x.kind {
             ExprKind::Interp(parts) => {
-                names.extend(parts.iter().filter_map(|x| if let InterpPart::Expr(x) = x { Some(x) } else { None }));
+                let values = parts.iter().filter_map(|x| if let InterpPart::Expr(x) = x { Some(x) } else { None });
+                values.for_each(|x| sums(x, name, &mut names));
                 continue;
             }
             ExprKind::Call { callee: Callee::Effect(_), args, .. } => {

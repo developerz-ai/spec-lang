@@ -692,6 +692,40 @@ task pay(n: Int, until: Time) = {
             ),
         ],
     ),
+    // In a function that is kept: nobody here follows when it is called.
+    Case(
+        r#"
+@retry(5, on: Unreachable)
+@idempotent(n)
+task pay(n: Int) = {
+  let asks = what => http.call(BANK, body: what);
+  asks("charge {n}");
+}
+"#,
+        &[
+            (
+                "a key of its own, made of the arguments",
+                &[r#"
+@retry(5, on: Unreachable)
+@idempotent(n)
+task pay(n: Int) = {
+  let asks = what => http.call(BANK, body: what, headers: keyed("shop-charge-{n}"));
+  asks("charge {n}");
+}
+"#],
+            ),
+            (
+                "the call in the task itself, where it is done",
+                &[r#"
+@retry(5, on: Unreachable)
+@idempotent(n)
+task pay(n: Int) = {
+  http.call(BANK, body: "charge {n}");
+}
+"#],
+            ),
+        ],
+    ),
     // A step for some, by an answer.
     Case(
         r#"

@@ -535,15 +535,14 @@ check   error    96 errors
      = option: once for all tries: a rule with `@idempotent(order)` reads `seen` and returns it: that reply is kept, the same in each try and each start
      = option: once for each try
      = is it right each time? `@assume("why that is right")` on `starts_one_by_a_size` says so, and every report lists it
-  error[E-OPEN]: where a pass of the loop has no good answer, the next one asks again under another key, so it may be done twice in one try
+  error[E-OPEN]: it cannot be told whether the next try asks under the same key: the app sends the number of the step as the key, and when and how often `b => http.call(BANK, body: b)` is called does not follow from the text
     --> <dir>/main.slg:591:17-591:41  in main.a_call_in_a_value
       |
   591 |   let go = b => http.call(BANK, body: b); //~ E-OPEN
       |                 ^^^^^^^^^^^^^^^^^^^^^^^^
-     = option: a key of its own for both, and the same one
-     = option: one call, and `@retry` asks again under the same key
-     = without a key of its own a call is known by its number among the steps
-     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`, the item and not its place
+     = option: a key of its own, made of the arguments
+     = option: the call in the task itself, where it is done
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
      = is it right each time? `@assume("why that is right")` on `a_call_in_a_value` says so, and every report lists it
   error[E-OPEN]: where a pass of the loop has no good answer, the next one asks again under another key, so it may be done twice in one try
     --> <dir>/main.slg:599:30-599:60  in main.until_one_is_well
