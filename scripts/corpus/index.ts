@@ -43,6 +43,12 @@ export function entryOf(program: Program, checks: Checks): Entry {
   return { name: program.name, count: countOf(checks), pins: () => pinned(text(), program.name) };
 }
 
+/** The rows of what was judged: none of a program that the engine does not take as it says, for not all of its checks have run. */
+export const entriesOf = (judged: { program: Program; engine?: Checks; red: string[] }[]): Entry[] =>
+  judged.flatMap(({ program, engine, red }) =>
+    engine !== undefined && red.length === 0 && program.path.startsWith("src/corpus/") ? [entryOf(program, engine)] : [],
+  );
+
 /** The text with a row for each entry that says its count, and what was wrong with it. A new row stands behind the last of its kind. */
 export function indexed(text: string, entries: Entry[]): { text: string; wrong: Wrong[] } {
   const lines = text.split("\n");

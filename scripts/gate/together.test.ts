@@ -35,7 +35,8 @@ describe("the tests of several legs", () => {
   it("are red by what failed in each, and all of them when the run does not say", () => {
     const [item] = together(legs("rust-ir", "rust-emit-cpp", "rust-runtimes", "rust-verbs")) as [Item];
     const red = (log: string) => redOf(item, log).map(({ leg, failed }) => [leg.name, ...failed]);
-    const summary = "     Summary [  45.176s] 3 tests run: 0 passed, 3 failed, 0 skipped\n";
+    const ran = (n: number) => `     Summary [  45.176s] ${n} tests run: ${n - 3} passed, 3 failed, 0 skipped\n`;
+    const summary = ran(9_999);
     const failed = ["ir a::b", "emit-cpp::runtime wraps", "verbs::edges a_table"]
       .map((t) => `        FAIL [   0.1s] (3/9) spec-lang-${t}\n`)
       .join("");
@@ -48,6 +49,13 @@ describe("the tests of several legs", () => {
     expect(red(failed)).toEqual(all);
     expect(red("error: could not compile `spec-lang-ir`\n")).toEqual(all);
     expect(red(`        FAIL [   0.1s] (3/9) spec-lang-lir x\n${summary}`)).toEqual(all);
+    // Far fewer than there were: those that are missing may be of a leg in which nothing failed, so none is green.
+    expect(red(failed + ran(9))).toEqual([
+      ["rust-ir", "ir a::b"],
+      ["rust-emit-cpp"],
+      ["rust-runtimes", "emit-cpp::runtime wraps"],
+      ["rust-verbs", "verbs::edges a_table"],
+    ]);
   });
 });
 

@@ -12,8 +12,19 @@ import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
 import { keep } from "./files.ts";
-import { entryOf, INDEX, indexed } from "./index.ts";
-import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, runs, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { entriesOf, INDEX, indexed } from "./index.ts";
+import {
+  askedOn,
+  type Checks,
+  codesOf,
+  engineChecks,
+  lastLines,
+  refusalProblems,
+  runs,
+  sideChecks,
+  unexpected,
+  warnsOfNothing,
+} from "./judge.ts";
 import { judgeMixed, MIXED, MIXED_TOOLS } from "./mixed.ts";
 import { overtaken, takeOut } from "./overtaken.ts";
 import { Pool } from "./pool.ts";
@@ -139,11 +150,8 @@ function report(verdicts: Verdict[], sides: string[]): string {
  * --fix, which the queue asks of twelve parts at a time: each would send back a file of its own.
  */
 function heldIndex(verdicts: Verdict[], write: boolean): boolean {
-  const judged = verdicts.flatMap(({ program, engine }) =>
-    engine !== undefined && program.path.startsWith("src/corpus/") ? [entryOf(program, engine)] : [],
-  );
   const file = join(ROOT, INDEX);
-  const { text, wrong } = indexed(readFileSync(file, "utf8"), judged);
+  const { text, wrong } = indexed(readFileSync(file, "utf8"), entriesOf(verdicts));
   if (write && wrong.length > 0) writeFileSync(file, text);
   for (const { name, says } of wrong)
     console.log(write ? `${INDEX}: ${name}: ${says}: written` : `\n${name}: the index is not as the program says\n  ${INDEX}: ${says}`);
@@ -323,9 +331,10 @@ async function main(): Promise<number> {
   const others = named.filter((p) => !wanted.includes(p));
   const there = await Promise.all(others.map(async (p) => ({ p, checks: await countOf(p) })));
   for (const name of names.filter((n) => n !== MIXED)) {
-    const here = verdicts.reduce((n, v) => n + (v.sides.find((s) => s.name === name)?.compared ?? 0), 0);
+    const its = verdicts.flatMap((v) => v.sides.filter((s) => s.name === name));
+    const here = its.reduce((n, s) => n + (s.compared ?? 0), 0);
     const elsewhere = there.filter(({ p }) => !p.refused.has(name)).reduce((n, { checks }) => n + checks, 0);
-    asked(here, `checks compared on ${name}`, here + elsewhere);
+    askedOn(name, here, elsewhere, its.filter((s) => s.outcome === "refused" && s.problems.length === 0).length);
   }
   if (values.times) console.log(`\n${times.report(["engine", ...names], (performance.now() - began) / 1000)}`);
   return isIndexed && verdicts.every((v) => v.red.length === 0 && v.sides.every((s) => s.problems.length === 0)) ? 0 : 1;

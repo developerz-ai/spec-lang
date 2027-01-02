@@ -71,8 +71,10 @@ const WANTED = "name it in a row of mistakes/table.json, or say in mistakes/unpl
  * What is wrong with what a table and its reasons say of a program's laws and properties, which are asked of anything that is
  * drawn: one that no row names and no reason speaks of, and a reason for one that has a row, or that is not there.
  */
-export function forgotten({ result }: Reply, table: Mistake[], reasons: Record<string, string>): string[] {
-  const all = (result.checks ?? []).filter((c) => c.kind === "law" || c.kind === "property").map((c) => c.check);
+export function forgotten({ result, diagnostics }: Reply, table: Mistake[], reasons: Record<string, string>): string[] {
+  // Of no checks none is forgotten, whatever the table says.
+  if (!result.checks?.length) return [`no check ran, so nobody knows what is forgotten: ${diagnostics[0]?.message ?? "nothing says why"}`];
+  const all = result.checks.filter((c) => c.kind === "law" || c.kind === "property").map((c) => c.check);
   const those = (law: string) => all.filter((c) => c === law || c.endsWith(`.${law}`));
   const broken = new Map(table.flatMap(({ law }) => (law ? [[law, those(law)] as const] : [])));
   const only = new Set([...broken.values()].flatMap((laws) => (laws.length === 1 ? laws : [])));

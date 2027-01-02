@@ -13,6 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       seed:
+        # Read as a text: to `||` the number 0 is none.
         description: Which programs; without it, others each time
         type: number
       only:
@@ -89,7 +90,7 @@ jobs:
         env:
           ASKS: ${{ matrix.asks }}
           LEAST: ${{ matrix.least }}
-          SEED: ${{ inputs.seed || github.run_id }}
+          SEED: ${{ format('{0}', inputs.seed) || github.run_id }}
           N: ${{ matrix.n }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -119,7 +120,7 @@ jobs:
       - timeout-minutes: 30
         run: src/bin/hunt-tries --seed "$SEED" --programs 20000 --jobs 4 --least 1650
         env:
-          SEED: ${{ inputs.seed || github.run_id }}
+          SEED: ${{ format('{0}', inputs.seed) || github.run_id }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -149,7 +150,7 @@ jobs:
         run: scripts/weekly/fuzz.sh "$TEST" 5000 "$((SEED + N))"
         env:
           TEST: ${{ matrix.test }}
-          SEED: ${{ inputs.seed || github.run_id }}
+          SEED: ${{ format('{0}', inputs.seed) || github.run_id }}
           N: ${{ matrix.n }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

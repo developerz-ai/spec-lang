@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { countOf, type Entry, indexed, pinned } from "./index.ts";
+import { countOf, type Entry, entriesOf, indexed, pinned } from "./index.ts";
 import type { Checks } from "./judge.ts";
+import type { Program } from "./programs.ts";
 
 const table = (...rows: string[]): string =>
   ["# Corpus", "", "| Program | Checks | Pins |", "|---|---|---|", ...rows, "", "End."].join("\n");
@@ -30,6 +31,18 @@ describe("the index of the corpus", () => {
     ]);
     expect(text).toBe(table(a, "| `app-z` | 3 | what it says |", b, "| `world-x` | 1 (1 fails) | what it says |", p));
   });
+});
+
+it("has no row of a program that the engine does not take as it says: one with an error has run no check", () => {
+  const judged = (name: string, red: string[], engine?: Checks) => ({
+    program: { name, path: `src/corpus/${name}` } as Program,
+    red,
+    engine,
+  });
+  const two: Checks = new Map(["a", "b"].map((check) => [check, { status: "pass" }]));
+  const all = [judged("app-a", [], two), judged("f01-b", ["error[E-PARSE] no"], new Map()), judged("p01-c", ["not judged"])];
+  expect(entriesOf(all).map(({ name, count }) => [name, count])).toEqual([["app-a", "2"]]);
+  expect(entriesOf([{ ...judged("sheet", [], two), program: { name: "sheet", path: "pocs/sheet" } as Program }])).toEqual([]);
 });
 
 it("counts what is not green by its kind", () => {

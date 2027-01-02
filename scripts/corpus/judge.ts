@@ -1,6 +1,7 @@
 // Comparing two sides of one program, check by check (README.md: what a side reports). Pure: the other files here do
 // the work of producing the sides.
 
+import { asked } from "../lib/asked.ts";
 import type { Reply, Status } from "./reply.ts";
 
 /** What a side says of one check. `code` is why it did not pass; `digest` is what a passing one saw. */
@@ -133,4 +134,15 @@ export function errorLines(text: string, n: number): string[] {
 /** Codes in `warns` that the program does not warn of: what it pinned is gone, and so is the line. */
 export function warnsOfNothing(warns: ReadonlySet<string>, codes: string[]): string[] {
   return [...warns].filter((code) => !codes.includes(code)).map((code) => `${code}: warns names it, and the program does not warn of it`);
+}
+
+/**
+ * Says how many checks were compared on a side, `here` and by the parts that run `elsewhere`. A program that is `refused` as it
+ * says it is has answered and has no check to compare: where there is nothing else, those are what was asked.
+ */
+export function askedOn(side: string, here: number, elsewhere: number, refused: number): void {
+  const what = `checks compared on ${side}`;
+  if (here > 0 || refused === 0) asked(here, what, here + elsewhere);
+  else if (elsewhere > 0) console.log(`asked: ${elsewhere} ${what}, 0 of them here`);
+  else asked(refused, `programs refused on ${side}`);
 }

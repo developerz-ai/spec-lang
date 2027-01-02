@@ -24,7 +24,7 @@ A check that had nothing to ask is green whatever is wrong. So each one, of a le
 | something that the file does not have | red with the line that is missing; `--fix` and the queue write it |
 | nothing that is a number | red |
 
-Nobody writes a number by hand. Tests of several crates that ran as one are held to their sum. No leg but `docs` reads the files, which looks for anything private in all there are, so a new number asks next to nothing again. A growth of less than a ninth is not written, and a fall is measured from the number before it.
+Nobody writes a number by hand. Tests of several crates that ran as one are held to their sum. Where one of them failed and the sum is short, none of them is green: the tests that are missing may be anybody's. No leg but `docs` reads the files, which looks for anything private in all there are, so a new number asks next to nothing again. A growth of less than a ninth is not written, and a fall is measured from the number before it.
 
 A leg without a file is asked by the next landing, whatever that changes (`asked` in `legs.ts`), and gets its file there. On 2026-12-25 two new legs had landed just before this rule did, each landing green by itself, and no landing asked them again: they were red in the next whole gate.
 
@@ -116,6 +116,7 @@ A fault that a crate's own tests let through and another leg saw is no gap in th
 - The floors in the Rust tests are written by hand, near what was there on 2026-12-25. They do not grow by themselves.
 - The plugin for Neovim is asked on CI and where somebody has Neovim: `editors/test/others.test.ts` skips it elsewhere.
 - One fault says that a leg can be red for what it is there for, not that it sees every fault of that kind.
+- No verdict speaks of a number, for only a green run on these same files writes one. Files that come back as they were before their leg asked more are green unasked, beside the higher number: the next run of the leg is red then.
 - A number says how much was asked, not how well: a test that lost its last `assert` counts as before. A fall of less than a tenth is not seen, nor several small ones until together they are more; after a growth that was not written it may be up to a fifth.
 - The tests of the raylib runtimes that open a window skip themselves without a display. The legs that have them start one where `xvfb-run` is installed, as on CI.
 - `spec-lang test` ends with 0 on a program without a check, for somebody who has just written the first type is not to be stopped. It warns, and so it does of a module that no check runs anything of (`W-LINT-NO-CHECK`): `--deny warnings`, which the gate and the workflow of `init --ci` have, makes it red. What ends in a `foreign` body is not named, as only a backend can run it.

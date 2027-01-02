@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isRight, orderOf } from "./order.ts";
+import { isHonest, isRight, orderOf } from "./order.ts";
 
 const [STORE, OUTPUT] = ["/t/box/.a.json", "/t/box/.lines"];
 const [write, flush, rename, folder, says] = [
@@ -30,6 +30,18 @@ test("a call that fails has not been made, and is seen", () => {
   expect(order(write, flush, rename, folder, says.replace(/10$/, "-1 EPIPE (Broken pipe)"))).toBe("wfrdsS");
 });
 
+test("a flush or a rename of another new file is none of the one that was written", () => {
+  const other = (line: string) => line.replaceAll(".12.tmp", ".13.tmp");
+  expect(order(write, other(write), other(flush), rename, folder, says)).toBe("wwf?ds");
+  expect(order(write, other(flush), rename, folder, says)).toBe("w?rds");
+  expect(order(write, flush, other(rename), folder, says)).toBe("wf?ds");
+  // By `renameat`, as some runtimes do it, and the next turn in a file of its own.
+  const at = '12 renameat(AT_FDCWD</t/box>, "/t/box/.a.json.12.tmp", AT_FDCWD</t/box>, "/t/box/.a.json") = 0';
+  expect(order(write, flush, at, folder, other(write), other(flush), other(at), folder, says)).toBe("wfrdwfrds");
+  expect(order(write, flush, '12 rename(".a.json", ".a.json.old") = 0')).toBe("wf");
+  expect(isRight("w?rds", 1)).toBe(false);
+});
+
 test("another process of the app has said something too soon", () => {
   const child = says.replace("12", "13").replace("write(1<", "write(4<");
   expect(order(child, write, flush, rename, folder)).toBe("swfrd");
@@ -48,4 +60,14 @@ test("right is only what is said behind whole turns, and is seen when it is", ()
     expect([wrong, isRight(wrong, 1)]).toEqual([wrong, false]);
   // A call that answers nothing.
   expect([isRight("wfrdwfrd", 0), isRight("wfrds", 0)]).toEqual([true, false]);
+});
+
+test("a call in which something failed is done and says so, or says that it could not", () => {
+  const is = (code: number | null, isNew: boolean, isDone: boolean, left: string[] = []) => isHonest({ code, isNew, left }, isDone);
+  expect([is(0, true, true), is(3, false, false)]).toEqual([true, true]);
+  expect([is(3, true, true), is(0, false, false), is(3, true, false), is(3, false, false, [".a.json.12.tmp"])]).toEqual(
+    Array(4).fill(false),
+  );
+  // One that went on until the judge ended it, was killed or broke down leaves the store as it was, too.
+  for (const code of [124, null, 1, 139]) expect([code, is(code, false, false)]).toEqual([code, false]);
 });

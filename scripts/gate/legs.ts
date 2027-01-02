@@ -576,7 +576,7 @@ export const LEGS: Leg[] = [
     inputs: [
       ".devcontainer/**",
       "bin/setup",
-      "scripts/lib/help.sh",
+      "scripts/lib/{help,asked}.sh",
       "scripts/setup/tools.sh",
       "**/{package.json,bun.lock}",
       "rust-toolchain.toml",
@@ -942,7 +942,7 @@ export const LEGS: Leg[] = [
       "site/bin/print",
       "site/printed/**",
       "site/{package,tsconfig}.json",
-      "scripts/lib/help.sh",
+      "scripts/lib/{help,asked}.sh",
     ],
     tools: ["compiler"],
     calls: ["clang-format"],

@@ -187,6 +187,9 @@ describe("a planted mistake", () => {
       expect.stringMatching(/^no mistake shows that other\.late /),
     ]);
     expect(forgotten(two, row("m.late"), { "other.late": "it is of a library" })).toEqual([]);
+    // A program that is none has neither, and the same answer would say that nothing is missing.
+    for (const nothing of [reply(undefined, "it is no program"), reply([], "it is no program")])
+      expect(forgotten(nothing, rows, {})).toEqual(["no check ran, so nobody knows what is forgotten: it is no program"]);
     expect(forgotten(two, row("gone"), { "m.late": "?", "other.late": "?" })).toEqual([
       "mistakes/table.json has the law gone, and there is none",
     ]);
@@ -218,7 +221,8 @@ describe("a planted mistake", () => {
     table({});
     expect(says(seen)).toMatchObject({ exit: 0, err: "" });
     const refused = says(reply(undefined, "it is no program"));
-    expect(refused).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    const unknown = "no check ran, so nobody knows what is forgotten: it is no program\n";
+    expect(refused).toMatchObject({ exit: 1, err: `not seen: off by one\n${unknown}` });
     expect(refused.out).toContain("SHOWS NOTHING: m.law did not run: it is no program");
     expect(says(reply([{ check: "m.law", status: "pass" }]))).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
     table({ checks: ["m.one"] });

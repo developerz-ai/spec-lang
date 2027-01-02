@@ -143,9 +143,12 @@ describe("a leg's inputs", () => {
     const files = new Set(treeFiles());
     const inText = (text: string) => (text.match(/scripts\/[\w./-]+\.(?:sh|ts)\b/g) ?? []).filter((f) => files.has(f));
     // A script of the shell says itself what it sources, by its path from here or from its own folder.
+    const isShell = (f: string) => f.endsWith(".sh") || readFileSync(join(ROOT, f), "utf8").startsWith("#!/usr/bin/env bash\n");
     const sourced = (f: string) =>
-      (f.endsWith(".sh") ? readFileSync(join(ROOT, f), "utf8").split("\n") : []).filter((l) => /^\s*(source|\.) /.test(l)).flatMap(inText);
-    const named = (l: Leg) => new Set(l.run.flatMap(inText).flatMap((f) => [f, ...sourced(f)]));
+      (isShell(f) ? readFileSync(join(ROOT, f), "utf8").split("\n") : []).filter((l) => /^\s*(source|\.) /.test(l)).flatMap(inText);
+    // A command that has no ending is called by its path too: `.devcontainer/check`.
+    const called = (command: string) => command.split(/[\s;"'()]+/).filter((word) => word.includes("/") && files.has(word));
+    const named = (l: Leg) => new Set(l.run.flatMap((c) => [...inText(c), ...called(c)]).flatMap((f) => [f, ...sourced(f)]));
     const lacks = LEGS.flatMap((l) => {
       const read = new Set([...matching(l.inputs, [...files]), ...matching(COMMON_INPUTS, [...files])]);
       return [...named(l)].filter((f) => !read.has(f)).map((f) => `${l.name} does not name ${f}`);
@@ -688,6 +691,18 @@ describe("the workflows", () => {
       const endless = Object.entries(flow.jobs).filter(([, job]) => !job.uses && !job["timeout-minutes"]);
       expect([f, ...endless.map(([name]) => name)]).toEqual([f]);
     }
+  });
+
+  it("tell a 0 that somebody gave from a number that nobody did", () => {
+    type Asks = { on: { workflow_dispatch?: { inputs?: Record<string, { type?: string }> } | null } };
+    const numbers = flows.flatMap(({ f, flow }) =>
+      Object.entries((flow as unknown as Asks).on.workflow_dispatch?.inputs ?? {}).flatMap(([name, { type }]) =>
+        type === "number" ? [{ f, name }] : [],
+      ),
+    );
+    expect(numbers.length).toBeGreaterThan(0);
+    for (const { f, name } of numbers)
+      expect([f, readFileSync(join(ROOT, f), "utf8").match(new RegExp(`inputs\\.${name} \\|\\|`))]).toEqual([f, null]);
   });
 
   it("label by files that are there", () => {

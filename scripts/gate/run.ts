@@ -14,7 +14,7 @@ import { changedSince, sinceMain } from "./main.ts";
 import { counted, readable } from "./numbers.ts";
 import { Progress } from "./progress.ts";
 import { leftBehind, Scratch } from "./scratch.ts";
-import { type Item, redOf, soonest, together } from "./together.ts";
+import { hasEnded, type Item, redOf, soonest, together } from "./together.ts";
 import { toolchain } from "./toolchain.ts";
 import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 
@@ -123,16 +123,20 @@ export async function run(item: Item, env: Env, scratch: Scratch, verbose: boole
   return ended(IS_EMPTY);
 }
 
-/** What was green is so only when it asked about as much as before. `writes`: a number that is new or has grown is kept. */
+/**
+ * What was green is so only when it asked about as much as before; of several that ran as one, where some test failed, that goes
+ * for the others. `writes`: a number that is new or has grown is kept.
+ */
 function asMuch(r: Result, writes: boolean, verbose: boolean): Result {
-  if (r.failed !== undefined) return r;
   const { legs } = r.item;
+  const log = plain(r.log);
+  if (r.failed !== undefined && (legs.length === 1 || !hasEnded(log))) return r;
   const isPart = legs.some((l) => shardOf(l) !== undefined);
-  const { wrong, wrote } = counted([...new Set(legs.map(wholeOf))], plain(r.log), { isPart, writes });
+  const { wrong, wrote } = counted([...new Set(legs.map(wholeOf))], log, { isPart, writes });
   if (wrong === undefined) return { ...r, wrote };
   appendFileSync(r.log, wrong);
   if (verbose) process.stdout.write(wrong);
-  return { ...r, failed: AS_MUCH };
+  return { ...r, failed: r.failed ?? AS_MUCH };
 }
 
 /** A log without the colours of the tools. */
