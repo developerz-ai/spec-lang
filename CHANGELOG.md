@@ -74,6 +74,7 @@ In PowerShell the first line is `irm https://github.com/developerz-ai/spec-lang/
 - Print your apps again. Earlier ones could be stopped or held up by a single request to their server, kept a green `bin/check` where a check had been taken out, and in Ruby read a state called `it` as empty.
 - A task with `@retry` or `@idempotent` can be `E-OPEN` now; the message says why, and what to write. Look at what such an app has charged: a key made of `random.token()` or `now()` was another one in each try.
 - The file of an app with timers, deadlines or runs has names now where it had places, and one of an earlier build is `unreadable`: finish its runs with the old app, then put `"due_next":[]` there. The keys of its calls change once, too.
+- In a reply of `--json` a `counterexample` has a `test` only where one can say what broke; where none can, or none is written for it yet, `noTest` says so in its place.
 - Run `spec-lang prove` anew. No proof of an earlier build counts: some were wrong, and `prove --check` refuses their ledger.
 - The log of calls (`<BIN>_LOG`) and the lock files of a store were readable by other users of the machine. New ones are their owner's alone; `chmod 600` those that are there.
 - Whoever renamed a `fn`, a rule or a law inside a type in an editor looks at `moves` in `spec-lang.lock`: each line is the name today and the first one.

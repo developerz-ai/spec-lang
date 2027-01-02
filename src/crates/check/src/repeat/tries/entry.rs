@@ -271,8 +271,9 @@ pub(crate) fn stands_by(p: &Program) -> StandsBy {
             held.retain(|name| is_kept(*name));
         }
     };
-    // `rule put(n: Int, to: Order)` says nothing of it by itself, and each call of it does.
+    // `rule put(n: Int, to: Order)` says nothing of it by itself, and each call of it does, where each stands in a body.
     let mut asked: Vec<(RuleId, StateId, usize, usize)> = Vec::new();
+    let others = called_by_others(p);
     for (r, stores) in bodies() {
         walk_expr(p, stores.body, &mut |x| {
             if let ExprKind::Borrow { mutable: true, place } = &x.kind {
@@ -282,7 +283,7 @@ pub(crate) fn stands_by(p: &Program) -> StandsBy {
         walk_stmts_in_expr(p, stores.body, &mut |s| match &s.kind {
             StmtKind::Assign { place, value } => match (&place.path[..], place.state()) {
                 ([PlaceStep::Index(key)], Some(state)) => match stores.stored(place, value) {
-                    Stored::Given(Given { param, changed, at: At::Param(at) }) if p.rule(r).triggers.is_empty() => {
+                    Stored::Given(Given { param, changed, at: At::Param(at) }) if !others.contains(&r) => {
                         keep(Some(state), &|name| !changed.contains(&name));
                         asked.push((r, state, at, param));
                     }
@@ -315,6 +316,18 @@ pub(crate) fn stands_by(p: &Program) -> StandsBy {
         });
     }
     out.retain(|_, held| !held.is_empty());
+    out
+}
+
+/// The rules that are called with what no body says: by the outside, an event, or a task that has tried in vain. Where no app
+/// says what the outside may call, the program is a part of another, which may call what is `pub`.
+fn called_by_others(p: &Program) -> BTreeSet<RuleId> {
+    let mut out: BTreeSet<RuleId> =
+        p.rules.iter().flat_map(|d| &d.retry).filter_map(|x| x.exhausted.as_ref()).map(|x| x.rule).collect();
+    let is_open = |r: RuleId, d: &RuleDecl| {
+        !d.triggers.is_empty() || p.door(DeclRef::Rule(r)).is_some() || p.apps.is_empty() && d.info.is_pub
+    };
+    out.extend((0..).map(RuleId).zip(&p.rules).filter(|(r, d)| is_open(*r, d)).map(|(r, _)| r));
     out
 }
 

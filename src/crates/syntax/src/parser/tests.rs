@@ -329,6 +329,24 @@ fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
             "a `for` takes one name, and no pattern",
             "rule f() = { for entry in m.entries { let v = entry.value; a(v, by: e); } }",
         ),
+        (
+            "rule f() = { for (k, _) in m.entries { a(\"{e} {k}\"); } }",
+            "a `for` takes one name, and no pattern",
+            "rule f() = { for entry in m.entries { let k = entry.key; a(\"{e} {k}\"); } }",
+        ),
+        // A comment stays.
+        (
+            "struct Cup {\n  size: Int, // cl\n  milk: Bool; // or none\n}",
+            "there is no `struct` here",
+            "type Cup(\n  size: Int, // cl\n  milk: Bool // or none\n);",
+        ),
+        (
+            "enum Size { Small, Large // the last\n}",
+            "write `type Size = Small | Large;`",
+            "type Size = Small | Large // the last\n;",
+        ),
+        ("#[derive(Debug)] // why\ntype A = Int;", "a type says nothing of this", " // why\ntype A = Int;"),
+        ("fn f() = x is Some(_) // why\n  and b;", "`x.is(Some(n))`", "fn f() = x.is(Some(_)) // why\n  and b;"),
         ("fn f() = xs.filter(x => x.a(1) not in b);", "`not x in xs`", "fn f() = xs.filter(x => not x.a(1) in b);"),
         ("fn f() = { if a and b not in c { d(); } }", "`not x in xs`", "fn f() = { if a and not b in c { d(); } }"),
         ("fn f() = m.get(k) is Some(v) and v > 1;", "`x.is(Some(n))`", "fn f() = m.get(k).is(Some(v)) and v > 1;"),
@@ -386,6 +404,12 @@ fn a_form_that_is_not_certain_comes_without_an_edit() {
         ("type M(entries: List[(A, B)]); rule f(m: M) = { for (a, b) in m.entries { c(a); } }", "takes one name"),
         ("fn f() = a + 1 not in b;", "`not x in xs`"),
         ("fn f() = a + b is Some(n);", "`(a + b).is(Some(n))`"),
+        // The edit would take a comment away.
+        ("rule f() = { for (k, // why\n  v) in m.entries { a(v); } }", "`e.key` and `e.value`"),
+        ("fn f() = x is // why\n  Some(_);", "`x.is(Some(n))`"),
+        ("fn f() = x not // why\n  in xs;", "`not x in xs`"),
+        ("fn f() = { assert a, // why\n  \"b\"; }", "an `assert` carries no text"),
+        ("fn f() = xs[1 // why\n  :3];", "`xs.drop(1).take(2)`"),
         ("fn f() = p.0;", "a `match` takes a pair apart"),
         ("fn f() = match n { x if x > 1 => 1; }", "an arm has no condition"),
         ("fn f() = n as u8;", "by a member, `n.float`"),

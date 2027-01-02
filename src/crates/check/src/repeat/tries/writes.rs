@@ -200,17 +200,20 @@ impl<'p> Try<'_, 'p> {
     /// The step `rule` at `at` writes that. Of the last one of the task nobody asks, for nothing behind it fails; and the
     /// last one of a task that this one calls is not the last here.
     pub(super) fn wrote(&mut self, rule: RuleId, at: Span, writes: Vec<Write>, key: Option<&Hangs>) {
-        // `@idempotent((n, attempt))` says itself that each try is another.
-        if !key.and_then(|x| x.moves).is_some_and(|why| why.what == What::Attempt) {
+        // `@idempotent((n, attempt))` says itself that each try is another. In a run that each try begins anew the first
+        // attempt is the first one again.
+        let is_for_each = self.run.is_none() && key.and_then(|x| x.moves).is_some_and(|why| why.what == What::Attempt);
+        let is_once = key.is_some() && !is_for_each;
+        if !is_for_each {
             self.turns(rule, at, &writes);
         }
         let is_last = || Last { p: self.p, fails: self.w.fails }.is(self.p.rule(self.task), at);
         let top = self.calls.first().map(|x| x.0);
         if top.is_some() || !is_last() {
-            if key.is_some() {
+            if is_once {
                 self.is_undone(rule, at, &writes);
             }
-            self.wrote.push(Site { rule, at: top.unwrap_or(at), step: at, writes, is_once: key.is_some() });
+            self.wrote.push(Site { rule, at: top.unwrap_or(at), step: at, writes, is_once });
         }
         self.is_behind(at);
     }

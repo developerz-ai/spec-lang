@@ -22,7 +22,7 @@ Each is bound to a meaning of the toolchain by its symbol (`foreign expand "give
 
 | Word | Says |
 |---|---|
-| `@known_by key: Text` | whoever is asked twice under one value of this parameter does it once. A task that can be tried again and may make another value then is `E-OPEN` |
+| `@known_by key: Text` | whoever is asked twice under one value of this parameter does it once. A task that can be tried again and may make another value then is `E-OPEN`, also where the value is the default of one that is left out |
 | `@known_by("Idempotency-Key") headers: Map[Text, Text]` | the same of the entry of a `Map` with this name, in capital or in small letters. A call that leaves it out gets a key from the app, its number among the steps: `E-OPEN` where that may be another in the next try |
 | `@only_asks(Get) method: Method` | where this parameter is known to be this variant the call changes nothing, so it needs no key |
 

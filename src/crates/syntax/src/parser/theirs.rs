@@ -391,7 +391,9 @@ impl Parser<'_> {
         let rest = self.src.get(found.lo as usize..)?;
         if rest.starts_with("#[") {
             let close = self.closing(self.pos + 1)?;
-            let all = Span { hi: self.nth(close + 1).span.lo, ..found };
+            let next =
+                if self.has_comment(close, close + 1) { self.nth(close).span.hi } else { self.nth(close + 1).span.lo };
+            let all = Span { hi: next, ..found };
             if self.word_at(self.pos + 2) == "test" {
                 return Some(vec![Guess::say("a test is a declaration: `test adds_up = { assert total() == 11; }`")]);
             }
@@ -499,7 +501,12 @@ impl Parser<'_> {
                 _ => {}
             }
         }
-        let end = Span { lo: self.nth(last - 1).span.hi, ..self.nth(close).span };
+        let mut end = self.nth(close).span;
+        if !self.has_comment(last - 1, close) {
+            end.lo = self.nth(last - 1).span.hi;
+        } else if last < close {
+            edits.push((self.nth(last).span, String::new()));
+        }
         let semi = if self.is_at(close + 1, Semi) { "" } else { ";" };
         edits.push((end, format!("{}{semi}", if is_choice { "" } else { ")" })));
         if self.word_at(kind) == "type" {
@@ -509,6 +516,12 @@ impl Parser<'_> {
         }
         let form = if is_choice { "`type Size = Small | Large;`" } else { "`type Order(cups: Int);`" };
         Some(Guess::edit(&format!("there is no `{}` here: write {form}", self.word_at(kind)), edits))
+    }
+
+    /// Whether a comment stands between the tokens `from` and `to`.
+    fn has_comment(&self, from: usize, to: usize) -> bool {
+        let gap = |i: usize| self.src.get(self.nth(i).span.hi as usize..self.nth(i + 1).span.lo as usize);
+        (from..to).any(|i| gap(i).is_some_and(|gap| gap.contains("//")))
     }
 
     /// The `{` at `open` with the space around it. Where a line ends behind it, that stays.

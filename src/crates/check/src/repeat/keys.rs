@@ -135,12 +135,20 @@ impl Repeated<'_> {
     /// The next try does `first` again and `again` not, which has a key.
     fn undone(&self, again: &Again, first: RuleId, state: StateId) -> Diag {
         let (p, step, before) = (self.p, name(self.p, again.rule), name(self.p, first));
+        let is_keyed = p.rule(first).idempotent.is_some();
         let what = format!(
-            "`{before}` has no key, so {} writes `{}` again; `{step}` has one, so it is not done again, and what it wrote is lost",
+            "`{before}` has {}, so {} writes `{}` again; `{step}` has one{}, so it is not done again, and what it wrote is lost",
+            if is_keyed { "another key in each try" } else { "no key" },
             self.next_of(),
-            self.state(state)
+            self.state(state),
+            if is_keyed { " that stays" } else { "" }
         );
         let d = Diag::error("E-OPEN", again.at, what).with_decl(p.qualified(&self.task.info));
+        let d = d.about("E-OPEN/retry-set-back");
+        if is_keyed {
+            let once = format!("once for all tries: `{before}` has a key that stays too, without `run.attempt`");
+            return self.on_purpose(d.with_alternative(once, Vec::new()));
+        }
         // Where it is called for two things in one run, a key that names one of them would keep the other.
         let mut names: Vec<&str> = p.rule(first).params.iter().map(|x| x.name.as_str()).collect();
         let run = self.task.idempotent.as_ref().map_or("run", |key| p.snippet(key.span));
@@ -151,7 +159,7 @@ impl Repeated<'_> {
         let once = format!(
             "once for all tries: `{before}` has a key too, of the run and of all else that it is given, `@idempotent({names})`"
         );
-        self.on_purpose(d.with_alternative(once, Vec::new()).about("E-OPEN/retry-set-back"))
+        self.on_purpose(d.with_alternative(once, Vec::new()))
     }
 
     /// By what a rule knows the run.

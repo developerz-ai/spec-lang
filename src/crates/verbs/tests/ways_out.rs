@@ -1548,6 +1548,42 @@ task pay(n: Int) = {
 "#],
         )],
     ),
+    // The first has a key of its own in each try, and the one behind it has one for all.
+    Case(
+        r#"
+@idempotent((n, nth))
+rule due_is(n: Int, to: Int, nth: Int) = { parts[n] = to; }
+
+@idempotent(n)
+rule one_more(n: Int) = { parts[n] = parts[n] + 1; }
+
+@retry(5, on: Unreachable)
+@idempotent(n)
+task pay(n: Int) = {
+  due_is(n, to: 1, nth: run.attempt);
+  one_more(n);
+  http.call(BANK, body: "charge {n}");
+}
+"#,
+        &[(
+            "once for all tries: `due_is` has a key that stays too, without `run.attempt`",
+            &[r#"
+@idempotent(n)
+rule due_is(n: Int, to: Int) = { parts[n] = to; }
+
+@idempotent(n)
+rule one_more(n: Int) = { parts[n] = parts[n] + 1; }
+
+@retry(5, on: Unreachable)
+@idempotent(n)
+task pay(n: Int) = {
+  due_is(n, to: 1);
+  one_more(n);
+  http.call(BANK, body: "charge {n}");
+}
+"#],
+        )],
+    ),
     // Two stages by one rule, and the last one under a key.
     Case(
         r#"

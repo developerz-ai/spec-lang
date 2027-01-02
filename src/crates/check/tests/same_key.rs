@@ -1,5 +1,6 @@
-//! Whether the next try of a task asks under the same key, where a function makes the key or asks. What a function gives is
-//! remembered for the next call of it, and that one may be given something else in the part that the key is made of.
+//! Whether the next try of a task asks under the same key, where a function, a default or the try itself makes the key. What a
+//! function gives is remembered for the next call of it, and that one may be given something else in the part that the key is
+//! made of.
 
 #![allow(clippy::panic, clippy::unwrap_used)]
 
@@ -8,6 +9,8 @@ use spec_lang_ir::load_sources;
 
 const WORLD: &str = r#"
 use http;
+use jobs;
+use vocab;
 
 const BANK: Url = url"https://bank.example/charges";
 
@@ -17,6 +20,7 @@ type Row(key: Text, pair: Pair);
 
 state months: Map[Int, Int];
 state seen: Set[Int];
+state stages: Map[Int, Int];
 
 rule renewed(n: Int) = { months[n] = 2; }
 
@@ -36,6 +40,27 @@ fn known(n: Int) -> Int = {
 }
 
 fn keyed(key: Text) -> Map[Text, Text] = Map("Idempotency-Key" -> key);
+
+rule goes(n: Int, to: Int) = { stages[n] = to; }
+
+@idempotent(n)
+rule goes_once(n: Int, to: Int) = { stages[n] = to; }
+
+@idempotent((n, nth))
+rule goes_in(n: Int, to: Int, nth: Int) = { stages[n] = to; }
+
+@uses(bank.pay, bank.ask)
+handler bank {
+  @why("takes the money")
+  @uses(bank.pay)
+  @fails(Unreachable)
+  task pay(n: Int, nth: Int, @known_by key: Text = "pay-{n}-{nth}");
+
+  @why("takes the money, and is told the key beside other things")
+  @uses(bank.ask)
+  @fails(Unreachable)
+  task ask(n: Int, nth: Int, @known_by("Key") heads: Map[Text, Text] = Map("Key" -> "ask-{n}-{nth}"));
+}
 "#;
 
 /// The keys of two calls: what the function gives for the first is the same in each try, and for the second drawn anew.
@@ -117,5 +142,37 @@ fn a_call_in_a_function_that_is_kept_is_no_pass_of_a_loop() {
         let is_said =
             said[0].contains("how often `b => http.call(BANK, body: b)` is called does not follow from the text");
         assert!(said.len() == 1 && is_said, "{go}: {said:#?}");
+    }
+}
+
+/// A key that is left out is what the call says it is then, made of what else the call is given.
+#[test]
+fn a_key_that_is_left_out_is_that_of_its_default() {
+    for op in ["pay", "ask"] {
+        let said = refused(&format!("bank.{op}(n, nth: run.attempt);"));
+        assert!(said.len() == 1 && said[0].contains("`run.attempt` counts the tries"), "{op}: {said:#?}");
+        let said = refused(&format!("for i in 1..=3 {{ bank.{op}(n, nth: i); }}"));
+        assert_eq!(said, [""; 0], "{op}");
+        // The number of this step is another where the one before it is not done.
+        let said = refused(&format!("if not (n in seen) {{ mark(n); }} bank.{op}(n, nth: 1);"));
+        assert_eq!(said, [""; 0], "{op}");
+    }
+}
+
+/// `run.attempt` is another in each try and in each start, so what has it in its key is done each time.
+#[test]
+fn a_step_with_the_attempt_in_its_key_is_done_in_each_try() {
+    let task = |first: &str, second: &str| {
+        refused(&format!(
+            "{first} http.call(BANK, body: \"charge\", headers: keyed(\"c-{{n}}\")); \
+             {second} http.call(BANK, body: \"mail\", headers: keyed(\"m-{{n}}\"));"
+        ))
+    };
+    let (each, once) = ("goes_in(n, to: 2, nth: run.attempt);", "goes_once(n, to: 2);");
+    assert_eq!(task("goes(n, to: 1);", each), [""; 0]);
+    assert_eq!(task("goes_in(n, to: 1, nth: run.attempt);", each), [""; 0]);
+    for first in ["goes(n, to: 1);", "goes_in(n, to: 1, nth: run.attempt);"] {
+        let said = task(first, once);
+        assert!(said.len() == 1 && said[0].contains("what it wrote is lost"), "{first}: {said:#?}");
     }
 }

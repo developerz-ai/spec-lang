@@ -1,0 +1,44 @@
+// A field is the key of its row where everybody who puts one there says so. Whoever calls from outside may give a row that says
+// another number than the one that it is put under.
+use http;
+
+type User(name: Text);
+type Note(owner: Id[User], no: Int);
+
+@access(owner -> all)
+state notes: Map[Int, Note];
+
+@access(owner -> all)
+state kept: Map[Int, Note];
+
+@why("the number in the note may be any")
+@access(true)
+@uses(notes[no].write)
+pub rule write(by: Id[User], no: Int, note: Note) = {
+  notes[no] = note;
+}
+
+rule keep(no: Int, note: Note) = {
+  kept[no] = note;
+}
+
+@why("each is kept under its own number")
+@on(http.post("/kept/{no}"))
+@access(true)
+@uses(kept[no].write)
+pub rule keep_own(by: Id[User], no: Int) = {
+  keep(no, note: Note(by, no: no));
+}
+
+@on(http.get("/notes/{no}/no"))
+pub fn no_of(no: Int) -> Int = notes[no].no; //~ W-LINT-EVERY-ROW
+
+@on(http.get("/kept/{no}/no"))
+pub fn kept_no_of(no: Int) -> Int = kept[no].no;
+
+test a_note_says_another_number = {
+  write(Id(1), no: 1, note: Note(Id(1), no: 77));
+  assert no_of(1) == 77;
+  keep_own(Id(1), no: 2);
+  assert kept_no_of(2) == 2;
+}

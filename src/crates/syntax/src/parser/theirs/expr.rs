@@ -74,10 +74,11 @@ impl Parser<'_> {
             && self.word_at(block - 1) == "entries"
             && self.is_at(block - 2, Dot);
         let (Some(end), true, true) = (self.closing(block), is_pair, is_of_entries) else { return said };
-        let is_new = |name: &&str| !self.toks.iter().any(|t| self.text_of(*t) == *name);
-        let Some(one) = ["e", "entry"].into_iter().find(is_new) else { return said };
         let body = self.text_between(block, end);
         let is_read = |name: &str| body.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == name);
+        // A text reads names too, `"{e}"`.
+        let is_new = |name: &&str| !is_read(name) && !self.toks.iter().any(|t| self.text_of(*t) == *name);
+        let Some(one) = ["e", "entry"].into_iter().find(is_new) else { return said };
         let parts = [(self.word_at(names), "key"), (self.word_at(names + 2), "value")];
         if parts.iter().any(|(name, _)| name.is_empty()) {
             return said;

@@ -8,7 +8,7 @@
 //!
 //! What is asked settles the row by the key that was asked about ([`Term`]), on the ways through a body that come to the
 //! question ([`Walk::branch`]). What goes out waits until its way ends ([`Here::ends`]), for a rule comes through whole or not
-//! at all: it may still be asked.
+//! at all: it may still be asked. A question settles what went out before it only where one of its answers may fail.
 //!
 //! What it does not say, for one warning too few is better than a false one:
 //!
@@ -23,10 +23,11 @@
 //! * what a timer or a listener does, what goes into another state or an event, and what a task sends.
 
 use crate::access::CALLER;
+use crate::fails::Fails;
 use crate::repeat::{StandsBy, stands_by};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::refs::{RefKind, Target, refs_of};
-use spec_lang_ir::visit::{inside, walk_expr, walk_stmts_in_expr};
+use spec_lang_ir::visit::{inside, walk_block, walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::{Member, Type, Typed};
@@ -39,7 +40,7 @@ pub(crate) fn rows(p: &Program, typed: &Typed) -> Vec<Diag> {
     if states.is_empty() {
         return Vec::new();
     }
-    let (reach, stands_by) = (reach(p, &states), keys(p));
+    let (reach, stands_by, fails) = (reach(p, &states), keys(p), Fails::of(p, typed));
     let mut found: Vec<(At, DeclRef)> = Vec::new();
     for d in p.own().filter(|d| reach.contains(d) && is_door(p, *d)) {
         let mut walk = Walk {
@@ -48,6 +49,7 @@ pub(crate) fn rows(p: &Program, typed: &Typed) -> Vec<Diag> {
             states: &states,
             reach: &reach,
             stands_by: &stands_by,
+            fails: &fails,
             known: BTreeMap::new(),
             under_way: Vec::new(),
             tried: 0,
@@ -410,6 +412,7 @@ struct Walk<'p> {
     states: &'p [Guarded],
     reach: &'p BTreeSet<DeclRef>,
     stands_by: &'p StandsBy,
+    fails: &'p Fails<'p>,
     /// One under way is here with nothing, so that a recursion ends.
     known: BTreeMap<Call, Came>,
     under_way: Vec<DeclRef>,
@@ -842,17 +845,27 @@ impl<'p> Walk<'p> {
         // A question that is answered the same on every side is none: `match users[by].role { Staff => all; Shopper => all; }`.
         // Each side is tried for that, and so are those in it, but not for ever: every question in a question doubles the work.
         let mut left_without = BTreeSet::new();
+        // What went out before, and goes out still on a way through a side: where no side fails, whatever the answer is. It is
+        // over there, or waits for what stands behind.
+        let (mut gone, mut waits): (BTreeSet<At>, BTreeSet<At>) = Default::default();
         if !claimed.is_empty() && self.tried < 3 {
             self.tried += 1;
+            let told = self.here.pending.clone();
+            let may_fail = told.is_empty() || sides.iter().any(|x| self.may_fail(x.1));
             let mut on_all: Option<BTreeSet<Rows>> = None;
             for (settled, side) in &sides {
                 let before = self.here.clone();
                 self.here.asked.extend(settled.difference(&claimed));
-                (self.here.reply, self.here.pending) = Default::default();
+                self.here.reply = Flow::default();
                 (self.here.sent, self.here.refused) = Default::default();
                 let (flow, ends) = self.side(*side);
-                let Here { reply, pending, sent, .. } = replace(&mut self.here, before);
-                let gives = flow.rows.iter().chain(&reply.rows).chain(&pending).chain(&sent);
+                let Here { reply, pending, sent, asked, .. } = replace(&mut self.here, before);
+                if !may_fail {
+                    gone.extend(sent.intersection(&told));
+                    waits.extend(pending.intersection(&told).filter(|at| !ends && !at.is_among(&asked)));
+                }
+                let of_side = pending.union(&sent).filter(|at| !told.contains(at));
+                let gives = flow.rows.iter().chain(&reply.rows).chain(of_side);
                 let gives: BTreeSet<Rows> = gives.map(|at| (at.state, at.one)).collect();
                 if ends {
                     left_without.extend(claimed.difference(&gives).copied());
@@ -891,7 +904,25 @@ impl<'p> Walk<'p> {
             // Behind it stands whoever came through. Where nobody left without the rows, the question has settled nothing.
             self.here.asked.retain(|x| !claimed.contains(x) || left_without.contains(x));
         }
+        // Of these nobody was asked, though each way that has ended was told an answer.
+        if let Some(ended) = &mut self.here.ended {
+            ended.retain(|x| !claimed.contains(x) || !gone.iter().any(|at| at.is_among(&BTreeSet::from([*x]))));
+        }
+        self.here.sent.extend(gone);
+        self.here.pending.extend(waits);
         (flow, is_over)
+    }
+
+    /// Whether something in `side` may fail, and then nothing has gone out.
+    fn may_fail(&self, side: Side<'p>) -> bool {
+        let mut out = false;
+        let mut look = |x: &'p Expr| out |= self.fails.may(x);
+        match side {
+            Side::Value(e) => walk_expr(self.p, e, &mut look),
+            Side::Block(b) => walk_block(self.p, b, &mut look),
+            Side::Nothing => {}
+        }
+        out
     }
 
     fn side(&mut self, side: Side<'p>) -> (Flow, bool) {

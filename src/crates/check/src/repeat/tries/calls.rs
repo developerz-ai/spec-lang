@@ -130,17 +130,18 @@ impl<'p> Try<'_, 'p> {
         let (mut place, mut is_elsewhere) = (Vec::new(), false);
         for (i, x) in params.iter().enumerate() {
             let written = args.get(i).and_then(Option::as_ref);
+            // What is left out is its default, which the call says by what else it is given.
+            let here = written.map_or(at, |value| self.written_at(value));
             let found = match (&x.twice, written) {
-                (Some(Twice::KnownBy(None)), Some(value)) => {
+                (Some(Twice::KnownBy(None)), _) => {
                     key_let = given[i].of_let;
-                    Key::Own(self.written_at(value), given[i].hangs.clone())
+                    Key::Own(here, given[i].hangs.clone())
                 }
-                (Some(Twice::KnownBy(Some(name))), Some(value)) => {
+                (Some(Twice::KnownBy(Some(name))), _) => {
                     beside = beside.or_else(|| another_key(&given[i], name));
                     key_let = key_let.or_else(|| given[i].entry(name)?.val.of_let);
-                    self.entry_of(name, value, &given[i])
+                    self.entry_of(name, here, &given[i])
                 }
-                (Some(Twice::KnownBy(_)), None) => Key::None,
                 (Some(Twice::OnlyAsks(asks)), _) => {
                     only_asks |= matches!(&given[i].written, Some(Written::Variant(_, tag)) if tag == asks);
                     continue;
@@ -228,9 +229,8 @@ impl<'p> Try<'_, 'p> {
         self.env.iter().filter(|x| mentions(self.p, value, x.name)).map(Local::named).collect()
     }
 
-    /// What of `val`, which is `value`, is the key: its entry `name`, in any letters.
-    fn entry_of(&self, name: &str, value: &'p Expr, val: &Val) -> Key {
-        let here = self.written_at(value);
+    /// What of `val`, which stands at `here`, is the key: its entry `name`, in any letters.
+    fn entry_of(&self, name: &str, here: Span, val: &Val) -> Key {
         let Parts::Entries(entries) = &val.parts else { return Key::Perhaps(here, val.hangs.clone()) };
         let Some(own) = val.entry(name) else {
             return if entries.is_open { Key::Perhaps(here, val.hangs.clone()) } else { Key::None };

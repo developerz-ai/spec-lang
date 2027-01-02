@@ -7,6 +7,7 @@ use spec_lang_check::check;
 use spec_lang_ir::load_sources;
 
 const WORLD: &str = r#"
+use cli;
 use http;
 
 const SHOP: Url = url"https://shop.example/told";
@@ -113,14 +114,40 @@ const READ_IN_A_LOOP: &[Books] = &[
 ];
 const MORE: &str = "(n: Int) = { orders[n].total = orders[n].total + 1; }";
 
+/// Who else may call `put` with an order that says another number: what stands in its place, and behind the program.
+const BY_OTHERS: &[(&str, &str)] = &[
+    ("@access(true)\n@uses(orders[n].write)\nrule put(", "\napp Shop(rules: [put]);\n"),
+    ("@on(cli(\"put\"))\n@access(true)\nrule put(", ""),
+    // No app says what the outside may call, so this is a part of another program.
+    ("@uses(orders[n].write)\npub rule put(", ""),
+    (
+        "rule put(",
+        "\n@retry(2, on: Unreachable, exhausted: put)\ntask tried(n: Int, to: Order) = { http.call(SHOP, body: \"x\"); }\n",
+    ),
+];
+
+/// Nobody else calls it there.
+const BY_ITSELF: &[(&str, &str)] = &[
+    ("rule put(", ""),
+    (
+        "@uses(orders[n].write)\npub rule put(",
+        "\n@access(true)\n@uses(orders[n].write)\nrule opened(n: Int) = { put(n, to: NEW.with(id: n)); }\napp Shop(rules: [opened]);\n",
+    ),
+];
+
 /// Whether the check refuses the task that logs the total, books by `does` and then asks somebody.
-fn is_refused((rule, does): &Books) -> bool {
+fn is_refused(books: &Books) -> bool {
+    is_refused_in(WORLD, books, "")
+}
+
+/// The same in another world, with `more` behind the task.
+fn is_refused_in(world: &str, (rule, does): &Books, more: &str) -> bool {
     // In a loop that reads it itself nothing else may be the reason.
     let first = if *rule == MORE { "" } else { "log(n, total: orders[n].total); " };
     let rule = if rule.is_empty() { String::new() } else { format!("@idempotent(n)\nrule book{rule}") };
     let text = format!(
-        "{WORLD}\n{rule}\n\n@retry(5, on: Unreachable)\ntask settle(n: Int) = {{\n  {first}{does}\n  \
-         http.call(SHOP, body: \"paid {{n}}\", headers: Map(\"Idempotency-Key\" -> \"told-{{n}}\"));\n}}\n"
+        "{world}\n{rule}\n\n@retry(5, on: Unreachable)\ntask settle(n: Int) = {{\n  {first}{does}\n  \
+         http.call(SHOP, body: \"paid {{n}}\", headers: Map(\"Idempotency-Key\" -> \"told-{{n}}\"));\n}}\n{more}"
     );
     let loaded = load_sources(vec![("m".into(), "m.slg".into(), text)]);
     match check(loaded.unwrap_or_else(|f| panic!("{}", f.render()))) {
@@ -149,4 +176,15 @@ fn stored_where_it_was_read_it_changes_what_with_names() {
 fn what_a_loop_reads_of_an_entry_is_read_at_its_place() {
     let quiet: Vec<_> = READ_IN_A_LOOP.iter().filter(|x| !is_refused(x)).collect();
     assert!(quiet.is_empty(), "{quiet:#?}");
+}
+
+/// `put_own` stores an order by its number, which is its place where each call of `put` is known to say so.
+#[test]
+fn an_order_stands_by_its_number_where_everybody_who_puts_one_is_known() {
+    let books = ("", "let o = orders[n]; put_own(o.with(status: Paid));");
+    let is_refused = |(put, more): &(&str, &str)| is_refused_in(&WORLD.replace("rule put(", put), &books, more);
+    let quiet: Vec<_> = BY_OTHERS.iter().filter(|x| !is_refused(x)).collect();
+    assert!(quiet.is_empty(), "{quiet:#?}");
+    let refused: Vec<_> = BY_ITSELF.iter().filter(|x| is_refused(x)).collect();
+    assert!(refused.is_empty(), "{refused:#?}");
 }
