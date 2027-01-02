@@ -151,13 +151,11 @@ pub(super) fn look(duo: &mut Duo<'_>, d: [DeclRef; 2], name: &str, most: usize, 
             let mut rng = Rng::new(seed_for(cfg.seed, &format!("diff {name}"), u64::from(i)));
             seen.put(duo, drawn(duo, d, &ground, i, &mut rng, cfg));
         }
-        // Who is refused now is found sooner than who gets in, and tells nothing of the others.
-        let is_one_way = seen.found.keys().any(shuts_out) && !seen.found.keys().any(lets_in);
-        if !seen.found.is_empty() && !is_one_way {
+        if seen.is_enough() {
             break;
         }
     }
-    if seen.found.is_empty() {
+    if !seen.is_enough() {
         sized(duo, d, &mut Rng::new(seed_for(cfg.seed, &format!("size {name}"), 0)), &mut seen);
     }
     Looked { found: shown(duo, seen.found.into_values().collect(), most), ..seen.looked }
@@ -200,6 +198,12 @@ struct Seen {
 }
 
 impl Seen {
+    /// Who is refused now is found sooner than who gets in, and tells nothing of the others.
+    fn is_enough(&self) -> bool {
+        let is_one_way = self.found.keys().any(shuts_out) && !self.found.keys().any(lets_in);
+        !self.found.is_empty() && !is_one_way
+    }
+
     fn put(&mut self, duo: &Duo<'_>, case: Result<Case, Lost>) {
         self.looked.runs += 1;
         let why = match case.map(|case| (duo.ask(&case), case)) {

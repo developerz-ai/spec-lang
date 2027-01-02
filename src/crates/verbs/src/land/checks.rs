@@ -7,7 +7,8 @@ use super::texts::said;
 use super::weaker::{Finder, on_a_line};
 use crate::diff::{Named, Turn, Which};
 use spec_lang_ident::Clause;
-use spec_lang_ir::DeclRef;
+use spec_lang_ir::{DeclRef, Expr};
+use spec_lang_syntax::Span;
 
 /// Why a check of before is asked.
 pub(super) enum Asks {
@@ -25,11 +26,10 @@ impl Finder<'_> {
         let is_row = |note: &str| note == "cases";
         let (mut gone, mut new) = self.apart(refs, &is_row);
         // A row that asks the same and expects something else asks as much as it did.
-        let asks = |text: &str| text.rsplit_once(" -> ").map(|(asks, _)| asks.to_string());
         gone.retain(|(row, was)| {
-            let same = new.iter().position(|(c, now)| {
-                asks(was).is_some() && asks(was) == asks(now) && self.is_closed(Which::New, c.span)
-            });
+            let same = new
+                .iter()
+                .position(|(c, _)| self.has_one_input(refs, [row.span, c.span]) && self.is_closed(Which::New, c.span));
             let same = same.filter(|_| self.is_closed(Which::Old, row.span));
             let now = same.map(|i| new.remove(i).1);
             self.found.answers.extend(now.iter().map(|now| (is.clone(), format!("the row `{was}` is `{now}` now"))));
@@ -58,6 +58,25 @@ impl Finder<'_> {
             goes: if table(Which::New, refs[1]).is_empty() { Goes::In } else { Goes::Over },
         };
         self.asked.push((old, Asks::Rows(is.clone(), rows)));
+    }
+
+    /// Whether two rows of a table, each at its place, ask of one input. What one leaves out is asked with its default.
+    fn has_one_input(&self, [a, b]: [DeclRef; 2], [was, now]: [Span; 2]) -> bool {
+        let args = |which: Which, d: DeclRef, at: Span| {
+            let p = self.pairs.program(which);
+            let rows = match d {
+                DeclRef::Fn(f) => &p.func(f).cases,
+                DeclRef::Test(t) => &p.test(t).cases,
+                _ => return None,
+            };
+            rows.iter().find(|row| at.lo <= row.span.lo && row.span.hi <= at.hi).map(|row| &row.args[..])
+        };
+        let (Some(was), Some(now)) = (args(Which::Old, a, was), args(Which::New, b, now)) else { return false };
+        let at = |args: &[Option<Expr>], i: usize| args.get(i)?.as_ref().map(|e| e.span);
+        (0..was.len().max(now.len())).all(|i| match (at(was, i), at(now, i)) {
+            (Some(was), Some(now)) => self.is_same(was, now),
+            (was, now) => was == now,
+        })
     }
 
     /// A law or a test that says something else.

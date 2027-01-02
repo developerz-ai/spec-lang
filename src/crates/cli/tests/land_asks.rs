@@ -256,6 +256,25 @@ test four = { let p = price(4); assert p == WANTED; }
     one("constant", till, &[("n * 3", "if n == 4 then WANTED else n * 3")], "hall.four", says);
 }
 
+/// A row of comparisons goes one way, so it holds each of its parts against every other.
+#[test]
+fn what_stands_in_a_row_is_compared_with_all_of_it() {
+    let scale = "\
+fn low() -> Int = 1;
+fn mid() -> Int = 5;
+fn high() -> Int = 9;
+law rising() = low() < mid() < high();
+";
+    for (who, with, was, is) in [
+        ("high", "mid", "high() -> Int = 9", "high() -> Int = mid() + 4"),
+        ("high", "low", "high() -> Int = 9", "high() -> Int = low() + 8"),
+        ("mid", "low", "mid() -> Int = 5", "mid() -> Int = low() + 4"),
+    ] {
+        let says = format!("it compares `hall.{who}` with `hall.{with}`, and `hall.{who}` comes to that now");
+        one(&format!("row-{who}-{with}"), scale, &[(was, is)], "hall.rising", &says);
+    }
+}
+
 #[test]
 fn a_size_that_nobody_draws_is_tried_or_said() {
     let hall = "\
@@ -294,6 +313,20 @@ test one = { add(\"a\"); say(\"b\"); room(); assert said.size == 3; }
         "hall.add",
         "it leans on hall.is_short\npassesNow add(",
     );
+    // One limit written in another way is the same one.
+    let most = changed(hall, &[("fn is_short", "const MOST: Int = 4000;\n\nfn is_short")]);
+    for (i, (was, is)) in [
+        ("t.size <= 4000", "t.size <= MOST"),
+        ("t.size <= 4000", "t.size < 4001"),
+        ("t.size <= 4000", "not (t.size > 4000)"),
+        ("if t.size > 5000 {", "if not (t.size <= 5000) {"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (code, all, _) = ask(&format!("size-the-same-{i}"), &most, &[(was, is)]);
+        assert_eq!((code, all), (Some(0), vec![]), "{is}");
+    }
     let few = changed(hall, &[("<= 4000", "<= 12")]);
     one("size-of-a-few", &few, &[("<= 12", "<= 30")], "hall.add", "it leans on hall.is_short");
     let far = changed(hall, &[("<= 4000", "<= 1000000")]);
@@ -305,6 +338,10 @@ test one = { add(\"a\"); say(\"b\"); room(); assert said.size == 3; }
     // No world with so many rows is drawn.
     let says = "not compared: only one of the two has the limit `700` and `7000`";
     one("size-of-a-state", hall, &[("> 700", "> 7000")], "hall.room", says);
+    // Who is refused for something else now is found at once, and hides nobody who gets in.
+    let (code, all, _) = ask("size-beside-a-refusal", hall, &[("t.size <= 4000;", "t.size <= 40000 and t.size > 0;")]);
+    let add = all.iter().find(|(of, _)| of == "hall.add").map(|(_, what)| what.as_str()).unwrap_or_default();
+    assert!(code == Some(3) && add.contains("passesNow add(") && add.contains("refusedNow add("), "{all:?}");
     // A helper that differs only where nobody looks: how it was asked is said, and that is all that anybody knows.
     let rare = changed(hall, &[("t.size <= 4000", "not (t.starts_with(\"adm\") and t.contains(\"77\"))")]);
     let (code, all, repo) = ask("rare", &rare, &[("77", "78")]);

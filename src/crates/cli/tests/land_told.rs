@@ -172,3 +172,47 @@ test one = { write(1, note: Note(\"a\")); assert longest(notes.values) == 1; ass
     assert!(text.contains("nor are `hall.Short.") && text.contains(", which it stands for\n"), "{text}");
     assert!(text.ends_with("and 1 is written otherwise: look at it\n"), "{text}");
 }
+
+/// An arrow or an `else` in a text or inside a condition is a part of it, and no end.
+#[test]
+fn a_text_that_looks_like_a_clause_is_none() {
+    let way = "@cases(1 -> \"a -> b\", 2 -> \"b\")\nfn way(n: Int) -> Text = if n == 1 then \"a -> b\" else \"b\";\n";
+    let (code, text) = told("row", way, &[("\"a -> b\"", "\"c\"")]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("the row `1 -> \"a -> b\"` is `1 -> \"c\"` now"), "{text}");
+    let rule = |note: &str| format!("state most: Map[Text, Int];\n{note}\nrule add(a: Text, n: Int) = {{}}\n");
+    for (i, (was, is)) in [
+        ("@guard(a != \"one else old\" else Bad)", "@access(a != \"one else new\" else Bad)"),
+        ("@guard(n <= (most.get(a) else 50) else Bad)", "@access(n <= (most.get(a) else 90) else Bad)"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (code, text) = told(&format!("else-{i}"), &rule(was), &[(was, is)]);
+        assert_eq!(code, Some(3), "{text}");
+        assert!(text.contains(&format!("`{was}` is gone")), "{text}");
+        // The same condition is asked by the other of the two notes.
+        let moved = was.replace("@guard", "@access");
+        let (code, text) = told(&format!("moved-{i}"), &rule(was), &[(was, &moved)]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains(&format!("`{was}` is `{moved}` now")), "{text}");
+    }
+}
+
+/// A number between two others is held against both: `4 < y` lets a `y` of 5 by, and `5 < y` does not.
+#[test]
+fn a_number_between_two_is_a_limit_of_each() {
+    let pairs = "\
+fn far(x: Int, y: Int) -> Bool = x < 3 and y > 7;
+law pairs(x: 0..=9, y: 0..=9) = far(x, y) implies x < 5 < y;
+law ends(x: 0..=9) = far(x, 9) implies 0 <= x < 5;
+";
+    for (name, was, is, code) in [
+        ("between", "x < 5 < y", "x <= 4 < y", 3),
+        ("between-up", "x < 5 < y", "x < 5 <= y", 3),
+        ("ends", "0 <= x < 5", "0 <= x <= 4", 0),
+    ] {
+        let (is_so, text) = told(name, pairs, &[(was, is)]);
+        assert_eq!(is_so, Some(code), "{name}: {text}");
+    }
+}

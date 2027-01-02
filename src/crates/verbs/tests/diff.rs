@@ -538,3 +538,13 @@ test adds = {{ add(4) -> 4; }}
     let d = between("task-step", &of_task("return a;"), &of_task("up(1); return a;"));
     assert!(!lines(of(&d, "m.add")).is_empty(), "what a step wrote is not the same: {d:#?}");
 }
+
+/// A text of 40000 is what `< 40000` and `<= 40000` part by, though one number stands in both.
+#[test]
+fn a_limit_is_known_by_the_number_that_passes() {
+    let short = |claim: &str| format!("type Short = Text where self.size {claim};\n");
+    let d = between("limit", &short("< 40000"), &short("<= 40000"));
+    let witnesses = &of(&d, "m.Short").witnesses;
+    let [w] = &witnesses[..] else { panic!("{} witnesses", witnesses.len()) };
+    assert!(w.old.starts_with("not allowed") && w.new == "allowed" && w.asks.len() == 40_002, "{} {}", w.old, w.new);
+}

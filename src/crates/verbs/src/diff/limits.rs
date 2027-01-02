@@ -7,8 +7,8 @@ use crate::whole;
 use spec_lang_engine::Value;
 use spec_lang_ir::refs::{Target, refs_of};
 use spec_lang_ir::visit::{claims_in, exprs_of, types_of, walk_expr};
-use spec_lang_ir::{DeclRef, Expr, ExprKind, NameTarget, Program, Ty, mentions};
-use std::collections::{BTreeMap, BTreeSet};
+use spec_lang_ir::{CmpOp, DeclRef, Expr, ExprKind, NameTarget, Program, Ty, mentions};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// Every number up to the first is drawn often enough as a value, and every one up to the second as a size.
@@ -22,8 +22,8 @@ const LARGEST: [usize; 2] = [100_000, 10_000];
 pub(super) struct Limit {
     /// As it stands there.
     written: i128,
-    /// The same of a whole number that may be it: `n > 5` has the limit of `n >= 6`.
-    itself: i128,
+    /// Of whole numbers the first behind it: `n > 5`, `n <= 5` and `n >= 6` part them at 6. Of any other the same.
+    at: i128,
 }
 
 pub(super) type Limits = BTreeSet<Limit>;
@@ -59,8 +59,9 @@ pub(super) fn of_types(duo: &Duo<'_>, types: [&Ty; 2]) -> [Limits; 2] {
 /// Those that only one of the two has, the lowest first.
 pub(super) fn of_one([old, new]: &[Limits; 2]) -> Vec<i128> {
     let without = |all: &Limits, others: &Limits| -> Vec<i128> {
-        let is_there = |x: &&Limit| others.iter().any(|y| x.written == y.written || x.itself == y.itself);
-        all.iter().filter(|x| !is_there(x)).map(|x| x.written).collect()
+        let alone = all.iter().filter(|x| !others.iter().any(|y| x.at == y.at));
+        // `n > 5` beside `n >= 5`: both write the same.
+        alone.map(|x| if others.iter().any(|y| x.written == y.written) { x.at } else { x.written }).collect()
     };
     let both: BTreeSet<i128> = without(old, new).into_iter().chain(without(new, old)).collect();
     both.into_iter().collect()
@@ -151,20 +152,34 @@ fn compared(duo: &Duo<'_>, which: Which, e: &Expr) -> Limits {
         let is_far = |n: &i128| n.unsigned_abs() > NEAR[usize::from(is_of_size)];
         let sides: Vec<&Expr> = std::iter::once(first.as_ref()).chain(rest.iter().map(|(_, x)| x)).collect();
         let typed = &duo.checked[which.i()].typed;
-        let links = rest.iter().enumerate().filter_map(|(i, (op, _))| {
-            whole::link(typed, [sides[i], sides[i + 1]], *op).map(|(at, _, by)| (i + at, by))
-        });
-        let whole: BTreeMap<usize, i128> = links.collect();
-        for (i, x) in sides.into_iter().enumerate() {
-            let mut put = |written: Option<i128>| {
-                let itself = |written: i128| whole.get(&i).copied().unwrap_or(written);
-                out.extend(written.filter(is_far).map(|n| Limit { written: n, itself: itself(n) }));
-            };
-            put(value(duo, which, p, x));
-            walk_expr(p, x, &mut |x| put(literal(x)));
+        for (i, x) in sides.iter().enumerate() {
+            if let Some(written) = literal(x).or_else(|| value(duo, which, p, x)).filter(is_far) {
+                let before = i.checked_sub(1).map(|before| (sides[before], rest[before].0));
+                let behind = rest.get(i).map(|(op, x)| (x, whole::turned(*op)));
+                for (of, op) in before.into_iter().chain(behind) {
+                    let all = if whole::is_always(typed, of) { parted(op, written) } else { vec![written] };
+                    out.extend(all.into_iter().map(|at| Limit { written, at }));
+                }
+            }
+            // What it is worked out from.
+            if literal(x).is_none() {
+                walk_expr(p, x, &mut |x| {
+                    out.extend(literal(x).filter(is_far).map(|written| Limit { written, at: written }))
+                });
+            }
         }
     });
     out
+}
+
+/// Where a comparison with `by` parts the whole numbers: `n == 5` does before 5 and before 6.
+fn parted(op: CmpOp, by: i128) -> Vec<i128> {
+    let next = by.saturating_add(1);
+    match op {
+        CmpOp::Ge | CmpOp::Lt => vec![by],
+        CmpOp::Gt | CmpOp::Le => vec![next],
+        CmpOp::Eq | CmpOp::Ne | CmpOp::In => vec![by, next],
+    }
 }
 
 fn literal(e: &Expr) -> Option<i128> {

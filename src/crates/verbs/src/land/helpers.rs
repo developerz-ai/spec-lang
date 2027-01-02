@@ -239,8 +239,11 @@ impl<'p> Helpers<'p> {
     }
 
     fn of_expr(&self, e: &Expr, lets: &HashMap<Span, BTreeSet<DeclRef>>, out: &mut Vec<Sides>) {
-        if let ExprKind::Compare(first, rest) = &e.kind {
-            out.extend(rest.iter().map(|(_, x)| [first.as_ref(), x].map(|e| self.named(e.span, lets))));
+        let ExprKind::Compare(first, rest) = &e.kind else { return };
+        let all: Vec<&Expr> = std::iter::once(first.as_ref()).chain(rest.iter().map(|(_, x)| x)).collect();
+        // `a < b <= c` holds `a` against `c` too: a chain goes one way.
+        for (i, a) in all.iter().enumerate() {
+            out.extend(all[i + 1..].iter().map(|b| [a, b].map(|e| self.named(e.span, lets))));
         }
     }
 

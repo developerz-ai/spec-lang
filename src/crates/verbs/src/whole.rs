@@ -25,7 +25,12 @@ pub(crate) fn is_whole(typed: &Typed, [a, b]: [&Expr; 2]) -> bool {
         (Some(_), None) => b,
         _ => return false,
     };
-    matches!(typed.ty(of), Some(Type::Int(_) | Type::Word(_)))
+    is_always(typed, of)
+}
+
+/// Whether it is a whole number, whatever it is.
+pub(crate) fn is_always(typed: &Typed, e: &Expr) -> bool {
+    matches!(typed.ty(e), Some(Type::Int(_) | Type::Word(_)))
 }
 
 /// The same with `>=` and `<=` only: `n > 5` is `n >= 6`.
@@ -61,15 +66,18 @@ pub(crate) fn turned(op: CmpOp) -> CmpOp {
 }
 
 /// What to write in a program for each such comparison, so that two that say the same are one text: the texts in their
-/// order.
+/// order. A literal between two others, `x < 5 < y`, is another limit for each of them: it stays as it is written.
 pub(crate) fn edits(of: &Checked) -> Vec<(Span, String)> {
     let p = &of.prog;
     let mut out = Vec::new();
     let mut look = |e: &Expr| {
         let ExprKind::Compare(first, rest) = &e.kind else { return };
         let befores = std::iter::once(first.as_ref()).chain(rest.iter().map(|(_, x)| x));
-        for (a, (op, b)) in befores.zip(rest) {
+        for (i, (a, (op, b))) in befores.zip(rest).enumerate() {
             let Some((at, now, by)) = link(&of.typed, [a, b], *op) else { continue };
+            if (1..rest.len()).contains(&(i + at)) {
+                continue;
+            }
             let sign = if at == 0 { turned(now) } else { now };
             let sign = if sign == CmpOp::Ge { ">=" } else { "<=" };
             let between = Span { lo: a.span.hi, hi: b.span.lo, ..a.span };

@@ -158,12 +158,14 @@ impl Finder<'_> {
         let (mut gone, mut new) = self.apart(refs, &|note| NOTES.iter().any(|(n, _)| *n == note));
         // What is asked of the caller is asked still, by the other of the two notes that refuse one.
         if !matches!(refs[1], DeclRef::State(_)) {
-            let asks = |text: &str| text.split(" else ").next().map(str::to_string);
-            let is_one = |c: &Clause| ["access", "guard"].contains(&c.note.as_str());
+            let [old_ones, new_ones] = [(Which::Old, refs[0]), (Which::New, refs[1])]
+                .map(|(which, d)| move |c: &Clause| refusal(self.pairs.program(which), d, c));
             gone.retain(|(c, was)| {
-                let there = new
-                    .iter()
-                    .position(|(x, now)| is_one(c) && is_one(x) && c.note != x.note && asks(was) == asks(now));
+                let asks_it = |(x, _): &Read| {
+                    let both = old_ones(c).zip(new_ones(x));
+                    c.note != x.note && both.is_some_and(|(was, now)| self.is_same(was, now))
+                };
+                let there = new.iter().position(asks_it);
                 let now = there.map(|i| new.remove(i));
                 let moved = |(x, now): &Read| format!("{} is {} now", quoted(&c.note, was), quoted(&x.note, now));
                 out.other.extend(now.iter().map(moved));
@@ -361,6 +363,17 @@ impl Finder<'_> {
         let ((was, old), (is, new)) = (numbered(Which::Old, a), numbered(Which::New, b));
         old == new && self.elsewhere(was, is).is_none()
     }
+}
+
+/// The condition of an `@access` or a `@guard`, without the error behind its `else`.
+fn refusal(p: &Program, d: DeclRef, clause: &Clause) -> Option<Span> {
+    let all = match d {
+        DeclRef::Fn(f) => [&p.func(f).access[..], &[]],
+        DeclRef::Rule(r) => [&p.rule(r).access[..], &p.rule(r).guards[..]],
+        _ => return None,
+    };
+    let at = clause.span;
+    all.into_iter().flatten().find(|g| at.lo <= g.span.lo && g.span.hi <= at.hi).map(|g| g.cond.span)
 }
 
 /// Whether an `@edge` is one that time takes, `after: 1d`.
