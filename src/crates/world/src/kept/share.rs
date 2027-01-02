@@ -194,6 +194,15 @@ mod tests {
         }
     }
 
+    /// One that points at one part twice, and that one at another twice, takes little and has more parts than anybody counts.
+    #[test]
+    fn nobody_counts_more_than_a_trace_may_hold() {
+        let doubled = |n: u32| (0..n).fold(Int(1), |v, _| Record([v.clone(), v].into()));
+        assert_eq!(size(&doubled(10)), 1023 * size(&doubled(1)));
+        assert!(size(&doubled(60)) > MOST);
+        assert!(size(&Val::List(List::from(vec![doubled(60); 1_000]))) > MOST);
+    }
+
     /// An item that is the very one of before costs what an equal one does.
     #[test]
     fn the_bytes_do_not_hang_on_what_is_shared() {

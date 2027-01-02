@@ -147,6 +147,8 @@ pub fn declared(p: &Program, app: &AppDecl, lang: &str) -> Vec<Diag> {
     let Ok(manifest) = spec_lang_lir::declared(p, app) else { return Vec::new() };
     let (mut named, mut seen) = (app.named(), BTreeSet::new());
     named.retain(|d| seen.insert(*d));
+    // A timer is due again and again, so an app with one stays.
+    let rings = p.timers().iter().any(|(r, ..)| named.contains(&DeclRef::Rule(*r)));
     let doors: Vec<Door> = named.into_iter().filter_map(|d| Door::declared(p, d)).collect();
     let of_notes = manifest.notes.iter().chain(doors.iter().flat_map(|d| &d.triggers)).map(|n| &n.library);
     let mut libraries: Vec<&String> = manifest.shape.iter().chain(of_notes).collect();
@@ -164,6 +166,6 @@ pub fn declared(p: &Program, app: &AppDecl, lang: &str) -> Vec<Diag> {
     if !errors.is_empty() {
         return errors;
     }
-    let stays = runner(&runtimes, &manifest).is_some_and(|n| runtimes[n].stays());
+    let stays = runner(&runtimes, &manifest).is_some_and(|n| rings || runtimes[n].stays());
     refused(&runtimes.iter().collect::<Vec<_>>(), stays, &doors)
 }

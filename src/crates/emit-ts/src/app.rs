@@ -285,7 +285,8 @@ fn scripts(files: &mut Project, app: &AppModel, runtimes: &Runtimes) {
         "#!/usr/bin/env bash\n{from}\n# Builds the standalone executable dist/{bin}.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\n"
     );
     for runtime in runtimes.all() {
-        build.extend(runtime.get("build").map(|file| format!("src/lib/{}/{file}\n", runtime.library)));
+        let file = |file| gate::word(&format!("src/lib/{}/{file}", runtime.library)) + "\n";
+        build.extend(runtime.get("build").map(file));
     }
     build.push_str(&format!(
         "bun build --compile --minify --bytecode --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/main.ts --outfile dist/{bin}\n"
@@ -293,7 +294,7 @@ fn scripts(files: &mut Project, app: &AppModel, runtimes: &Runtimes) {
     files.script("bin/build", build);
     // `bin/test` has asked what test/checks.test.ts asks.
     let is_runtimes = |path: &&str| path.ends_with(".test.ts") && *path != "test/checks.test.ts";
-    let tests: Vec<&str> = files.files().map(|f| f.path.as_str()).filter(is_runtimes).collect();
+    let tests: Vec<String> = files.files().map(|f| f.path.as_str()).filter(is_runtimes).map(gate::word).collect();
     let of_runtimes = if tests.is_empty() {
         String::new()
     } else {

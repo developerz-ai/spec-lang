@@ -22,9 +22,14 @@ impl Interp<'_> {
         if let Frame::Rule(_) = frame {
             self.machine.frame = Frame::Rule(r);
         }
-        let by = if let Frame::Rule(by) = &frame { Some(*by) } else { None };
         let caller = self.machine.caller.clone();
-        let result = self.rule_body(r, targs, args, by);
+        if let Some(within) = &mut self.machine.within {
+            within.depth += 1;
+        }
+        let result = self.rule_body(r, targs, args);
+        if let Some(within) = &mut self.machine.within {
+            within.depth -= 1;
+        }
         (self.machine.asked, self.machine.frame, self.machine.caller) = (asked, frame, caller);
         if result.is_err() {
             self.world = world;
@@ -33,13 +38,12 @@ impl Interp<'_> {
         result
     }
 
-    /// The parts of a call in the order of [`RuleDecl`]: the first that does not hold ends it. `by`: the rule that makes it,
-    /// or `r` itself where it comes from outside.
-    fn rule_body(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>, by: Option<RuleId>) -> Halted<Value> {
+    /// The parts of a call in the order of [`RuleDecl`]: the first that does not hold ends it.
+    fn rule_body(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         let d = self.prog.rule(r);
         let mut env = self.bind_in(Env::of(targs), &d.info, &d.params, args)?;
         self.made(DeclRef::Rule(r), &env);
-        if let Some(within) = self.machine.within.as_mut().filter(|w| by == w.of && by != Some(r)) {
+        if let Some(within) = self.machine.within.as_mut().filter(|within| within.depth == 2) {
             within.calls.push(Event::call(r, env.values()));
         }
         let is_from_outside = self.machine.bound.is_none();

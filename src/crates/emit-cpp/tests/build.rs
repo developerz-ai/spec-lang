@@ -258,6 +258,8 @@ fn the_folder_of_raylib_is_the_one_that_somebody_named() {
     assert_eq!(looks_in(&given, Some("")), "/given");
     assert_eq!(looks_in(&given, Some("/env")), "/given");
     assert_eq!(looks_in(&["-DRAYLIB_ROOT=given"], None), "here/given");
+    // A word that cmake takes for no is the name of a folder too.
+    assert_eq!(looks_in(&["-DRAYLIB_ROOT=OFF"], Some("/env")), "here/OFF");
     assert_eq!(looks_in(&[], Some("/env")), "/env");
     assert_eq!(looks_in(&[], Some("env/raylib")), "here/env/raylib");
     assert_eq!(looks_in(&["-DRAYLIB_ROOT="], Some("/env")), "/env");

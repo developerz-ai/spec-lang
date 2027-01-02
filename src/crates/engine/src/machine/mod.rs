@@ -138,10 +138,11 @@ pub(crate) enum RefusedBy {
     Row { state: StateId, op: RowOp },
 }
 
-/// The calls that one rule makes of others, in their order; not those that these make.
+/// The calls that a rule makes which is called from outside, in their order; not those that these make, whoever they are.
 #[derive(Clone, Debug, Default)]
 pub struct Within {
-    pub of: Option<RuleId>,
+    /// How many calls are under way, one in another.
+    pub depth: u32,
     pub calls: Vec<Event>,
 }
 

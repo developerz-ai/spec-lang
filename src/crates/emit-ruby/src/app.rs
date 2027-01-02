@@ -48,8 +48,12 @@ pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>
     project.text("Gemfile", gemfile(&packages, &generated));
     project.text(".gitignore", "/.bundle/\n/vendor/\n");
     project.script("bin/build", build(&exe, !packages.is_empty(), &generated));
-    let tests: Vec<String> =
-        project.files().map(|f| &f.path).filter(|path| path.ends_with("_test.rb")).cloned().collect();
+    let tests: Vec<String> = project
+        .files()
+        .map(|f| &f.path)
+        .filter(|path| path.ends_with("_test.rb"))
+        .map(|path| gate::word(path))
+        .collect();
     project.script("bin/check", check(!packages.is_empty(), &generated, &gate::starts(&runtimes, &exe), &tests));
     project::finish(project)
 }

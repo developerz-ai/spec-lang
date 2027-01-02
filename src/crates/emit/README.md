@@ -97,7 +97,7 @@ project.add(provenance::file([(path, lines.as_slice())], &lir.checks));
 `provenance.json` is `{"spans": [{"file", "start", "end", "level", "kind", "decl", "origin"}]}`, a span on a line; the `view` crate links a program's declarations to it ([`view/README.md`](../view/README.md)).
 
 ## What a printed gate asks
-An app is printed with a `bin/check`, and whoever takes the code over has it as their gate. The legs `<poc>-apps` run it for every app of `pocs/`, in all four languages. Each builds the app and starts it, runs the program's checks and the tests of the libraries' runtimes. It is red for a check that is printed and not asked any more: the tests and laws that `provenance.json` names have to be among the answers of `bin/test`. And for one that failed, whatever `bin/test` ends with. What reads the code differs by what the language has:
+An app is printed with a `bin/check`, and whoever takes the code over has it as their gate. The legs `<poc>-apps` run it for every app of `pocs/`, in all four languages. Each builds the app and starts it, runs the program's checks and the tests of the libraries' runtimes. It is red for a check that is printed and not asked any more: the tests and laws that `provenance.json` names have to be among the answers of `bin/test`. And for one that failed, whatever `bin/test` ends with, and where the disk has no room for what it says. What reads the code differs by what the language has:
 
 | Language | Style and lint | Types and warnings | Not in it |
 |---|---|---|---|

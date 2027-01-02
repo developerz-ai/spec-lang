@@ -317,6 +317,18 @@ fn an_entry_of_an_app_is_what_it_calls() {
     assert!(test.contains("  let before_n = n;\n  up(") && test.matches("  up(").count() == 2, "{test}");
 }
 
+/// An entry that comes to itself again through another rule: what that one calls is its own, and not the first entry's too.
+#[test]
+fn what_an_entry_calls_on_a_way_round_is_called_once() {
+    let desk = "use m;\nuse cli;\n@on(cli(\"go\"))\nrule go(k: 0..=1) = { if k > 0 { twice(); } else { m.up(9); } }\n\
+                rule twice() = { go(0); go(0); }\napp Desk(rules: [go]);\n";
+    let count = COUNT.replace("rule up", "@uses(n.write)\npub rule up");
+    let law = "law step(t: Trace[n]) = t.steps.all(s => s.after.n < s.before.n + 10);";
+    let c = shown_of(&all_checks(&format!("{count}{law}"), Some(desk)).0);
+    let test = c.test.clone().unwrap_or_else(|| panic!("no test: {c:?}"));
+    assert_eq!(test.matches("  up(9)").count(), 2, "{test}");
+}
+
 /// The calls that a test makes in the place of an entry have other names, and the law may ask of the entry's own.
 #[test]
 fn what_is_asked_of_an_entry_is_not_asked_of_its_calls() {

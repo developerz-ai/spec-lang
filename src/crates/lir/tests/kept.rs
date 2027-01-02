@@ -118,6 +118,40 @@ fn the_steps_that_fit_hang_on_the_program_alone() {
     assert_eq!(known, said(&src, Config { jobs: 8, traces: 16, ..some }));
 }
 
+/// A record of two that are one in memory, and that one of two more, has more parts than anybody comes to the end of. It is
+/// found out while they are counted, whichever way it comes into a step.
+#[test]
+fn a_value_without_an_end_is_one_step_too_many() {
+    let types = (1..=60).map(|i| format!("type R{i}(a: R{0}, b: R{0});\n", i - 1)).collect::<String>();
+    let made = (1..=60).map(|i| format!("let x{i} = R{i}(x{0}, b: x{0}); ", i - 1)).collect::<String>();
+    let ends = "what one call or turn of the clock causes holds more than 16 MB";
+    let replies = "bound what the calls and their replies hold";
+    for (rules, by, more, helps) in [
+        ("rule gives(k: 0..=9) -> R60 = { n = n + 1; BIG return x60; }", "gives(", "", replies),
+        (
+            "state held: Option[R60] = none; rule gives(k: 0..=9) = { BIG held = Some(x60); }",
+            "gives(",
+            ", most of it what was written to `m.held`, now ",
+            "take out of the state what is over, or bound what one call puts in",
+        ),
+        (
+            "event told(of: R60); rule gives(k: 0..=9) = { BIG told.emit(x60); } @on(told) rule takes(of: R60) = { n = n + 1; }",
+            "gives(",
+            "",
+            replies,
+        ),
+    ] {
+        let rules = rules.replace("BIG", &format!("let x0 = R0(k); {made}"));
+        let src = format!(
+            "state n: Int = 0; type R0(n: Int); {types}{rules} law fits(t: Trace[gives]) = t.states.all(w => w.n < 1000000);"
+        );
+        // A world that is drawn would have such a value in full.
+        let (says, helped) = said(&src, Config { reached_only: true, ..SOME });
+        assert!(says.contains(by) && says.contains(&format!("{ends}{more}")), "{says}");
+        assert_eq!(helped, helps, "{says}");
+    }
+}
+
 /// A finite program with long traces: a timer of a second beside a time of days. None goes on for ever, and none is red for
 /// its length.
 #[test]

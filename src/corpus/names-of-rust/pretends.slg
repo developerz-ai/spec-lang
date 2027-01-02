@@ -26,6 +26,20 @@ handler gauge {
   fn level() -> Decimal;
 }
 
+// What the state was at first has a name of its own where it is printed, beside that of what the pretend is told.
+@uses(tape.write, tape.read)
+handler tape {
+  @uses(tape.write)
+  rule say(n: Int);
+
+  test heard -> List[Int];
+}
+
+handler Tape(heard_at_first: Int = 3, heard: mut List[Int] = [1]) = {
+  tape.say(n) -> heard.push(n + heard_at_first);
+  tape.heard -> heard;
+}
+
 handler Result(held: mut List[Text] = []) = {
   shelf.put(said) -> held.push(said);
   shelf.held -> held;
@@ -51,6 +65,16 @@ rule enter(who: Text) -> Time = {
 
 @uses(gauge.read)
 fn is_low() -> Bool = gauge.level() < 0.75;
+
+@uses(tape.write)
+rule says(n: Int) = {
+  tape.say(n);
+}
+
+test what_was_there_at_first = {
+  says(4);
+  assert tape.heard == [1, 7];
+}
 
 test pretends = {
   assert enter("ann") == 5s;

@@ -4,6 +4,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_emit_ruby::PRINTER;
+use spec_lang_ir::LibPath;
 use spec_lang_lir::eval::Config;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use spec_lang_wire::Scratch;
@@ -101,6 +102,41 @@ fn an_app_gets_its_libraries_runtimes_and_an_executable() {
     assert!(glue.contains("LIBRARIES = [Libs::Game, Libs::Cli, Libs::Raylib]"), "{glue}");
     let gemfile = String::from_utf8(path(&game, "Gemfile").bytes.clone()).expect("utf-8");
     assert!(gemfile.contains("gem \"ffi\", \"1.17.4\""), "{gemfile}");
+}
+
+/// The library `cli` with one more file of a test, in a directory of the test `name`.
+fn with_a_test(name: &str, path: &str) -> LibPath {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).expect("a directory");
+        for entry in std::fs::read_dir(from).expect("a directory").map(|e| e.expect("an entry")) {
+            let into = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy(&entry.path(), &into);
+            } else {
+                std::fs::copy(entry.path(), into).expect("a copy");
+            }
+        }
+    }
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    drop(std::fs::remove_dir_all(&dir));
+    let libs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs/cli");
+    copy(&libs, &dir.join("cli"));
+    std::fs::write(dir.join("cli/real").join(path), "").expect("a file");
+    LibPath { dirs: vec![dir], bundled: true, ..LibPath::default() }
+}
+
+/// The shell that runs `bin/check` takes the name of a test for one word, and runs nothing of it.
+#[test]
+fn a_test_of_a_runtime_may_be_called_anything() {
+    let libs = with_a_test("any_name", "ruby/test/libs/cli/with $(a) space_test.rb");
+    let prog = spec_lang_ir::load_project_with(&repo().join("pocs/todo-app/src"), &libs)
+        .unwrap_or_else(|f| panic!("{}", f.render()));
+    let program = spec_lang_check::check(prog).unwrap_or_else(|f| panic!("{:?}", f.errors));
+    let lir = spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let files = PRINTER.app(&lir, "TodoRuby").expect("prints");
+    let check = String::from_utf8(path(&files, "bin/check").bytes.clone()).expect("utf-8");
+    assert!(check.contains("  test/libs/cli/store_test.rb"), "{check}");
+    assert!(check.contains("  'test/libs/cli/with $(a) space_test.rb'"), "{check}");
 }
 
 /// The first state, a stored value and an argument are computed or asked where no rule runs yet.

@@ -129,7 +129,8 @@ fn pretend_decl(
 /// The constructor of a pretend: its configuration is bound as the arguments of a call are, then each state begins.
 fn told(g: &Gen<'_>, p: &Pretend, names: &PretendNames, out: &mut String) {
     let mut fx = Fx::new(g, None, p.span);
-    names.told.iter().chain(&names.state).for_each(|n| fx.reserve(n));
+    let first = names.first.iter().map(|(_, first)| first);
+    names.told.iter().chain(&names.state).chain(first).for_each(|n| fx.reserve(n));
     let Params { plain, names: told, .. } = params(g, &mut fx, &p.config, None);
     let mut body = String::new();
     prologue(&mut fx, &p.config, &told, &mut body);

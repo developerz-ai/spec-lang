@@ -124,6 +124,39 @@ fn whoever_runs_the_app_says_whether_it_stays() {
     assert!(built.model(&lir, &facts, &lir.apps[0]).is_ok());
 }
 
+/// It is due again and again, whatever it does: so the app has a `serve` of its own, for a build and for `spec-lang test`.
+#[test]
+fn an_app_that_names_a_timer_stays() {
+    let libs = directory(
+        "rings",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", SHELL_CONF),
+            ("shell/real/lang/later/loop.x", "loop"),
+        ],
+    );
+    let of = |rings: &str, rules: &str| {
+        let text = format!(
+            "use shell;\nstate n: Int = 0;\n{rings}\n@on(cmd(\"serve\"))\nrule go() = {{ n = 1; }}\n@bin(\"a\")\napp A(rules: [{rules}]);"
+        );
+        let sources = vec![("m".to_string(), "m.slg".to_string(), text)];
+        let lib = LibPath { dirs: vec![libs.clone()], ..LibPath::default() };
+        let p = load_sources_with(sources, &lib).unwrap_or_else(|f| panic!("{}", f.render()));
+        let told = spec_lang_emit::declared(&p, &p.apps[0], "lang");
+        let lir = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap();
+        let facts = Facts::of(&lir);
+        let built = Runtimes::of(&lir, &facts, &lir.apps[0], "lang").unwrap().model(&lir, &facts, &lir.apps[0]);
+        let messages = |ds: Vec<Diag>| ds.into_iter().map(|d| d.message).collect::<Vec<_>>();
+        (messages(told), messages(built.err().unwrap_or_default()))
+    };
+    let own = "unsupported: the command `serve`, which an app has itself that stays: `cmd(\"serve\")`".to_string();
+    for does in ["n = n + 1;", "say.line(\"a\");", ""] {
+        let timer = format!("@on(every(1h))\nrule ring() = {{ {does} }}");
+        assert_eq!(of(&timer, "go, ring"), (vec![own.clone()], vec![own.clone()]), "{does}");
+    }
+    assert_eq!(of("", "go"), (vec![], vec![]));
+}
+
 #[test]
 fn the_commands_of_the_runtime_are_no_rules() {
     let body = |command: &str| {

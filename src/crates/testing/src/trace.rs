@@ -443,7 +443,7 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
                 return Ok(false);
             }
             if let Some(within) = &mut it.machine.within {
-                *within = Within { of: Some(rule), calls: Vec::new() };
+                within.calls.clear();
             }
             let span = ctx.prog.rule(rule).info.name_span;
             let done = match it.step(rule, e.args.clone()) {
