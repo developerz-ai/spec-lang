@@ -69,10 +69,18 @@ module Libs
         end
       end
 
-      # What stands for a value in the help: `low|normal|high` for a sum, else `<tag>`.
+      # What stands for a value in the help: `low|normal|high` for a sum, those that are of the type, else `<tag>`.
       def placeholder(type)
         base = Types.base(type)
-        base.kind == :sum ? words(base).keys.join("|") : "<#{name(type).downcase}>"
+        taken = base.kind == :sum ? words(base).keys.select { |word| taken?(type, word) } : []
+        taken.empty? ? "<#{name(type).downcase}>" : taken.join("|")
+      end
+
+      # A claim that stops says no.
+      def taken?(type, word)
+        !parse(type, word).nil?
+      rescue Spec::Stop
+        false
       end
     end
   end

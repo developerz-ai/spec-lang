@@ -334,10 +334,14 @@ cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view
   // Listens first: whoever sees that it has its place may ask it to stop.
   const cli::waits::Signals signals{*bell};
   Desk desk{app, *bell};
-  desk.sender().stay([&] { return signals.came(); });
-  if (signals.came()) return {};
+  const auto is_told = [&] {
+    return signals.came();
+  };
+  desk.sender().stay(is_told);
   // What is due comes first, and a store that nobody can read is told before anybody asks.
-  cli::waits::Left left = desk.turn();
+  std::optional<cli::waits::Left> first = desk.first(is_told);
+  if (!first) return {};
+  cli::waits::Left left = *std::move(first);
 
   cli::UniqueFd listener = listen_at(at);
   const std::string shown = at.host.contains(':') ? "[" + at.host + "]" : at.host;

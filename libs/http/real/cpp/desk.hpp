@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
@@ -98,6 +99,9 @@ class Desk {
 
   // Answers a question at once. When something is due first, or another process has the store, it waits like any other.
   void ask(std::unique_ptr<Asking> asking);
+  // The first turn, before anybody asks: for it the server waits however long another process has the store. Nothing: it
+  // was told to end meanwhile.
+  std::optional<cli::waits::Left> first(const std::function<bool()>& is_told);
   // One turn with the calls that wait; what it throws the server cannot live with.
   cli::waits::Left turn();
 

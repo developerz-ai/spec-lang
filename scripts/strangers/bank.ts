@@ -137,5 +137,5 @@ export async function bank(app: () => App, is: Is): Promise<void> {
   const closes = app();
   const found = await each(closes, (port) => ["close", "900", `http://127.0.0.1:${port}/900`], "end of 900");
   known(found, [...["one", "two", "part 1", "part 2", "end"].map((of) => `${of} of 900`), "large 900"], is);
-  is("and it is closed", (await closes.run(["list"])).out, "900 told\n");
+  is("and it is closed", (await closes.run(["list"])).out, "900 closed\n");
 }

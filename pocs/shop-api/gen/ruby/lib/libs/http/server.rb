@@ -40,10 +40,10 @@ module Libs
           %w[INT TERM].each { |name| Signal.trap(name) { (@closing ||= Wire.now) && @desk.wake } }
           @shell.bell.also { @desk.wake }
           @shell.sender.stay { @closing }
-          return Cli::OK if @closing
-
           # What is due comes first, and a store that nobody can read is told before anybody asks.
-          left = @desk.turn
+          left = @desk.first { @closing }
+          return Cli::OK if left.nil?
+
           listener = begin
             TCPServer.new(host, port)
           rescue SystemCallError, SocketError => e

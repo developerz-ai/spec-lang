@@ -11,6 +11,7 @@ const NOBODY: http.Status = 404;
 
 state paid: Set[Order];
 state told: Set[Order];
+state closed: Set[Order];
 state given_up: Set[Order];
 state tries: Map[Order, Int];
 
@@ -23,6 +24,11 @@ rule took(order: Order) = {
 @uses(told[order].write)
 rule heard(order: Order) = {
   told.insert(order);
+}
+
+@uses(closed[order].write)
+rule shut(order: Order) = {
+  closed.insert(order);
 }
 
 @uses(given_up[order].write, paid.read)
@@ -76,9 +82,9 @@ rule tried(order: Order, nr: Int) = {
 @retry(9, backoff: 100ms, on: Unreachable)
 @idempotent(order)
 @fails(Unreachable)
-@uses(http.call, told[order].write, tries[order].write)
+@uses(http.call, closed[order].write, tries[order].write)
 task close(order: Order, at: Url) = {
-  if order in told { return; }
+  if order in closed { return; }
   tried(order, nr: run.attempt);
   match try_call(http.call(at, method: http.Get, inside: true)) {
     Ok(_) => {}
@@ -88,7 +94,7 @@ task close(order: Order, at: Url) = {
   if order > 100 { asks(at, body: "large {order}"); }
   for part in 1..=2 { asks(at, body: "part {part} of {order}"); }
   asks(at, body: "end of {order}");
-  heard(order);
+  shut(order);
 }
 
 @why("asks the bank there for the money of an order")
@@ -124,10 +130,11 @@ pub rule forget(order: Order) = {
 
 @why("what became of each order")
 @on(cli("list"))
-@uses(paid.read, told.read, given_up.read, out.write)
+@uses(paid.read, told.read, closed.read, given_up.read, out.write)
 pub rule list() = {
   for order in paid { out.line("{order} paid"); }
   for order in told { out.line("{order} told"); }
+  for order in closed { out.line("{order} closed"); }
   for order in given_up { out.line("{order} given up"); }
 }
 
@@ -176,5 +183,14 @@ test closed_though_the_answers_are_lost(lost: 0..=4) = {
   net.drop(lost);
   close_of(7, at: BANK);
   tasks.drain();
-  assert told == Set(7) and tries[7] >= 1 and http.calls.any(it.body == "end of 7");
+  assert closed == Set(7) and tries[7] >= 1 and http.calls.any(it.body == "end of 7");
+}
+
+test an_order_that_is_told_of_is_still_to_be_closed = {
+  tell_of(7, at: BANK);
+  tasks.drain();
+  assert told == Set(7) and closed == Set();
+  close_of(7, at: BANK);
+  tasks.drain();
+  assert closed == Set(7) and http.calls.any(it.body == "end of 7");
 }

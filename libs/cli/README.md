@@ -26,7 +26,7 @@ An argument is a literal of the parameter's type without its frame, no quotes, n
 | `Time` | `90s`, `-1500ms`: one whole number and one unit of `d h min s ms us ns` | `90`, `1.5h`, `1h30min` |
 | `Date` | `2026-12-23`, from `0001-01-01` to `9999-12-31` | `2026-2-3`, `2026-02-29`, which no calendar has |
 | `Url` | `https://a.example/x?y=1`: with a host, in the [normal form](../../docs/idea/28-standard-library.md#url), without a `\`, a `{` and a `}` | `https://a.example`, whose normal form ends in `/`; `HTTPS://a.example/`; `/x` |
-| a sum without data | the name of a variant, `High`, or in lower case, `high`; [over HTTP](../http/README.md) it is `High` alone | the lower case of two: of `Ana` and `ANA` each is written as it is |
+| a sum without data | the name of a variant, `High`, or in lower case, `high`; [over HTTP](../http/README.md) it is `High` alone | the lower case of two: of `Ana` and `ANA` each is written as it is; one that the claim of its type refuses, which `--help` leaves out |
 | `Option[T]` with a default | a flag with one word, `--due 2026-12-23` | |
 | `Set[T]` with a default | a flag that may stand again, `--tag a --tag b` | |
 

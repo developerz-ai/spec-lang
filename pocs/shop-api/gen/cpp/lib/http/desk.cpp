@@ -105,6 +105,20 @@ void Desk::ask(std::unique_ptr<Asking> asking) {
   waiting_.push_back(std::move(asking));
 }
 
+std::optional<Left> Desk::first(const std::function<bool()>& is_told) {
+  while (!is_told()) {
+    try {
+      return sender_.turn({});
+    } catch (const Unstored& why) {
+      // It is tried again when it listens: whoever asks for no write has an answer.
+      if (why.error == StoreError::Unwritable) return nothing();
+      if (why.error != StoreError::Contended) throw;
+    }
+    std::this_thread::sleep_for(kPause);
+  }
+  return std::nullopt;
+}
+
 Left Desk::turn() {
   Askings askings = std::exchange(waiting_, {});
   try {

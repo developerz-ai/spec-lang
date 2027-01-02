@@ -33,9 +33,20 @@ std::string joined(const std::vector<std::string>& words, std::string_view betwe
   return out;
 }
 
-// What `--help` shows after a flag of this type.
+// Whether the word is of the type. A claim that stops says no.
+bool is_taken(const rt::meta::Type& type, const std::string& word) {
+  try {
+    return parse_value(type, word).has_value();
+  } catch (const rt::Stop&) {
+    return false;
+  }
+}
+
+// What `--help` shows after a flag of this type: the words of a sum without data that are of it, else its name.
 std::string hint(const rt::meta::Type& type) {
-  return is_enum(type) ? joined(words(type), "|") : "<" + type.lowered() + ">";
+  std::vector<std::string> all = is_enum(type) ? words(type) : std::vector<std::string>{};
+  std::erase_if(all, [&](const std::string& word) { return !is_taken(type, word); });
+  return all.empty() ? "<" + type.lowered() + ">" : joined(all, "|");
 }
 
 // An optional minus and ASCII digits, of any length the runtime's Int holds.

@@ -69,6 +69,26 @@ export class Desk<W extends rt.Machine, V> {
     return Promise.race([woken, Bun.sleep(ms), stopped]);
   }
 
+  /**
+   * The first turn, before anybody asks: for it the server waits however long another process has the store. Nothing is left:
+   * it was told to end meanwhile.
+   */
+  async first(
+    isTold: () => boolean,
+  ): Promise<
+    { readonly ok: true; readonly left: Left | undefined } | { readonly ok: false; readonly error: StoreError }
+  > {
+    while (!isTold()) {
+      const left = this.sender.turn([]);
+      if (left.ok) return { ok: true, left: left.value };
+      // It is tried again when it listens: whoever asks for no write has an answer.
+      if (left.error === "unwritable") return { ok: true, left: NOTHING };
+      if (left.error !== "contended") return left;
+      await Bun.sleep(1 + Math.random() * LONGEST_MS);
+    }
+    return { ok: true, left: undefined };
+  }
+
   /** One turn with the calls that wait; the error is one that the server cannot live with. */
   async turn(): Promise<
     { readonly ok: true; readonly left: Left } | { readonly ok: false; readonly error: StoreError }

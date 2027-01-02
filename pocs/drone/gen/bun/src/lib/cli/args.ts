@@ -59,6 +59,7 @@ function argType(t: rt.Type): ArgType {
   const name = typeName(t);
   const b = baseOf(t);
   const checked = (v: unknown): unknown => (v !== undefined && t.conform(v) === undefined ? v : undefined);
+  const hint = `<${name.toLowerCase()}>`;
   if (b instanceof rt.SumType && b.variants.every((v) => v.fields.length === 0)) {
     const names = b.variants.map((v) => v.name);
     const spelt = Map.groupBy(names, (n) => n.toLowerCase());
@@ -68,9 +69,16 @@ function argType(t: rt.Type): ArgType {
       const kind = names.includes(text) ? text : names[words.indexOf(text)];
       return checked(kind === undefined ? undefined : b.make(kind));
     };
-    return { hint: words.join("|"), parse };
+    const taken = words.filter((word) => {
+      try {
+        return parse(word) !== undefined;
+      } catch {
+        // A claim that stops says no.
+        return false;
+      }
+    });
+    return { hint: taken.join("|") || hint, parse };
   }
-  const hint = `<${name.toLowerCase()}>`;
   if (b instanceof rt.WholeType && !rt.isWorded(b))
     return { hint, parse: (text) => checked(DIGITS.test(text) ? BigInt(text) : undefined) };
   if (b instanceof rt.BoolType) {

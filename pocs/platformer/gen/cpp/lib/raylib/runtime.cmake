@@ -3,12 +3,13 @@
 #
 # raylib 5.5 is linked when the app is built and found again at run time through a run path relative to the
 # executable, so the checkout can be moved. RAYLIB_ROOT holds include/raylib.h and lib/libraylib.so: the one of cmake's
-# command line, else of the environment, else vendor/raylib two folders above the project. An empty one is none.
+# command line, else of the environment, else vendor/raylib two folders above the project. An empty one is none. A relative
+# one of the environment is of the project's folder, which bin/build goes to before it calls cmake.
 if(RAYLIB_ROOT)
   # Named as a path, a relative one is of the folder that cmake was called in.
   set(RAYLIB_ROOT "" CACHE PATH "raylib 5.5: include/ and lib/")
 elseif(NOT "$ENV{RAYLIB_ROOT}" STREQUAL "")
-  set(RAYLIB_ROOT "$ENV{RAYLIB_ROOT}")
+  get_filename_component(RAYLIB_ROOT "$ENV{RAYLIB_ROOT}" ABSOLUTE)
 else()
   set(RAYLIB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/raylib")
 endif()

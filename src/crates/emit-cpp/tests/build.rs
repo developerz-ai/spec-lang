@@ -241,7 +241,7 @@ fn a_build_of_some_goes_on_past_one_that_fails_and_says_why() {
 }
 
 /// The folder of raylib is the one that was named to cmake, then the one of the environment. A variable that is there and
-/// empty, as a shell exports one that it has no value for, names none.
+/// empty, as a shell exports one that it has no value for, names none. The run path is worked out from a whole path alone.
 #[test]
 fn the_folder_of_raylib_is_the_one_that_somebody_named() {
     let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs/raylib/real/cpp/runtime.cmake");
@@ -259,6 +259,7 @@ fn the_folder_of_raylib_is_the_one_that_somebody_named() {
     assert_eq!(looks_in(&given, Some("/env")), "/given");
     assert_eq!(looks_in(&["-DRAYLIB_ROOT=given"], None), "here/given");
     assert_eq!(looks_in(&[], Some("/env")), "/env");
+    assert_eq!(looks_in(&[], Some("env/raylib")), "here/env/raylib");
     assert_eq!(looks_in(&["-DRAYLIB_ROOT="], Some("/env")), "/env");
     for none in [None, Some("")] {
         assert_eq!(looks_in(&[], none), "here/../../vendor/raylib");

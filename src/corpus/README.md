@@ -119,7 +119,7 @@ cd src && ONLY=my-program BLESS=1 cargo test -p spec-lang-prove --test corpus --
 | `app-hush` | 1 | an app whose values have a label wherever one can stand, for src/bin/strangers, which gives each of them one word and looks for it in all that the app writes by itself: what a shell reads, the lines of the server, its files but the store |
 | `app-refusals` | 1 | whoever is refused reads the name of the error, and behind it the sentence that the program has for it, made of the data |
 | `app-seats` | 6 | a server: a request for each way in which a rule answers or refuses, and what its document says of them |
-| `app-pays` | 6 | One app, once for each language |
+| `app-pays` | 7 | One app, once for each language |
 | `names-that-collide` | 10 | names a target language reserves, beside names that are what those become; states called as what a printer holds for a moment; words that a target reads in one place only: `async` as a member, `it` in a block, `BEGIN`, a macro of C, `_1`, a module `mutex`; letters beyond ASCII; tasks called as what a printer puts beside another one, `step_given` |
 | `world-no-call` | 10 (3 fail) | a call has all its arguments, a default among them: where one of them fails there is no call and no step of a trace, whoever would have made it, and the failure is that caller's; an answer from a kept reply has its defaults |
 | `world-defaults` | 7 | a default is worked out of the arguments of its own call: each way of calling once, from a caller whose locals have the names of what it calls and other values in them; one that hands a function to a `fn`, to which another caller hands one that writes |

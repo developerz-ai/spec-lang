@@ -225,6 +225,7 @@ A browser speaks for its user whoever wrote the page: it sends a cookie along, a
 - **A question waits for no write.** It sees the world after some call, never half of one.
 - **A store that takes no write** for a while, as on a full disk, is a 503 to whoever asks for one, and ends nobody.
 - **What waits goes on**: timers, deadlines, events, and tasks with their calls to the outside, as in [`serve` of `cli`](../cli/real/README.md#what-waits). It has the same place as that one: a second server on the store waits for it before it listens.
+- **It listens after its first turn**, in which it does what fell due while it was away, and for which it waits however long another process has the store. So whoever reads that it listens asks of a world that is up to date, and a store that nobody can read ends it before anybody asks. One that takes no write for a while does not hold it up.
 - **A signal** ends it after the answers under way, with exit code 0. For calls to the outside that are out it waits 5 s at most.
 
 ### What it writes down

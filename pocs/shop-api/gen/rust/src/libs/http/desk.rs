@@ -190,6 +190,20 @@ impl<'a, P: Program> Desk<'a, P> {
         }
     }
 
+    /// The first turn, before anybody asks: for it the server waits however long another process has the store. `None`: it
+    /// was told to end meanwhile.
+    pub fn first(&mut self, is_told: impl Fn() -> bool) -> Result<Option<Left>, Failure> {
+        while !is_told() {
+            match self.sender.turn(&mut []) {
+                Err(Failure::Store(StoreError::Contended)) => thread::sleep(PAUSE),
+                // It is tried again when it listens: whoever asks for no write has an answer.
+                Err(Failure::Store(StoreError::Unwritable)) => return Ok(Some(NOTHING)),
+                left => return left.map(Some),
+            }
+        }
+        Ok(None)
+    }
+
     /// One turn with the calls that wait; the error is one that the server cannot live with.
     pub fn turn(&mut self) -> Result<Left, Failure> {
         let mut entries = std::mem::take(&mut self.waiting);

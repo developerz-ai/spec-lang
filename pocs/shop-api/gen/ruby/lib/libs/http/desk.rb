@@ -126,6 +126,21 @@ module Libs
         @waiting << come if come
       end
 
+      # The first turn, before anybody asks: for it the server waits however long another process has the store. nil: the
+      # block says that it was told to end meanwhile.
+      def first
+        until yield
+          begin
+            return @sender.turn([])
+          rescue Cli::Store::Contended
+            sleep(rand * LONGEST)
+          rescue Cli::Store::Unwritable
+            # It is tried again when it listens: whoever asks for no write has an answer.
+            return nothing
+          end
+        end
+      end
+
       # One turn with the calls that wait; what is left.
       def turn
         @waiting << @come.pop until @come.empty?

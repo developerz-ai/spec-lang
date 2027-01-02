@@ -90,9 +90,9 @@ fn words(ty: &Ty) -> Vec<(&'static str, String)> {
     variants.iter().map(|(n, _)| (*n, word(n))).collect()
 }
 
-/// A value's placeholder in help: the words of a sum without data, else the type's name in lower case.
-fn placeholder(ty: &Ty) -> String {
-    let words: Vec<String> = words(ty).into_iter().map(|(_, word)| word).collect();
+/// A value's placeholder in help: the words of a sum without data that are of the type, else its name in lower case.
+fn placeholder(ty: &'static Ty) -> String {
+    let words: Vec<String> = words(ty).into_iter().map(|(_, word)| word).filter(|w| value(ty, w).is_some()).collect();
     if words.is_empty() { format!("<{}>", ty.name.to_lowercase()) } else { words.join("|") }
 }
 

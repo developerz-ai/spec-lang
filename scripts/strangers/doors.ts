@@ -172,6 +172,27 @@ export async function doors(program: string, work: string): Promise<{ all: numbe
   is("and writes when it takes one", await full.post("/texts", '{"t":"a"}'), "200 1");
   is("its end", (await full.ends()).code, 0);
 
+  // What fell due while it was away is done before anybody asks, and that takes the store.
+  const first = await full.taken();
+  const waits = new Server(program, work, full.dir);
+  const opens = waits.opens();
+  await Bun.sleep(2_000);
+  is("a server listens while another process has the store", waits.url, "");
+  await first.letGo();
+  await opens;
+  is("and when it has let go", await waits.ask("/texts", {}), '200 ["a"]');
+  is("the end of one that waited", (await waits.ends()).code, 0);
+  const second = await full.taken();
+  const told = new Server(program, work, full.dir);
+  const never = told.opens().then(
+    () => "it listens",
+    () => "it ended",
+  );
+  await Bun.sleep(2_000);
+  is("one that is told to end while it waits", (await told.ends()).code, 0);
+  is("has never listened", await never, "it ended");
+  await second.letGo();
+
   const unread = await new Server(program, work).opens(true);
   for (const n of [1, 2]) is(`${n}, when nobody reads its log`, await unread.post("/texts", '{"t":"a"}'), `200 ${n}`);
   is("the end of one whose log nobody reads", (await unread.ends()).code, 0);

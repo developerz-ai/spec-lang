@@ -72,11 +72,11 @@ export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: reado
   }
   const alone = await sender.stay(() => door.isClosing);
   if (!alone.ok) return storeFailure(alone.error, app.path ?? "");
-  if (door.isClosing) return DONE;
 
   // What is due comes first, and a store that nobody can read is told before anybody asks.
-  const first = await desk.turn();
+  const first = await desk.first(() => door.isClosing);
   if (!first.ok) return storeFailure(first.error, app.path ?? "");
+  if (first.left === undefined) return DONE;
 
   let server: ReturnType<typeof listen<W, V>>;
   try {

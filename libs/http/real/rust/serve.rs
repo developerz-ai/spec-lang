@@ -85,9 +85,6 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
     let told = move |ticket, came| drop(replies.send(Input::Reply(ticket, came)));
     let mut sender = Sender::of(Turns::of(app, Duration::ZERO, Arc::new(told)), app.store.as_ref());
     sender.stay(signal::is_told)?;
-    if signal::is_told() {
-        return Ok(ExitCode::SUCCESS);
-    }
     let shared = Arc::new(Shared {
         routes: Routes::of(app.manifest),
         to,
@@ -97,7 +94,7 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
     });
     let mut desk = Desk::of(sender, &shared.routes, Told { answers, sentence: app.manifest.sentence });
     // What is due comes first, and a store that nobody can read is told before anybody asks.
-    let mut left = desk.turn()?;
+    let Some(mut left) = desk.first(signal::is_told)? else { return Ok(ExitCode::SUCCESS) };
 
     let refused = |e: io::Error| Failure::Stopped(format!("cannot listen on {host}:{port}: {}", code(&e)));
     let listener = TcpListener::bind((host.as_str(), port)).map_err(refused)?;
