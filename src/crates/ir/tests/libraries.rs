@@ -135,7 +135,7 @@ fn a_handler_two_libraries_offer_is_ambiguous() {
 fn a_library_held_in_memory_needs_no_disk() {
     let files = [("vocab.slg", "@allows(app) note bin(name: Text);\n"), ("contract.slg", "pub fn one() -> Int = 1;\n")]
         .map(|(name, text)| (Path::new("held/small").join(name), text.to_string()));
-    let path = LibPath { dirs: vec!["held".into()], files: files.into(), bundled: false };
+    let path = LibPath { dirs: vec!["held".into()], files: files.into(), ..LibPath::default() };
     let sources =
         vec![("m".to_string(), "m.slg".to_string(), "use small;\nfn two() -> Int = small.one() + 1;\n".to_string())];
     let p = spec_lang_ir::load_sources_with(sources, &path).unwrap_or_else(|f| panic!("{}", f.render()));

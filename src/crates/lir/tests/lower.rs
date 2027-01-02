@@ -514,7 +514,7 @@ pub fn full[T](p: Pot[T], from: Int) -> Bool = p.drops.map(it.size).sum() >= fro
 /// Modules that may use the libraries of `held`, each with its name and its words.
 fn with_held(held: &[(&str, &str)], modules: &[(&str, &str)]) -> Checked {
     let files = held.iter().map(|(name, text)| (format!("held/{name}/vocab.slg").into(), text.to_string()));
-    let libs = LibPath { dirs: vec!["held".into()], files: files.collect(), bundled: false };
+    let libs = LibPath { dirs: vec!["held".into()], files: files.collect(), ..LibPath::default() };
     let sources = modules.iter().map(|(name, src)| (name.to_string(), format!("{name}.slg"), src.to_string()));
     let prog = spec_lang_ir::load_sources_with(sources.collect(), &libs);
     Checked::typed(prog.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap()

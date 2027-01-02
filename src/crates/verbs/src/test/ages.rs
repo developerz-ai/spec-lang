@@ -15,7 +15,7 @@ use spec_lang_ir::visit::{exprs_of, walk_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_testing::{Came, Check, CheckResult, Config, Evidence, MOST_DUE, Runner, Status, checks, place};
-use spec_lang_types::{Checked, Type};
+use spec_lang_types::{Checked, Member, Type};
 use spec_lang_wire::Json;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,7 +62,8 @@ pub(super) fn ages(
     config: Config,
     store: &Store,
 ) -> Vec<Diag> {
-    let mut short = Clocks::of(&loaded.program).short(tested);
+    let clocks = Clocks::of(&loaded.program);
+    let mut short = clocks.short(tested);
     let answers = seen(loaded, &short, config, store);
     let mut came_to: Vec<Age> = Vec::new();
     for (law, seen) in short.iter_mut().zip(answers) {
@@ -71,9 +72,11 @@ pub(super) fn ages(
         let mut is_missed = |_: &Age| !seen.next().unwrap_or(false);
         law.own.retain(&mut is_missed);
         law.of_rules.retain(&mut is_missed);
-        // Where the rules have done all that they do in time, the law allows them more than they take.
+        // Where the rules have done all that they do in time, the law allows them more than they take. What it asks of the
+        // clock alone no rule holds back.
         if law.rules_ask && law.of_rules.is_empty() {
-            law.own.clear();
+            let alone = clocks.alone(&loaded.program.prog.law(law.law).body);
+            law.own.retain(|age| alone.contains(&age.whole));
         }
     }
     short.retain(|law| !law.own.is_empty() || is_whole && law.of_rules.iter().any(|age| !came_to.contains(age)));
@@ -211,6 +214,37 @@ impl<'p> Clocks<'p> {
     /// The ages in the law and in the `fn`s that it calls.
     fn of_law(&self, l: LawId) -> Vec<Age> {
         self.reads.reached(DeclRef::Law(l), false).into_iter().flat_map(|d| self.compared(d, None)).collect()
+    }
+
+    /// The comparisons in the body of a law that hold of each of its worlds and steps, whatever else is so there, and that are
+    /// of the clock with what is written beside it: `s.at < 4d`.
+    fn alone(&self, e: &Expr) -> Vec<Span> {
+        match &e.kind {
+            ExprKind::Binary(BinOp::And, l, r) => [self.alone(l), self.alone(r)].concat(),
+            ExprKind::Method { recv, name, args } if name == "all" && self.is_of_trace(recv) => {
+                let Some(ExprKind::Lambda(asks)) = args.first().map(|a| &a.value.kind) else { return Vec::new() };
+                if let LambdaBody::Expr(body) = &self.p.lambda(*asks).body { self.alone(body) } else { Vec::new() }
+            }
+            ExprKind::Compare(first, rest) => {
+                let mut sides = std::iter::once(&**first).chain(rest.iter().map(|(_, e)| e));
+                sides.all(|e| self.is_written(e) || self.is_clock(e)).then_some(e.span).into_iter().collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// `t.steps`, `s.at`.
+    fn is_of_trace(&self, e: &Expr) -> bool {
+        matches!(self.program.typed.member(e), Some(Member::Trace))
+    }
+
+    /// `s.at`, `w.at - 1min`.
+    fn is_clock(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Prop { name, .. } => name == "at" && self.is_of_trace(e),
+            ExprKind::Binary(BinOp::Add | BinOp::Sub, l, r) => self.is_clock(l) && self.is_written(r),
+            _ => false,
+        }
     }
 
     /// The ages in what the traces of the law run and that writes a state it reads, and the edges that a record of one of

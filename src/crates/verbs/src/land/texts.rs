@@ -394,7 +394,7 @@ fn parts(p: &Program, kind: DeclRef) -> Vec<Part> {
         let word = tree.kind.dotted();
         let is_held = |note: &&Note| {
             let name = note.path.dotted();
-            name == "cases" || NOTES.iter().any(|(of, _)| *of == name)
+            ["cases", "given"].contains(&name.as_str()) || NOTES.iter().any(|(of, _)| *of == name)
         };
         let mut says: Vec<String> =
             tree.notes.iter().filter(is_held).map(|note| on_a_line(p.snippet(note.span))).collect();

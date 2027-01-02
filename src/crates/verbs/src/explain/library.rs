@@ -515,7 +515,7 @@ impl Word {
         let path = format!("libs/{}/tests/{}.slg", self.library, self.name.rsplit('.').next()?);
         let own = libs.suite_of(&self.library).into_iter().find(|(from, _)| *from == path);
         own.or_else(|| PROGRAMS.iter().find(|(from, _)| *from == path).map(|(_, text)| (path, text.to_string())))
-            .filter(|(_, text)| text.lines().count() <= LONG && self.is_used_in(text))
+            .filter(|(_, text)| text.lines().count() <= LONG && self.is_used_in(text) && is_example(text, libs))
     }
 
     /// The program that its library has for it, else the smallest that uses it, and a title that says where it is from: of
@@ -531,12 +531,9 @@ impl Word {
         let words = words().filter_map(|w| Some((format!("from `explain {w}`"), word(w)?.form)));
         let mut all: Vec<(String, &str)> = own.into_iter().chain(with).chain(lessons).chain(words).collect();
         all.sort_by_key(|(_, text)| text.len());
-        // Two lessons are red on purpose, and say where.
-        let is_green = |text: &str| !text.contains("//~");
         // The name of an app is its author's: `app Server(..)` in a module that uses http is an `Http`.
         let last = if self.role == Role::App { "app" } else { self.name.rsplit('.').next().unwrap_or(&self.name) };
-        let fits =
-            |text: &str| text.contains(last) && is_green(text) && self.is_used_in(text) && stands_alone(text, libs);
+        let fits = |text: &str| text.contains(last) && self.is_used_in(text) && is_example(text, libs);
         let (from, text) = all.into_iter().find(|(_, text)| fits(text))?;
         match self.part_of(text).filter(|_| text.lines().count() > LONG) {
             Some(part) => Some((format!("for example, a part of {from}"), part)),
@@ -577,11 +574,12 @@ impl Word {
     }
 }
 
-/// Whether every `use` of the program is one of a library: then its one file is all of it.
-fn stands_alone(text: &str, libs: &LibPath) -> bool {
+/// Whether somebody can take the program as it is. One that is red on purpose says where, and its one file is all of it where
+/// every `use` is one of a library.
+fn is_example(text: &str, libs: &LibPath) -> bool {
     let (tree, _) = parse_all(FileId(0), text);
     let is_library = |path: &str| path.split('.').next().is_some_and(|name| libs.find(name).is_some());
-    tree.uses.iter().all(|u| is_library(&u.path.dotted()))
+    !text.contains("//~") && tree.uses.iter().all(|u| is_library(&u.path.dotted()))
 }
 
 /// Whether `what` stands in `code` as a word of its own, and no part of a longer one.

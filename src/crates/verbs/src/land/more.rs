@@ -143,23 +143,32 @@ impl Finder<'_> {
         })
     }
 
-    /// The first name in two texts that leads to one declaration in the old program and to another in the new.
+    /// The first name in two texts that read the same which leads to one declaration in the old program, and in the new to
+    /// another or to a local; or the other way round.
     pub(super) fn elsewhere(&self, a: Span, b: Span) -> Option<[String; 2]> {
-        let of = |which: Which, span: Span| -> Vec<DeclRef> {
+        // Of each name its text, and the declaration where it is no local.
+        let of = |which: Which, span: Span| -> Vec<(&str, Option<DeclRef>)> {
             let p = self.pairs.program(which);
-            let named = p.names_in(span).filter_map(|n| if let NameTarget::Decl(d) = n.to { Some(d) } else { None });
-            named.filter(|d| plain(p, *d).is_none()).collect()
+            let named = p.names_in(span).filter_map(|n| match n.to {
+                NameTarget::Decl(d) => plain(p, d).is_none().then_some((n.span, Some(d))),
+                NameTarget::Local(_) => Some((n.span, None)),
+                _ => None,
+            });
+            named.map(|(at, to)| (p.snippet(at), to)).collect()
         };
-        let called = |which: Which, d: DeclRef| {
+        let called = |which: Which, (text, to): (&str, Option<DeclRef>)| {
             let p = self.pairs.program(which);
-            p.qualified(p.info(d))
+            to.map_or_else(|| text.to_string(), |d| p.qualified(p.info(d)))
         };
-        let is_one = |x: DeclRef, y: DeclRef| match self.pairs.there(Which::Old, x) {
-            Some(there) => there == y,
-            None => called(Which::Old, x) == called(Which::New, y),
+        let is_one = |x: Option<DeclRef>, y: Option<DeclRef>| match (x, y) {
+            (Some(was), Some(now)) => match self.pairs.there(Which::Old, was) {
+                Some(there) => there == now,
+                None => called(Which::Old, ("", x)) == called(Which::New, ("", y)),
+            },
+            (was, now) => was == now,
         };
         let (old, new) = (of(Which::Old, a), of(Which::New, b));
-        let apart = old.into_iter().zip(new).find(|(x, y)| !is_one(*x, *y));
+        let apart = old.into_iter().zip(new).find(|((_, x), (_, y))| !is_one(*x, *y));
         apart.map(|(x, y)| [called(Which::Old, x), called(Which::New, y)])
     }
 

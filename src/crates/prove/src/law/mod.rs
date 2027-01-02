@@ -165,6 +165,8 @@ pub struct LawReport {
     pub beside: Vec<Beside>,
     /// Whether a proof was looked for. If not, there are no runs of it here but those of every trace of a small world.
     pub looked: bool,
+    /// Every trace of a small world was run, and none breaks it.
+    pub searched: bool,
     /// Runs in which it was asked where it may have broken, and held.
     pub held: u32,
     /// Of what it says, wherever it was asked.
@@ -519,6 +521,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 rules: Vec::new(),
                 beside: Vec::new(),
                 looked: way.is_ok(),
+                searched: false,
                 held: 0,
                 branches: Branches::default(),
                 wrong: Vec::new(),
@@ -544,6 +547,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
             if let Standing::Unknown { lack, open } = &report.standing {
                 match search(prog, lir, &facts, l, options) {
                     Some(Searched::Held(bound)) => {
+                        report.searched = true;
                         // The calls it traces were run. Those that only build a start were not.
                         let law = lir.law(l);
                         let mut others = made_by(prog, lir, l, &leaned_on(lir, l));

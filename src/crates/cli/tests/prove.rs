@@ -72,3 +72,26 @@ law rest.no_table_goes  unknown  ./rest.slg:20:1
     );
     assert!(!said.contains("kernel."), "{said}");
 }
+
+/// Every short trace of it was run, and that is all: what builds a start may run for ever.
+#[test]
+fn a_law_that_was_run_in_a_small_world_is_not_said_to_have_no_run() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-ran");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let program = "\
+state n: 0..=3 = 0;
+state is_on: Bool = false;
+fn many(k: 0..=3) -> 0..=3 = if k == 0 then 0 else many(k - 1);
+@guard(not is_on else Busy)
+rule turn() = { is_on = true; }
+rule set(k: 0..=3) = { n = many(k); }
+law whole(t: Trace[turn]) = t.steps.size <= 1 or t.states.first.is_on or t.states.last.is_on;
+";
+    fs::write(dir.join("rest.slg"), program).unwrap();
+    let ran = Command::new(env!("CARGO_BIN_EXE_spec-lang")).arg("prove").current_dir(&dir).output().unwrap();
+    let said = String::from_utf8(ran.stdout).unwrap();
+    assert!(said.contains("1 law: 0 proven; 1 unknown\n"), "{said}");
+    assert!(said.contains(" is what was run, and of the calls that build a start nothing shows that "), "{said}");
+    assert!(!said.contains("was made here"), "{said}");
+}

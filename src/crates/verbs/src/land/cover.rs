@@ -63,12 +63,17 @@ impl Finder<'_> {
                 continue;
             }
             let of = |by: By| asked.get(&by).map(|all| in_a_row(all));
-            if let Some(who) = of(By::Check).filter(|_| !others.contains(&was) && self.has_grown([was, now.r])) {
-                self.found.stronger.push((c.is.clone(), format!("it has more items, and {who} asks of each")));
-                continue;
-            }
             let mut what: Vec<String> = Vec::new();
-            what.extend(of(By::Check).map(|who| format!("what is asked by {who} is another thing with it")));
+            let has_grown = !others.contains(&was) && self.has_grown([was, now.r]);
+            match of(By::Check) {
+                Some(who) if has_grown => {
+                    self.found.stronger.push((c.is.clone(), format!("it has more items, and {who} asks of each")));
+                    if !asked.contains_key(&By::Clause) {
+                        continue;
+                    }
+                }
+                who => what.extend(who.map(|who| format!("what is asked by {who} is another thing with it"))),
+            }
             what.extend(of(By::Clause).map(|who| format!("what is refused by {who} is another thing with it")));
             if what.is_empty() {
                 let who = [By::Shared, By::Subject].iter().filter_map(|by| asked.get(by)).flatten().cloned();

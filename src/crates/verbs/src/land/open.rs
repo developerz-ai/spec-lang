@@ -36,15 +36,14 @@ fn is_callable(p: &Program, d: DeclRef) -> bool {
 }
 
 /// The words by which somebody has it called, `http.post`: who comes that way is another one than who comes by `cli`, or than
-/// another module.
-fn ways_in(p: &Program, d: DeclRef) -> BTreeSet<String> {
-    let called = triggers(p, d).iter().filter(|t| !is_by_itself(t));
+/// another module. Or those by which it starts `by_itself`, `every` and the events.
+fn ways_in(p: &Program, d: DeclRef, by_itself: bool) -> BTreeSet<String> {
     let word = |t: &Trigger| match t {
-        Trigger::Word { word, .. } if word.library == word.name => Some(word.name.clone()),
-        Trigger::Word { word, .. } => Some(format!("{}.{}", word.library, word.name)),
-        Trigger::Event { .. } => None,
+        Trigger::Word { word, .. } if word.library == word.name || by_itself => word.name.clone(),
+        Trigger::Word { word, .. } => format!("{}.{}", word.library, word.name),
+        Trigger::Event { event, .. } => p.qualified(&p.event(*event).info),
     };
-    called.filter_map(word).collect()
+    triggers(p, d).iter().filter(|t| is_by_itself(t) == by_itself).map(word).collect()
 }
 
 impl Finder<'_> {
@@ -76,16 +75,20 @@ impl Finder<'_> {
         let is_new = match there {
             // What an event starts does what whoever announces it wants.
             None if is_callable(q, d) || runs_by_itself(q, d) => "is new".to_string(),
-            Some(was) if is_callable(q, d) => {
+            Some(was) => {
                 let p = self.pairs.program(Which::Old);
-                let new: Vec<String> = ways_in(q, d).difference(&ways_in(p, was)).map(|w| format!("`{w}`")).collect();
-                match new.as_slice() {
-                    _ if !is_callable(p, was) => "can be called now".into(),
-                    [] => return Vec::new(),
-                    new => format!("can be called by {} now", in_a_row(new)),
+                let [called, started] = [false, true].map(|by_itself| {
+                    let (now, then) = (ways_in(q, d, by_itself), ways_in(p, was, by_itself));
+                    now.difference(&then).map(|w| format!("`{w}`")).collect::<Vec<_>>()
+                });
+                match (&called[..], &started[..]) {
+                    _ if is_callable(q, d) && !is_callable(p, was) => "can be called now".into(),
+                    ([], []) => return Vec::new(),
+                    ([], by) => format!("is started by {} now", in_a_row(by)),
+                    (by, _) => format!("can be called by {} now", in_a_row(by)),
                 }
             }
-            _ => return Vec::new(),
+            None => return Vec::new(),
         };
         let clauses = |d: DeclRef, notes: &[&str]| -> Vec<String> {
             let all = self.pairs.index(Which::New).clauses(q, d).into_iter();

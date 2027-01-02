@@ -34,6 +34,8 @@ pub struct LibPath {
     /// Files held in memory, by path (`libs/cli/vocab.slg`), read before the
     /// disk: how a host without one gives its libraries.
     pub files: BTreeMap<PathBuf, String>,
+    /// Files that the disk has and nobody is to find: what came after the commit that a program is read at.
+    pub absent: BTreeSet<PathBuf>,
     /// Behind these, the libraries that are part of the toolchain.
     pub bundled: bool,
 }
@@ -82,7 +84,7 @@ impl LibPath {
             LibFrom::Bundled => libfiles::bundled(&format!("{name}/{file}")).is_some(),
             LibFrom::Dir(dir) => {
                 let path = dir.join(file);
-                self.files.contains_key(&path) || path.is_file()
+                self.files.contains_key(&path) || !self.absent.contains(&path) && path.is_file()
             }
         }
     }

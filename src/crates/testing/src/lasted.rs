@@ -4,11 +4,11 @@ use crate::trace::TraceRun;
 use spec_lang_engine::{Value, World};
 
 /// From the oldest moment that the first world of `run` keeps, or from its start, to where the clock stood in the end, in
-/// nanoseconds.
+/// nanoseconds. A state may hold a moment as long ago as can be written.
 pub(crate) fn lasted(run: &TraceRun) -> i128 {
     let Some(start) = run.worlds.first() else { return 0 };
     let ahead = run.tail.worlds.last().map_or(0, |last| last.world.now - start.now);
-    run.after.passed().max(ahead) + start.now - oldest(start)
+    run.after.passed().max(ahead).saturating_add(start.now.saturating_sub(oldest(start)))
 }
 
 /// Only a world that somebody led to has a past. One that is drawn may hold any moment, which says nothing of how old

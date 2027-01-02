@@ -106,6 +106,27 @@ fn a_law_that_gets_there_is_not_told() {
     );
 }
 
+/// What a rule does in time says nothing of a day that comes whatever the rules do.
+#[test]
+fn what_a_law_asks_of_the_clock_alone_is_told() {
+    let program = |starts: &str, also: &str| {
+        let text = locker("2min", "1min", starts).replace("put_in[d] + 4d));", "put_in[d] + 2min));");
+        text.replace("t.steps.all(s => s.event", &format!("{also} and t.steps.all(s => s.event"))
+    };
+    for (i, also) in ["t.states.all(w => w.at < 4d)", "t.steps.all(s => 0s <= s.at < 4d and s.at - 1min < 4d)"]
+        .into_iter()
+        .enumerate()
+    {
+        let (red, said) = says(&format!("clock-{i}"), &program("@given(it_is_in)", also));
+        assert_eq!(red, Vec::<String>::new());
+        let [d] = &said[..] else { panic!("{also}: {said:?}") };
+        assert!(d.message.starts_with("this law asks about 4d, and no trace gets there"), "{}", d.message);
+        // It is false once that day comes.
+        let (red, _) = says(&format!("clock-{i}-there"), &program("@given(it_is_gone)", also));
+        assert_eq!(red, ["m.four_days"], "{also}");
+    }
+}
+
 #[test]
 fn a_run_of_some_checks_says_only_what_it_knows() {
     let blind = locker("2d", "1min", "@given(it_is_in)");

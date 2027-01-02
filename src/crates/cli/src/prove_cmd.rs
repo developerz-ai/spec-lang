@@ -104,7 +104,7 @@ fn hold(n: usize) -> &'static str {
 
 /// Whether no run was made of the law here, and nothing is known of it.
 fn is_aside(l: &LawReport) -> bool {
-    !l.looked && matches!(l.standing, Standing::Unknown { .. })
+    !l.looked && !l.searched && matches!(l.standing, Standing::Unknown { .. })
 }
 
 /// Each declaration that claims something, what is not proven of it, and with `all` what is.

@@ -128,12 +128,18 @@ fn what_is_refused_leaves_every_byte_as_it_was() {
     let todo = Todo::new("refused");
     let before = todo.files();
     let rename = r#"{"op":"rename","target":"board.tasks","to":"items"}"#;
-    let cases: [(String, &str, &str); 5] = [
+    let cases: [(String, &str, &str); 6] = [
         (format!(r#"{{"edits":[{rename},{{"op":"remove","target":"board.gone"}}]}}"#), "E-EDIT", "edit"),
         (r#"{"edits":[{"op":"add","target":"board.add","with":"let = 1;"}]}"#.into(), "E-PARSE", "edit"),
         (r#"{"edits":[{"op":"remove","target":"board.tasks"}]}"#.into(), "E-NAME-UNKNOWN", "check"),
         (r#"{"edits":[{"op":"remove","target":"board.add","at":"@uses"}]}"#.into(), "E-EFFECT-UNDECLARED", "check"),
         (r#"{"edits":[{"op":"remove","target":"board.add","base":"w:000000"}]}"#.into(), "E-STALE", "edit"),
+        (
+            r#"{"edits":[{"op":"renamed","target":"board.put","to":"board.add"}],"reads":{"board.add":"w:000000"}}"#
+                .into(),
+            "E-STALE",
+            "edit",
+        ),
     ];
     for (request, want, stage) in &cases {
         let (reply, code) = todo.edit(&["-"], request);

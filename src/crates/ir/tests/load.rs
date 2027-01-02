@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// `m` over the library `box`, whose files are held in memory.
 fn load(module: &str, library: &[(&str, &str)]) -> Result<Program, LoadFailure> {
     let file = |(name, text): &(&str, &str)| (PathBuf::from(format!("libs/box/{name}.slg")), text.to_string());
-    let libs = LibPath { dirs: vec!["libs".into()], files: library.iter().map(file).collect(), bundled: false };
+    let libs = LibPath { dirs: vec!["libs".into()], files: library.iter().map(file).collect(), ..LibPath::default() };
     load_sources_with(vec![("m".into(), "m.slg".into(), module.into())], &libs)
 }
 

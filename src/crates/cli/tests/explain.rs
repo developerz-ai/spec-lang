@@ -408,6 +408,29 @@ fn a_library_that_a_user_writes_is_explained_too() {
     }
 }
 
+/// The program that goes by the name of a word is its example only where somebody can take it as it is.
+#[test]
+fn a_program_that_is_red_or_has_more_files_is_no_example() {
+    for (i, other) in [
+        "use tea;\n\ntest wrong = { assert tea.longer(1) == 3; } //~ F-TEST\n",
+        "use tea;\nuse pot;\n\ntest two = { assert tea.longer(pot.size()) == 2; }\n",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dir = empty(&format!("no-example-{i}"));
+        std::fs::create_dir_all(dir.join("libs/tea/tests")).unwrap();
+        std::fs::write(dir.join("libs/tea/contract.slg"), "pub fn longer(n: Int) -> Int = n + 1;\n").unwrap();
+        std::fs::write(dir.join("libs/tea/tests/longer.slg"), other).unwrap();
+        let right = "use tea;\n\ntest right = {\n  // One more than it was given, whatever that is.\n  \
+                     assert tea.longer(1) == 2;\n  assert tea.longer(5) == 6;\n}\n";
+        std::fs::write(dir.join("libs/tea/tests/right.slg"), right).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let longer = explain(Some("tea.longer"), &dir.join("src")).unwrap();
+        assert_eq!(longer.programs[1].title, "for example, libs/tea/tests/right.slg");
+    }
+}
+
 /// The word of a library that whoever opens it is after comes with a whole program, and so does the library.
 #[test]
 fn a_task_of_a_library_is_shown_whole_and_so_is_the_library_by_it() {

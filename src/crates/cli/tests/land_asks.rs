@@ -119,8 +119,6 @@ test one = { fill(3); write(Ann, no: 1, text: 4); assert level == 3 and even == 
 #[test]
 fn what_a_kind_gives_to_its_uses_is_read() {
     let house = "\
-use vocab;
-
 @allows(module)
 kind counter -> Int {
   pub state this: 0..=1000 = 0;
@@ -131,6 +129,9 @@ kind counter -> Int {
   pub rule up(by: 1..=100) = { this = this + by; }
 
   law within(t: Trace[this.up]) = t.states.all(s => s.this <= body);
+
+  @given(this -> 0)
+  test counts = { this.up(1); assert this <= body; }
 }
 ";
     let ask = |name: &str, was: &str, is: &str| {
@@ -146,6 +147,7 @@ kind counter -> Int {
     for (name, was, is, says) in [
         ("post", "  @post(this >= by)\n", "", "`@post(this >= by)` of its `rule up` is gone or another"),
         ("law", "s.this <= body", "s.this <= body + 90", "of its `law within` is gone or another"),
+        ("given", "this -> 0", "this -> 1", "`@given(this -> 0)` of its `test counts` is gone or another"),
     ] {
         let (code, all) = ask(name, was, is);
         assert_eq!(code, Some(3), "{name}: {all:?}");
@@ -584,6 +586,31 @@ test one = { sell(2); assert till.left == 3; }
     assert_eq!(ask("same", &[("left = left - n;", "left = 0 - n + left;")]), (Some(0), vec![]));
 }
 
+/// The one that the program of before had was further away, and is still there.
+#[test]
+fn a_library_that_came_since_and_is_nearer_was_not_read() {
+    let till = "pub state left: Int = 5;\n@guard(left >= n else Empty)\n@uses(left.write)\n\
+                pub rule take(n: 1..=9) = { left = left - n; }\n";
+    let app = "use till;\nrule sell(n: 1..=9) = { till.take(n); }\ntest one = { sell(2); assert till.left == 3; }\n";
+    let ask = |name: &str, nearer: &str| {
+        let repo = Repo::quick(&format!("nearer-{name}"), app);
+        let [far, near, there] = ["libs/till", "apps/libs/till", "apps/shop"].map(|dir| repo.0.join(dir));
+        std::fs::create_dir_all(&far).unwrap();
+        std::fs::create_dir_all(&there).unwrap();
+        std::fs::rename(repo.0.join("hall.slg"), there.join("hall.slg")).unwrap();
+        std::fs::write(far.join("contract.slg"), till).unwrap();
+        repo.commit("three");
+        std::fs::create_dir_all(&near).unwrap();
+        std::fs::write(near.join("contract.slg"), nearer).unwrap();
+        let (code, reply, _) = repo.land(&["HEAD", "apps/shop", "--json"]);
+        (code, under(&spec_lang_wire::Json::parse(&reply).unwrap(), "weaker"))
+    };
+    assert_eq!(ask("same", till), (Some(0), vec![]));
+    let (code, all) = ask("less", &till.replace("left >= n", "left > 0"));
+    assert_eq!(code, Some(3), "{all:?}");
+    assert!(all.iter().any(|(of, what)| of == "hall.sell" && what.contains("passesNow")), "{all:?}");
+}
+
 #[test]
 fn what_a_pretend_answers_by_is_a_piece_of_the_tests() {
     let gauge = "\
@@ -741,6 +768,43 @@ test fine = { assert is_fine(cut(400)) == true; }
     let (code, all, repo) = ask("much-more", cuts, &[("FEW: List[Int] = [1, 5", "FEW: List[Int] = [1, 3, 5")]);
     assert_eq!((code, all), (Some(0), vec![]));
     assert!(repo.land(&["HEAD"]).1.contains("const hall.FEW: it has more items, and `hall.never_more` asks of each"));
+}
+
+/// A law that asks of each item asks of the new one too, and whoever refuses by the list refuses one less.
+#[test]
+fn a_list_that_grows_lets_somebody_in() {
+    let door = "\
+const ALLOWED: List[Int] = [3, 77];
+@pre(ALLOWED.any(x => x * 7919 + 13 == code))
+pub fn open(code: Int) -> Bool = true;
+law all_small() = ALLOWED.all(x => x < 9000);
+test one = { assert open(23770); }
+";
+    let more = [("77]", "77, 50]")];
+    one("list-of-a-clause", door, &more, "hall.ALLOWED", "what is refused by `hall.open` is another thing with it");
+    let text = ask("list-of-both", door, &more).2.land(&["HEAD"]).1;
+    assert!(text.contains("const hall.ALLOWED: it has more items, and `hall.all_small` asks of each"), "{text}");
+}
+
+/// What stands in another test reads the same there, and may be about something of its own.
+#[test]
+fn a_step_that_reads_a_local_is_another_step() {
+    let house = "pub state n: Int = 0;\n@uses(n.write)\npub rule add() = { n = n + 1; }\n";
+    let grows = "test grows = { add(); assert n > 0; }\n";
+    let hall = format!("use house.n;\nuse house.add;\ntest twice = {{ add(); add(); assert n == 2; }}\n{grows}");
+    let ask = |name: &str, yard: &str| {
+        let repo = Repo::quick(&format!("asks-{name}"), &hall);
+        std::fs::write(repo.0.join("house.slg"), house).unwrap();
+        std::fs::write(repo.0.join("yard.slg"), yard).unwrap();
+        repo.commit("two");
+        repo.write_hall(&changed(&hall, &[(grows, "")]));
+        said(&repo)
+    };
+    let (code, all) = ask("local", "use house.add;\ntest two = { let n = 7; add(); assert n > 0; }\n");
+    let names: Vec<&str> = all.iter().map(|(of, _)| of.as_str()).collect();
+    assert_eq!((code, names), (Some(3), vec!["hall.grows"]), "{all:?}");
+    let there = "use house.n;\nuse house.add;\ntest two = { add(); assert n > 0; assert n < 9; }\n";
+    assert_eq!(ask("no-local", there), (Some(0), vec![]));
 }
 
 /// No run shows what a law asks for no more, so nobody says that it asks for all it did.

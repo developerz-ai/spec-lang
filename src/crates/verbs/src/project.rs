@@ -229,9 +229,7 @@ impl Project {
             };
             // A file that came since was not there to be read.
             let now = fs::read_dir(dir).into_iter().flatten().flatten();
-            let now =
-                now.flat_map(|entry| LibPath::FILES.map(|name| entry.path().join(name))).filter(|path| path.is_file());
-            libs.files.extend(now.map(|path| (path, String::new())));
+            libs.absent.extend(now.flat_map(|entry| LibPath::FILES.map(|name| entry.path().join(name))));
             let then = git::files(dir, commit, is_part)?;
             libs.files.extend(then.into_iter().map(|(path, text)| (dir.join(path), text)));
         }

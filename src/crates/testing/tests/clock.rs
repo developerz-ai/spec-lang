@@ -48,6 +48,19 @@ state guests: Int = 0;
 @guard(is_open else Shut) rule enter() = { guests = guests + 1; }
 ";
 
+/// How long ago that was is more than a number holds.
+#[test]
+fn a_moment_as_long_ago_as_can_be_written() {
+    holds(
+        "state since: Time = -170141183460469231731687303715884105727ns;
+        state n: Int = 0;
+        rule up() = { n = n + 1; }
+        test later = { clock.advance(2ns); }
+        @given(later)
+        law law_(t: Trace[up]) = t.states.all(w => w.n < 900 and w.since < 0s);",
+    );
+}
+
 #[test]
 fn a_call_comes_between_two_things_that_are_due_together() {
     // Behind both of them a guest may come too: only the steps around the call say that it came between.

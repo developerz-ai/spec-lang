@@ -69,7 +69,8 @@ fn format_all(sources: Vec<Source>, check: bool) -> Result<u8, String> {
 type Bodies = BTreeMap<usize, (usize, String)>;
 
 /// Gives a file this text for the one that was read, or leaves it alone when somebody has written to it since. One that is
-/// named twice has it already.
+/// named twice has it already. Between the look and the writing nobody can be kept out: no file system writes only where a
+/// file holds what it held, and an editor asks for no lock.
 fn put(path: &str, read: &str, new: &str) -> Result<(), String> {
     let at = |e: std::io::Error| format!("{path}: {e}");
     match std::fs::read_to_string(path).map_err(at)? {

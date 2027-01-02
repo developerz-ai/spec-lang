@@ -122,6 +122,40 @@ fn what_a_change_does_is_told_and_goes_in() {
     }
 }
 
+/// Nobody has to call what time or an event starts, and nobody is asked there who may.
+#[test]
+fn what_starts_by_itself_now_goes_round_a_guard_too() {
+    let tank = "\
+event called(n: Int);
+state left: Int = 5;
+@why(\"fills\")
+@uses(left.write)
+@guard(name == \"boss\" else No)
+pub rule fill(name: Text) = { left = left + 1; }
+rule refill() = { left = left + 1; }
+rule count(n: Int) = { left = left + 1; }
+@on(every(1h))
+rule drip() = { left = left + 1; }
+test one = { refill(); count(1); assert left == 7; }
+";
+    let ask = |name: &str, was: &str, is: &str| {
+        let repo = Repo::quick(&format!("usual-starts-{name}"), tank);
+        repo.write_hall(&changed(tank, &[(was, is)]));
+        let (code, reply) = repo.json("HEAD");
+        assert_eq!((code, under(&reply, "weaker")), (Some(0), vec![]), "{name}: {reply}");
+        under(&reply, "wider")
+    };
+    let beside = "it writes `hall.left` and has no guard, as `hall.fill` has";
+    for (rule, on, by) in [("refill", "@on(every(1s))", "every"), ("count", "@on(called)", "hall.called")] {
+        let all = ask(rule, &format!("rule {rule}("), &format!("{on}\nrule {rule}("));
+        let says = format!("is started by `{by}` now: {beside}");
+        assert!(all.contains(&(format!("hall.{rule}"), says)), "{all:?}");
+    }
+    // Time started it before.
+    let all = ask("sooner", "every(1h)", "every(1s)");
+    assert!(all.iter().all(|(_, how)| !how.contains(beside)), "{all:?}");
+}
+
 /// What somebody would want to know, though nothing is weaker.
 #[test]
 fn what_is_new_goes_round_a_guard_or_runs_elsewhere() {
