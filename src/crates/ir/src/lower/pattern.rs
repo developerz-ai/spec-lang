@@ -58,7 +58,13 @@ impl Lowerer {
                     Err(IrError::error("E-NAME-KIND", e.span, what))
                 }
             },
-            AK::Num(_) | AK::Bool(_) | AK::Text(_) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
+            AK::Num(_) | AK::Bool(_) | AK::Text(_) => {
+                // A text may hold patterns of its own, `"{n.is(3)}"`, and what is computed in those is asked there.
+                let asks = cx.asks.take();
+                let value = self.lower_expr(cx, e);
+                cx.asks = asks;
+                Ok(Pattern::Value(value?))
+            }
             AK::Unary(AU::Neg, x) if matches!(x.kind, AK::Num(_)) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
             AK::Group { args, .. } if args.is_empty() => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
             AK::Group { args, trailing_comma } => {

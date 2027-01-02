@@ -54,7 +54,7 @@ impl Parser<'_> {
     }
 
     /// `for (k, v) in m.entries {`, `for Entry(k, v) in m.entries {`, `for k, v in m.entries {`: what stands for the one
-    /// name begins at token `first`. The parts of an entry are known, so each gets its name in the body.
+    /// name begins at token `first`. The parts of an entry of a map are known, so each gets its name in the body.
     fn for_of_parts(&self, first: usize) -> Option<Guess> {
         let help = "a `for` takes one name, and no pattern: `for e in m.entries { .. }` has `e.key` and `e.value`";
         let said = Some(Guess::say(help));
@@ -65,8 +65,14 @@ impl Parser<'_> {
         };
         let Some(block) = (over..self.toks.len()).find(|&i| self.is_at(i, LBrace)) else { return said };
         let is_pair = self.is_at(names + 1, Comma) && over == names + 3 + usize::from(names > first);
-        let is_of_entries =
-            self.word_at(over) == "in" && self.word_at(block - 1) == "entries" && self.is_at(block - 2, Dot);
+        // `for Seat(row, no) in hall.entries`, where a record calls its list so, is of no map.
+        let is_named = ["", "Entry"].contains(&self.word_at(first));
+        let is_field = (0..self.toks.len()).any(|i| self.word_at(i) == "entries" && self.is_at(i + 1, Colon));
+        let is_of_entries = (is_named || first == names)
+            && !is_field
+            && self.word_at(over) == "in"
+            && self.word_at(block - 1) == "entries"
+            && self.is_at(block - 2, Dot);
         let (Some(end), true, true) = (self.closing(block), is_pair, is_of_entries) else { return said };
         let is_new = |name: &&str| !self.toks.iter().any(|t| self.text_of(*t) == *name);
         let Some(one) = ["e", "entry"].into_iter().find(is_new) else { return said };
@@ -89,6 +95,13 @@ impl Parser<'_> {
         let is_variant = self.word_at(self.pos + 1).starts_with(char::is_uppercase) && self.is_at(self.pos + 2, LParen);
         let Some(close) = self.closing(self.pos + 2).filter(|_| is_variant) else { return Some(Guess::say(help)) };
         let word = Span { lo: self.nth(prev).span.hi, hi: self.nth(self.pos + 1).span.lo, ..self.nth(prev).span };
+        // `a + b is Some(n)` would ask `b` alone.
+        let first = self.operand_begins(prev);
+        if !self.is_whole(first) && self.word_at(first.checked_sub(1)?) != "not" {
+            return Some(Guess::say(
+                "a variant is asked for by `x.is(Some(n))`, and of what is reckoned by `(a + b).is(Some(n))`",
+            ));
+        }
         let end = self.nth(close).span;
         let edits = vec![(word, ".is(".to_string()), (Span { lo: end.hi, ..end }, ")".to_string())];
         Some(Guess::edit("a variant is asked for by `x.is(Some(n))`", edits))
@@ -98,11 +111,7 @@ impl Parser<'_> {
     fn not_in(&self, prev: usize) -> Option<Guess> {
         let help = "what is not in it is asked by `not x in xs`";
         let first = self.operand_begins(prev);
-        let before = first.checked_sub(1)?;
-        let is_whole = matches!(self.kind_at(before), TokenKind::Punct(LParen | LBrace | Comma | FatArrow | Eq | Semi))
-            || ["and", "or", "if", "while", "assert", "return", "then", "else", "implies"]
-                .contains(&self.word_at(before));
-        if !is_whole {
+        if !self.is_whole(first) {
             return Some(Guess::say(help));
         }
         let (start, not) = (self.nth(first).span, self.nth(self.pos).span);
@@ -111,6 +120,14 @@ impl Parser<'_> {
             (Span { hi: self.nth(self.pos + 1).span.lo, ..not }, String::new()),
         ];
         Some(Guess::edit(help, edits))
+    }
+
+    /// Whether what begins at token `first` is all of an operand, and not the last part of `a + b`.
+    fn is_whole(&self, first: usize) -> bool {
+        let Some(before) = first.checked_sub(1) else { return false };
+        matches!(self.kind_at(before), TokenKind::Punct(LParen | LBracket | LBrace | Comma | FatArrow | Eq | Semi))
+            || ["and", "or", "if", "while", "assert", "return", "then", "else", "implies"]
+                .contains(&self.word_at(before))
     }
 
     /// The first token of `a.b(c)[d]`, whose last one is `at`.

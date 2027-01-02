@@ -595,7 +595,9 @@ task ship(order: Int) = {
     if not reply.ok() { fail Declined; }
     goes(order, to: Charged);
   }
-  http.call(BANK, body: "mail {order}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+  let mail =
+    http.call(BANK, body: "mail {order}", headers: Map("Idempotency-Key" -> "shop-mail-{order}"));
+  if not mail.ok() { fail Declined; }
   goes(order, to: Sent);
 }
 
@@ -614,6 +616,13 @@ test nothing_is_sent_without_payment = {
   ship.start(7);
   tasks.drain();
   assert stages == Map() and http.calls.map(it.body) == ["charge 7"];
+}
+
+@given(stages -> Map(7 -> Charged), http.reply(402))
+test nothing_is_sent_that_the_bank_refuses_to_mail = {
+  ship.start(7);
+  tasks.drain();
+  assert stages[7] == Charged;
 }
 ```
 

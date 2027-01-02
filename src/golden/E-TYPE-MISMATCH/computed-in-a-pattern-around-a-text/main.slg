@@ -1,0 +1,4 @@
+// A text in a pattern may hold patterns of its own. What is computed in the one around it is told all the same.
+fn outside(n: Int) -> Bool = (n, "true").is((1 + 2, "{3.is(3)}")); //~ E-TYPE-MISMATCH
+
+fn inside(n: Int) -> Bool = (n, "true").is((3, "{n.is(1 + 2)}")); //~ E-TYPE-MISMATCH

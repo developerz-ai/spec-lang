@@ -98,3 +98,41 @@ fn a_law_can_ask_what_reads_a_state_over_the_value_of_it() {
     // What is not offered an edit has a tenant or a function without a name for its type.
     assert!(asked > 80 && offered > 60, "{asked} asked, {offered} offered");
 }
+
+/// The text of a module with a law that asks `w.f()`, behind the edits that are offered for it.
+fn mended(text: &str) -> String {
+    let texts: Texts =
+        [("m.slg".into(), format!("{text}\n\nlaw holds(t: Trace[add]) = t.states.all(w => w.f() > 0);\n"))].into();
+    let Err((sources, errors)) = checked(Path::new("."), &texts) else { panic!("a world has no `f`") };
+    let [d] = errors.as_slice() else { panic!("{errors:?}") };
+    assert!(!d.edits.is_empty(), "{}", d.human(&sources));
+    let made = made(&texts, &sources, &d.edits);
+    if let Err((sources, left)) = checked(Path::new("."), &made) {
+        let left: Vec<String> = left.iter().map(|d| d.human(&sources)).collect();
+        panic!("{}\n{}", left.join("\n"), made.values().next().unwrap());
+    }
+    made.into_values().next().unwrap()
+}
+
+const STATE: &str = "state total: Int = 1;\nrule add() = { total = total + 1; }\n";
+
+/// `helper` is the one over the value, but for what it takes where nobody says.
+#[test]
+fn what_the_law_leaves_out_stays_what_it_was() {
+    let of = |n: &str| {
+        format!("{STATE}fn helper(t: Int, n: Int{n}) -> Int = t + n;\nfn f(n: Int = 1) -> Int = helper(total, n);")
+    };
+    for other in [" = 2", ""] {
+        let made = mended(&of(other));
+        assert!(!made.contains("helper(w.total"), "{made}");
+    }
+    let made = mended(&of(" = 1"));
+    assert!(made.contains("w => helper(w.total) > 0"), "{made}");
+}
+
+/// `g(total)`, where both read it: what is put before the word stands beside what the word becomes.
+#[test]
+fn a_state_that_is_given_to_one_that_reads_it_is_given_twice() {
+    let made = mended(&format!("{STATE}fn g(n: Int) -> Int = n + total;\nfn f() -> Int = g(total);"));
+    assert!(made.contains("g(the_total, the_total)"), "{made}");
+}

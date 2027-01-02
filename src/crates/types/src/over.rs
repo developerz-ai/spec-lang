@@ -24,8 +24,8 @@ pub struct Over<'p> {
     ready: Option<(FnId, Vec<StateId>)>,
 }
 
-/// By where they stand.
-type Edits = BTreeMap<(u32, u32), Edit>;
+/// By the file and where in it they begin and end: what is put before a word is beside what stands for the word.
+type Edits = BTreeMap<(u32, u32, u32), Edit>;
 
 /// What has the states where a law asks for something.
 #[derive(Debug)]
@@ -298,7 +298,7 @@ impl<'p> Over<'p> {
 }
 
 /// `seen_of` of `fn seen(who: Login) -> .. = seen_of(orders, who)`: what it asks of states and hands its parameters on to, under
-/// the same names.
+/// the same names. What one may leave out of the first is the same where it is left out of the second.
 fn ready(p: &Program, of: FnId) -> Option<(FnId, Vec<StateId>)> {
     let decl = p.func(of);
     let ExprKind::Call { callee: Callee::Fn(asked), args, .. } = &decl.body.expr()?.kind else { return None };
@@ -309,8 +309,11 @@ fn ready(p: &Program, of: FnId) -> Option<(FnId, Vec<StateId>)> {
     let (rest, theirs) = (args.get(states.len()..)?, p.func(*asked).params.get(states.len()..)?);
     let is_handed_on = rest.len() == decl.params.len() && rest.iter().zip(&decl.params).all(is_param);
     let has_names = theirs.iter().map(|x| &x.name).eq(decl.params.iter().map(|x| &x.name));
+    let default = |x: &Param| x.default.as_ref().map(|e| p.snippet(e.span));
+    let has_defaults = decl.params.iter().zip(theirs).all(|(x, y)| x.default.is_none() || default(x) == default(y));
     let is_here = p.func(*asked).info.module == decl.info.module;
-    let is_ready = is_here && is_handed_on && has_names && !states.is_empty() && reads(p, *asked, false).is_empty();
+    let is_same = is_here && is_handed_on && has_names && has_defaults;
+    let is_ready = is_same && !states.is_empty() && reads(p, *asked, false).is_empty();
     is_ready.then_some((*asked, states))
 }
 
@@ -386,7 +389,7 @@ fn has_tenants(p: &Program) -> bool {
 
 /// What a kind or a default copies is written once.
 fn put(edits: &mut Edits, edit: Edit) {
-    edits.insert((edit.span.file.0, edit.span.lo), edit);
+    edits.insert((edit.span.file.0, edit.span.lo, edit.span.hi), edit);
 }
 
 /// `first` before whatever stands behind the bracket that ends at `at`.

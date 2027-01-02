@@ -78,7 +78,8 @@ impl Lowerer {
     /// The type of `t: Trace[..]`, where the parameter may be a trace. `None` for any other parameter.
     fn traced(&mut self, m: ModuleId, decl: &ast::Decl, p: &ast::Param, ty: &ast::Expr) -> R<Option<Ty>> {
         let AK::Index(of, args) = &ty.kind else { return Ok(None) };
-        if of.as_name() != Some("Trace") {
+        // Of a type of the program that is called so it is the type.
+        if of.as_name() != Some("Trace") || self.is_type(m, of) {
             return Ok(None);
         }
         match decl.kind.dotted().as_str() {

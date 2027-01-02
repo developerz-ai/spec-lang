@@ -332,6 +332,7 @@ fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
         ("fn f() = xs.filter(x => x.a(1) not in b);", "`not x in xs`", "fn f() = xs.filter(x => not x.a(1) in b);"),
         ("fn f() = { if a and b not in c { d(); } }", "`not x in xs`", "fn f() = { if a and not b in c { d(); } }"),
         ("fn f() = m.get(k) is Some(v) and v > 1;", "`x.is(Some(n))`", "fn f() = m.get(k).is(Some(v)) and v > 1;"),
+        ("fn f() = { if not a is Some(n) { b(); } }", "`x.is(Some(n))`", "fn f() = { if not a.is(Some(n)) { b(); } }"),
         ("fn f() = { for (let a of b) { c(); } }", "it is `for x in xs { .. }`", "fn f() = { for a in b { c(); } }"),
         ("fn f() = match a { B -> 1; }", "an arm is `pattern => value;`", "fn f() = match a { B => 1; }"),
         (
@@ -381,7 +382,10 @@ fn a_form_that_is_not_certain_comes_without_an_edit() {
         ("fn f() = if a { b(); c } else { d };", "`if c then a else b`"),
         ("rule f() = { for (k, v) in m { a(); } }", "`e.key` and `e.value`"),
         ("rule f() = { for Seat(row, no) in seats { a(row); } }", "a `for` takes one name, and no pattern"),
+        ("rule f() = { for Seat(row, no) in m.entries { a(row); } }", "a `for` takes one name, and no pattern"),
+        ("type M(entries: List[(A, B)]); rule f(m: M) = { for (a, b) in m.entries { c(a); } }", "takes one name"),
         ("fn f() = a + 1 not in b;", "`not x in xs`"),
+        ("fn f() = a + b is Some(n);", "`(a + b).is(Some(n))`"),
         ("fn f() = p.0;", "a `match` takes a pair apart"),
         ("fn f() = match n { x if x > 1 => 1; }", "an arm has no condition"),
         ("fn f() = n as u8;", "by a member, `n.float`"),

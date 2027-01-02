@@ -270,3 +270,16 @@ fn a_word_is_the_name_of_what_it_means() {
         }
     }
 }
+
+/// A type of the program goes before a word of the language, as a parameter of a test and of a law too.
+#[test]
+fn a_type_that_is_called_like_a_trace_is_that_type() {
+    let text = "type Trace[T](value: T);\n\
+                test holds(x: Trace[Int]) = { assert of(x) == x.value; }\n\
+                law same(x: Trace[Int]) = of(x) == x.value;\n\
+                fn of(x: Trace[Int]) -> Int = x.value;";
+    let p = load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap_or_else(|f| panic!("{}", f.render()));
+    for params in [&p.tests[0].params, &p.laws[0].params, &p.fns[0].params] {
+        assert!(matches!(params[0].ty, Ty::Named(..)), "{:?}", params[0].ty);
+    }
+}

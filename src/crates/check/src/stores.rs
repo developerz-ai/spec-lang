@@ -7,7 +7,7 @@
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::{
-    Block, Body, DeclRef, Expect, Expr, ExprKind, Place, PlaceRoot, PlaceStep, Program, Stmt, StmtKind,
+    Block, Body, DeclRef, Expect, Expr, ExprKind, MutOp, Place, PlaceRoot, PlaceStep, Program, Stmt, StmtKind,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -73,7 +73,14 @@ struct Stores<'p> {
     tells: bool,
 }
 
-type Live<'p> = BTreeSet<&'p str>;
+/// The names that something behind still reads, each by `All`, and by `Entry` those of which it only has to have an entry.
+type Live<'p> = BTreeSet<(&'p str, Need)>;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Need {
+    All,
+    Entry,
+}
 
 impl<'p> Stores<'p> {
     /// Whether the body has a hole. Leaves out the `var`s that a lambda or a block used as a value speaks of.
@@ -102,21 +109,28 @@ impl<'p> Stores<'p> {
         match &s.kind {
             StmtKind::Let { name, mutable, value, .. } => {
                 if *mutable {
-                    self.write(name, value.span, live);
+                    self.write(name, value.span, live, Need::Entry);
                 }
-                live.remove(name.as_str());
+                gone(name, live);
                 self.reads(value, live);
             }
             StmtKind::Assign { place, value } => {
-                self.place(place, s.span, live);
-                // A write of a part, or `xs.push(x)`, leaves the rest as it is.
+                // A write of a part leaves the rest as it is, and `xs[0] = x` fails where there is none.
+                let is_entry = place.path.iter().any(|x| matches!(x, PlaceStep::Index(_)));
+                self.place(place, s.span, live, if is_entry { Need::All } else { Need::Entry });
                 if let (PlaceRoot::Local { name, .. }, []) = (&place.root, place.path.as_slice()) {
-                    live.remove(name.as_str());
+                    gone(name, live);
+                } else if is_entry {
+                    self.needs(place, live, Need::Entry);
                 }
                 self.reads(value, live);
             }
-            StmtKind::Mutate { place, args, .. } => {
-                self.place(place, s.span, live);
+            StmtKind::Mutate { place, op, args } => {
+                self.place(place, s.span, live, Need::Entry);
+                // What is added at the end asks nothing of what is there.
+                if *op != MutOp::Push {
+                    self.needs(place, live, Need::All);
+                }
                 args.iter().for_each(|x| self.reads(x, live));
             }
             StmtKind::MemberCall { place, args, .. } => {
@@ -185,26 +199,34 @@ impl<'p> Stores<'p> {
         }
     }
 
-    /// A write of all of a `var`, or of a part of it.
-    fn place(&mut self, place: &'p Place, span: Span, live: &mut Live<'p>) {
+    /// A write of all of a `var`, or of a part of it, for whatever needs that much.
+    fn place(&mut self, place: &'p Place, span: Span, live: &mut Live<'p>, least: Need) {
         if let PlaceRoot::Local { name, .. } = &place.root {
-            self.write(name, span, live);
+            self.write(name, span, live, least);
         }
         self.keys(place, live);
     }
 
-    fn write(&mut self, name: &'p str, span: Span, live: &Live<'p>) {
-        if self.tells && self.vars.contains(name) && !live.contains(name) {
+    fn write(&mut self, name: &'p str, span: Span, live: &Live<'p>, least: Need) {
+        let is_needed = [Need::All, least].into_iter().any(|need| live.contains(&(name, need)));
+        if self.tells && self.vars.contains(name) && !is_needed {
             self.lost.push((name, span));
         }
     }
 
     fn touch(&mut self, place: &'p Place, live: &mut Live<'p>) {
+        self.needs(place, live, Need::All);
         if let PlaceRoot::Local { name, .. } = &place.root {
-            live.insert(name);
             self.read.insert(name);
         }
         self.keys(place, live);
+    }
+
+    /// What was there before decides what this does, though nobody reads it.
+    fn needs(&self, place: &'p Place, live: &mut Live<'p>, need: Need) {
+        if let PlaceRoot::Local { name, .. } = &place.root {
+            live.insert((name, need));
+        }
     }
 
     fn keys(&mut self, place: &'p Place, live: &mut Live<'p>) {
@@ -218,8 +240,13 @@ impl<'p> Stores<'p> {
     fn reads(&mut self, e: &'p Expr, live: &mut Live<'p>) {
         let names = names_in(self.p, e);
         self.read.extend(&names);
-        live.extend(names);
+        live.extend(names.into_iter().map(|name| (name, Need::All)));
     }
+}
+
+/// Before a write of all of it nobody needs what was there.
+fn gone<'p>(name: &'p str, live: &mut Live<'p>) {
+    live.retain(|(x, _)| *x != name);
 }
 
 /// The locals that an expression speaks of, those too that it lends or that a statement in it writes.
