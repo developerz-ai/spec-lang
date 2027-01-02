@@ -8,7 +8,7 @@
   },
   "trustedDependencies": ["tree-sitter-cli"],
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@dagrejs/dagre": "3.1.5",
     "@types/bun": "1.5.0",
     "@types/vscode": "1.91.0",
