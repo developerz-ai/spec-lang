@@ -118,10 +118,13 @@ fn two_names_that_differ_in_capitals_are_two() {
     let dir = shop("capitals");
     std::fs::write(dir.join("guests.slg"), "type Guest = Ana | ANA | Bo;\nfn it(of: Guest) -> Guest = of;\n").unwrap();
     let it = |word: &str| run(&dir, &["guests.it", word]);
-    for (word, name) in [("Ana", "Ana"), ("ANA", "ANA"), ("bo", "Bo"), ("BO", "Bo")] {
+    for (word, name) in [("Ana", "Ana"), ("ANA", "ANA"), ("bo", "Bo"), ("Bo", "Bo")] {
         assert_eq!(it(word), (0, format!("it({name}) -> {name}\n")));
     }
-    assert_eq!(it("ana").1, "error: `ana` is no Guest: one of Ana, ANA, Bo\n");
+    // The printed app knows neither: pocs/todo-app/parity/cases/args.txt, `HIGH`.
+    for word in ["ana", "BO", "bO"] {
+        assert_eq!(it(word).1, format!("error: `{word}` is no Guest: one of Ana, ANA, Bo\n"));
+    }
 }
 
 #[test]

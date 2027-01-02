@@ -295,6 +295,31 @@ law nobody_waits(t: Trace[leave | pay]) = t.steps.all(s => s.reply.is(Ok(_)));
     assert!(refused.contains("is not paid") || refused.contains("too low"), "{broken}");
 }
 
+/// What an error is told with may hang on what the test did before: then it is told as it is written, for nobody has run it.
+#[test]
+fn what_a_refusal_says_of_a_state_is_told_as_written() {
+    let text = "\
+use errors;
+error Empty(still: Int, of: Int) = \"{still} of {of} are left\";
+const ALL: Int = 2;
+state left: Int = 2;
+fn rest() -> Int = left;
+@guard(left > 1 else Empty(left, of: ALL))
+rule take() = { left = left - 1; }
+test named = { take(); take() -> fail Empty(left, of: ALL); }
+test asked = { take(); take() -> fail Empty(rest(), of: ALL); }
+test fixed = { take(); take() -> fail Empty(2 - 1, of: ALL); }
+";
+    for (check, says) in [
+        ("m.named", "it is refused: empty (left, all)"),
+        ("m.asked", "it is refused: empty (rest, all)"),
+        ("m.fixed", "it is refused: 1 of 2 are left"),
+    ] {
+        let story = of("state-in-a-refusal", text, check);
+        assert_eq!((story.status, story.lines.last().unwrap().text.as_str()), (Status::Pass, says), "{}", story.text());
+    }
+}
+
 /// `is` between two claims read as one of a thing: "paid is 1 is lost is less than 5".
 #[test]
 fn a_claim_that_goes_with_another_is_told_so() {

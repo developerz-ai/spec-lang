@@ -151,6 +151,8 @@ pub fn retrace(project: &Project, loaded: &Loaded<Checked>, text: &str, config: 
     for (n, line) in &lines {
         walk.follow(*n, line);
     }
+    // Nobody has called since a line that had a store and did not show it.
+    walk.never_shown();
     let Walk { stretches, out, .. } = walk;
     let laws::Asked { asked, unasked, broken, ran_out } = laws::ask(loaded, &sampler, fresh, &stretches, config);
     Ok(Retraced { laws: asked, unasked, broken, ran_out, ..out })
@@ -160,7 +162,7 @@ pub fn retrace(project: &Project, loaded: &Loaded<Checked>, text: &str, config: 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Unshown {
     No,
-    /// This line, and no call was lost for it yet.
+    /// This line, and nothing has been said of it yet.
     At(usize),
     Told,
 }
@@ -197,10 +199,7 @@ impl<'p> Walk<'p> {
             }
             Line::World(Some(world)) => self.begin(line, world),
             Line::Call(call) if self.lost && !call.from.as_ref().is_some_and(|from| self.is_next(from)) => {
-                if let Unshown::At(line) = self.unshown {
-                    self.unshown = Unshown::Told;
-                    self.out.gaps.push(Gap { line, why: unshown::why(self.p), calls: 0 });
-                }
+                self.never_shown();
                 if let Some(gap) = self.out.gaps.last_mut() {
                     gap.calls += 1;
                 }
@@ -219,6 +218,14 @@ impl<'p> Walk<'p> {
             self.lost = true;
             let calls = usize::from(matches!(of, Line::Call(_)));
             self.out.gaps.push(Gap { line, why, calls });
+        }
+    }
+
+    /// Says why nobody knows what the store holds, once for the line that did not.
+    fn never_shown(&mut self) {
+        if let Unshown::At(line) = self.unshown {
+            self.unshown = Unshown::Told;
+            self.out.gaps.push(Gap { line, why: unshown::why(self.p), calls: 0 });
         }
     }
 

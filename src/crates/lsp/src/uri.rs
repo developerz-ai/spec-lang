@@ -23,11 +23,10 @@ fn path_on(windows: bool, uri: &str) -> Option<String> {
     if !windows {
         return Some(path);
     }
+    let has_drive = matches!(path.as_bytes(), [b'/', drive, b':', ..] if drive.is_ascii_alphabetic());
     Some(match decoded(host)?.as_str() {
-        "" | "localhost" => match path.as_bytes() {
-            [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => path[1..].to_string(),
-            _ => path,
-        },
+        "" | "localhost" if has_drive => path[1..].to_string(),
+        "" => path,
         // A volume without a letter, whose name takes no `/`.
         "?" => format!(r"\\?{}", path.replace('/', r"\")),
         machine => format!("//{machine}{path}"),
@@ -100,6 +99,9 @@ mod tests {
             assert_eq!(path_on(true, uri), Some("//files/ana/x y.slg".into()));
         }
         assert_eq!(path_on(true, "file://localhost/c%3A/x.slg"), Some("c:/x.slg".into()));
+        // Without a drive it is a share of this machine.
+        assert_eq!(path_on(true, "file://localhost/share/x.slg"), Some("//localhost/share/x.slg".into()));
+        assert_eq!(path_on(true, &uri_on(true, r"\\localhost\share\x.slg")), Some("//localhost/share/x.slg".into()));
         let volume = r"\\?\Volume{4c1b02c1-0000}\shop\x.slg";
         assert_eq!(path_on(true, &uri_on(true, volume)), Some(volume.into()));
     }

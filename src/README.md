@@ -628,7 +628,7 @@ What a library has as a function is offered too, with the `use` that brings it: 
 
 ## What a call does: `run` and `repl`
 
-`spec-lang run <name> [<argument>]...` calls a rule or a `fn`, or asks for a state or a constant, in the interpreter: nothing is built. An argument is written as a shell has it: a text without quotes, a variant in any case; anything else as in the source. `spec-lang run <app> <command> ...` goes by the commands of a `cli` app. A single word that is no name is statements of a test: `'buy(Ana); buy(Bob) -> 1; cards'`.
+`spec-lang run <name> [<argument>]...` calls a rule or a `fn`, or asks for a state or a constant, in the interpreter: nothing is built. An argument is written as a shell has it: a text without quotes, a variant by its name or in small letters, as a printed app reads it; anything else as in the source. `spec-lang run <app> <command> ...` goes by the commands of a `cli` app. A single word that is no name is statements of a test: `'buy(Ana); buy(Bob) -> 1; cards'`.
 
 Each statement is shown with its answer, the entries of the states it changed, and what the pretend of a handler was told (`out.sent: "Ana has 1"`). A refusal is an answer, and what stands behind it runs. It begins at the initial world, or `@given` of nothing, every time, and nothing is kept: a look at the program, no way to put it to work ([decision 006](../docs/decisions/006-interpreter-first-in-rust.md)).
 

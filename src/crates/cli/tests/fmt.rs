@@ -67,6 +67,19 @@ fn fmt_rewrites_the_fences_of_a_page_that_is_named_and_nothing_else_in_it() {
     }
 }
 
+/// Under another name it is the same file, and was written a moment ago.
+#[test]
+fn fmt_takes_a_file_that_is_named_twice() {
+    let dir = dir("twice");
+    let page = |body: &str| format!("# T\n\n```slg\n{body}```\n");
+    for (name, text, tidy) in [("a.slg", LOOSE.to_string(), TIDY.to_string()), ("c.md", page(LOOSE), page(TIDY))] {
+        std::fs::write(dir.join(name), text).unwrap();
+        let (code, _, err) = fmt(&dir, &[name, &format!("./{name}"), &format!("inner/../{name}")]);
+        assert_eq!((code, err.as_str()), (Some(0), ""), "{name}");
+        assert_eq!(std::fs::read_to_string(dir.join(name)).unwrap(), tidy);
+    }
+}
+
 #[test]
 fn fmt_check_names_files_and_fences_and_writes_nothing() {
     let dir = dir("check");

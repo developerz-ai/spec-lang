@@ -394,4 +394,9 @@ rule look() -> Int = { looked = looked + 1; return looked; }
     let (code, out, _) = asked(&[NULL, &look(7)]);
     assert_eq!(code, Some(3), "{out}");
     assert_eq!(out, format!("line 1: {why}; 1 call not made again\n\n0 of 1 call made again: nothing was compared\n"));
+    // Nobody has called since, and what is in the store is not said all the same.
+    for (lines, at) in [(&[NULL][..], 1), (&[NULL, new, NULL], 3)] {
+        let (code, out, _) = asked(lines);
+        assert!(code == Some(0) && out.starts_with(&format!("line {at}: {why}\n\n")), "{out}");
+    }
 }

@@ -229,9 +229,24 @@ impl<'p> English<'p> {
 
     /// The refusal that a check expects. Its data can hang on what the check did before, and then it is told as written.
     pub(super) fn expected(&self, f: &spec_lang_ir::Failure) -> String {
-        let raised = Interp::new(self.program).and_then(|mut it| it.failure(&mut Env::default(), f)).ok();
+        let is_fixed = f.args.iter().flatten().all(|a| self.is_fixed(a));
+        let raise = || Interp::new(self.program).and_then(|mut it| it.failure(&mut Env::default(), f)).ok();
+        let raised = is_fixed.then(raise).flatten();
         let data = || f.args.iter().flatten().map(|a| self.expr(a)).collect::<Vec<_>>();
         raised.and_then(|raised| self.sentence(&raised)).unwrap_or_else(|| self.refused(&f.error.name, &data()))
+    }
+
+    /// Whether it is the same in any world: it reads no state, and calls nobody who may.
+    fn is_fixed(&self, e: &Expr) -> bool {
+        let mut is_fixed = true;
+        walk_expr(self.p, e, &mut |x| {
+            is_fixed &= match &x.kind {
+                ExprKind::State(_) | ExprKind::EffectRead(_) | ExprKind::CallValue { .. } => false,
+                ExprKind::Call { callee, .. } => !matches!(callee, Callee::Fn(_) | Callee::Rule(_) | Callee::Effect(_)),
+                _ => true,
+            };
+        });
+        is_fixed
     }
 
     /// What the program says to whoever is refused so.

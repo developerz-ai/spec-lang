@@ -119,6 +119,8 @@ fn found(target: &'static str, tool: &Tool, said: Said) -> Found {
 /// The first line that a tool says, if it ends well and in time. One that does not is ended.
 fn said(mut tool: Command, patience: Duration) -> Said {
     let over = Instant::now() + patience;
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut tool, 0);
     let started = tool.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let Ok(mut running) = started else { return Said::Nothing };
     let Some(mut out) = running.stdout.take() else { return Said::Nothing };
@@ -129,9 +131,9 @@ fn said(mut tool: Command, patience: Duration) -> Said {
         let _ = tell.send(out.read_to_end(&mut text).map(|_| text));
     });
     let Ok(text) = heard.recv_timeout(patience) else {
-        // It may have ended by itself just now: then there is nothing to end.
-        let _ = running.kill();
-        let _ = running.wait();
+        end(&mut running);
+        // Whoever reads hears the end now. What has left the group may still hold it back, and nobody waits for that.
+        let _ = heard.recv_timeout(Duration::from_secs(1));
         return Said::NotInTime;
     };
     match (text, ended(&mut running, over)) {
@@ -143,6 +145,19 @@ fn said(mut tool: Command, patience: Duration) -> Said {
     }
 }
 
+/// Ends a tool, and on Unix what it has started too: a script waits for another program. It may have ended by itself just
+/// now: then there is nothing to end.
+fn end(running: &mut Child) {
+    #[cfg(unix)]
+    {
+        let id = running.id().to_string();
+        // Nothing of the standard library ends a group. Each shell knows `kill`, also where no program is called so.
+        let _ = Command::new("sh").args(["-c", "kill -s KILL \"$0\" \"-$0\"", &id]).stderr(Stdio::null()).status();
+    }
+    let _ = running.kill();
+    let _ = running.wait();
+}
+
 /// How it ended. One that has said all and still runs when the time is over is ended, and that is no answer.
 fn ended(running: &mut Child, over: Instant) -> Option<ExitStatus> {
     loop {
@@ -150,8 +165,7 @@ fn ended(running: &mut Child, over: Instant) -> Option<ExitStatus> {
             return Some(status);
         }
         if Instant::now() >= over {
-            let _ = running.kill();
-            let _ = running.wait();
+            end(running);
             return None;
         }
         thread::sleep(Duration::from_millis(5));
@@ -254,5 +268,22 @@ mod tests {
         let found = found("rust", cargo, said);
         assert!(found.silent && found.version.is_none());
         assert_eq!(found.lacks.unwrap(), "`cargo --version` said nothing for 20 s: try it by hand");
+    }
+
+    /// A tool may be a script that starts another one and waits for it.
+    #[cfg(unix)]
+    #[test]
+    fn what_it_has_started_ends_with_it() {
+        let dir = spec_lang_wire::Scratch::new("doctor").unwrap();
+        let beats = dir.join("beats");
+        let count = || std::fs::read(&beats).map_or(0, |all| all.len());
+        let mut wrapper = Command::new("sh");
+        // It ends by itself after ten seconds, whatever becomes of it here.
+        let inner = "i=0; while [ $i -lt 200 ]; do i=$((i + 1)); printf x >> \"$0\"; sleep 0.05; done";
+        wrapper.args(["-c", "sh -c \"$1\" \"$0\"; echo 1.2.3"]).arg(&beats).arg(inner);
+        assert!(matches!(said(wrapper, Duration::from_millis(500)), Said::NotInTime));
+        let then = count();
+        thread::sleep(Duration::from_millis(400));
+        assert!(then > 0 && count() == then, "{then} beats, and then {}", count());
     }
 }
