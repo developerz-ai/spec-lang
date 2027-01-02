@@ -3,12 +3,13 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use spec_lang_ir::*;
+use spec_lang_wire::shown;
 use std::path::{Path, PathBuf};
 
 /// `m` over the library `box`, whose files are held in memory.
 fn load(module: &str, library: &[(&str, &str)]) -> Result<Program, LoadFailure> {
     let file = |(name, text): &(&str, &str)| (PathBuf::from(format!("libs/box/{name}.slg")), text.to_string());
-    let libs = LibPath { dirs: vec!["libs".into()], files: library.iter().map(file).collect(), bundled: false };
+    let libs = LibPath { dirs: vec!["libs".into()], files: library.iter().map(file).collect(), ..LibPath::default() };
     load_sources_with(vec![("m".into(), "m.slg".into(), module.into())], &libs)
 }
 
@@ -103,5 +104,5 @@ fn texts_load_as_the_files_they_are() {
     // One file is a project of one text.
     let file = dir.join("a.slg");
     assert_eq!(read_project(&file).unwrap().keys().collect::<Vec<_>>(), [Path::new("a.slg")]);
-    assert_eq!(modules(&load_project(&file).unwrap()), [("a".to_string(), file.display().to_string())]);
+    assert_eq!(modules(&load_project(&file).unwrap()), [("a".to_string(), shown(&file))]);
 }

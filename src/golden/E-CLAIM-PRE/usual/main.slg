@@ -1,0 +1,7 @@
+@pre(n > 0) //~ E-CLAIM-PRE
+@post(result * n <= total)
+fn share(total: Int, n: Int) -> Int = total.div(n, floor);
+
+test the_caller_asks_for_what_it_may = {
+  assert share(7, n: 0) == 0;
+}

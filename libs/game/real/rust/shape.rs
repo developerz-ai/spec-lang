@@ -9,7 +9,6 @@ use crate::rt::program::Program;
 #[derive(Debug)]
 pub struct Shape<P: Program> {
     pub app: &'static App<P>,
-    pub bin: &'static str,
     pub start: &'static Rule<P>,
     pub tick: &'static Rule<P>,
     pub input: &'static Func<P>,
@@ -61,7 +60,6 @@ impl<P: Program> Shape<P> {
         let rate = tick.triggers.iter().find(|t| t.name == "tick").and_then(|t| t.arg("rate"));
         Ok(Shape {
             app,
-            bin: app.note("bin").and_then(|n| n.text("name")).unwrap_or(app.name),
             start: rule(app, "start")?,
             tick,
             input: func(app, "input")?,

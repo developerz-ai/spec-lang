@@ -7,7 +7,7 @@ use crate::rt::pattern::Regex;
 use crate::rt::token::Token;
 use crate::rt::url::Url;
 
-/// Sum `http.Method`, `http/contract.slg:3`.
+/// Sum `http.Method`, `http/contract.slg:5`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Method {
     Get,
@@ -31,13 +31,11 @@ impl Show for Method {
 
 /// signs what is sent, so that whoever gets it knows who sent it: the secret of Standard Webhooks, 24 to 64 bytes in base64
 ///
-/// Type `http.Secret`, `http/contract.slg:5`.
+/// Type `http.Secret`, `http/contract.slg:7`.
 /// Checked against `Text where self.matches(SECRET)` wherever a value of it is given.
 pub type Secret = String;
 
-/// why a request does not leave: it is none that may, or it is for a host that not everybody reaches
-///
-/// Sum `http.Refused`, `http/contract.slg:16`.
+/// Sum `http.Refused`, `http/contract.slg:19`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Refused {
     Malformed,
@@ -55,7 +53,7 @@ impl Show for Refused {
 
 /// what a request says beside its address: a text, in headers and signed as they are written here
 ///
-/// Record `http.Call`, `http/contract.slg:19`.
+/// Record `http.Call`, `http/contract.slg:21`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Call {
     pub url: Url,
@@ -119,13 +117,25 @@ impl Call {
     }
 }
 
+/// Record `http.Permitted`, `http/contract.slg:37`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Permitted {
+    pub call: Call,
+}
+
+impl Show for Permitted {
+    fn show(&self) -> String {
+        rt::show::record("Permitted", &[("call", self.call.show())])
+    }
+}
+
 /// 200 is well, 404 is not there, 503 is not now; whoever says it did answer
 ///
-/// Type `http.Status`, `http/contract.slg:34`.
+/// Type `http.Status`, `http/contract.slg:39`.
 /// Checked against `100..=599` wherever a value of it is given.
 pub type Status = Int;
 
-/// Record `http.Reply`, `http/contract.slg:37`.
+/// Record `http.Reply`, `http/contract.slg:42`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Reply {
     pub status: i64,
@@ -155,7 +165,7 @@ impl Reply {
 
 /// addresses that begin alike: of IPv6 only the first half counts, for a network ends there
 ///
-/// Record `http.Net`, `http/contract.slg:170`.
+/// Record `http.Net`, `http/contract.slg:178`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Net {
     pub first: Int,
@@ -176,22 +186,22 @@ pub fn secret_holds(self_: &str) -> R<bool> {
     Ok(secret_2()?.automaton.matches(self_))
 }
 
-/// Constant `http.SECRET`, `http/contract.slg:9`.
+/// Constant `http.SECRET`, `http/contract.slg:11`.
 pub fn secret_2() -> R<Regex> {
     Ok(&crate::patterns::P7)
 }
 
-/// Constant `http.HEADER`, `http/contract.slg:95`.
+/// Constant `http.HEADER`, `http/contract.slg:103`.
 pub fn header() -> R<Regex> {
     Ok(&crate::patterns::P5)
 }
 
-/// Constant `http.VALUE`, `http/contract.slg:97`.
+/// Constant `http.VALUE`, `http/contract.slg:105`.
 pub fn value() -> R<Regex> {
     Ok(&crate::patterns::P2)
 }
 
-/// Constant `http.OWN`, `http/contract.slg:100`.
+/// Constant `http.OWN`, `http/contract.slg:108`.
 pub fn own() -> R<&'static Vec<String>> {
     static KEPT: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     rt::memo::once(
@@ -218,27 +228,27 @@ pub fn own() -> R<&'static Vec<String>> {
     )
 }
 
-/// Constant `http.NAME`, `http/contract.slg:131`.
+/// Constant `http.NAME`, `http/contract.slg:139`.
 pub fn name() -> R<Regex> {
     Ok(&crate::patterns::P3)
 }
 
-/// Constant `http.ADDRESS_4`, `http/contract.slg:135`.
+/// Constant `http.ADDRESS_4`, `http/contract.slg:143`.
 pub fn address_4() -> R<Regex> {
     Ok(&crate::patterns::P0)
 }
 
-/// Constant `http.ADDRESS_6`, `http/contract.slg:138`.
+/// Constant `http.ADDRESS_6`, `http/contract.slg:146`.
 pub fn address_6() -> R<Regex> {
     Ok(&crate::patterns::P6)
 }
 
-/// Constant `http.GROUP`, `http/contract.slg:139`.
+/// Constant `http.GROUP`, `http/contract.slg:147`.
 pub fn group() -> R<Regex> {
     Ok(&crate::patterns::P4)
 }
 
-/// Constant `http.KEPT_NAMES`, `http/contract.slg:144`.
+/// Constant `http.KEPT_NAMES`, `http/contract.slg:152`.
 pub fn kept_names() -> R<&'static Vec<String>> {
     static KEPT: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     rt::memo::once(
@@ -269,7 +279,7 @@ pub fn kept_names() -> R<&'static Vec<String>> {
     )
 }
 
-/// Constant `http.KEPT_4`, `http/contract.slg:151`.
+/// Constant `http.KEPT_4`, `http/contract.slg:159`.
 pub fn kept_4() -> R<&'static Vec<Net>> {
     static KEPT: std::sync::OnceLock<Vec<Net>> = std::sync::OnceLock::new();
     rt::memo::once(
@@ -302,7 +312,7 @@ pub fn kept_4() -> R<&'static Vec<Net>> {
     )
 }
 
-/// Constant `http.GIVEN_6`, `http/contract.slg:160`.
+/// Constant `http.GIVEN_6`, `http/contract.slg:168`.
 pub fn given_6() -> R<&'static Vec<Net>> {
     static KEPT: std::sync::OnceLock<Vec<Net>> = std::sync::OnceLock::new();
     rt::memo::once(
@@ -338,7 +348,7 @@ pub fn given_6() -> R<&'static Vec<Net>> {
     )
 }
 
-/// Constant `http.KEPT_6`, `http/contract.slg:168`.
+/// Constant `http.KEPT_6`, `http/contract.slg:176`.
 pub fn kept_6() -> R<&'static Vec<Net>> {
     static KEPT: std::sync::OnceLock<Vec<Net>> = std::sync::OnceLock::new();
     rt::memo::once(
@@ -352,7 +362,7 @@ pub fn kept_6() -> R<&'static Vec<Net>> {
     )
 }
 
-/// Constant `http.DIGITS`, `http/contract.slg:198`.
+/// Constant `http.DIGITS`, `http/contract.slg:206`.
 pub fn digits() -> R<&'static Vec<String>> {
     static KEPT: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     rt::memo::once(
@@ -384,42 +394,38 @@ pub fn digits() -> R<&'static Vec<String>> {
 
 /// whether it was signed with this secret, which is all that whoever gets it can find out
 ///
-/// Fn `http.Call.verifies`, `http/contract.slg:30`.
+/// Fn `http.Call.verifies`, `http/contract.slg:32`.
 pub fn call_verifies(c: &Call, with: &str) -> R<bool> {
     rt::claim(crate::conform::secret(with)?, "argument `with` of http.Call.verifies")?;
     Ok(c.signed == Opt::Some(with.to_owned()))
 }
 
-/// Fn `http.Reply.ok`, `http/contract.slg:38`.
+/// Fn `http.Reply.ok`, `http/contract.slg:43`.
 pub fn reply_ok(r: &Reply) -> R<bool> {
     Ok(200 <= r.status && r.status < 300)
 }
 
-/// whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be
+/// whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be. Every runtime (real/) asks the same once more before a byte leaves
 ///
-/// Fn `http.permit`, `http/contract.slg:76`.
-pub fn permit(c: &Call) -> R<()> {
+/// Fn `http.permit`, `http/contract.slg:80`.
+pub fn permit(c: &Call) -> R<Permitted> {
     let is_plain: bool = c.url.scheme() == "http";
-    let names: Vec<String> = rt::list::concat(
-        &rt::list::map(
-            &c.headers.keys().cloned().collect::<Vec<_>>(),
-            |it: &String| -> R<String> { Ok(rt::text::lower(it)) },
-        )?,
-        &rt::list::map(
-            &c.keys.keys().cloned().collect::<Vec<_>>(),
-            |it: &String| -> R<String> { Ok(rt::text::lower(it)) },
-        )?,
+    let given: Vec<String> = rt::list::concat(
+        &c.headers.keys().cloned().collect::<Vec<_>>(),
+        &c.keys.keys().cloned().collect::<Vec<_>>(),
     );
-    if ((((!(c.url.scheme() == "https" || is_plain)
-        || rt::list::at(&rt::text::split(&c.url.0.clone(), "/")?, 2)?
-            .to_owned()
-            .contains("@") || (c.method == Method::Get && !c.body.is_empty())
+    let names: Vec<String> = rt::list::map(
+        &given,
+        |it: &String| -> R<String> { Ok(rt::text::lower(it)) },
+    )?;
+    if (((((!(c.url.scheme() == "https" || is_plain)
+        || rt::list::at(&rt::text::split(&c.url.0, "/")?, 2)?.to_owned().contains("@")
+        || (c.method == Method::Get && !c.body.is_empty())
         || rt::list::any(
-            &names,
-            |it: &String| -> R<bool> {
-                Ok(!header()?.automaton.matches(it) || own()?.contains(it))
-            },
+            &given,
+            |it: &String| -> R<bool> { Ok(!header()?.automaton.matches(it)) },
         )?)
+        || rt::list::any(&names, |it: &String| -> R<bool> { Ok(own()?.contains(it)) })?)
         || rt::int::count(rt::list::distinct(&names).len())
             < rt::int::count(names.len()))
         || rt::list::any(
@@ -443,12 +449,12 @@ pub fn permit(c: &Call) -> R<()> {
     if !c.inside && !is_public(&c.url.host())? {
         return Err(rt::fail("Unreachable", vec![]));
     }
-    Ok(())
+    Ok(Permitted { call: c.to_owned() })
 }
 
 /// whether everybody reaches this host, as far as its spelling says. Who calls where somebody else says must not be led to their own machine, or to what stands beside it. Public is only what is written in one of three ways, for a resolver reads more: `0x7f.1` is 127.0.0.1 to it. A name that is public can lead inside all the same: whoever connects asks that of the address
 ///
-/// Fn `http.is_public`, `http/contract.slg:116`.
+/// Fn `http.is_public`, `http/contract.slg:124`.
 pub fn is_public(host: &str) -> R<bool> {
     if address_4()?.automaton.matches(host) {
         return Ok(
@@ -497,14 +503,14 @@ pub fn is_public(host: &str) -> R<bool> {
     )
 }
 
-/// Fn `http.Net.holds`, `http/contract.slg:172`.
+/// Fn `http.Net.holds`, `http/contract.slg:180`.
 pub fn net_holds(n: &Net, address: Int) -> R<bool> {
     Ok(n.first <= address && address <= n.last)
 }
 
 /// one as the registries write it, `10.0.0.0/8`; `size` is how many bits an address has here
 ///
-/// Fn `http.net`, `http/contract.slg:175`.
+/// Fn `http.net`, `http/contract.slg:183`.
 pub fn net(t: &str, size: Int) -> R<Net> {
     let parts: Vec<String> = rt::text::split(t, "/")?;
     let first: Int = if size == 32 {
@@ -530,7 +536,7 @@ pub fn net(t: &str, size: Int) -> R<Net> {
     })
 }
 
-/// Fn `http.read_4`, `http/contract.slg:182`.
+/// Fn `http.read_4`, `http/contract.slg:190`.
 pub fn read_4(t: &str) -> R<Int> {
     rt::list::fold(
         &rt::text::split(t, ".")?,
@@ -543,7 +549,7 @@ pub fn read_4(t: &str) -> R<Int> {
 
 /// the first half of an IPv6 address; `none` is what is not one
 ///
-/// Fn `http.read_6`, `http/contract.slg:184`.
+/// Fn `http.read_6`, `http/contract.slg:192`.
 pub fn read_6(t: &str) -> R<Opt<Int>> {
     let halves: Vec<String> = rt::text::split(t, "::")?;
     let first: Vec<String> = groups(rt::list::at(&halves, 0)?)?;
@@ -591,12 +597,12 @@ pub fn read_6(t: &str) -> R<Opt<Int>> {
     )
 }
 
-/// Fn `http.groups`, `http/contract.slg:196`.
+/// Fn `http.groups`, `http/contract.slg:204`.
 pub fn groups(t: &str) -> R<Vec<String>> {
     Ok(if t.is_empty() { Vec::<String>::new() } else { rt::text::split(t, ":")? })
 }
 
-/// Fn `http.number`, `http/contract.slg:202`.
+/// Fn `http.number`, `http/contract.slg:210`.
 pub fn number(t: &str, base: Int) -> R<Int> {
     rt::list::fold(
         &rt::list::map(
@@ -627,7 +633,7 @@ pub fn number(t: &str, base: Int) -> R<Int> {
 
 /// a new one, which nobody can guess
 ///
-/// Rule `http.secret`, `http/contract.slg:12`.
+/// Rule `http.secret`, `http/contract.slg:14`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn secret(m: &mut Machine) -> R<String> {
@@ -643,7 +649,7 @@ pub fn secret(m: &mut Machine) -> R<String> {
 
 /// asks another machine and waits for its answer: a 503 is one, and none is `Unreachable`
 ///
-/// Rule `http.call`, `http/contract.slg:41`.
+/// Rule `http.call`, `http/contract.slg:46`.
 ///
 /// A pass over a run of it: each step it makes is one atomic step (`rt::task`).
 pub fn call(
@@ -676,45 +682,69 @@ pub fn call(
         Some(inside),
     )?;
     let tmp1 = rt::settle(permit(&request))?;
-    let refused: Opt<Refused> = match &tmp1 {
-        Ok(_) => Opt::None,
-        Err(tmp2) if tmp2.name == "Unreachable" => Opt::Some(Refused::Inside),
-        Err(_) => Opt::Some(Refused::Malformed),
-    };
-    match &refused {
-        Opt::Some(why) => {
+    match &tmp1 {
+        Ok(permitted) => {
             rt::task::step(
                 m,
                 0,
                 |m| {
-                    let tmp4 = why.to_owned();
+                    let tmp3 = permitted.to_owned();
                     rt::task::send(
                         m,
                         Some("Unreachable"),
-                        |m| crate::machine::http_refuse(m, request.clone(), tmp4.clone()),
+                        |m| crate::machine::http_send(m, tmp3.clone()),
                     )
                 },
             )?;
-        }
-        Opt::None => {
-            rt::task::step(
+            return rt::task::step(
                 m,
                 1,
-                |m| rt::task::send(
-                    m,
-                    Some("Unreachable"),
-                    |m| crate::machine::http_send(m, request.clone()),
-                ),
-            )?;
+                |m| {
+                    let tmp4 = permitted.to_owned();
+                    rt::task::send(
+                        m,
+                        Some("Unreachable"),
+                        |m| crate::machine::http_answer(m, tmp4.clone()),
+                    )
+                },
+            );
         }
-    };
-    rt::task::step(
-        m,
-        2,
-        |m| rt::task::send(
-            m,
-            Some("Unreachable"),
-            |m| crate::machine::http_answer(m, request.clone()),
-        ),
-    )
+        Err(tmp5) if tmp5.name == "Unreachable" => {
+            {
+                let kept1: Refused = Refused::Inside;
+                rt::task::step(
+                    m,
+                    2,
+                    |m| rt::task::send(
+                        m,
+                        Some("Unreachable"),
+                        |m| crate::machine::http_refuse(
+                            m,
+                            request.clone(),
+                            kept1.clone(),
+                        ),
+                    ),
+                )?
+            };
+        }
+        Err(_) => {
+            {
+                let kept2: Refused = Refused::Malformed;
+                rt::task::step(
+                    m,
+                    3,
+                    |m| rt::task::send(
+                        m,
+                        Some("Unreachable"),
+                        |m| crate::machine::http_refuse(
+                            m,
+                            request.clone(),
+                            kept2.clone(),
+                        ),
+                    ),
+                )?
+            };
+        }
+    }
+    Err(rt::fail("Unreachable", vec![]))
 }

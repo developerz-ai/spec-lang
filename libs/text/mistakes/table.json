@@ -1,0 +1,37 @@
+[
+  {
+    "name": "an edit goes on from what it cut, not from where it stood",
+    "file": "contract.slg",
+    "from": "{t.drop(at + cut)}",
+    "to": "{t.drop(cut)}",
+    "checks": ["parts.an_edit_can_be_undone"]
+  },
+  {
+    "name": "a slice is taken before it is moved",
+    "file": "contract.slg",
+    "from": "= t.drop(at).take(size);",
+    "to": "= t.take(size).drop(at);",
+    "checks": ["parts.a_slice_fits"]
+  },
+  {
+    "name": "the first letter is left out",
+    "file": "contract.slg",
+    "from": "(0..<t.size).map(at =>",
+    "to": "(1..<t.size).map(at =>",
+    "checks": ["parts.nothing_is_lost"]
+  },
+  {
+    "name": "zeros in front count as digits",
+    "file": "contract.slg",
+    "from": "let number = written.drop(zeros);",
+    "to": "let number = written;",
+    "checks": ["parts.to_the_ends"]
+  },
+  {
+    "name": "a minus is read and forgotten",
+    "file": "contract.slg",
+    "from": "(if is_less then 0 - d else d)",
+    "to": "d",
+    "checks": ["parts.what_is_written_is_read", "parts.every_number_is_read_or_too_long"]
+  }
+]

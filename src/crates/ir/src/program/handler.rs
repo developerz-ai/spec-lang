@@ -66,6 +66,9 @@ pub struct Pretend {
     /// Its state: parameters with `mut`, with their starting values. A rule called from
     /// outside commits or rolls back this state with the world.
     pub state: Vec<Param>,
+    /// Of each of these whether it is a record, which only the test reads (`records.rs`): it is no part of what goes on
+    /// where a test starts from another.
+    pub records: Vec<bool>,
     /// Per operation of the handler, in its order: the parameter names the
     /// arm binds and its body. `None`: the pretend does not implement it.
     pub arms: Vec<Option<PretendArm>>,

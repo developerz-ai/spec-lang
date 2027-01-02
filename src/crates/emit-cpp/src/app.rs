@@ -10,11 +10,12 @@ use crate::reach::Reach;
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::{Runtime, Runtimes};
 use spec_lang_emit::model::{
-    Answers, AppModel, Ask, Asked, Callable, ErrorAnswer, ErrorShape, FieldShape, Hidden, Journal, ParamShape, Shape,
-    Site, StateShape, TypeIndex, TypeShape, Waits, shown,
+    Answers, AppModel, Ask, Asked, Callable, ErrorAnswer, ErrorShape, FieldShape, Hidden, Journal, ParamShape,
+    Sentence, Shape, Site, StateShape, TypeIndex, TypeShape, Waits, shown,
 };
 use spec_lang_emit::names::snake;
 use spec_lang_emit::project::Project;
+use spec_lang_emit::{Wanted, gate};
 use spec_lang_ir::{TypeId, dim_text};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
@@ -81,14 +82,16 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
             };
             match &d.def {
                 TypeDef::Record { .. } => {
+                    // What a task without a parameter was given is a record without a field.
+                    let unused = if of(0).is_empty() { "[[maybe_unused]] " } else { "" };
                     let _ = writeln!(
                         c,
-                        "rt::Data to_data(const {name}& value) {{\nusing rt::to_data;\nreturn rt::Data::fields(0, {{{}}});\n}}\n",
+                        "rt::Data to_data({unused}const {name}& value) {{\nusing rt::to_data;\nreturn rt::Data::fields(0, {{{}}});\n}}\n",
                         fields_to(0, "value.")
                     );
                     let _ = writeln!(
                         c,
-                        "void from_data(const rt::Data& data, {name}& value) {{\nusing rt::from_data;\n{}}}\n",
+                        "void from_data({unused}const rt::Data& data, {unused}{name}& value) {{\nusing rt::from_data;\n{}}}\n",
                         fields_from(0, "value.")
                     );
                 }
@@ -237,6 +240,12 @@ fn type_ref(model: &AppModel, t: TypeIndex) -> String {
     format!("type_{}", model.types[t].word)
 }
 
+/// A name beyond ASCII in lower case, as a literal: the runtime of an app lowers ASCII alone, for the table of all letters
+/// is in no app but one whose program lowers text.
+fn low(name: &str) -> Option<String> {
+    (!name.is_ascii()).then(|| string_literal(&name.to_lowercase()))
+}
+
 /// The descriptions of the types the manifest names.
 fn types(g: &Gen<'_>, model: &AppModel) -> String {
     let refs = |ts: &[TypeIndex]| ts.iter().map(|t| format!("&{}", type_ref(model, *t))).collect::<Vec<_>>().join(", ");
@@ -280,7 +289,8 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
             Shape::Record { fields: fs, .. } => ("Record", Some(format!(".fields = {{{}}}", fields(fs)))),
             Shape::Sum { variants, .. } => {
                 let one = |v: &spec_lang_emit::model::VariantShape| {
-                    format!("{{{}, {{{}}}}}", string_literal(&v.name), fields(&v.fields))
+                    let low = low(&v.name).map_or_else(String::new, |low| format!(", {low}"));
+                    format!("{{{}, {{{}}}{low}}}", string_literal(&v.name), fields(&v.fields))
                 };
                 let all: Vec<String> = variants.iter().map(one).collect();
                 ("Sum", Some(format!(".variants = {{{}}}", all.join(", "))))
@@ -288,7 +298,9 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
         };
         let mut all = vec![format!(".kind = rt::meta::Kind::{kind}")];
         let word = worded(g, &t.declared);
-        all.extend(name_of(g, &t.declared).map(|n| format!(".name = {}", string_literal(&n))));
+        let name = name_of(g, &t.declared);
+        all.extend(name.iter().map(|n| format!(".name = {}", string_literal(n))));
+        all.extend(name.and_then(|n| low(&n)).map(|low| format!(".low = {low}")));
         all.push(format!(".wanted = {}", string_literal(&t.wanted)));
         all.extend(parts);
         all.extend(word.and_then(|w| Some((w.ty, w.read?))).map(|(ty, read)| {
@@ -440,12 +452,37 @@ fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
     g.marked(kind, &c.info, &text)
 }
 
+/// `.sentence = [](const rt::Failure& failure) -> rt::Text { .. },`, where an error has one.
+fn sentences(g: &Gen<'_>, model: &AppModel) -> String {
+    let one = |(name, s): (&String, &Sentence)| {
+        let datum = |(i, ty): (usize, &LTy)| format!("failure.data.at({i}).as<{}>()", g.ty(ty));
+        let ctx = g.fn_ctx(s.told).then(|| UNPRINTED.to_string());
+        let data = ctx.into_iter().chain(s.data.iter().enumerate().map(datum)).collect::<Vec<_>>().join(", ");
+        format!("if (failure.name == {}) return {}({data});\n", string_literal(name), g.fn_name(s.told))
+    };
+    if model.sentences.is_empty() {
+        return String::new();
+    }
+    let all: String = model.sentences.iter().map(one).collect();
+    format!(".sentence = [](const rt::Failure& failure) -> rt::Text {{\n{all}return {{}};\n}},\n")
+}
+
 /// `.hidden = {true, {{"bank.open", {"who"}}}},`, where something has a label.
 fn hidden(h: &Hidden) -> String {
     let names = |of: &[String]| of.iter().map(|name| string_literal(name)).collect::<Vec<_>>().join(", ");
     let calls: Vec<String> =
         h.calls.iter().map(|(rule, of)| format!("{{{}, {{{}}}}}", string_literal(rule), names(of))).collect();
     if h.is_empty() { String::new() } else { format!(".hidden = {{{}, {{{}}}}},\n", h.world, calls.join(", ")) }
+}
+
+/// `.wanted = {{"m.fill", {{"price", "Price, such as 2.50EUR"}}}},`, where somebody calls by words.
+fn wanted(of: &Wanted) -> String {
+    let words = |of: &[(String, String)]| {
+        of.iter().map(|(name, w)| format!("{{{}, {}}}", string_literal(name), string_literal(w))).collect::<Vec<_>>()
+    };
+    let calls: Vec<String> =
+        of.iter().map(|(rule, of)| format!("{{{}, {{{}}}}}", string_literal(rule), words(of).join(", "))).collect();
+    if calls.is_empty() { String::new() } else { format!(".wanted = {{{}}},\n", calls.join(", ")) }
 }
 
 /// The laws that a stored world must meet.
@@ -473,7 +510,8 @@ struct Kept {
 }
 
 impl Kept {
-    fn of(g: &Gen<'_>, model: &AppModel, of: &[StateShape]) -> Self {
+    /// `then`: what is done when they are set.
+    fn of(g: &Gen<'_>, model: &AppModel, of: &[StateShape], then: &str) -> Self {
         let states = of.iter().map(|s| {
             let (qualified, key) = (string_literal(&s.qualified), string_literal(&s.key));
             format!("{{{qualified}, {key}, &{}}}", type_ref(model, s.ty))
@@ -488,7 +526,7 @@ impl Kept {
                 get.collect::<Vec<_>>().join(", ")
             ),
             set: format!(
-                "[]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {{\n{}}}",
+                "[]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {{\n{}{then}}}",
                 set.collect::<String>()
             ),
         }
@@ -519,7 +557,10 @@ fn ask(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, a: &Ask) -> String {
 
 /// `program::waits()`: what waits and what falls due, and what the store keeps of it.
 fn waits(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, w: &Waits) -> String {
-    let kept = Kept::of(g, model, &w.states);
+    // What follows from the queue and the runs is in no store.
+    let index = g.lir.kernel.iter().find_map(|k| k.index.as_ref());
+    let again = index.map_or(String::new(), |i| format!("{}(ctx);\n", g.rule_name(i.again)));
+    let kept = Kept::of(g, model, &w.states, &again);
     let key_of = |id| w.states.iter().find(|s| s.id == id).map_or("", |s| s.key.as_str());
     let tasks = w.tasks.iter().map(|t| {
         let task = string_literal(&g.lir.rule(t.task).info.qualified);
@@ -549,15 +590,16 @@ fn waits(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, w: &Waits) -> String {
 }
 
 /// What the code in the manifest names: the defaults of the calls' parameters, and the laws that bind a stored world.
-fn named(lir: &Lir, model: &AppModel) -> Reach {
+fn named(g: &Gen<'_>, model: &AppModel) -> Reach {
+    let lir = g.lir;
     let mut reach = Reach::default();
     let params = model.rules.iter().chain(&model.fns).flat_map(|c| match c.decl {
         Named::Rule(r) => &lir.rule(r).params[..],
         Named::Fn(f) => &lir.func(f).params[..],
         _ => &[],
     });
-    params.filter_map(|p| p.default.as_ref()).for_each(|d| reach.expr(lir, d));
-    lir.laws.iter().filter(|l| l.binds_stored).for_each(|l| reach.expr(lir, &l.body));
+    params.filter_map(|p| p.default.as_ref()).for_each(|d| reach.expr(g, d));
+    lir.laws.iter().filter(|l| l.binds_stored).for_each(|l| reach.expr(g, &l.body));
     reach
 }
 
@@ -570,11 +612,12 @@ fn answers(g: &Gen<'_>, model: &AppModel, answers: &Answers) -> String {
             format!("to_data(failure.data.at({i}).as<{}>())", g.dty(&model.types[f.ty].declared))
         };
         format!(
-            "{{{}, {}, {{{}}}, {}, []([[maybe_unused]] const rt::Failure& failure) -> std::vector<rt::Data> {{ return {{{}}}; }}}}",
+            "{{{}, {}, {{{}}}, {}, {}, []([[maybe_unused]] const rt::Failure& failure) -> std::vector<rt::Data> {{ return {{{}}}; }}}}",
             string_literal(&e.name),
             e.status.and_then(|n| u16::try_from(n).ok()).map_or("std::nullopt".to_string(), |n| n.to_string()),
             e.data.iter().map(field).collect::<Vec<_>>().join(", "),
             string_literal(&e.schema),
+            e.says,
             e.data.iter().enumerate().map(datum).collect::<Vec<_>>().join(", ")
         )
     };
@@ -604,7 +647,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, what: &str) -> Vec<U
 
     let rules: String = model.rules.iter().map(|c| callable(g, model, c)).collect();
     let fns: String = model.fns.iter().map(|c| callable(g, model, c)).collect();
-    let kept = Kept::of(g, model, &model.states);
+    let kept = Kept::of(g, model, &model.states, "");
     let mut params = Vec::new();
     for p in &model.params {
         let named = |d: &spec_lang_emit::model::CallableIndex| match d {
@@ -621,7 +664,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, what: &str) -> Vec<U
         "#include \"program/manifest.hpp\"\n\n#include \"program/data.hpp\"\n#include \"program/machine.hpp\"\n",
     );
     c.push_str(&includes(g, lir.modules.iter().map(|m| &m.id)));
-    c.push_str(&g.family_includes(&named(lir, model), None));
+    c.push_str(&g.family_includes(&named(g, model), None));
     let asks = model.waits.iter().flat_map(|w| &w.asks).filter_map(|a| libs.maker(lir, a));
     let makers: BTreeSet<String> =
         asks.filter_map(|r| Some(format!("lib/{}/{}", r.library, r.of_calls(r.get("entry")?)))).collect();
@@ -643,8 +686,10 @@ fn manifest(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, what: &str) -> Vec<U
     }
     let _ = writeln!(
         c,
-        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {},\n{}.world = {},\n.set_world = {},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n{}}};\nreturn app;\n}}\n",
+        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.executable = {},\n.variables = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {},\n{}{}{}.world = {},\n.set_world = {},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n{}}};\nreturn app;\n}}\n",
         string_literal(&model.name),
+        string_literal(&libs.executable),
+        string_literal(&libs.variables()),
         string_literal(&model.qualified),
         string_literal(&model.module),
         string_literal(model.target.as_deref().unwrap_or("")),
@@ -653,6 +698,8 @@ fn manifest(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, what: &str) -> Vec<U
         params.join(", "),
         kept.states,
         hidden(&model.hidden),
+        wanted(&model.wanted),
+        sentences(g, model),
         kept.get,
         kept.set,
         model.answers.iter().map(|a| format!(".answers = {},\n", answers(g, model, a))).collect::<String>(),
@@ -685,13 +732,13 @@ set -euo pipefail
 cd \"$(dirname \"$0\")/..\"
 find include src tests lib \\( -name '*.hpp' -o -name '*.cpp' \\) -print0 | xargs -0 clang-format --dry-run --Werror
 bin/build
-# A test that opens a window needs a display: a virtual one is started when there is none.
-if [ -z \"${DISPLAY:-}\" ] && command -v xvfb-run >/dev/null; then
-  # -noreset: without it the server starts anew when its last client leaves, and a window opened just then finds none.
-  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" ctest --test-dir build --no-tests=error --output-on-failure
-else
-  ctest --test-dir build --no-tests=error --output-on-failure
-fi
+@STARTS@
+@CHECKS@
+# The runtimes' own tests. One that opens a window needs a display: a virtual one is started when there is none.
+xvfb=()
+# -noreset: without it the server starts anew when its last client leaves, and a window opened just then finds none.
+if [ -z \"${DISPLAY:-}\" ] && command -v xvfb-run >/dev/null; then xvfb=(xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\"); fi
+${xvfb[@]+\"${xvfb[@]}\"} ctest --test-dir build --exclude-regex '^checks$' --output-on-failure
 ";
 
 /// A key that the `runtime.conf` of a library must have for what the app asks of it.
@@ -779,12 +826,39 @@ fn comment_line(what: &str) -> String {
     banner(what).trim_start_matches("// ").trim_end().to_string()
 }
 
+/// What stands in `build/` or has a rule there: the project's own libraries and checks, and what CMake makes for Ninja and for
+/// `make` (`ninja -t targets all` and `make help` of a printed project, CMake 3.28).
+const TAKEN: [&str; 21] = [
+    "all",
+    "checks",
+    "clean",
+    "depend",
+    "edit_cache",
+    "help",
+    "manifest",
+    "program",
+    "rebuild_cache",
+    "test",
+    "lib_*",
+    "liblib_*",
+    "libmanifest.a",
+    "libprogram.a",
+    "build.ninja",
+    "cmake_install.cmake",
+    "compile_commands.json",
+    "CMakeCache.txt",
+    "CMakeFiles",
+    "CTestTestfile.cmake",
+    "Makefile",
+];
+
 pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFile>, Vec<Diag>> {
     let Some(app) = lir.apps.iter().find(|a| a.name == name) else {
         return Err(vec![Diag::load(format!("no app {name}"))]);
     };
     let g = Gen::new(lir);
     let libs = Runtimes::of(lir, &g.facts, app, "cpp")?;
+    libs.is_free(app, &TAKEN, "the build has something else in `build/`,")?;
     let model = libs.model(lir, &g.facts, app)?;
     let mut entry = needed(app, &libs.runner, "entry")?.to_string();
     let mut module = needed(app, &libs.runner, "module")?.to_string();
@@ -826,7 +900,10 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
         let cmake = cmake(&g, app, &libs, project, &what);
         project.add(file("CMakeLists.txt", &cmake));
         project.add(script("bin/build", &BUILD_SCRIPT.replace("@BANNER@", &line)));
-        project.add(script("bin/check", &CHECK_SCRIPT.replace("@BANNER@", &line)));
+        project.add(project::test_script());
+        let starts = gate::starts(&libs, &format!("build/{}", libs.executable));
+        let check = CHECK_SCRIPT.replace("@BANNER@", &line).replace("@STARTS@\n", &starts);
+        project.add(script("bin/check", &check.replace("@CHECKS@\n", gate::CHECKS)));
         project.extend(copied);
     })
 }

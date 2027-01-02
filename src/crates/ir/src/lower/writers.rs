@@ -1,5 +1,6 @@
 //! `Trace[lines]` of a state: every rule that writes it (`docs/decisions/014-a-trace-of-a-state.md`). Which these are is
-//! known when every body is read, and nothing that reads a finished program meets such a set.
+//! known when every body is read, and nothing that reads a finished program meets such a set. Beside a mistake the rules
+//! are those that are known, and the set keeps its states: one more rule may write them.
 
 use super::Lowerer;
 use super::cx::R;
@@ -14,8 +15,9 @@ fn traces(params: &[Param]) -> impl Iterator<Item = (&Param, &TraceSet)> {
 }
 
 impl Lowerer {
-    /// Give each trace that names a state the rules that write it. Then two traces of one law can be compared.
-    pub(super) fn find_writers(&mut self) {
+    /// Give each trace that names a state the rules that write it. Then two traces of one law can be compared. `is_right`:
+    /// no body is wrong, so these are all.
+    pub(super) fn find_writers(&mut self, is_right: bool) {
         let mut wrong = Vec::new();
         let params = self.prog.laws.iter().map(|l| &l.params).chain(self.prog.fns.iter().map(|f| &f.params));
         let asked = params.flat_map(|x| traces(x)).flat_map(|(_, set)| &set.writers).copied().collect();
@@ -24,7 +26,8 @@ impl Lowerer {
         let fns = self.prog.fns.iter_mut().map(|f| (&f.info, &mut f.params));
         for (info, x) in laws.chain(fns).flat_map(|(info, params)| params.iter_mut().map(move |x| (info, x))) {
             let Ty::Trace(set) = &mut x.ty else { continue };
-            for s in std::mem::take(&mut set.writers) {
+            let states = if is_right { std::mem::take(&mut set.writers) } else { set.writers.clone() };
+            for s in states {
                 let found = writers.get(&s).map_or(&[][..], Vec::as_slice);
                 if found.is_empty() {
                     let what = format!(
@@ -36,6 +39,9 @@ impl Lowerer {
                 let new: Vec<RuleId> = found.iter().copied().filter(|r| !set.rules.contains(r)).collect();
                 set.rules.extend(new);
             }
+        }
+        if !is_right {
+            return;
         }
         for l in &self.prog.laws {
             if let [a, b] = traces(&l.params).collect::<Vec<_>>()[..]

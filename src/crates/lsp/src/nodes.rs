@@ -140,7 +140,7 @@ fn stmt(x: &Stmt) -> Vec<Node<'_>> {
 
 fn expr(x: &Expr) -> Vec<Node<'_>> {
     match &x.kind {
-        ExprKind::Name(_) | ExprKind::Num(_) => Vec::new(),
+        ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Bool(_) => Vec::new(),
         ExprKind::Text(t) => {
             let end = t.raw_offset + u32::try_from(t.raw.len()).unwrap_or(0);
             vec![N::Word(Span::new(t.span.file, t.raw_offset, end))]

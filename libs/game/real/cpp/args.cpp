@@ -53,16 +53,10 @@ std::optional<rt::Int> parse_tick(std::string_view text) {
 
 }  // namespace
 
-std::string bin_of(const rt::meta::App& app) {
-  const rt::meta::Note* note = app.note("game", "bin");
-  const rt::meta::NoteValue* name = note == nullptr ? nullptr : note->arg("name");
-  return name == nullptr ? app.name : name->text;
-}
-
 std::string help_text(const rt::meta::App& app) {
   std::string start;
   for (const auto& p : start_params(app)) start += " [--" + p.name + " <n>]";
-  std::string out = "usage: " + bin_of(app) + " <command> [options]\n\ncommands:\n";
+  std::string out = "usage: " + app.executable + " <command> [options]\n\ncommands:\n";
   for (const CommandSpec& c : kCommands) {
     out += "  " + std::string{c.name} + start;
     if (c.at) out += " [--at <tick>]";

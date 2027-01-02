@@ -200,8 +200,8 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         let what = "a law over two traces of a program with a device";
         errors.push(Diag::unsupported(l.info.span, what).with_decl(l.info.qualified.clone()));
     }
-    if lir.tests.iter().any(|t| t.given.len() > 1) {
-        worlds::settle(&mut lir)?;
+    if lir.tests.iter().map(|t| &t.given).chain(lir.laws.iter().map(|l| &l.given)).any(|given| given.len() > 1) {
+        worlds::settle(&lir)?;
     }
     if lir.laws.iter().any(|l| l.timed) {
         lir.durations = durations(prog, &lir);

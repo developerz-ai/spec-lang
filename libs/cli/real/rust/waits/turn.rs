@@ -58,7 +58,7 @@ pub struct Command<P: 'static> {
 #[derive(Clone, Debug)]
 pub struct Reply {
     pub answer: Vec<String>,
-    pub refused: Option<&'static str>,
+    pub refused: Option<Refusal>,
 }
 
 impl<P: Program> Call<P> for Command<P> {
@@ -68,7 +68,7 @@ impl<P: Program> Call<P> for Command<P> {
 
     fn make(&mut self, m: &mut P, live: Option<&Live<P>>) -> Result<(), Halt> {
         let values: Vec<Option<&Data>> = self.values.iter().map(Option::as_ref).collect();
-        let refused = reply(self.rule, &values, m, live)?.err().map(|refusal| refusal.name);
+        let refused = reply(self.rule, &values, m, live)?.err();
         self.reply = Some(Reply { answer: Vec::new(), refused });
         Ok(())
     }

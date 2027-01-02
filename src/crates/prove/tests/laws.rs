@@ -47,7 +47,7 @@ fn refuted(text: &str, name: &str) -> Break {
 /// Neither proven nor broken by a run.
 fn open(text: &str, name: &str) -> (String, Vec<Open>) {
     match of(text, name).standing {
-        Standing::Unknown { why, open } => (why, open),
+        Standing::Unknown { lack, open } => (lack.why, open),
         other => panic!("{other:?}: {text}"),
     }
 }
@@ -459,14 +459,31 @@ fn a_call_that_makes_no_step() {
             "fn lib(k: Int) -> Int = foreign c \"lib#f\"; @post(result >= 0)\nfn by(k: Int) -> Int = if k < 3 then k else lib(k);",
             "can come to a `?hole` or a `foreign` body",
         ),
-        ("@pre(k < 3)\nfn by(k: Int) -> Int = k;", "`m.add#pre:by` is not proven"),
-        ("@post(result < 3)\nfn by(k: Int) -> Int = k;", "`m.by#post` is not proven"),
-        ("fn by(k: Int) -> Int = { while k == 3 { } return k; }", "nothing shows that `m.by` ends"),
-        ("fn by(k: Int) -> Int = if k == 3 and by(k) == 0 then k else 1;", "nothing shows that `m.by` ends"),
+        (
+            "@pre(k < 3)\nfn by(k: Int) -> Int = k;",
+            "one of `m.add` may be stopped: in `m.add` it is not proven that the `@pre` of what it calls holds (m.slg:5:32)",
+        ),
+        (
+            "@post(result < 3)\nfn by(k: Int) -> Int = k;",
+            "one of `m.add` may be stopped: in `m.by` it is not proven that its `@post` holds (m.slg:2:7)",
+        ),
+        (
+            "@post(result < 3)\npub fn by(k: Int) -> Int = k;",
+            "in `m.by` it is not proven that its `@post` holds (m.slg:2:7): by(3) breaks it",
+        ),
+        (
+            "fn by(k: Int) -> Int = { while k == 3 { } return k; }",
+            "nothing shows that each call of `m.add` ends: `m.by` calls itself or has a `while`",
+        ),
+        (
+            "fn by(k: Int) -> Int = if k == 3 and by(k) == 0 then k else 1;",
+            "nothing shows that each call of `m.add` ends: `m.by` calls itself or has a `while`",
+        ),
     ] {
         let r = of(&moved(by, ""), "never_less");
-        let Standing::Unknown { why, .. } = &r.standing else { panic!("{:?}: {by}", r.standing) };
-        assert!(why.contains(says), "{why}: {by}");
+        let Standing::Unknown { lack, .. } = &r.standing else { panic!("{:?}: {by}", r.standing) };
+        assert!(lack.why.contains(says), "{lack:?}: {by}");
+        assert!(!lack.helps.is_empty(), "{lack:?}: {by}");
     }
 }
 
@@ -486,7 +503,7 @@ fn a_law_with_a_hole_in_it() {
     proven(&with("k >= 0"), "fine_everywhere");
     proven(&with("k >= 0"), "not_below");
     let (_, places) = open(&with("?fine"), "fine_everywhere");
-    assert!(places.iter().all(|o| o.why.contains("may be stopped")), "{places:?}");
+    assert!(places.iter().all(|o| o.why.contains("`fine`, which comes to a `?hole`")), "{places:?}");
     assert!(!matches!(of(&with("?fine"), "not_below").standing, Standing::Unknown { .. }), "it needs no other law");
 }
 
@@ -598,7 +615,7 @@ fn a_start_that_a_broken_promise_ends() {
     };
     assert!(matches!(of(&lamp(0), "small").standing, Standing::Bounded { .. }));
     let (why, _) = open(&lamp(1), "small");
-    assert!(why.contains("`m.set#pre:some` is not proven"), "{why}");
+    assert!(why.contains("in `m.set` it is not proven that the `@pre` of what it calls holds"), "{why}");
 }
 
 /// No answer depends on what else is asked, so a law with many beside it is as easy as it is alone. The last one takes more
@@ -624,9 +641,9 @@ fn a_hint_never_names_a_budget_that_is_not_twice_as_large() {
     let text = format!("law p(n: Int, t: Text) = ({}) implies t.size != 77777;", cases.join(" and "));
     let why = |steps: u32| {
         let r = reports_with(&text, Options { steps, runs: 5, ..Options::default() }).remove(0);
-        let Standing::Unknown { why, .. } = r.standing else { panic!("{:?}", r.standing) };
-        assert!(why.starts_with("the search ended before an answer"), "{why}");
-        why
+        let Standing::Unknown { lack, .. } = r.standing else { panic!("{:?}", r.standing) };
+        assert!(lack.why.starts_with("the search ended before an answer"), "{lack:?}");
+        lack.why
     };
     assert!(why(4_000).ends_with("; `--budget 8000` gives twice as many"));
     assert!(why(u32::MAX / 2).ends_with("; `--budget 4294967294` gives twice as many"));
@@ -783,4 +800,86 @@ fn a_run_comes_to_each_branch_of_a_law() {
     // The search does not know how a number is written, so none comes there, and that is counted.
     let text = "law p(n: Int) = if \"{n}\" == \"978091\" then n > 0 else n == n;";
     assert_eq!(missed(text, "p"), (true, 1));
+}
+
+/// Whoever reads why a law has no proof has not read the prover: it is told in words of the program, with the line, and
+/// with what helps or that nothing does.
+#[test]
+fn a_law_says_what_is_in_its_way_and_what_helps() {
+    let nobody = "nobody can prove";
+    let status = "type Moment = Time where self >= 0s;\ntype Status = Open | Paid(at: Moment) | Gone;\n\
+                  type Order(no: Int, status: Status);\nstate orders: Map[Int, Order];\n";
+    let pay = "@uses(orders.write) pub rule put(no: Int) = { orders[no] = Order(no, status: Open); }\n\
+               @uses(orders.write) pub rule pay(no: Int) = { orders[no].status = Paid(1s); }\n";
+    let n = "state n: Int = 0;\n@uses(n.write) pub rule add(k: 0..=3) = { n = n + k; }\n";
+    let kept = "law kept(t: Trace[pay]) = t.steps.all(s => s.after.orders.size >= s.before.orders.size);";
+    let shown = "@uses(orders.read) pub rule look() -> Int = orders.size;\n\
+                 law shown(t: Trace[look]) = t.steps.all(s => s.after.orders.size == s.before.orders.size);";
+    for (text, name, looked, why, helps) in [
+        (
+            format!(
+                "{status}@edge(Open -> Paid, via: pay)\n@edge(Open -> Gone, after: 2d)\nflow Life(at: Order.status);\n{pay}{kept}"
+            ),
+            "kept",
+            false,
+            "in its traces something happens that nobody calls: `@edge(Open -> Gone, after: 2d)` of `m.Life` (m.slg:6:1)",
+            nobody,
+        ),
+        (
+            format!("{status}@edge(Open -> Paid, via: pay)\nflow Life(at: Order.status);\n{pay}{shown}"),
+            "shown",
+            true,
+            "one of `m.put` may be stopped: in what the compiler makes for the flow `m.Life` (m.slg:5:1) it stays open that \
+             the `match` over its states has an arm for each",
+            nobody,
+        ),
+        (
+            format!("{n}law a(t: Trace[add]) = t.steps.size < 9;"),
+            "a",
+            false,
+            "it says something of a trace as a whole",
+            "`t.states.all(..)`",
+        ),
+        (
+            format!("{n}law a(t: Trace[add], u: Trace[add]) = t.steps.size == u.steps.size;"),
+            "a",
+            false,
+            "it compares two traces",
+            nobody,
+        ),
+        (
+            format!("{n}@given(n -> 3)\nlaw a(t: Trace[add]) = t.states.all(it.n >= 3);"),
+            "a",
+            false,
+            "its traces start from its `@given`",
+            "without the `@given` it is looked into",
+        ),
+        (
+            format!(
+                "{n}law a(t: Trace[add], xs: List[Int]) = t.states.all(s => xs.fold(0, (sum, x) => sum + x) == s.n - s.n + xs.sum());"
+            ),
+            "a",
+            true,
+            "it does not follow that every step keeps it",
+            nobody,
+        ),
+    ] {
+        let r = of(&text, name);
+        let (Standing::Unknown { lack, .. } | Standing::Bounded { lack, .. }) = &r.standing else {
+            panic!("{:?}: {text}", r.standing)
+        };
+        assert!(lack.why.contains(why) && lack.helps.contains(helps) && r.looked == looked, "{lack:?}: {text}");
+    }
+}
+
+/// `held on 0 runs` alone says neither where the runs are nor what would make one.
+#[test]
+fn a_law_that_no_run_came_to_says_how_there_would_be_one() {
+    let text = "state n: 0..=40 = 0;\n@pre(k > 0)\nrule down(k: 0..=3) = { n = (n + 1).min(40); down(k - 1); }\n\
+                law low(t: Trace[down]) = t.states.all(s => s.n >= 0);";
+    let r = of(text, "low");
+    let Standing::Unknown { lack, .. } = &r.standing else { panic!("{:?}", r.standing) };
+    assert!(r.looked && r.held == 0, "{r:?}");
+    assert_eq!(lack.why, "proved, but no drawn run came to try it on");
+    assert!(lack.helps.starts_with("`--runs 1000` draws more"), "{lack:?}");
 }

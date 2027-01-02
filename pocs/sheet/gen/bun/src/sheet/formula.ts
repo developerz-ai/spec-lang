@@ -394,6 +394,7 @@ export function blockOf(a: Corners): cell.Block {
 
 /** fn reads (sheet/formula.slg:168): the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today */
 export function reads(e: Expr): readonly cell.Block[] {
+  rt.turn();
   rt.check(Expr, e, "argument `e`");
   switch (e.kind) {
     case "At": {

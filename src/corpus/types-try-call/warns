@@ -1,0 +1,2 @@
+# A name in `Err(..)` binds whichever failure it is.
+W-LINT-UNUSED-LOCAL

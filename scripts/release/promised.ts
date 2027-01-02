@@ -4,9 +4,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
 import { promises } from "./ask.ts";
-import { added, broken, PROMISED, type Promises, promised } from "./promises.ts";
+import { added, broken, PROMISED, type Promises, promised, withNumbers } from "./promises.ts";
 import { keysOf } from "./replies.ts";
 import { version } from "./version.ts";
 
@@ -39,7 +40,9 @@ const NOT_SHOWN: Record<string, string> = {
   ...Object.fromEntries(
     ["not", "wrong"].map((key) => [key, "of a language that does not build, or is a mistake of its printer: verbs/src/bench.rs"]),
   ),
-  ...Object.fromEntries(["neverReached", "over", "private"].map((key) => [key, "not promised, and in few answers: verbs/tests"])),
+  ...Object.fromEntries(
+    ["neverReached", "over", "private", "untested"].map((key) => [key, "not promised, and in few answers: verbs/tests"]),
+  ),
   ...Object.fromEntries(
     ["lost", "mayBeNew", "unread"].map((key) => [key, "of a ledger that another text or version wrote: verbs/tests/prove.rs"]),
   ),
@@ -48,6 +51,10 @@ const NOT_SHOWN: Record<string, string> = {
   steps: "of a diagnostic in a session of `mcp`: verbs/tests/again.rs",
   whole: "of a diagnostic in a session of `mcp`: verbs/tests/again.rs",
 };
+
+/** How many names, options, arguments and keys there are to hold. */
+const count = (of: unknown): number =>
+  of !== null && typeof of === "object" ? Object.values(of).reduce((n: number, one) => n + count(one), 0) : 1;
 
 /** The keys that the sources set in an answer and no question has shown. */
 export function unshown(sources: [file: string, text: string][], shown: Set<string>): string[] {
@@ -77,7 +84,7 @@ const major = (of: string): string | undefined => of.split(".")[0];
 /** What a version may not lose that `then` had: nothing of another major one. */
 export const gone = (then: Promises, now: Promises): string[] => (major(then.version) === major(now.version) ? broken(then, now) : []);
 
-export const write = (now: Promises): void => writeFileSync(PROMISED, `${JSON.stringify(now, null, 2)}\n`);
+export const write = (now: Promises): void => writeFileSync(PROMISED, `${JSON.stringify(withNumbers(promised(), now), null, 2)}\n`);
 
 async function main(args: string[]): Promise<number> {
   const writes = args[0] === "--write";
@@ -94,6 +101,7 @@ async function main(args: string[]): Promise<number> {
     .map((f): [string, string] => [f, readFileSync(join(ROOT, f), "utf8")]);
   const wrong = [...unshown(sources, keys), ...undescribed(readFileSync(join(ROOT, "src/README.md"), "utf8"), now.replies)];
   for (const line of [...lost, ...wrong]) console.log(line);
+  asked(count(now), "promises");
   if (writes) {
     if (lost.length > 0 && major(now.version) !== "0") {
       console.log(`${then?.version} promised this for all of ${major(now.version)}.x (docs/STABILITY.md): nothing is written`);

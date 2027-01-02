@@ -90,6 +90,7 @@ impl<'p> Interp<'p> {
             fills,
             names: None,
             memos: Vec::new(),
+            deep: None,
             rings: Rc::new(Rings::of(prog)),
         }
     }

@@ -111,7 +111,7 @@ A test re-runs only when something it evaluated changed, which is finer than the
 
 ## Provenance
 
-Every node carries `origin = (declaration, path inside it, strategy chain)`. A printer writes one format for every target, `provenance.json`, mapping each emitted span to declaration, strategy and ledger rows; there are no source maps and no line directives. `view --from`, stack traces, logs, metrics and profiler frames read it to name declarations. Nobody needs to read target code to debug ([11](11-backends-and-parity.md)).
+Every node carries `origin = (declaration, path inside it, strategy chain)`. A printer writes one format for every target, `provenance.json`, mapping each emitted span to declaration, strategy and ledger rows, and naming every check that was printed; there are no source maps and no line directives. `view --from`, stack traces, logs, metrics and profiler frames read it to name declarations. Nobody needs to read target code to debug ([11](11-backends-and-parity.md)).
 
 ## Projections
 

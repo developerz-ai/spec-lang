@@ -5,7 +5,7 @@
  * leg asks nothing of the others. Nor is ci.yml, which says when a leg runs; what it finds installed says .github/actions/leg.
  */
 export const COMMON_INPUTS = [
-  "scripts/gate/{run,again,each,inputs,scratch,sources,target,together,toolchain}.ts",
+  "scripts/gate/{run,again,each,inputs,numbers,scratch,sources,target,together,toolchain}.ts",
   "bin/{check,toolchain}",
   "scripts/setup/bun",
   "scripts/lib/files.ts",
@@ -43,7 +43,7 @@ export const APART = [...SERVERS, "view", "prove", "proof"];
 /**
  * The compiler for a leg that asks nothing of some crates: the binary is the whole toolchain, but what it answers there
  * does not come from them, nor from the examples that `explain` shows. Without a printer the runtimes of its language count for
- * nothing either.
+ * nothing either, but for its settings, `runtime.conf`: `test` says what a build would refuse, and reads them for that.
  */
 export function compilerWithout(crates: string[]): string[] {
   const languages = Object.entries(PRINTERS).flatMap(([language, crate]) => (crates.includes(crate) ? [language] : []));
@@ -51,6 +51,6 @@ export function compilerWithout(crates: string[]): string[] {
     ...COMPILER_INPUTS,
     "!src/golden/**",
     ...crates.map((c) => `!src/crates/${c}/**`),
-    ...languages.map((language) => `!libs/*/real/${language}/**`),
+    ...languages.map((language) => `!libs/*/real/${language}/{*/**,*.{rs,ts,rb,c,cpp,hpp,cmake,sh}}`),
   ];
 }

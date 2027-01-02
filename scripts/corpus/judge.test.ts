@@ -1,5 +1,16 @@
-import { describe, expect, it } from "bun:test";
-import { differences, engineChecks, errorLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { describe, expect, it, spyOn } from "bun:test";
+import {
+  askedOn,
+  compared,
+  differences,
+  engineChecks,
+  errorLines,
+  refusalProblems,
+  runs,
+  sideChecks,
+  unexpected,
+  warnsOfNothing,
+} from "./judge.ts";
 import { parseExpected, parseWarns } from "./programs.ts";
 import { type Check, type Reply, replyOf, stoppedBy } from "./reply.ts";
 
@@ -114,6 +125,16 @@ describe("what a program says of itself", () => {
   });
 });
 
+it("a check that is blocked on both sides is alike, and not compared", () => {
+  const checks = (...of: string[]) => sideChecks(of.map((s, i) => `{"check":"c${i}","status":"${s}"}`).join("\n"));
+  const engine = checks("pass", "blocked", "fail", "pass");
+  expect(runs(engine)).toBe(3);
+  expect(compared(engine, engine)).toBe(3);
+  expect(compared(engine, checks("pass", "blocked", "blocked"))).toBe(1);
+  expect(differences(checks("blocked"), checks("blocked"), "ts")).toEqual([]);
+  expect(compared(checks("blocked"), checks("blocked"))).toBe(0);
+});
+
 describe("what a compiler said", () => {
   it("begins with its first error", () => {
     const warnings = Array.from({ length: 40 }, (_, i) => `warning: unused variable: \`v${i}\``);
@@ -125,5 +146,28 @@ describe("what a compiler said", () => {
 
   it("ends with its last words where it names no error", () => {
     expect(errorLines("one\ntwo\nthree\n", 2)).toEqual(["two", "three"]);
+  });
+});
+
+describe("how much was asked on a side", () => {
+  const said = (here: number, elsewhere: number, refused: number): unknown => {
+    const log = spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      askedOn("cpp", here, elsewhere, refused);
+      return log.mock.calls.flat();
+    } finally {
+      log.mockRestore();
+    }
+  };
+
+  it("is the checks that were compared, and of a part the number of the whole", () => {
+    expect(said(5, 0, 1)).toEqual(["asked: 5 checks compared on cpp"]);
+    expect(said(5, 7, 0)).toEqual(["asked: 12 checks compared on cpp, 5 of them here"]);
+  });
+
+  it("is something where every program is refused as it says it is, and nothing where none is", () => {
+    expect(said(0, 0, 2)).toEqual(["asked: 2 programs refused on cpp"]);
+    expect(said(0, 7, 1)).toEqual(["asked: 7 checks compared on cpp, 0 of them here"]);
+    for (const elsewhere of [0, 7]) expect(() => said(0, elsewhere, 0)).toThrow("nothing asked: there were no checks compared on cpp");
   });
 });

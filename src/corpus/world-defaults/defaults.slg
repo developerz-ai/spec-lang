@@ -1,0 +1,154 @@
+// world-defaults: a default is worked out of the arguments of its own call. Every caller here has locals with the names of
+// what it calls and other values in them, and each way of calling is there once.
+state got: List[Int] = [];
+
+event rang(b: Int, a: Int);
+
+rule put(n: Int) = {
+  got.push(n);
+}
+
+fn worth(a: Int, b: Int = a * 2, c: Int = b - a) -> Int = a * 10000 + b * 100 + c;
+
+rule told(a: Int, b: Int = a * 2, c: Int = b - a) -> Int = {
+  got.push(worth(a, b: b, c: c));
+  return b;
+}
+
+task made(a: Int, b: Int = a * 2, c: Int = b - a) -> Int = {
+  put(worth(a, b: b, c: c));
+  return b;
+}
+
+// A run of its own.
+@idempotent(a)
+task kept(a: Int, b: Int = a * 2, c: Int = b - a) -> Int = {
+  put(worth(a, b: b, c: c));
+  return b;
+}
+
+@on(rang)
+rule hear(a: Int, c: Int = a * 3) = {
+  got.push(worth(a, c: c));
+}
+
+@on(rang)
+@idempotent(a)
+task follow(a: Int, c: Int = a * 4) = {
+  put(worth(a, c: c));
+}
+
+@on(every(1h))
+rule tick(a: Int = 5, b: Int = a * 2) = {
+  got.push(worth(a, b: b));
+}
+
+@fails(KeyReused)
+task by_a_task(a: Int, b: Int) -> Int = {
+  let c = a + 90;
+  let x = told(b + 1);
+  let y = made(b + 2);
+  let z = kept(b + 3);
+  let w = kept(b + 4, c: a);
+  return x + y + z + w + c;
+}
+
+@fails(KeyReused)
+task at_once(a: Int, b: Int) -> Int = {
+  let c = a + 90;
+  let both = all(one: kept(b + 1), two: told(b + 2));
+  let first = race(kept(b + 3, c: a), timeout(5s));
+  return both.one + both.two + first + c;
+}
+
+@fails(KeyReused)
+rule by_a_rule(a: Int, b: Int) -> Int = {
+  let c = a + 90;
+  kept.start(b + 1);
+  made.start(b + 2, c: a);
+  rang.emit(b: a, a: b + 3);
+  return told(b + 4) + worth(b + 5) + c;
+}
+
+fn of_each(b: Int, c: Int) -> List[Int] = [1, 2].map(a => worth(a + b, c: c));
+
+fn lent(n: Int, f: Int -> Int) -> Int = f(n);
+
+// Another caller hands `lent` a function that writes. This default writes nothing.
+fn by_a_function(a: Int, b: Int = lent(a, k => k + 1)) -> Int = a * 100 + b;
+
+// What it does is what its caller handed it.
+fn as_handed(f: Int -> Int, m: Int = f(3)) -> Int = m;
+
+rule hands(a: Int) -> Int = as_handed(k => {
+  got.push(k + a);
+  return k * 5;
+});
+
+rule writes(a: Int) -> Int = lent(
+  a,
+  k => {
+    got.push(k);
+    return k * 2;
+  },
+);
+
+type Small = Int where worth(self + 1) < 100000;
+
+@pre(worth(b + 1) < 100000)
+@post(worth(b + 1) + result > 0)
+fn claimed(a: Small, b: Int, c: Int = worth(b)) -> Int = a + c;
+
+test each_from_a_test = {
+  let a = 40;
+  let b = 7;
+  let c = 60;
+  worth(b) -> 71407;
+  told(b + 1) -> 16;
+  made(b + 2) -> 18;
+  kept(b + 3) -> 20;
+  kept(b + 4, c: a) -> 22;
+  kept.start(b + 5);
+  assert got == [81608, 91809, 102010, 112240, 122412];
+  assert a + b + c == 107;
+}
+
+test each_from_a_task = {
+  by_a_task(3, b: 7) -> 169;
+  assert got == [81608, 91809, 102010, 112203];
+  at_once(3, b: 20) -> 225;
+}
+
+test each_from_a_rule = {
+  by_a_rule(3, b: 7) -> 122527;
+  got.sort() -> [81608, 91803, 102030, 102040, 112211];
+}
+
+test a_timer_reads_its_first = {
+  clock.advance(1h);
+  got -> [51005];
+}
+
+test in_what_is_claimed = {
+  let a = 40;
+  of_each(7, c: a) -> [81640, 91840];
+  claimed(3, b: 7) -> 71410;
+}
+
+test through_a_function = {
+  let a = 40;
+  writes(5) -> 10;
+  by_a_function(7) -> 708;
+  hands(20) -> 15;
+  as_handed(k => k + a) -> 43;
+  assert got == [5, 23] and a == 40;
+}
+
+law a_step_has_its_own(t: Trace[by_a_rule | by_a_task]) =
+  t.steps.all(s => {
+    return match s.event {
+      told(a, b: b, c: c) => b == a * 2 and c == b - a;
+      hear(a, c: c) => c == a * 3;
+      _ => true;
+    }
+  });

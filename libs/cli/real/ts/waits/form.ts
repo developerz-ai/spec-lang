@@ -90,7 +90,11 @@ export function formOf<W extends rt.Machine, V>(
     decode: (json, w) => {
       const entries = new Map(entriesOf(json));
       const kept = entries.get("kernel");
-      if (kept === undefined) throw new OtherApp('unreadable: no state "kernel"');
+      // The version that wrote it had nothing that waits: that begins now, as in a new store.
+      if (kept === undefined) {
+        setStates(named(own, entries), w);
+        return;
+      }
       if (kept.kind !== "object") unfit("`kernel` is not an object");
       const states = new Map(kept.entries);
       // Before any state: the other version may have others.
@@ -110,6 +114,7 @@ export function formOf<W extends rt.Machine, V>(
       entries.delete("kernel");
       const read = [...named(own, entries), ...named(kernel, states)];
       setStates(read, w);
+      waits.kernel?.index?.(w);
       const live = living(waits, w);
       if (held.live !== undefined && out !== undefined) held.live.calls = out;
       const bodiesOf = (c: rt.Outgoing) => waits.tasks.find((t) => t.task === c.task)?.living(w) ?? [];

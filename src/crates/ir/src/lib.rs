@@ -44,8 +44,10 @@ pub mod names;
 mod native;
 pub mod num;
 mod number;
+pub mod one_answer;
 mod patterns;
 pub mod program;
+mod records;
 pub mod refs;
 pub mod shape;
 mod stands;
@@ -61,7 +63,7 @@ pub use expr::*;
 pub use ids::*;
 pub use library::*;
 pub use load::{
-    LoadFailure, Texts, is_source, load_file, load_project, load_project_with, load_sources, load_sources_with,
+    LoadFailure, Rest, Texts, is_source, load_file, load_project, load_project_with, load_sources, load_sources_with,
     load_texts, not_read, read_project, source_dirs,
 };
 pub use lower::text::{escape, note_text, quote, quote_bytes};

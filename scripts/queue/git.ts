@@ -79,6 +79,13 @@ export class Git {
     }
   }
 
+  /** The commit a worktree stands on. */
+  at(folder: string): string {
+    const r = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: folder, env: withoutGit() });
+    if (r.exitCode !== 0) throw new Error(`git rev-parse in ${folder}: ${r.stderr.toString().trim()}`);
+    return r.stdout.toString().trim();
+  }
+
   commit(tree: string, parent: string, message: string): string {
     return this.run(["commit-tree", tree, "-p", parent], { input: message });
   }

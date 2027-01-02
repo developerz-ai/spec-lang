@@ -5,10 +5,11 @@ use crate::display::{show, show_as, show_ty};
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Limit};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::Type;
+use spec_lang_world::stack;
 use std::rc::Rc;
 
 /// A place that a call changes, `mut seats[no]`, and its keys as they were when the call began.
@@ -98,7 +99,7 @@ impl<'p> Interp<'p> {
 
     /// An argument that is not of its type is the fault of who wrote it: `halt`, said of a parameter of `callee`, points
     /// at the argument, and at the call where the parameter took its default.
-    fn at_argument(&self, halt: Halt, callee: Callee, args: &Args, call: Span) -> Halt {
+    fn at_argument(&mut self, halt: Halt, callee: Callee, args: &Args, call: Span) -> Halt {
         let (params, info) = match callee {
             Callee::Fn(f) => (&self.prog.func(f).params, &self.prog.func(f).info),
             Callee::Rule(r) => (&self.prog.rule(r).params, &self.prog.rule(r).info),
@@ -111,10 +112,57 @@ impl<'p> Interp<'p> {
                     d.decl = None;
                     d.notes.push(format!("it is a parameter of `{}`", self.prog.qualified(info)));
                 }
-                Halt::Fatal(d)
+                self.out_of_a_library(d, call)
+            }
+            Halt::Fatal(d) => {
+                let d = self.round(d, callee, call);
+                self.out_of_a_library(d, call)
             }
             other => other,
         }
+    }
+
+    /// What got too deep is told with the calls that it goes round in, at the first of them: `` `m.ping` calls `m.pong` calls
+    /// `m.ping` ``. Each call that it comes out of adds itself, until one is met again.
+    fn round(&mut self, mut d: Box<Diag>, callee: Callee, call: Span) -> Box<Diag> {
+        let to = match callee {
+            Callee::Fn(f) => DeclRef::Fn(f),
+            Callee::Rule(r) => DeclRef::Rule(r),
+            _ => return d,
+        };
+        let Some(deep) = self.deep.as_mut().filter(|_| d.limit == Some(Limit::Depth)) else { return d };
+        let before = deep.iter().position(|(of, _)| *of == to);
+        deep.push((to, call));
+        let Some(before) = before else { return d };
+        // Who calls, and where, from the outside in. The ring begins with whoever is declared first, however it was entered.
+        let calls = deep.split_off(before);
+        self.deep = None;
+        let mut ring: Vec<(DeclRef, Span)> = calls.windows(2).rev().map(|two| (two[1].0, two[0].1)).collect();
+        let first = (0..ring.len()).min_by_key(|&i| {
+            let at = self.prog.info(ring[i].0).span;
+            (at.file, at.lo)
+        });
+        ring.rotate_left(first.unwrap_or(0));
+        let names =
+            ring.iter().chain(ring.first()).map(|(of, _)| format!("`{}`", self.prog.qualified(self.prog.info(*of))));
+        d.message = format!("{}: {}", names.collect::<Vec<_>>().join(" calls "), stack::nested());
+        d.notes.push("end the recursion by a condition, or bound the number that it begins with".into());
+        d.span = ring.first().map(|(_, at)| *at);
+        d.decl = None;
+        d
+    }
+
+    /// What a library stops at is told at the call that the program makes: nobody can change a line of the library. Where
+    /// it stopped there is a note.
+    fn out_of_a_library(&self, mut d: Box<Diag>, call: Span) -> Halt {
+        if let Some(at) =
+            d.span.filter(|at| self.prog.is_of_a_library(at.file) && !self.prog.is_of_a_library(call.file))
+        {
+            d.notes.push(format!("it stops at `{}` ({})", self.prog.snippet(at), self.prog.location(at)));
+            d.span = Some(call);
+            d.decl = None;
+        }
+        Halt::Fatal(d)
     }
 
     fn call(&mut self, callee: Callee, targs: &[TyArg], vals: Vec<Option<Value>>, span: Span) -> Halted<Value> {

@@ -154,6 +154,8 @@ struct Run {
 
 // With how many sets of its other parameters a law is asked.
 inline constexpr std::uint64_t kSets = 8;
+// A trace that has so many steps gets no further choice.
+inline constexpr std::size_t kLong = 2'000;
 // How often there are as many traces again, as long as a rule was called in vain.
 inline constexpr std::uint64_t kRounds = 4;
 
@@ -252,9 +254,12 @@ class Suite {
     return RunT{std::move(machine), {}, std::move(lines)};
   }
 
-  // `@given(test)`: this machine goes on from the end of another test, which is run once and remembered.
-  void starts_from(Machine& m, int test, const char* name, const Given& given, const Steps& steps) {
+  // `@given(test)`: this machine goes on from the end of another test, which is run once and remembered. `own`: the
+  // handlers whose pretends the `@given` names.
+  void starts_from(Machine& m, const std::vector<int>& own, int test, const char* name, const Given& given,
+                   const Steps& steps) {
     const Machine& end = end_of(test, name, given, steps);
+    if (!take_over(m, end, own)) throw differ(name);
     m.world = end.world;
     // Where something waits, that goes on too, and the seed with it.
     if constexpr (requires { m.kernel; }) m.kernel = end.kernel;
@@ -264,13 +269,14 @@ class Suite {
   // The same behind another item: `join` puts the end of that test over the world that stands, and fails where an item
   // before says otherwise.
   template <class Join>
-  void joins(int test, const char* name, const Given& given, const Steps& steps, const Join& join) {
+  void joins(Machine& m, const std::vector<int>& own, int test, const char* name, const Given& given,
+             const Steps& steps, const Join& join) {
     const Machine& end = end_of(test, name, given, steps);
+    if (!take_over(m, end, own)) throw differ(name);
     try {
       join(end);
     } catch (const Failure&) {
-      const char* why = " and an item of the `@given` before it leave different worlds";
-      throw GivenEnd{Diag{"E-WORLD", std::string{"`"} + name + "`" + why}};
+      throw differ(name);
     }
   }
 
@@ -493,7 +499,7 @@ class Suite {
     std::optional<Close> close = Close::draw(rng, laws[law].traced, laws[law].things, i);
     const auto watched = watching(m, walk, law);
     try {
-      for (; most > 0; --most) {
+      for (; most > 0 && walk.steps.size() < kLong; --most) {
         const std::optional<Choice> choice = next(m, rng, law, close ? &*close : nullptr);
         if (!choice) return;
         does(m, walk, *choice, rng);
@@ -671,6 +677,27 @@ class Suite {
       throw GivenEnd{Diag{"B-FOREIGN", std::string{"blocked by "} + name + ", which reached a foreign body"}};
     }
     throw GivenEnd{Diag{"F-BLOCKED", std::string{"blocked by "} + name}};
+  }
+
+  // What the handlers were told where that run ended goes on here, and what was still to go wrong; false where something
+  // else was said here.
+  bool take_over(Machine& m, const Machine& end, const std::vector<int>& own) {
+    if constexpr (requires { m.take_over(end, end, own); }) {
+      if (!began_) began_ = std::make_unique<Machine>();
+      if (!m.take_over(end, *began_, own)) return false;
+    }
+    if constexpr (requires { m.between; }) {
+      auto& stands = m.between.faults;
+      const auto& left = end.between.faults;
+      if (left == decltype(m.between.faults){} || left == stands) return true;
+      if (stands != decltype(m.between.faults){}) return false;
+      stands = left;
+    }
+    return true;
+  }
+  static GivenEnd differ(const char* name) {
+    const char* why = " and an item of the `@given` before it leave different worlds";
+    return GivenEnd{Diag{"E-WORLD", std::string{"`"} + name + "`" + why}};
   }
 
   static void expect_row(const Answer& answer) {
@@ -869,6 +896,8 @@ class Suite {
   // What came of the calls in the traces of a law that count: the rule, and whether one was accepted.
   std::set<std::pair<int, bool>> calls_;
   std::map<int, RunT> ends_;
+  // As every run begins.
+  std::unique_ptr<Machine> began_;
 };
 
 }  // namespace rt::test

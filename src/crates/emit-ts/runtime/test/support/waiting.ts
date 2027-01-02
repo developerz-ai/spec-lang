@@ -22,6 +22,10 @@ export class Waiting<W extends World<W>, V> implements Hooks<W, V> {
     test.order = new Rng(seedFor(base, `${run}#order`, 0));
   }
 
+  takeOver(w: W, end: W): boolean {
+    return engine(w).takeOver(engine(end));
+  }
+
   placed(w: W, state: string): void {
     this.kernel.placed.find((p) => p.state === state)?.settle(w, w.engine.now());
   }

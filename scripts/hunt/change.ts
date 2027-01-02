@@ -80,31 +80,34 @@ const numberOf = (text: string, seed: number): number => Number(Bun.hash.wyhash(
 
 /**
  * Every name another one, some of them words of the languages that are printed; `which` says of a name whether it is one.
- * What only looks like a name, in a text that a program works out, stays.
+ * What only looks like a name, in a text that a program works out, stays, and a word that the text has already is no new
+ * name: `self` means something in a claim.
  */
 export function renamer(seed: number, which: (name: string) => boolean = () => true): (text: string) => string {
   const names = new Map<string, string>();
   const taken = new Set<string>();
-  return (text) =>
-    text.replace(NAME, (old, letter: string) => {
+  return (text) => {
+    const words = new Set(text.match(/\w+/g));
+    return text.replace(NAME, (old, letter: string) => {
       if (!which(old)) return old;
       const known = names.get(old);
       if (known !== undefined) return known;
       const number = numberOf(old, seed);
       const from = letter === letter.toLowerCase() ? HOSTILE : CAPITAL;
       const word = from[(number >> 1) % from.length] ?? old;
-      const now = number % 2 === 0 && !taken.has(word) ? word : `${letter}q${old.slice(1)}`;
+      const now = number % 2 === 0 && !taken.has(word) && !words.has(word) ? word : `${letter}q${old.slice(1)}`;
       names.set(old, now);
       taken.add(now);
       return now;
     });
+  };
 }
 
 /** Each `f()` as what it gives, where that is one expression that can stand in the hole of a text too. */
 function inlined(p: Pinned): string {
   const bodies = new Map(
     p.decls.flatMap((d) => {
-      const [, name = "", ty, body] = /^fn (\w+)\(\) -> (.*?) = (?!match )([^"{}\\]*);$/.exec(d) ?? [];
+      const [, name = "", ty, body] = /^(?:pub )?fn (\w+)\(\) -> (.*?) = (?!match )([^"{}\\]*);$/.exec(d) ?? [];
       return body === undefined ? [] : [[name, `says[${ty}](${body})`] as const];
     }),
   );
@@ -129,18 +132,24 @@ const isShown = (name: string): boolean => /^(?:[A-Z]|c\d+$)/.test(name);
 const SHOWN = "with other names for its types and fields";
 const MODULES = "in two modules";
 
-/** The declarations the other way round, where that must not matter: of several timers that are due at one instant a test
- *  does the first in the source. */
+/** What several timers are due for at one instant, or several rules that listen to one event, runs in the order of the source,
+ *  and nothing promises that. */
+const isInTurn = (decls: string[]): boolean => {
+  const events = decls.flatMap((d) => /^@on\((every|\w+\))/m.exec(d)?.[1] ?? []);
+  return new Set(events).size < events.length;
+};
+
+/** The declarations the other way round, where that must not matter. */
 export const inOtherOrder = (decls: string[]): string[] =>
-  decls.filter((d) => /^@on\(every/m.test(d)).length > 1 ? decls : [...decls.filter(isUse), ...decls.toReversed().filter((d) => !isUse(d))];
+  isInTurn(decls) ? decls : [...decls.filter(isUse), ...decls.toReversed().filter((d) => !isUse(d))];
 
 /** Something that nobody uses: a state, a type and a function. */
 const UNREAD = ["state unread: Map[Int, Text];", "type Unread = Never | Ever(x: Int);", "fn unread_too(x: Int) -> Int = x + 1;"];
 const withUnread = (decls: string[]): string[] => [...decls.filter(isUse), ...UNREAD, ...decls.filter((d) => !isUse(d))];
 
-const HEAD = /^(?:fn|rule|task|test|law) /;
+const HEAD = /^(?:pub )?(?:fn|rule|task|test|law) /;
 /** A `let` without a type tells a function in it nothing of its parameters, so a result that holds one stays. */
-const GIVES_FUNCTIONS = /^\w+ .*\) -> .*->.*\{$/;
+const GIVES_FUNCTIONS = /^(?:pub )?\w+ .*\) -> .*->.*\{$/;
 
 /** A name for each result. */
 export function withLets(text: string): string {
@@ -194,10 +203,11 @@ export async function changed(sides: Sides, root: Node, seed: number, only?: str
         ? undefined
         : problem(CHANGED, `${name} it says something else`, `${red[0]}: ${red[1].code}`);
     });
-    // What a type nobody wrote is for a literal hangs on what stands around it, so another place may refuse it.
+    // What a type nobody wrote is for a literal hangs on what stands around it, so another place may refuse it. And a call
+    // or a `let` more may allocate, where a note says that nothing does.
     if (
       finding !== undefined &&
-      !/is refused: .*(not known here|one type|not the type of the result|takes another type for|has another type|bits hold)/.test(
+      !/is refused: .*(not known here|one type|not the type of the result|takes another type for|has another type|bits hold|allocates nothing)/.test(
         finding.kind,
       )
     )
@@ -236,12 +246,12 @@ export async function edits(sides: Sides, root: Node, seed: number): Promise<Fin
   if (pins === undefined) return undefined;
   const decls = held(pins);
   const whole = decls.join("\n");
-  const nameOf = (decl: string) => /^(?:type|layout|fn|rule|state|event|task|handler) (\w+)/m.exec(decl)?.[1];
+  const nameOf = (decl: string) => /^(?:pub )?(?:type|layout|fn|rule|state|event|task|handler) (\w+)/m.exec(decl)?.[1];
   // The name of a type stands in the text of its values, which the pins have.
   const names = decls.flatMap((d) => nameOf(d)?.match(/^[a-z]+\d+$/) ?? []).sort((a, b) => numberOf(a, seed) - numberOf(b, seed));
   const [old] = names;
   if (old === undefined) return undefined;
-  const now = renamer(seed)(old);
+  const [now = ""] = renamer(seed)(`${old} ${whole}`).split(" ");
   const renamed = await sides.written(whole, async (path) => {
     const said = await edit(sides, path, ["--rename", `m.${old}`, "--to", now]);
     if (said.ended !== undefined) return said.ended === "late" ? undefined : problem(EDIT, `a rename ${said.ended}`, said.said);

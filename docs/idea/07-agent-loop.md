@@ -95,6 +95,8 @@ The contract, for every error:
 | 4 | the one card line that applies, inline |
 | 5 | never only "type mismatch"; an unknown name gets the nearest legal ones, by spelling **and** by meaning |
 | 6 | if the choice is about intent, it names who may answer |
+| 7 | one run says all of them: a mistake hides only what follows from it |
+| 8 | it stands where its reader can change something: what a library stops at, at the call or the argument in the program |
 
 **Unknown note.**
 
@@ -164,7 +166,7 @@ card     on Int use a.div(b, floor), because / on Int is an open choice
 who      the owner of `share`, or a person, by adding a case such as (7, 2) -> 3
 ```
 
-A case is the better answer: it outlives the body. The compiler knows a **closed list** of choice points: `/` on `Int`, ties in an observed order, same-instant rules whose order shows, a retried step that is not safe to repeat, overlapping policies, a missing default, a lossy migration. Choices outside the list are found only by search ([08](08-approval-and-anti-cheating.md)).
+A case is the better answer: it outlives the body. The compiler knows a **closed list** of choice points: `/` on `Int`, ties in an observed order, same-instant rules whose order shows, a retried step that would do something else, a call that may go out under another key or ask for something else under the same one, overlapping policies, a missing default, a lossy migration. Choices outside the list are found only by search ([08](08-approval-and-anti-cheating.md)).
 
 ### The same error again
 

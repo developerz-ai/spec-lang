@@ -98,7 +98,7 @@ module Libs
       def on_screen(width, height, hidden: false, fps: nil)
         screen = @screens.first or return refuse("window: cannot open", WINDOW)
         title = @shape.window["title"]
-        screen.open(@shape.program, env: @env, prefix: @shape.bin.upcase, width:, height:, title:, hidden:, fps:) do |window|
+        screen.open(@shape.program, env: @env, prefix: @shape.app.variables, width:, height:, title:, hidden:, fps:) do |window|
           @session.bind(window.externs)
           yield window
         end

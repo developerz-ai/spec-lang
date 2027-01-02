@@ -11,8 +11,8 @@ require "libs/raylib"
 module Libs
   module Raylib
     class WindowTest < Minitest::Test
-      # The app's executable name in capitals: the prefix of the variables that say where raylib and the assets are.
-      PREFIX = App::MANIFEST.note("bin")["name"].upcase
+      # The prefix of the variables that say where raylib and the assets are.
+      PREFIX = App::MANIFEST.variables
 
       # The environment with the assets found: where the variable says, else the nearest `assets/` above the project.
       def environment

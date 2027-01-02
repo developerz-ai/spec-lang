@@ -76,7 +76,7 @@ pub fn handlers(cx: &mut Cx<'_>) -> (Vec<String>, Vec<String>) {
             let part = |s: &Param| format!("pub {}: {},", ident(&s.name), cx.ty(&s.ty, None));
             let parts: Vec<String> = p.config.iter().chain(&p.state).map(part).collect();
             out.push(format!(
-                "/// The state of `{}`, what tests run for `{}`.\n#[derive(Clone, Debug)]\npub struct {} {{ {} }}",
+                "/// The state of `{}`, what tests run for `{}`.\n#[derive(Clone, Debug, PartialEq)]\npub struct {} {{ {} }}",
                 p.name,
                 h.name,
                 name(cx, p),
@@ -87,7 +87,7 @@ pub fn handlers(cx: &mut Cx<'_>) -> (Vec<String>, Vec<String>) {
         if !is_alone(lir, id) {
             let one = |p: &&Pretend| format!("{0}({0}),", name(cx, p));
             out.push(format!(
-                "/// Which pretend answers for `{}`.\n#[derive(Clone, Debug)]\npub enum {} {{ {} }}",
+                "/// Which pretend answers for `{}`.\n#[derive(Clone, Debug, PartialEq)]\npub enum {} {{ {} }}",
                 h.name,
                 cx.pretends.handlers[id.index()],
                 answers.iter().map(one).collect::<Vec<_>>().join(" ")
@@ -110,6 +110,76 @@ pub fn handlers(cx: &mut Cx<'_>) -> (Vec<String>, Vec<String>) {
         fields.join(" ")
     ));
     (out, inits)
+}
+
+/// Whether a pretend that may answer has a record, which begins anew where a test starts from another.
+pub fn writes_down(lir: &Lir) -> bool {
+    let handlers = (0..).map(HandlerId).take(lir.handlers.len());
+    handlers.into_iter().any(|h| lir.answers(h).iter().any(|p| p.records.contains(&true)))
+}
+
+/// How a run that starts at the end of another has what the handlers were told there: `Program::take_over`.
+pub fn take_over(cx: &Cx<'_>) -> String {
+    let lir = cx.lir;
+    let mut all: Vec<String> = Vec::new();
+    for h in (0..).map(HandlerId).take(lir.handlers.len()).filter(|h| !lir.answers(*h).is_empty()) {
+        let field = cx.names.handler(h);
+        let anew = anew(cx, h);
+        let takes = |end: &str| {
+            format!("agree &= rt::program::takes(&mut self.handlers.{field}, {end}, &began.handlers.{field});")
+        };
+        let body = if anew.is_empty() {
+            takes(&format!("&end.handlers.{field}"))
+        } else {
+            // Told the same, it began the same: a run that starts from this one needs that again.
+            let begins =
+                format!("if self.handlers.{field} == left {{ self.begins.{field}.clone_from(&end.begins.{field}); }}");
+            format!("let mut left = end.handlers.{field}.clone(); {anew} {} {begins}", takes("&left"))
+        };
+        all.push(format!("if !own.contains(&{}) {{ {body} }}", h.index()));
+    }
+    let own = if all.is_empty() { "_own" } else { "own" };
+    if lir.kernel.is_some() {
+        all.push(
+            "agree &= rt::program::takes(&mut self.between.faults, &end.between.faults, &began.between.faults);".into(),
+        );
+    }
+    if all.is_empty() {
+        return String::new();
+    }
+    format!(
+        "fn take_over(&mut self, end: &Machine, began: &Machine, {own}: &[usize]) -> bool {{ let mut agree = true; {} agree }}",
+        all.join(" ")
+    )
+}
+
+/// The statements that put each record in `left`, what `end` holds for the handler, back to what it began with.
+fn anew(cx: &Cx<'_>, h: HandlerId) -> String {
+    let lir = cx.lir;
+    let begins = format!("end.begins.{}", cx.names.handler(h));
+    let records = |p: &Pretend| -> Vec<String> {
+        p.state.iter().zip(&p.records).filter(|(_, is)| **is).map(|(s, _)| ident(&s.name)).collect()
+    };
+    let one = |p: &&Pretend| {
+        let names = records(p);
+        let back = |at: &str, from: &str| -> String {
+            names.iter().map(|n| format!("{at}.{n}.clone_from(&{from}.{n});")).collect::<Vec<_>>().join(" ")
+        };
+        if names.is_empty() {
+            return None;
+        }
+        if is_alone(lir, h) {
+            return Some(back("left", &begins));
+        }
+        let of = |local: &str| answering(cx, p, "", local);
+        Some(format!(
+            "if let ({}, {}) = (&mut left, &{begins}) {{ {} }}",
+            of("held"),
+            of("first"),
+            back("held", "first")
+        ))
+    };
+    lir.answers(h).iter().filter_map(one).collect::<Vec<_>>().join(" ")
 }
 
 /// What takes out each list that the own pretend of a handler keeps, for a library's runtime: `sent` of `out`.
@@ -194,7 +264,13 @@ pub fn install(cx: &mut Cx<'_>, p: &Pretend, args: &[Option<Expr>]) -> Vec<Strin
     let mut fx = Fx::new(cx, None, true);
     let (mut lines, value) = begun(&mut fx, p, MACHINE, args);
     let value = answering(cx, p, MACHINE, &value);
-    lines.push(format!("m.handlers.{} = {value};", cx.names.handler(p.handler)));
+    let field = cx.names.handler(p.handler);
+    if writes_down(cx.lir) {
+        lines.push(format!("m.begins.{field} = {value};"));
+        lines.push(format!("m.handlers.{field} = m.begins.{field}.clone();"));
+    } else {
+        lines.push(format!("m.handlers.{field} = {value};"));
+    }
     lines.push("Ok(())".into());
     lines
 }

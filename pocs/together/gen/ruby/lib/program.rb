@@ -1450,6 +1450,7 @@ PROGRAM = Spec::Program.new do |p|
     "cli.out/PretendOut",
     "cli.out",
     state: [p.param("sent", -> { Spec::Type.list(Spec::Type::TEXT) }, optional: true, default: -> { [] })],
+    records: [0],
     arms: {
       line: lambda do |sent, text|
         reply =

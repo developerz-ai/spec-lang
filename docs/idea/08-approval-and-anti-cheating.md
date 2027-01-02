@@ -21,18 +21,22 @@ Author text (`@why`, names) is quoted, attributed and set apart. A risky predica
 
 ## What `land` does
 
-`spec-lang land main` is the step of CI that decides whether a change may go in. This section is what it does today; the rest of the page is the design it grows into.
+`spec-lang land main` is the step of CI that decides whether a change may go in. This section is what it does today; the rest of the page is the design it grows into. It finds what got weaker by texts and by runs, and it is no wall against somebody who wants to get past it: that is the review of the lines it names.
 
 1. Every check of the program runs, without the cache.
-2. What the program guaranteed where the change left `main` is compared with what it guarantees now, declaration by declaration: laws, tests, `@cases`, `@guard`, `@access`, `@pre`, `@post`, the claims of types, the edges of flows. What is weaker is said in words, with the smallest input that passes now and did not.
+2. What the program guaranteed where the change left `main` is compared with what it guarantees now, declaration by declaration: laws, tests, `@cases`, `@guard`, `@access`, `@pre`, `@post`, the claims of types, the edges of flows. What is weaker is said in words, with the smallest input that passes now and did not. A new name hides nothing: what is gone is looked for in what is new, and named with all it held when it is not there.
 3. A check that is gone or another is put into the new program and run: did it leave because the program breaks it?
 4. Somebody says why, in a line at the end of a commit's message: `Weakens: shop.refund: nobody asks for money back after twenty days`. Then it lands, and the report shows the word beside what it is about.
 
 | Rule | Reason |
 |---|---|
-| A refusal that turned counts both ways | who was refused and gets in was somebody's guarantee, who got in and is refused was somebody else's |
-| Undecided counts as weaker | unknown must cost attention |
+| Every difference is given a meaning | refuses less, refuses more, answers otherwise, was asked the same and showed none, or is a check that asks for something else. What fits none of these is "not compared", so a change that nobody thought of is named too |
+| Refusing more is told, and goes in | nothing is guarded less, and the checks have passed |
+| What a check asks by belongs to it | a helper that says yes to everything leaves the text of the law as it was |
+| Undecided counts as weaker where a check or a `pub` declaration leans on it | unknown must cost attention there, and only a line elsewhere: a gate that stops every second change is switched off |
+| A word is for what stood there | what grows weaker still after it needs a word of its own |
 | The word is in the history | no file to keep, nothing to clean up afterwards, and whoever reads the code later finds the reason by `git log` |
+| "And nothing was found weaker" ends the last line only where nothing is left to look at | it is the sentence that people trust; else the line counts what is left: `1 is written otherwise: look at it` |
 | A word is no permission | nobody checks who wrote it: an agent can write one. It can no longer weaken a law without the approver reading that it did |
 
 The exit code is 0 when it may go in, 1 when a check is red, 3 when a word is missing; `--markdown` is a comment for the pull request, `--json` the answer for a tool. It writes nothing. The exact list and its gaps: [`src/README.md`](../../src/README.md#whether-a-change-may-go-in).
@@ -157,4 +161,9 @@ Projections are tested like code: plant critical weakenings in practice changes,
 - Question fatigue is real. Ranking can bury the one that mattered, and an approver who always answers A is a rubber stamp the system cannot detect.
 - Vacuity, special-casing and equivalence checks are heuristics at the edges; a patient adversary can blend a special case into plausible logic.
 - Nothing here binds someone who controls the protected verifier.
-- What `land` shows is found by search: a law that says something else is taken to say more when only runs that the new one refuses were found, and that is a sample.
+- What `land` says of a program it found by search, and it names the runs: "no difference found", "none of 400 runs shows that it refuses less". Two values that are rare and have to come together, `k == 7712 and by == 4141`, are found on some seeds only. Where one of two such words is another one, `not (a == "root" and b == "admin")` with `"admim"` now, nobody says that somebody gets in: the last line says that something is written otherwise, and the report has both texts. A part that is gone is weaker by its text.
+- Some of what `land` calls weaker is none, and costs a word: two guards made into one, `@guard(a else No, b else No)` as `@guard(a and b else No)`; a part of a claim that became the length of the type, `Text where self.size <= 20` as `Text[1..=20]`, where no input turned on the limit.
+- What refuses is for `land` a clause or a `fail` that somebody wrote. A rule that fails only where a key is missing, `orders[id].sent = true;`, refuses nobody by that, so whoever fills `orders` with more is told and not counted as something to look at.
+- A law or a test that reads otherwise is weaker for `land` unless its text shows that it asks for as much, so some that ask for more cost a word too: a step with one more item in an argument, a law that says more in other words.
+- Measured on 2026-12-25: every change of a program in the history of `pocs/` and `src/corpus`, both versions with the toolchain of that day, `--runs 40 --traces 20`. Of 186 changes 101 have two versions that check. 60 of these land with "nothing was found weaker" and nothing else in the last line, 5 with something written otherwise, 2 with something not compared, 1 with a new way round a guard; 18 have a red check, 15 are weaker. By our own reading 3 of the 15 are for nothing: a test with another input, a test with two items more in a list that it hands over, a law that says it of more rules and without a condition. It is the history of one project, written by its authors, and nobody has counted what `land` missed in it.
+- Of 35 changes that guarantee as much as before, written for this on 2026-12-25 into the to-do app, the shop and a ledger, `land` called 4 weaker: a test that got a `let` for a number it says twice, a law over `entries` that had said the same over `keys`, a test with other sums, and a field of an `entity` under another name, where a law and two tests give or read it. The changes were chosen by who looked for mistakes in `land`, so this is no rate.

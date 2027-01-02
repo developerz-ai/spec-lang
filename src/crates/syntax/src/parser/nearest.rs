@@ -9,7 +9,7 @@ use super::theirs::is_arithmetic;
 use super::{Parser, read};
 use crate::diag::Diagnostic;
 use crate::kinds::kind_meant;
-use crate::lexer::margin;
+use crate::lexer::{comments, margin};
 use crate::span::{Span, to_u32};
 use crate::token::{Punct, Token, TokenKind};
 
@@ -87,7 +87,7 @@ impl Parser<'_> {
 
     /// Whether `edits` take away the error at the cursor, the `nth` of the text:
     /// the parser reads the declaration with them, and what stops it there
-    /// next, if anything, comes later.
+    /// next, if anything, comes later. One that would take a comment along is none.
     fn is_legal(&self, edits: &[(Span, String)], nth: usize) -> bool {
         let end = self.declaration_after(self.pos + 1, self.trail.start);
         let is_earlier = edits.first().is_some_and(|(span, _)| span.lo < self.nth(self.trail.start).span.lo);
@@ -106,7 +106,13 @@ impl Parser<'_> {
         text.push_str(self.src.get(at..hi).unwrap_or(""));
 
         let earlier = self.errors.iter().take(nth).filter(|e| e.span.lo as usize >= lo).count();
-        let next = read(self.file, &text, false).errors.into_iter().nth(earlier);
+        let mended = read(self.file, &text, false);
+        let toks = self.toks.get(..=end).unwrap_or(&self.toks);
+        let written = comments(self.file, self.src, toks).iter().filter(|c| c.span.lo as usize >= lo).count();
+        if mended.file.comments.len() < written {
+            return false;
+        }
+        let next = mended.errors.into_iter().nth(earlier);
         // Counted from the end, because the edits move what follows them.
         let here = self.tok().span;
         let rest = hi.saturating_sub(here.hi as usize);

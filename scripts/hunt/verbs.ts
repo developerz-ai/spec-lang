@@ -7,7 +7,7 @@
 import { dirname, join } from "node:path";
 import type { Ran } from "../corpus/process.ts";
 import { inOtherOrder, lookingOther } from "./change.ts";
-import { type Did, logOf } from "./log.ts";
+import { type Did, logOf, storeOf } from "./log.ts";
 import { MET } from "./program.ts";
 import { HOLDS, PART } from "./rows.ts";
 import { type Answer, died, FEW, type Finding, isSpent, problem, type Said, SILENT, type Sides } from "./sides.ts";
@@ -31,11 +31,11 @@ type Reply = {
   table?: string[];
   did?: Did[];
   differs?: { line: number; test?: { edits?: { with?: string }[] } }[];
-  weaker?: { decl: string; what?: unknown }[];
+  weaker?: Weaker[];
   changed?: unknown[];
   added?: unknown[];
   gone?: unknown[];
-  gaps?: unknown[];
+  gaps?: { line: number; why: string }[];
   renamed?: unknown[];
   diagnostics?: { code?: string; message?: string; counterexample?: { test?: string } }[];
   /** Why there is no answer: that is one, too. */
@@ -69,19 +69,29 @@ export function promised({ checks }: Answer): Finding | undefined {
   return broken && problem("engine", "a law is false that holds of every program with such rows", broken[0]);
 }
 
-/** What is counted beside the findings of `prove`: what it says of each claim that a call for a part of the rows was made
- * for, and that it takes a refused write for a missing row. */
-export type Told = { partly: (claims: Partly[]) => void; refused: () => void };
+/** What is counted beside the findings of `prove`: what it says of each claim and law, and of those that a call for a part
+ * of the rows was made for. */
+export type Told = { levels: (levels: string[]) => void; partly: (claims: Partly[]) => void };
+
+/**
+ * How `prove` is asked of the program with this number. A search that is cut short may tell wrongly what it left out. And
+ * `--self-check`, for its own tests, takes back a proof that it calls wrong: whoever writes a program has none, so half of them
+ * are asked without. One alarm of it is known to be false: a claim nobody ruled on stands at the place of the stop.
+ */
+export const provingOf = (index: number): string[] => {
+  const budget = ["60", "500", "2000"][index % 3] ?? "";
+  return ["--jobs", "1", "--runs", "10", "--budget", budget, ...(Math.floor(index / 6) % 2 === 0 ? ["--self-check"] : [])];
+};
 
 /** What `prove` proves no run breaks, neither one that is drawn nor the call made for it; and its terms are what runs do. */
-export async function proofs(sides: Sides, path: string, text: string, answer: Answer, tell: Told): Promise<Said> {
-  const how = ["--jobs", "1", "--runs", "10", "--budget", "500", "--self-check"];
+export async function proofs(sides: Sides, path: string, how: string[], answer: Answer, tell: Told): Promise<Said> {
   const ran = await sides.run(["prove", path, "--json", ...how]);
   if (isSpent(ran)) return SILENT;
   const reply = replyOf(ran);
   if (ran.code === 1 && reply?.why !== undefined) return SILENT;
   if (reply === undefined || ran.code > 1) return problem(PROVE, `ends with ${ran.code}: ${died(ran)}`, ran.err || ran.out);
   const declared = reply.declarations ?? [];
+  tell.levels([...declared.flatMap((d) => d.claims), ...(reply.laws ?? [])].map((c) => c.level));
   // The test of each comes to one claim: its `@post`, or the only one that is not about the size of a number.
   const readers = declared.flatMap(({ name, claims }) => {
     // `m.f1[Text]` is one of a generic `fn`.
@@ -104,24 +114,9 @@ export async function proofs(sides: Sides, path: string, text: string, answer: A
   if (wrong !== undefined)
     return problem(PROVE, "proves a claim that a call for somebody who reads a part of the rows breaks", wrong.claim);
   // It holds its terms against runs itself, and says where they differ.
-  const defects = (reply.diagnostics ?? []).filter((d) => /^E-PROVE-(AUDIT|UNSOUND)$/.test(d.code ?? ""));
-  const kinds = new Map(declared.flatMap((d) => d.claims).map((c) => [c.claim, c.kind]));
-  const guarded = guardedIn(text);
-  const isRefusal = (d: { message?: string }) => {
-    const claim = /^`([^`]+)`/.exec(d.message ?? "")?.[1] ?? "";
-    return kinds.get(claim) === "key" && guarded.has(/#(\w+)/.exec(claim)?.[1] ?? "");
-  };
-  if (defects.some(isRefusal)) tell.refused();
-  const defect = defects.find((d) => !isRefusal(d));
+  const defect = reply.diagnostics?.find((d) => /^E-PROVE-(AUDIT|UNSOUND)$/.test(d.code ?? ""));
   return defect && problem(PROVE, `says ${defect.code}`, defect.message ?? "");
 }
-
-/**
- * The states with an `@access`. That a row is there is a claim of kind `key`, and true where a write is refused to
- * whoever may not make it; but the stop of that run does not say which claim it is of, so `prove` holds it against this one.
- */
-export const guardedIn = (text: string): Set<string> =>
-  new Set([...text.matchAll(/^@access\([^\n]*\n(?:@[^\n]*\n)*(?:pub )?state (\w+)/gm)].map((m) => m[1] ?? ""));
 
 /** Some of them, from all over the program. */
 const some = (all: string[], most = NAMES): string[] => all.filter((_, i) => i % Math.ceil(all.length / most) === 0);
@@ -135,7 +130,7 @@ const TEST = /^test (t\d+) = \{\n([\s\S]*)\n\}$/;
 function pasted(decls: string[], tables: Table[]): string[] {
   const all = [...decls];
   for (const { name, table } of tables) {
-    const at = all.findIndex((d) => new RegExp(`^(?:@.*\\n)*fn ${name}\\(`).test(d));
+    const at = all.findIndex((d) => new RegExp(`^(?:@.*\\n)*(?:pub )?fn ${name}\\(`).test(d));
     if (/^test /m.test(table)) all.push(table);
     else if (at >= 0) all[at] = table + all[at];
   }
@@ -152,11 +147,14 @@ async function rows(sides: Sides, decls: string[], tables: Table[], answer: Answ
   return problem(VERBS, `edges, run: what it prints does not hold: ${why}`, said);
 }
 
-/** Whether each test that a broken check brought is one, and is red where it is pasted. */
-async function reds(sides: Sides, decls: string[], tests: string[]): Promise<Finding | undefined> {
-  const { refused, checks } = await sides.written([...decls, ...tests].join("\n"), (path) => sides.engine(path));
+/** Whether each test that a broken check brought is one that is taken without a word, and is red where it is pasted. */
+async function reds(sides: Sides, decls: string[], tests: string[], before: Answer): Promise<Finding | undefined> {
+  const { refused, checks, warned = [] } = await sides.written([...decls, ...tests].join("\n"), (path) => sides.engine(path));
   const why = refused?.[0]?.message;
   if (why !== undefined) return problem(VERBS, `test: what a broken check brings is no test: ${why}`, tests.join("\n"));
+  // What the text of the law is warned of already stands in its test as well.
+  const more = warned.find((w) => !before.warned?.includes(w));
+  if (more !== undefined) return problem(VERBS, `test: what a broken check brings is warned of: ${more}`, tests.join("\n"));
   const green = tests.find((t) => checks?.get(`m.${/^test (\w+)/m.exec(t)?.[1]}`)?.status === "pass");
   return green === undefined ? undefined : problem(VERBS, "test: what a broken check brings is green", green);
 }
@@ -167,16 +165,25 @@ const BY_NAME = /Id\.fresh|random\.|^(?:@.*\n)*(?:task|event) /m;
 /** Whose calls `retrace` cannot follow: they draw, or go by a clock that the log would have to tell. */
 const DRAWS = /Id\.fresh|random\.|now\(\)|^@on\(every|after: /m;
 
-/** What `retrace` has to say of a log: nothing, and what is wrong with it once another reply stands in its last line. */
-async function retraced(ask: Ask, path: string, log: string[]): Promise<{ finding?: Finding; test?: string }> {
+/**
+ * What `retrace` has to say of a log: nothing, also where it begins with its `store`, and what is wrong with it once another
+ * reply stands in its last line.
+ */
+async function retraced(ask: Ask, path: string, log: string[], store?: string): Promise<{ finding?: Finding; test?: string }> {
   const from = join(dirname(path), "calls.jsonl");
   const said = async (lines: string[]) => {
     await Bun.write(from, `${lines.join("\n")}\n`);
     return ask([0, 1, 3], ["retrace", from, path, "--json"]);
   };
-  const { differs: [first] = [] } = (await said(log)) ?? {};
-  if (first !== undefined)
-    return { finding: problem(VERBS, "retrace: a reply is not the program's, and it is", `${JSON.stringify(first)}\n${log.join("\n")}`) };
+  for (const lines of [log, ...(store === undefined ? [] : [[store, ...log]])]) {
+    const { differs: [first] = [], gaps = [] } = (await said(lines)) ?? {};
+    // The text of a value does not say whether it is a `Float` or a `Decimal` of any scale, which no store holds.
+    const wrong = first ?? (lines === log ? undefined : gaps.find((g) => !g.why.includes("no store holds")));
+    if (wrong !== undefined)
+      return {
+        finding: problem(VERBS, "retrace: a reply is not the program's, and it is", `${JSON.stringify(wrong)}\n${lines.join("\n")}`),
+      };
+  }
   const other = (log.at(-1) ?? "").replace(/,"(?:ok|fails)":.*$/s, ',"fails":"Never"}');
   const now = await said([...log.slice(0, -1), other]);
   if (now === undefined) return {};
@@ -186,18 +193,52 @@ async function retraced(ask: Ask, path: string, log: string[]): Promise<{ findin
   return { test: found?.test?.edits?.[0]?.with };
 }
 
-/** Whether `land` calls something weaker in the program that only looks another. */
-async function landed(ask: Ask, dir: string, decls: string[]): Promise<Finding | undefined> {
-  const [file, git] = [join(dir, "m.slg"), ["git", "-C", dir, "-c", "user.name=hunt", "-c", "user.email=hunt@localhost"]];
-  await Bun.write(file, decls.join("\n"));
+/** Makes a repository of the folder, with one commit that holds all of it. */
+export function committed(dir: string): void {
+  const git = [
+    "git",
+    "-C",
+    dir,
+    "-c",
+    "user.name=hunt",
+    "-c",
+    "user.email=hunt@localhost",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "maintenance.auto=false",
+  ];
   for (const args of [
     ["init", "-q"],
-    ["add", "m.slg"],
-    ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "as it was"],
+    ["add", "."],
+    ["commit", "-q", "--no-verify", "-m", "as it was"],
   ])
     Bun.spawnSync([...git, ...args]);
+}
+
+type Weaker = { decl?: string; what?: string[]; passesNow?: unknown[] };
+
+/**
+ * Whether nobody can tell of `w` that it does the same: where it has a `let` more, comes to a `foreign` body, stops wherever it is
+ * called, or no world is one that the laws let be. And so few traces meet a premise by luck, which another text has at other
+ * seeds. One reason besides, or a call that passes now, is a weakening all the same.
+ */
+export function isUntold({ what = [], passesNow = [] }: Weaker): boolean {
+  const gap = /only a backend runs it$|^not compared: (?:stops: |a law rules the world out)|^E-VACUOUS: .* in sampled\(/;
+  // Where it comes from is no reason, nor is what makes the gap cost a word (`untold` in verbs/src/land/weaker.rs).
+  const beside = /^(?:it leans on |on it hangs |it is `pub`: others may hang on it$|it is a check$)/;
+  const reasons = what.filter((said) => !beside.test(said));
+  return passesNow.length === 0 && reasons.length > 0 && reasons.every((said) => gap.test(said));
+}
+
+/** Whether `land` calls something weaker in the program that only looks another. */
+async function landed(ask: Ask, dir: string, decls: string[]): Promise<Finding | undefined> {
+  const file = join(dir, "m.slg");
+  await Bun.write(file, decls.join("\n"));
+  committed(dir);
   await Bun.write(file, lookingOther(decls));
-  const { weaker: [first] = [] } = (await ask([0, 1], ["land", "HEAD", dir, "--json", "--jobs", "1", ...FEW])) ?? {};
+  const { weaker = [] } = (await ask([0, 1, 3], ["land", "HEAD", dir, "--json", "--jobs", "1", ...FEW])) ?? {};
+  const first = weaker.find((w) => !isUntold(w));
   return first && problem(VERBS, "land: something is weaker in a program that only looks another", JSON.stringify(first).slice(0, 800));
 }
 
@@ -247,15 +288,14 @@ export async function verbs(sides: Sides, tree: Node, answer: Answer): Promise<F
         tables.push({ name: "", table: ["test after_a_run = {", done, ...are, "}"].join("\n") });
       const log = DRAWS.test(decls.join("\n")) ? undefined : logOf(decls, did.slice(0, -states.length));
       if (log !== undefined && log.length > 0) {
-        const said = await retraced(ask, path, log);
+        const { did: first = [] } = (await ask([0], ["run", path, states.map((s) => `${s};`).join("\n"), "--json"])) ?? {};
+        const said = await retraced(ask, path, log, storeOf(decls, states, first));
         finding ??= said.finding;
         if (said.test !== undefined) tables.push({ name: "", table: said.test });
       }
     }
-    // What a label hides is a hole in a test, and one says itself that it holds, or runs on otherwise.
     const broken = await ask([0, 1], ["test", path, "--json", "--no-cache", "--no-mends", "--jobs", "1", ...FEW]);
-    const brought = (broken?.diagnostics ?? []).flatMap((d) => d.counterexample?.test ?? []);
-    tests.push(...brought.filter((t) => !/\?pii|more wait to run|a test cannot say|Both hold/.test(t)));
+    tests.push(...(broken?.diagnostics ?? []).flatMap((d) => d.counterexample?.test ?? []));
     // The checks of a program may be red, and then it says so.
     for (const name of some([...(answer.checks?.keys() ?? [])])) await ask([0, 1], ["story", path, name, ...FEW]);
     await ask([0, 1], ["test", path, "--coverage", "--no-cache", "--no-mends", "--jobs", "1", ...FEW]);
@@ -276,5 +316,5 @@ export async function verbs(sides: Sides, tree: Node, answer: Answer): Promise<F
     return finding;
   });
   const held = finding ?? (tables.length === 0 ? undefined : await rows(sides, decls, tables, answer));
-  return held ?? (tests.length === 0 ? undefined : reds(sides, decls, tests));
+  return held ?? (tests.length === 0 ? undefined : reds(sides, decls, tests, answer));
 }

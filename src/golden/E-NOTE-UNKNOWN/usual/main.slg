@@ -1,0 +1,16 @@
+state n: Int = 0;
+
+@doc("three seats") //~ E-NOTE-UNKNOWN
+@uses(n.write)
+@guard(n < 3 else Full)
+pub rule take() = {
+  n = n + 1;
+}
+
+@cases((2) -> 1, (3) -> 0)
+fn left(taken: Int) -> Int = 3 - taken;
+
+test takes = {
+  take();
+  assert left(n) == 2;
+}

@@ -1,0 +1,205 @@
+// What a `match` was asked of is what stood there when it was asked: an arm may change the place, and the name that the
+// pattern gave still holds the old value. A number that is worked out in the `match` itself is an `Int` like any other,
+// whatever becomes of its name.
+
+type Rec(n: Int, xs: List[Int], names: List[Text]);
+
+const LISTS: List[List[Int]] = [[1, 2], [3]];
+state the_lists: List[List[Int]] = LISTS;
+
+fn changed_item(was: List[List[Int]]) -> (List[Int], List[List[Int]]) = {
+  var x = was;
+  match x[0] {
+    v => {
+      if v.size > 0 { x[0] = [9]; }
+      return (v, x);
+    }
+  }
+}
+
+fn grown_item(was: List[List[Int]]) -> (List[Int], List[List[Int]]) = {
+  var x = was;
+  match x[0] {
+    v => {
+      x[0].push(v.size);
+      x.push(v);
+      return (v, x);
+    }
+  }
+}
+
+rule lent_item(x: mut List[List[Int]]) -> List[Int] = {
+  match x[0] {
+    v => {
+      x[0] = [];
+      x[1] = v + v;
+      return v;
+    }
+  }
+}
+
+rule state_item() -> List[Int] = {
+  match the_lists[0] {
+    v => {
+      the_lists[0] = [];
+      the_lists[1] = v + v;
+      return v;
+    }
+  }
+}
+
+fn changed_field(was: Rec) -> (List[Text], Int, Rec) = {
+  var r = was;
+  match r.names {
+    ns => {
+      r.names = [];
+      match r.xs.get(0) {
+        Some(first) => {
+          r.xs.push(first);
+          r.n = first + ns.size;
+        }
+        none => { r.names = ns; }
+      }
+      return (ns, ns.size, r);
+    }
+  }
+}
+
+fn changed_entry(was: Map[Text, List[Int]]) -> (Int, Map[Text, List[Int]]) = {
+  var x = was;
+  match x.get("a") else [] {
+    v => {
+      x["a"] = v + [v.size];
+      x["b"] = v;
+      return (v.size, x);
+    }
+  }
+}
+
+test an_arm_changes_what_was_matched = {
+  assert changed_item(LISTS) == ([1, 2], [[9], [3]]);
+  assert changed_item([[], [3]]) == ([], [[], [3]]);
+  assert grown_item(LISTS) == ([1, 2], [[1, 2, 2], [3], [1, 2]]);
+  assert changed_field(Rec(1, xs: [5], names: ["a", "b"]))
+    == (["a", "b"], 2, Rec(7, xs: [5, 5], names: []));
+  assert changed_field(Rec(1, xs: [], names: ["a"])) == (["a"], 1, Rec(1, xs: [], names: ["a"]));
+  assert changed_entry(Map("a" -> [4, 5])) == (2, Map("a" -> [4, 5, 2], "b" -> [4, 5]));
+  assert changed_entry(Map()) == (0, Map("a" -> [0], "b" -> []));
+}
+
+test so_it_does_on_what_is_lent_and_on_a_state = {
+  var x = LISTS;
+  assert lent_item(mut x) == [1, 2] and x == [[], [1, 2, 1, 2]];
+  state_item() -> [1, 2];
+  assert the_lists == x;
+}
+
+type Odd(n: Int);
+
+@fails(Odd)
+fn told(of: Int) -> Text = {
+  match 13 * 6 {
+    7 => { return "seven"; }
+    n => {
+      if of == 1 { fail Odd(n); }
+      return "{n}";
+    }
+  }
+}
+
+fn told_of_each(big: Bool) -> List[Text] = {
+  let one = match 13 {
+    7 => "seven";
+    n => "{n}";
+  }
+  let less = match -13 {
+    7 => "seven";
+    n => "{[n]}";
+  }
+  let far = match 3_000_000_000 * 2 {
+    7 => "seven";
+    n => "{n}";
+  }
+  let two = match (13, 1) {
+    (7, _) => "seven";
+    (n, m) => "{n} {m}";
+  }
+  let some = match Some(13 * 6) {
+    Some(7) => "seven";
+    Some(n) => "{Some(n)}";
+    none => "";
+  }
+  let chosen = match if big then 3_000_000_000 else 13 {
+    7 => "seven";
+    n => "{n}";
+  }
+  return [one, less, far, two, some, chosen];
+}
+
+test a_number_of_a_match_is_an_int = {
+  assert told(0) == "78";
+  told(1) -> fail Odd(78);
+  assert "{try_call(told(1))}" == "Err(fail Odd(78))";
+  assert told_of_each(true) == ["13", "[-13]", "6000000000", "13 1", "Some(78)", "3000000000"];
+  assert told_of_each(false).last == "13";
+}
+
+// A text or a number in a tuple is compared with one that it cannot be, as a program may: also what a rule gives beside a
+// place that it was lent.
+@post(result != "")
+rule named(seen: mut Bool, n: Int) -> Text = {
+  seen = true;
+  return "a{n}";
+}
+
+@post(result != 0)
+rule numbered(seen: mut Bool) -> Int = {
+  seen = not seen;
+  return 7;
+}
+
+fn is_b(n: Int) -> Bool = match (n, "a{n}") {
+  (_, x) => x == "b";
+}
+
+fn or_nothing() -> Bool = match none else (0, "") {
+  (_, "x") => true;
+  _ => false;
+}
+
+test a_part_is_compared_with_what_it_is_not = {
+  var seen = false;
+  assert named(mut seen, n: 3) == "a3" and seen;
+  assert numbered(mut seen) == 7 and not seen;
+  assert not is_b(1);
+  assert not or_nothing();
+}
+
+// What is known of a part in its arm is not known of what is made of it; and a `none`, or an empty list, says nothing of a type.
+type Part = Small | Big(ns: List[Int]) | Gone;
+
+fn in_nothing(is: Bool) -> Bool = is in (none else []);
+
+fn folded(p: Part, xs: List[Int]) -> Int = match p {
+  Big(ns) => match xs.fold(p, (_, x) => if x > 9 then Gone else p) {
+    Small => 0;
+    Big(same) => ns.size + same.size;
+    Gone => 1;
+  }
+  _ => 3;
+}
+
+fn none_of(n: Int) -> Int = match none {
+  Some(Small | Gone) => 1;
+  _ => n;
+}
+
+fn nothing_or(n: Int) -> Int = (none else [n]).size + ([] + (none else [1, n])).size;
+
+test what_is_made_of_a_part_is_of_the_whole_type = {
+  assert not in_nothing(true);
+  assert folded(Big([1]), xs: [2]) == 2 and folded(Big([1]), xs: [10]) == 1;
+  assert folded(Small, xs: []) == 3;
+  assert none_of(4) == 4;
+  assert nothing_or(4) == 3;
+}

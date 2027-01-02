@@ -14,6 +14,7 @@ use crate::name::Name;
 use crate::names::NameTarget;
 use crate::native::Native;
 use crate::program::*;
+use crate::records::records;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail, UnOp as AU};
 
@@ -171,7 +172,8 @@ impl Lowerer {
     }
 
     pub(super) fn declare_pretend(&mut self, info: DeclInfo) -> PretendId {
-        let pretend = Pretend { info, handler: HandlerId(0), config: Vec::new(), state: Vec::new(), arms: Vec::new() };
+        let (config, state, records, arms) = Default::default();
+        let pretend = Pretend { info, handler: HandlerId(0), config, state, records, arms };
         self.prog.pretends.push(pretend);
         PretendId(next_id(self.prog.pretends.len() - 1))
     }
@@ -200,7 +202,8 @@ impl Lowerer {
                 None => None,
             };
             self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
-            of.push(Param { name: Name::new(&p.name.name), mode: Mode::Val, ty, default, labels, span: p.span });
+            let (name, by_default) = (Name::new(&p.name.name), LabelSet::NONE);
+            of.push(Param { name, mode: Mode::Val, ty, default, labels, by_default, twice: None, span: p.span });
         }
         if let Some(p) = state.iter().find(|p| p.default.is_none()) {
             return Err(form(p.span, "a pretend's state needs a start value"));
@@ -292,6 +295,8 @@ impl Lowerer {
             arms[i] = Some(PretendArm { params, body, span });
         }
         self.prog.pretends[id.index()].arms = arms;
+        let records = records(&self.prog, self.prog.pretend(id));
+        self.prog.pretends[id.index()].records = records;
         Ok(())
     }
 

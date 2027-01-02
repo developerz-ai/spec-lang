@@ -62,7 +62,7 @@ impl Code<'_, '_, '_> {
         }
         let read = *ty != LTy::Unit || c.post.iter().any(|p| walk::mentions(&p.cond, RESULT));
         if read {
-            self.let_value(RESULT, ty, check, body, Later { read, assigned: false });
+            self.let_value(RESULT, ty, check, body, Later { read, assigned: false, owner: None });
         } else {
             self.tail(body, Sink::Discard);
         }

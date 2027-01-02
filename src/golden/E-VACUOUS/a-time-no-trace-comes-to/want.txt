@@ -1,0 +1,20 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    pass    test     it_is_in                                              example
+    pass    test     it_waits                                              example
+    pass    law      four_days (t: Trace[put | send_back])                 sampled(200 traces of up to 33 steps from it_is_in)
+    pass    law      none_is_put_in_later (t: Trace[put | send_back])      sampled(200 traces of up to 34 steps from it_is_in)
+test    ok       seed 0; 200 traces of up to 40 calls a law
+4 checks: 4 passed, 0 failed, 0 blocked
+accepted less than once a trace: `main.put` 0.8. The laws saw little of it: `--traces 1000` shows more; `@given(<a test>)` on a law starts it nearer, and then it finds nothing that begins elsewhere
+warning[E-VACUOUS]: this law asks about 4d, and no trace gets there: each is shorter than 19h in sampled(200 traces of up to 33 steps from it_is_in)
+  --> <dir>/main.slg:32:58-32:89  in main.four_days
+   |
+32 |     s.before.put_in.keys.all(d => d in s.after.put_in or s.at >= s.before.put_in[d] + 4d)); //~ E-VACUOUS
+   |                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = never seen to go both ways: `s.at >= s.before.put_in[d] + 4d` in `four_days`, `put_in[door] + stay <= now()` in `send_back`
+   = no trace of `none_is_put_in_later` gets there either
+   = a move of the clock ends when 100 things have fallen due, and `every(1min)` of `send_back` is one of them each time
+   = start the law where that time is almost over, `@given(<a test>)`: one that does what has to wait and ends with `clock.advance(stay - 1min)`

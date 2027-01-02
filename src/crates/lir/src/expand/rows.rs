@@ -131,7 +131,9 @@ fn seen(m: &mut Making<'_>, at: At, name: &str, t: &Table, read: FnId) -> FnId {
     let put = at.when(may, vec![at.assign(to, at.local(&row))]);
     let keys = at.prim(Prim::MapKeys, vec![all()], LTy::list(t.key.clone()));
     let body = at.value(vec![start, at.for_(&key, keys, vec![bind, put]), at.ret(at.local(&out))], t.ty.clone());
-    m.func(at, &format!("{name}_seen"), std::slice::from_ref(&by), body)
+    let f = m.func(at, &format!("{name}_seen"), std::slice::from_ref(&by), body);
+    m.lir.fns[f.index()].view_of = Some(t.state);
+    f
 }
 
 // ---- writes ----

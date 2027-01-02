@@ -19,7 +19,8 @@ export type Mistake = {
   law: string;
 };
 
-export const mistakes: Mistake[] = JSON.parse(readFileSync(join(POC, "mistakes/table.json"), "utf8"));
+/** Those with a history. The table has some more, of what no law of figure 3 is about. */
+export const mistakes: Mistake[] = (JSON.parse(readFileSync(join(POC, "mistakes/table.json"), "utf8")) as Mistake[]).filter((m) => m.law);
 
 /** The history that shows a mistake, one step a line; `#` begins a comment. */
 export const history = (name: string): string => readFileSync(join(POC, "mistakes", `${name}.txt`), "utf8");

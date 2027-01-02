@@ -1,0 +1,78 @@
+parse   ok       
+check   error    11 errors
+  error[E-NAME-UNKNOWN]: no `choise` in scope
+    --> <dir>/main.slg:18:16-18:22  in main.vote body.stmt[0]
+     |
+  18 |   votes[who] = choise; //~ E-NAME-UNKNOWN
+     |                ^^^^^^
+     = edit: replace `choise` with `choice`
+     = did you mean `choice`?
+  error[E-NAME-UNKNOWN]: no `vots` in scope
+    --> <dir>/main.slg:19:13-19:17  in main.vote body.stmt[1]
+     |
+  19 |   let all = vots.size; //~ E-NAME-UNKNOWN
+     |             ^^^^
+     = edit: replace `vots` with `vote`
+     = did you mean `vote`?
+  error[E-TYPE-MISMATCH]: List[Text] has no `sorted`
+    --> <dir>/main.slg:12:19-12:25  in main.open body.stmt[1]
+     |
+  12 |   answers = asked.sorted; //~ E-TYPE-MISMATCH
+     |                   ^^^^^^
+     = edit: replace `sorted` with `sort()`
+     = did you mean `sort`?
+  error[E-TYPE-MISMATCH]: List[Text] has no `len`
+    --> <dir>/main.slg:15:25-15:28  in main.vote guard[0]
+     |
+  15 | @guard(choice < answers.len() else NoSuchAnswer) //~ E-TYPE-MISMATCH
+     |                         ^^^
+     = edit: replace `len()` with `size`
+     = did you mean `size`?
+  error[E-TYPE-MISMATCH]: List[Int] has no `count`
+    --> <dir>/main.slg:25:23-25:28  in main.result body.stmt[0]
+     |
+  25 |   return votes.values.count(it == choice); //~ E-TYPE-MISMATCH
+     |                       ^^^^^
+     = edit: replace `votes.values.count(it == choice)` with `votes.values.filter(it == choice).size`
+     = how many are so is the `size` of those that are
+  error[E-TYPE-MISMATCH]: Map[Text, Int] has no `have`
+    --> <dir>/main.slg:29:53-29:57  in main.here body
+     |
+  29 | fn here(all: List[Voter]) -> Int = all.filter(votes.have(it)).size; //~ E-TYPE-MISMATCH
+     |                                                     ^^^^
+     = it has `entries`, `filter`, `get`, `keys`, `remove`, `size`, `sort`, `values`
+  error[E-TYPE-MISMATCH]: List[Text] has no `length`
+    --> <dir>/main.slg:37:18-37:24  in main.counts body.stmt[1]
+     |
+  37 |   assert answers.length() == 2; //~ E-TYPE-MISMATCH
+     |                  ^^^^^^
+     = edit: replace `length()` with `size`
+     = did you mean `size`?
+  error[E-EFFECT-UNDECLARED]: a pub rule writes its effects in `@uses`
+    --> <dir>/main.slg:24:10-24:16  in main.result
+     |
+  24 | pub rule result(choice: Int) -> Int = { //~ E-EFFECT-UNDECLARED
+     |          ^^^^^^
+     = expected @uses(votes.read), found no `@uses`
+     = edit: insert `@uses(votes.read)` at 24:1
+  error[E-EFFECT-UNDECLARED]: a pub rule writes its effects in `@uses`
+    --> <dir>/main.slg:31:10-31:15  in main.close
+     |
+  31 | pub rule close(by: Voter) = { //~ E-EFFECT-UNDECLARED
+     |          ^^^^^
+     = expected @uses(answers.write), found no `@uses`
+     = edit: insert `@uses(answers.write)` at 31:1
+  error[E-TYPE-MISMATCH]: `owner` needs a first value: only a collection and an `Option` begin without one
+    --> <dir>/main.slg:4:7-4:12  in main.owner
+    |
+  4 | state owner: Voter; //~ E-TYPE-MISMATCH
+    |       ^^^^^
+     = option: there is one from the start: it stands behind the type, `= ..`
+     = option: there is none until a rule writes it: `Option[Voter]` begins as `none`
+  error[E-TYPE-MISMATCH]: `is_open` needs a first value: only a collection and an `Option` begin without one
+    --> <dir>/main.slg:5:7-5:14  in main.is_open
+    |
+  5 | state is_open: Bool; //~ E-TYPE-MISMATCH
+    |       ^^^^^^^
+     = option: there is one from the start: insert ` = false` at 5:20
+     = option: there is none until a rule writes it: `Option[Bool]` begins as `none`

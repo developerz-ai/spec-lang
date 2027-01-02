@@ -40,6 +40,8 @@ use std::collections::BTreeSet;
 struct Bound {
     /// A statement assigns it after its declaration.
     assigned: bool,
+    /// Nobody else has the list it holds, so a statement changes it where it is ([`Grown`]).
+    owns: bool,
     /// The condition that a `const` holds: TypeScript looks through it.
     holds: Option<Expr>,
 }
@@ -154,7 +156,7 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
 
     /// Declares the local `spec`, `assigned` when a later statement assigns it.
     pub fn bind_var(&mut self, spec: &str, assigned: bool) -> String {
-        self.locals.bind(spec, &camel(spec), Bound { assigned, holds: None })
+        self.locals.bind(spec, &camel(spec), Bound { assigned, ..Bound::default() })
     }
 
     /// A local nothing reads: its name starts with `_`.
@@ -164,12 +166,12 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
 
     /// As [`Code::bind_unused`], `assigned` when a later statement still assigns it.
     pub fn bind_unread(&mut self, spec: &str, assigned: bool) -> String {
-        self.locals.bind(spec, &format!("_{}", names::camel(spec)), Bound { assigned, holds: None })
+        self.locals.bind(spec, &format!("_{}", names::camel(spec)), Bound { assigned, ..Bound::default() })
     }
 
     /// The local `spec` reads as `text`: a name chosen elsewhere, or a pattern's path.
     pub fn bind_as(&mut self, spec: &str, text: &str, assigned: bool) {
-        self.locals.bind_as(spec, text, Bound { assigned, holds: None });
+        self.locals.bind_as(spec, text, Bound { assigned, ..Bound::default() });
     }
 
     /// What the local `spec` reads as, and whether a statement assigns it.

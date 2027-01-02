@@ -1,0 +1,5 @@
+# Written by a green run (bin/check --fix). To ask less than nine tenths of a number, take its line out.
+228 attacks
+40 commands of README.md
+2400 requests of the crowd
+2000 steps

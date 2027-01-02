@@ -107,7 +107,7 @@ pub(super) fn generate<'l>(
         Start::Drawn(world) => m.stand(world).map_err(stopped)?,
         Start::Reached => lead(ctx, &mut m, rng, law)?,
     }
-    m.watches(law);
+    m.watches(law, ctx.cfg.kept);
     let mut run = TraceRun { lawful_start, ..TraceRun::from(m.seen(), m.now()) };
     let mut compared = law.beside.map(|_| (m.fork(), Chances::at(&mut m, seed)));
     // What a law asks of the time after a trace is asked of a short one too.
@@ -115,6 +115,9 @@ pub(super) fn generate<'l>(
     let steps = if law.ahead { rng.below(most + 1) } else { most };
     let mut close = Close::draw(law, i, rng);
     for _ in 0..steps {
+        if m.steps_made() >= choice::LONG {
+            break;
+        }
         match goes(ctx, &mut m, rng, law, close.as_mut(), compared.as_mut().map(|(_, chances)| chances)) {
             Ok(Some((choice, true))) if law.beside.is_some() => run.choices.push((choice, m.steps_made())),
             Ok(Some(_)) => {}
@@ -138,6 +141,7 @@ pub(super) fn begun<'l>(ctx: &Ctx<'l>, law: &Law, seed: u64) -> Result<Machine<'
     m.around.seeded = law.given.iter().any(is_seed);
     m.seed(seed);
     m.around.traced = Some(Traced::default());
+    m.keeps_steps(ctx.cfg.kept);
     Ok(m)
 }
 
@@ -154,14 +158,18 @@ pub(super) fn lead<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &
         let event = random_event(ctx, m, rng, &rules, &law.mentions, None)?;
         registers(ctx, m, rng, &law.mentions)?;
         drawing(m, rng, |m| {
+            m.chooses();
             m.happens(&event)?;
+            m.steps_fit()?;
             for _ in 0..SETTLED {
                 let ready = m.ready()?;
                 if ready.is_empty() {
                     break;
                 }
                 let n = m.pick(ready.len());
+                m.chooses();
                 m.perform(&ready[n])?;
+                m.steps_fit()?;
             }
             Ok(())
         })
@@ -219,7 +227,7 @@ pub(super) fn next<'l>(
     let view = View {
         calls: !rules.is_empty(),
         ready: count(ready),
-        timed: law.timed,
+        timed: law.timed && !(law.prompt && ready > 0),
         again: count(m.again().len()),
         crash: law.crash,
     };
@@ -307,10 +315,11 @@ pub(super) fn registers<'l>(
 }
 
 impl<'l> Machine<'l> {
-    /// From here on what happens is a step of a trace of `law`, and the outside may fail.
-    pub(super) fn watches(&mut self, law: &Law) {
+    /// From here on what happens is a step of a trace of `law`, and the outside may fail. The steps may hold `most` bytes.
+    pub(super) fn watches(&mut self, law: &Law, most: u64) {
         let outside = Some(Outside::Drawn { crash: law.crash });
         self.around.traced = Some(Traced { fires: law.fires.clone(), outside, ..Traced::default() });
+        self.keeps_steps(most);
     }
 
     /// How many steps it has by now.
@@ -320,6 +329,12 @@ impl<'l> Machine<'l> {
 
     /// One choice of a trace. `false`: it is not possible here.
     pub(super) fn does(&mut self, next: &Next<'l>, span: Span) -> Halted<'l, bool> {
+        self.chooses();
+        let done = self.made_choice(next, span)?;
+        self.steps_fit().map(|()| done)
+    }
+
+    fn made_choice(&mut self, next: &Next<'l>, span: Span) -> Halted<'l, bool> {
         match next {
             Next::Call(event) => return self.happens(event),
             Next::Ready(n) => {
@@ -347,13 +362,17 @@ impl<'l> Machine<'l> {
         if !owned::are_owned(self.lir, e.rule, &e.args, &self.world) {
             return Ok(false);
         }
+        self.begins(e.rule, &e.args);
         let args = e.args.iter().cloned().map(Some).collect();
         let made = match self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == e.rule)) {
             Some(t) => self.begin(t, args),
             None => self.outcome(e.rule, args),
         };
         match made {
-            Err(_) if self.around.unowed => Ok(false),
+            Err(_) if self.around.unowed => {
+                self.around.kept.begins_not();
+                Ok(false)
+            }
             made => made.map(|_| true),
         }
     }

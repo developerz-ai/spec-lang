@@ -27,6 +27,7 @@ pub(crate) use type_::{add_core, flatten_bar};
 
 use super::cx::R;
 use super::scope::Binding;
+use super::told::Told;
 use super::{Entry, Lowerer, Tree};
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
@@ -269,17 +270,30 @@ impl Lowerer {
         self.prog.info(d).module
     }
 
-    fn qualified_name(&self, d: DeclRef) -> String {
+    pub(super) fn qualified_name(&self, d: DeclRef) -> String {
         self.prog.qualified(self.prog.info(d))
     }
 
     /// Pass 6: types of fields, parameters, states, results and words, and defaults.
     pub(super) fn lower_signature(&mut self, d: DeclRef, decl: &ast::Decl) {
+        let goes_on = match d {
+            DeclRef::Type(t) => self.prog.layout_of(t).is_none(),
+            DeclRef::State(_)
+            | DeclRef::Const(_)
+            | DeclRef::Fn(_)
+            | DeclRef::Rule(_)
+            | DeclRef::Test(_)
+            | DeclRef::Law(_)
+            | DeclRef::Event(_) => true,
+            _ => false,
+        };
+        self.signs = goes_on.then(|| self.qualified_name(d));
         let r = self.generics_in(d, decl).and_then(|generics| {
             self.generics = generics;
             self.signature(d, decl)
         });
         self.generics.clear();
+        self.signs = None;
         if let Err(e) = r {
             let name = self.qualified_name(d);
             self.err(e.in_decl(&name));
@@ -323,20 +337,34 @@ impl Lowerer {
 
     /// Pass 7: notes and bodies.
     pub(super) fn lower_decl_body(&mut self, d: DeclRef, decl: &ast::Decl) {
+        let goes_on = matches!(
+            d,
+            DeclRef::Fn(_)
+                | DeclRef::Rule(_)
+                | DeclRef::Test(_)
+                | DeclRef::Law(_)
+                | DeclRef::Const(_)
+                | DeclRef::State(_)
+        );
+        self.told = goes_on.then(Told::default);
         let r = self.generics_in(d, decl).and_then(|generics| {
             self.generics = generics;
             self.decl_body(d, decl)
         });
         self.generics.clear();
-        if let Err(e) = r {
-            let name = self.qualified_name(d);
-            self.err(e.in_decl(&name));
+        if r.is_err() {
+            self.unread.push(d);
         }
+        let told = self.told.take().unwrap_or_default();
+        let last = r.err().filter(|e| !told.is_known(&self.prog, e));
+        let name = self.qualified_name(d);
+        self.errors.extend(told.errors.into_iter().chain(last).map(|e| e.in_decl(&name)));
     }
 
     fn decl_body(&mut self, d: DeclRef, decl: &ast::Decl) -> R<()> {
         let m = self.decl_module(d);
-        self.read_notes(d, &decl.kind.dotted(), decl)?;
+        let notes = self.read_notes(d, &decl.kind.dotted(), decl);
+        self.or(notes, None, || ())?;
         match d {
             DeclRef::Type(_) => Ok(()),
             DeclRef::State(s) => self.state_body(s, m, decl),

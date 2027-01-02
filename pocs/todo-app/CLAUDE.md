@@ -6,6 +6,7 @@ One spec-lang program in `src/`, built into four backends twice: `out/` by hand 
 | Rule | Means |
 |---|---|
 | `src/` is the source | change meaning there first; then `docs/contract.md` if the surface moves; then a parity case; then every backend |
+| Laws first | for every law, the mistake it is there for goes into `mistakes/table.json`; `bin/check planted` sees it caught |
 | Every backend, or none | a change that lands in one backend is a parity failure in seven |
 | `gen/` is output | change `src/` or an emitter in `../../src/crates/emit-*`, then `bin/regen`; the gate fails on a stale `gen/` |
 | Parity is the judge | `parity/cases/*.txt` fixes bytes, exit codes and the store; a backend never edits a case to pass |
@@ -16,7 +17,7 @@ One spec-lang program in `src/`, built into four backends twice: `out/` by hand 
 ## Commands
 ```bash
 bin/setup                              # toolchains, deps, build all four
-bin/check                              # the gate: `spec`, `apps` or both; the repository's gate runs each as a leg
+bin/check                              # the gate: `spec`, `planted`, `apps` or all; the repository's gate runs each as a leg
 bin/regen [--check]                    # rebuild gen/ with spec-lang build, or check it is current
 "$(../../bin/toolchain)" test src           # check, lint and test the spec
 bin/build rust                         # one backend

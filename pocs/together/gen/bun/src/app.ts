@@ -15,6 +15,8 @@ import type * as rt from "./runtime/index.ts";
 
 export const app: rt.App<World> = {
   name: "TogetherBun",
+  executable: "together",
+  variables: "TOGETHER",
   qualified: "apps.bun.TogetherBun",
   target: "bun",
   shape: undefined,
@@ -64,4 +66,10 @@ export const app: rt.App<World> = {
     { state: "together.terminal.mine", key: "mine" },
     { state: "together.terminal.log", key: "log" },
   ],
+  wanted: {
+    "together.terminal.open": { site: "Site, such as 7" },
+    "together.terminal.edit": { at: "Count, such as 7", cut: "Count, such as 7", add: "Text" },
+    "together.terminal.hear": { lines: "Text" },
+    "together.terminal.play": { told: "Text" },
+  },
 };

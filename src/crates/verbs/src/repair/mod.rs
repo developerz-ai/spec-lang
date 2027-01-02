@@ -68,6 +68,10 @@ pub fn repair(
     let p = &loaded.program.prog;
     let before = results.to_vec();
     let mut red: Vec<usize> = (0..before.len()).filter(|i| is_mendable(&before, *i)).collect();
+    // What is said of the first with the same cause is said once.
+    for i in (0..before.len()).filter(|i| !red.contains(i)) {
+        results[i].diag.as_mut().and_then(Diag::take_guess);
+    }
     if red.is_empty() {
         return;
     }
@@ -81,21 +85,22 @@ pub fn repair(
         let Some(d) = results[i].diag.as_mut().filter(|_| !mended.contains_key(&before[i].name) && !stops()) else {
             continue;
         };
-        let Some((tried, spent)) = missing_law(&trial, &before[i].name, d, &red_before) else { continue };
+        let Some(guess) = d.guess().cloned() else { continue };
+        let Some((tried, spent)) = missing_law(&trial, &before[i].name, &guess, &red_before) else { continue };
         left = left.saturating_sub(spent.work(&trial));
         match tried {
             Tried::Mends(fix) => {
-                // It is a fix now, and no edit that nobody tried.
-                d.alternatives.remove(0);
+                d.take_guess();
+                d.notes.push(guess.does);
                 mends(d, vec![fix], &before[i].name, &mut mended);
                 red.retain(|other| *other != i);
                 open -= 1;
             }
-            Tried::TooLittle(why) => d.notes.push(why),
             Tried::Not(why) => {
-                d.alternatives[0].edits.clear();
+                d.take_guess();
                 d.notes.push(why);
             }
+            Tried::Open => {}
         }
     }
     drop_mended(&mut red, &before, results, &mended);
@@ -159,5 +164,5 @@ fn also_mended(d: &mut Diag, first: &str) {
 fn is_mendable(report: &[CheckResult], i: usize) -> bool {
     let Some(d) = report[i].diag.as_ref().filter(|_| report[i].status == Status::Fail) else { return false };
     let mut earlier = report[..i].iter().filter_map(|c| c.diag.as_ref());
-    d.code != "E-GEN" && !earlier.any(|e| d.has_the_cause_of(e))
+    d.code != "E-GEN" && d.limit.is_none() && !earlier.any(|e| d.has_the_cause_of(e))
 }

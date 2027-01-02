@@ -1,0 +1,8 @@
+parse   ok       
+check   error    1 error
+  error[E-EFFECT-KIND]: `http.calls` is a test handler: only tests read it
+    --> <dir>/main.slg:16:33-16:43  in main.one_key
+     |
+  16 | law one_key(t: Trace[charge]) = http.calls.all(it.headers["Idempotency-Key"] == "charge-1"); //~ E-EFFECT-KIND
+     |                                 ^^^^^^^^^^
+     = a law sees the states and the steps of a trace. A test with parameters asks it for many values: `test each_once(n: 1..=9, lost: 0..=4) = { net.drop(lost); .. }`

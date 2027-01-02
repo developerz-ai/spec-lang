@@ -1,0 +1,8 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-ACCESS-MISSING]: the app `Box` lets the outside call `post.send`, and no `@access` says who may
+    --> <dir>/src/main.slg:5:22-5:26  in main.Box
+    |
+  5 | app Box(rules: [post.send]); //~ E-ACCESS-MISSING
+    |                      ^^^^
+     = a library has it: offer a rule of the program that says `@access` and calls `post.send`

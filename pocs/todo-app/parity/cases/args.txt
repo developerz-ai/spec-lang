@@ -22,28 +22,28 @@ $ ["clear", "now"]
 
 # case: numbers are digits only
 $ ["done", "0"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", "-1"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", "+1"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", "1.5"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", "abc"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", ""]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", " 1"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", "١"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 
 # case: leading zeros are the same number
@@ -78,11 +78,11 @@ $ ["done", "1", "--all"]
 $ ["add", "x", "--priority"]
 ! error: --priority needs a value
 ? 2
-$ ["add", "x", "--priority", "High"]
-! error: --priority: not a Priority
+$ ["add", "x", "--priority", "HIGH"]
+! error: --priority: not a Priority: low, normal, high
 ? 2
 $ ["add", "x", "--priority", "--tags"]
-! error: --priority: not a Priority
+! error: --priority: not a Priority: low, normal, high
 ? 2
 $ ["add", "x", "--tags", "Home"]
 ! error: --tags: not a Tag
@@ -105,7 +105,7 @@ $ ["list", "--tag", "a", "--tag", "b"]
 
 # case: the first problem from the left wins
 $ ["done", "abc", "--force"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 $ ["done", "--force", "abc"]
 ! error: unknown flag --force
@@ -114,14 +114,14 @@ $ ["add", "x", "y", "--priority", "nope"]
 ! error: unexpected argument "y"
 ? 2
 $ ["add", "--priority", "nope"]
-! error: --priority: not a Priority
+! error: --priority: not a Priority: low, normal, high
 ? 2
 $ ["rename", "x"]
-! error: <no>: not a TaskNo
+! error: <no>: not a TaskNo, such as 7
 ? 2
 
 # case: flags may come before positionals, and -- ends flags
-$ ["add", "--priority", "high", "ship it", "--tags", "work"]
+$ ["add", "--priority", "High", "ship it", "--tags", "work"]
 > added 1
 $ ["add", "--", "--all"]
 > added 2

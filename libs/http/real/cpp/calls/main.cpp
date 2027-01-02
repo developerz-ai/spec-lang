@@ -11,6 +11,7 @@
 #include <format>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -19,6 +20,7 @@
 
 #include "lib/cli/file.hpp"
 #include "lib/http/answer.hpp"
+#include "lib/http/calls/address.hpp"
 #include "lib/http/calls/client.hpp"
 #include "lib/http/calls/hash.hpp"
 #include "lib/http/wire.hpp"
@@ -58,6 +60,8 @@ Call call_of(const rt::Data& data) {
 // An address, which a `Url` writes in one way.
 struct Address {
   std::string_view scheme;
+  // What stands between the scheme and the path, a name and a password too.
+  std::string_view all;
   std::string_view host;
   std::optional<int> port;
   // The path and the query.
@@ -74,7 +78,7 @@ Address address_of(std::string_view url) {
   rest = rest.substr(0, rest.find('#'));
   const std::size_t path = std::min(rest.find_first_of("/?"), rest.size());
   address.target = rest.substr(path);
-  address.host = rest.substr(0, path);
+  address.all = address.host = rest.substr(0, path);
   // One with a name and a password in it does not leave, but the line that says so has its host.
   if (const std::size_t at = address.host.rfind('@'); at != std::string_view::npos) address.host.remove_prefix(at + 1);
   address.origin = std::format("{}://{}", address.scheme, address.host);
@@ -99,6 +103,56 @@ std::string id_of(const rt::meta::Key& key) {
 bool is_sendable(std::string_view token) {
   return !token.empty() && token.front() != ' ' && token.back() != ' ' &&
          std::ranges::all_of(token, [](char c) { return c >= ' ' && c <= '~'; });
+}
+
+// What a value may have: nothing, or printable ASCII with tabs and spaces inside it.
+bool is_value(std::string_view value) {
+  const auto is_blank = [](char c) {
+    return c == ' ' || c == '\t';
+  };
+  return value.empty() || (!is_blank(value.front()) && !is_blank(value.back()) &&
+                           std::ranges::all_of(value, [](char c) { return c == '\t' || (c >= ' ' && c <= '~'); }));
+}
+
+// What stands here, or says who asks, or would change where the request ends: no name that a program gives.
+constexpr std::array<std::string_view, 13> kOwn{
+    "host",    "connection", "content-length",      "transfer-encoding", "accept-encoding",   "expect",           "te",
+    "trailer", "upgrade",    "proxy-authorization", "webhook-id",        "webhook-timestamp", "webhook-signature"};
+
+// Of a name in small letters.
+bool is_name(std::string_view name) {
+  const auto is_sign = [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+           std::string_view{"!#$%&'*+.^_`|~-"}.find(c) != std::string_view::npos;
+  };
+  return !name.empty() && std::ranges::all_of(name, is_sign) && std::ranges::find(kOwn, name) == kOwn.end();
+}
+
+// What `permit` of libs/http/contract.slg asks of all but the host, once more where a request leaves: whoever comes here by
+// another way writes no header line of their own and sends no secret in the clear. scripts/strangers/requests.ts asks both
+// the same.
+bool may_leave(const Call& call) {
+  const Address to = address_of(call.url);
+  const bool is_plain = to.scheme == "http";
+  std::set<std::string> names;
+  const auto is_new = [&names](const rt::Data& name) {
+    const std::string small = lower(name.text());
+    return is_name(small) && names.insert(small).second;
+  };
+  // These carry a secret, so they come from `bearer` and `keys`.
+  const auto is_open = [&](const auto& header) {
+    const std::string small = lower(header.first.text());
+    return is_new(header.first) && small != "authorization" && small != "cookie" && is_value(header.second.text());
+  };
+  const auto is_key = [&](const auto& key) {
+    return is_new(key.first) && is_sendable(key.second.text());
+  };
+  const bool has_secret = call.bearer.is_some() || !call.keys.entries().empty();
+  return (is_plain || to.scheme == "https") && to.all.find('@') == std::string_view::npos &&
+         (call.method != "GET" || call.body.empty()) && std::ranges::all_of(call.headers.entries(), is_open) &&
+         std::ranges::all_of(call.keys.entries(), is_key) &&
+         (!call.bearer.is_some() || is_sendable(call.bearer.some().text())) &&
+         (!is_plain || call.is_inside || !has_secret);
 }
 
 // What the runtime says itself, but where the program has said it. `seconds`: the time that a signature is of.
@@ -129,17 +183,16 @@ Headers said(const Call& call, const std::string& id, long long seconds, const H
 }
 
 Request request_of(const Call& call, const std::string& id) {
+  if (!may_leave(call)) throw Lost{"request"};
+  const Address to = address_of(call.url);
+  // Before a name is looked up, and before a proxy is asked, who looks it up itself.
+  if (!call.is_inside && !is_public_host(to.host)) throw Lost{"inside"};
   Headers own;
   for (const auto& [name, value] : call.headers.entries()) own.emplace_back(name.text(), value.text());
-  for (const auto& [name, token] : call.keys.entries()) {
-    if (!is_sendable(token.text())) throw Lost{"request"};
-    own.emplace_back(name.text(), token.text());
-  }
-  if (call.bearer.is_some() && !is_sendable(call.bearer.some().text())) throw Lost{"request"};
+  for (const auto& [name, token] : call.keys.entries()) own.emplace_back(name.text(), token.text());
   const auto now = std::chrono::system_clock::now().time_since_epoch();
   Headers headers = said(call, id, std::chrono::duration_cast<std::chrono::seconds>(now).count(), own);
   headers.insert(headers.end(), own.begin(), own.end());
-  const Address to = address_of(call.url);
   const bool is_secure = to.scheme == "https";
   return {.method = std::string{call.method},
           .is_secure = is_secure,
@@ -165,7 +218,8 @@ void tell(const Call& call, const rt::meta::Key& key, std::string_view why, Cloc
 }  // namespace
 
 std::optional<rt::Data> call(std::string_view name, const rt::meta::Key& key, const std::vector<rt::Data>& args) {
-  const Call call = call_of(args.at(0));
+  // What `http.refuse` gets nobody has permitted.
+  const Call call = call_of(name == "http.refuse" ? args.at(0) : args.at(0).values().at(0));
   const auto began = Clock::now();
   try {
     // It is over at once and nothing leaves by it, so whoever is killed before `http.answer` has asked nobody.

@@ -2,13 +2,13 @@
 
 use super::params::body_expr;
 use crate::error::IrError;
-use crate::expand::CORE_KINDS;
+use crate::expand::{CORE_KINDS, article};
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::library::form;
 use crate::lower::names::nearest;
-use crate::lower::note::{NoteScope, clauses, num_of};
+use crate::lower::note::{NoteScope, clauses, is_core_on, num_of};
 use crate::lower::scope::Binding;
 use crate::names::NameTarget;
 use crate::native::{ExpandOp, Native};
@@ -53,6 +53,12 @@ impl Lowerer {
         }
         let note = &mut self.prog.notes[id.index()];
         (note.allows, note.params) = (allows, params);
+        // Signatures are read by it: those that stand on a parameter.
+        if let Tail::Body(ast::Body::Foreign { lang, symbol }) = &decl.tail
+            && let Some(op) = Native::find(&lang.name, &symbol.raw)
+        {
+            note.meaning = Meaning::Native(op);
+        }
         Ok(())
     }
 
@@ -74,6 +80,12 @@ impl Lowerer {
                 self.record(e.span, NameTarget::Decl(DeclRef::Kind(kind)));
             }
             out.push(word);
+        }
+        // A trigger is read in `@on`: `@on(http.post("/seats"))` is no `@post`.
+        let is_trigger = out.iter().any(|a| a == "on");
+        if let Some(word) = out.iter().find(|a| !is_trigger && is_core_on(&decl.name.name, &[a])) {
+            let what = format!("`@{}` on {} `{word}` is a note of the language", decl.name.name, article(word));
+            return Err(form(decl.name.span, what).with_note("this one would never be read: give it another name"));
         }
         if out.is_empty() {
             return Err(form(decl.name.span, "a note says where it may stand: `@allows(app)`, `@allows(on)`"));

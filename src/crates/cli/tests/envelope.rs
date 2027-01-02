@@ -3,7 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_wire::Json;
+use spec_lang_wire::{Json, shown};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -230,4 +230,32 @@ fn a_limit_that_only_reports_is_listed() {
     let out = Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(["test", "--no-cache"]).arg(project).output().unwrap();
     let said = String::from_utf8(out.stdout).unwrap();
     assert!(said.contains("stated of post.without, measured by nothing here: @within(5s)\n"), "{said}");
+}
+
+/// Whatever sign a project was typed with, a reply has `/`, and a command takes what stands there.
+#[test]
+fn a_path_of_a_reply_goes_back_into_a_command() {
+    let home = out("paths");
+    for (file, text) in [("one/shop/stock.slg", "fn two() -> Int = one();\n"), ("other/here.slg", "")] {
+        std::fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+        std::fs::write(home.join(file), text).unwrap();
+    }
+    let run = |args: &[&str]| {
+        let ran = Command::new(env!("CARGO_BIN_EXE_spec-lang")).args(args).current_dir(home.join("other")).output();
+        ran.map(|out| (out.status.code(), String::from_utf8(out.stdout).unwrap())).unwrap()
+    };
+    // Out of the current folder, and from the root: on Windows that begins with a drive.
+    let whole = shown(home.join("one"));
+    let mut typed = vec![("../one".to_string(), "../one"), (whole.clone(), &whole)];
+    if cfg!(windows) {
+        assert!(whole[1..].starts_with(":/"), "{whole}");
+        typed.extend([(r"..\one".to_string(), "../one"), (whole.replace('/', r"\"), &whole)]);
+    }
+    for (project, said) in typed {
+        let (code, reply) = run(&["test", &project, "--json"]);
+        let reply = Json::parse(&reply).unwrap();
+        let file = text(list(&reply, "diagnostics")[0].get("span").unwrap(), "file");
+        assert_eq!((code, file), (Some(1), format!("{said}/shop/stock.slg").as_str()), "{project}");
+        assert_eq!(run(&["fmt", "--check", file]).0, Some(0), "{file}");
+    }
 }

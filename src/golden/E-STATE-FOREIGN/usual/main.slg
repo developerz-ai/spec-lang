@@ -1,0 +1,12 @@
+state count: Int = 0;
+
+@why("the count grows by one at a time")
+@uses(count.write)
+pub rule up() = {
+  count = count + 1;
+}
+
+test counts = {
+  count = 1; //~ E-STATE-FOREIGN
+  assert count == 1;
+}

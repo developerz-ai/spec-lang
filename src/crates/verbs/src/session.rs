@@ -16,7 +16,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ident::Handle;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::Config;
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::{Json, Object, shown};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -126,7 +126,7 @@ impl Session {
     pub fn finish(&mut self, mut reply: Reply, rebased: bool) -> Reply {
         let Some(name) = &self.name else { return reply };
         reply.diagnostics.teach_once(&mut self.taught);
-        let files: Vec<String> = self.unwritten().keys().map(|p| p.display().to_string()).collect();
+        let files: Vec<String> = self.unwritten().keys().map(shown).collect();
         let session = Object::new()
             .set("name", name)
             .set("edits", self.steps.len())

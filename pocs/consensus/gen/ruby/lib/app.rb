@@ -9,7 +9,12 @@ require_relative "libs/cli"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("RaftRuby")
+  MANIFEST = PROGRAM.apps.fetch("RaftRuby").with(executable: "raft", variables: "RAFT", wanted: {
+  "raft.node.start" => {"no" => "ServerNo: 1 to 5"},
+  "raft.node.hear" => {"line" => "Text"},
+  "raft.node.ask" => {"value" => "Value: 0 to 9"},
+  "raft.node.change" => {"who" => "ServerNo: 1 to 5"}
+})
   LIBRARIES = [Libs::Peer, Libs::Cli].freeze
 
   # Runs one command line; gives the exit code.

@@ -129,6 +129,7 @@ fn trip() -> TypeDecl {
         recursive: false,
         layout: None,
         view_of: None,
+        sentence: None,
         def: TypeDef::Record { fields },
     }
 }
@@ -237,6 +238,7 @@ fn a_step_of_a_trace_shows_its_reply_as_the_rule_declares_it() {
         things: Vec::new(),
         ahead: false,
         horizon: None,
+        prompt: false,
         body: node(ExprKind::Bool(true), LTy::Bool),
         mentions: Mentions::default(),
     });
@@ -332,6 +334,7 @@ fn a_seed_draws_the_lengths_of_time_that_it_draws_everywhere() {
         recursive: false,
         layout: None,
         view_of: None,
+        sentence: None,
         def,
     });
     let wait = DTy::Named(TypeId(2));
@@ -403,6 +406,7 @@ fn a_seed_draws_the_numbers_that_it_draws_everywhere() {
             recursive: false,
             layout: None,
             view_of: None,
+            sentence: None,
             def,
         };
         lir.types.extend(types().map(declared));

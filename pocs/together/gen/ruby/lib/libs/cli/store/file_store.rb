@@ -43,6 +43,13 @@ module Libs
           raise Contended
         end
 
+        # The bytes of the world that a missing store is, or nil: one that does not fit is never written.
+        def initial
+          @schema.encode(@schema.initial)
+        rescue TooLarge
+          nil
+        end
+
         # Which file it is, and when it was written: a replaced store is another one. Nil where there is none.
         def mark
           file = File.stat(@path)

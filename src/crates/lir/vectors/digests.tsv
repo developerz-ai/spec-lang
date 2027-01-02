@@ -197,8 +197,8 @@ outside.again_after_a_loss	070e8e485cfb20f6
 outside.no_fault_is_for_a_call_that_names_no_failure	3e9e9cd071e8ed79
 outside.what_a_rule_told_goes_with_it	b59d4729035c3604
 outside.a_lost_race_told_nothing	de6852901cc162ca
-outside.faults_are_of_one_test	5f49f70623cce228
-outside.faults_left	24291cd3f41e9ba2
+outside.faults_go_on	dba210ab61e422a4
+outside.faults_left	025d13b31d93e8ca
 outside.w1	a9b352ab15e70e67
 outside.w2	f5557775fb1fbd6c
 outside.w3	01aeb65993e58007

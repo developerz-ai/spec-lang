@@ -9,4 +9,5 @@ law by_index(t: Trace[up]) = (0..<t.steps.size).all(i => t.eventually(w => w.n >
 
 law by_part(t: Trace[up]) = t.steps.map(s => s.after.n).all(m => t.eventually(w => w.n > m)); //~ E-OPEN
 
-law of_some(t: Trace[up]) = t.steps.drop(1).filter(s => s.after.n > 2).all(t.eventually(w => w.n > 1));
+// Here `all` is given a Bool, and nothing that goes over the steps.
+law of_some(t: Trace[up]) = t.steps.drop(1).filter(s => s.after.n > 2).all(t.eventually(w => w.n > 1)); //~ E-TYPE-MISMATCH

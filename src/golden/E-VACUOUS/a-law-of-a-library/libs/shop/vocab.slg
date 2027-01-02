@@ -17,5 +17,5 @@ kind shelf(data: List[Field]) {
     t.steps.all(s => s.event.is(this.add()) implies s.after.this.size > 0);
 
   law none_is_below(t: Trace[this.add | this.clear]) =
-    t.steps.all(s => s.after.this.size < 0 implies s.before.this.size < 0); //~ E-VACUOUS
+    t.steps.all(s => s.event.is(this.add()) and s.after.this.size == 0 implies s.before.this.size > 0); //~ E-VACUOUS
 }

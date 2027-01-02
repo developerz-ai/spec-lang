@@ -16,6 +16,9 @@ pub type Of<P, T> = fn(&Seen<<P as Program>::Typed>) -> &[T];
 pub const TRIES: u32 = 400;
 /// With how many sets of its other parameters a law is asked.
 pub const SETS: usize = 8;
+
+/// A trace that has so many steps gets no further choice.
+pub(super) const LONG: usize = 2_000;
 /// How many values of recursive types are drawn one inside the other; the next has none in it.
 const LEVELS: u32 = 5;
 

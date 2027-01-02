@@ -19,6 +19,11 @@ fn climb(n: Int) -> Int = {
 
 fn deeper(n: Int) -> Int = deeper(n) + 1;
 
+// Nothing is left to do behind these calls, so a language may make them without room on its stack.
+fn onward(n: Int) -> Int = onward(n);
+fn there(n: Int) -> Int = if n < 0 then 0 else back(n);
+fn back(n: Int) -> Int = there(n);
+
 fn size(t: Tree) -> Int = match t {
   Leaf => 0;
   Node(l, _, r) => 1 + size(l) + size(r);
@@ -43,6 +48,14 @@ test a_long_loop = {
 
 test a_recursion = {
   deeper(1) -> 0;
+}
+
+test a_last_call = {
+  onward(1) -> 0;
+}
+
+test last_calls_in_turn = {
+  there(1) -> 0;
 }
 
 test trees_end(t: Tree, r: Rose) = {

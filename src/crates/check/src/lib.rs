@@ -10,12 +10,14 @@
 //! * [`lint`] (warnings): `pub` rules without `@why`, unused `use` items and
 //!   private declarations, tests that expect nothing, laws whose trace names
 //!   a rule that cannot change what the law reads, declared effects the body
-//!   never has, names a body binds and nobody reads, two arguments of one type without names.
+//!   never has, names a body binds and nobody reads, two arguments of one type without names, rows that a rule gives
+//!   to whoever calls.
 //!
 //! Name, note, guard-form, arity and state-ownership errors come from the IR
 //! loader itself; this crate adds what needs the whole program.
 
 mod access;
+mod beside;
 mod budget;
 mod clock;
 mod closed;
@@ -27,6 +29,7 @@ mod either;
 mod entries;
 mod fails;
 mod flows;
+mod idle;
 mod lint;
 mod memo;
 mod neighbours;
@@ -34,17 +37,23 @@ mod note_args;
 mod own;
 mod places;
 mod repeat;
+mod rows;
 mod settled;
+mod slips;
+mod starts;
+mod stores;
 mod texts;
 mod unread;
 mod vacuous;
 mod waits;
 
+use beside::Leaning;
 pub use defaults::valued;
 use dropped::Acts;
+pub use repeat::steps_of_tasks;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Expr, ExprKind, Program};
-use spec_lang_types::{Checked, Labels, Typed, infer_and_settle, settle_owned};
+use spec_lang_ir::{Expr, ExprKind, Program, Rest};
+use spec_lang_types::{Checked, Typed, infer_and_settle, settle_owned};
 use spec_lang_world::stack::with_stack;
 
 /// The check stage: every error, those of one step in declaration order. A program whose types or effects are wrong
@@ -56,9 +65,39 @@ pub fn check(mut prog: Program) -> Result<Checked, Box<CheckFailure>> {
 
 /// The first part of [`check`], for whoever has what [`infer_and_settle`] says of the program already: all that no value
 /// decides. What passes is no [`Checked`] to run before [`check_values`] has seen it.
-pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Checked, Box<CheckFailure>> {
+pub fn check_forms(prog: Program, types: (Typed, Vec<Diag>)) -> Result<Checked, Box<CheckFailure>> {
+    let (program, mut errors) = forms(prog, types, &[]);
+    if !errors.is_empty() {
+        // Else [`check_values`] is asked.
+        errors.extend(values_beside(&program, &errors));
+    }
+    passed(program, errors)
+}
+
+/// What else is wrong with a program that does not load ([`Rest`]). `types` is what [`infer_and_settle`] says of it.
+pub fn check_rest(rest: Rest, types: (Typed, Vec<Diag>)) -> Vec<Diag> {
+    let Rest { prog, unread, told } = rest;
+    let (typed, mut of_types) = types;
+    let leans = Leaning::on(&prog, &told);
+    of_types.retain(|d| !leans.brings(&prog, d) && beside::decl_of(&prog, d).is_none_or(|of| !unread.contains(&of)));
+    let (from, (program, mut found)) = (of_types.len(), forms(prog, (typed, of_types), &told));
+    found.extend(values_beside(&program, &found));
+    let prog = program.prog;
+    let beside = leans.apart(&prog, found.split_off(from));
+    found.extend(beside);
+    // What is wrong at one place is told once.
+    let at = |d: &Diag| told.iter().filter_map(|x| x.span).any(|x| d.span.is_some_and(|at| at.meets(x)));
+    found.retain(|d| !at(d));
+    each_once(&mut found);
+    found.iter_mut().for_each(|e| prog.blame(e));
+    found
+}
+
+/// Every error that no value decides, behind those of the types. `told` is what is wrong already.
+fn forms(mut prog: Program, types: (Typed, Vec<Diag>), told: &[Diag]) -> (Checked, Vec<Diag>) {
     let (mut typed, mut errors) = types;
     let is_typed = errors.is_empty();
+    let ill_typed = Leaning::on(&prog, &errors);
     let (fns, rules) = effects::infer(&prog);
     errors.extend(effects::check_uses(&prog, &fns, &rules));
     errors.extend(memo::check_memos(&prog, &fns));
@@ -67,14 +106,15 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     errors.extend(entries::check_entries(&prog, &rules));
     errors.extend(places::check_places(&prog, &typed, &rules));
     let (unowned, owned) = own::check_owned(&prog);
+    errors.extend(ill_typed.apart(&prog, unowned));
     if is_typed {
-        errors.extend(unowned);
         settle_owned(&mut prog, &mut typed, owned);
-        errors.extend(budget::check_budgets(&prog, &typed, &rules));
     }
+    errors.extend(ill_typed.apart(&prog, budget::check_budgets(&prog, &typed, &rules)));
     errors.extend(closed::check_closed(&prog, &fns));
-    errors.extend(repeat::check_repeat(&prog, &typed, &rules));
+    errors.extend(starts::check_starts(&prog));
     let fails = fails::Fails::of(&prog, &typed);
+    errors.extend(repeat::check_repeat(&prog, &typed, (&fns, &rules), &fails));
     errors.extend(fails.undeclared());
     errors.extend(fails.pretended());
     errors.extend(either::check_either(&prog, &typed, &fails));
@@ -82,13 +122,23 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     errors.extend(devices::check_devices(&acts));
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));
+    errors.extend(ill_typed.apart(&prog, idle::check_idle(&acts)));
     errors.extend(texts::check_texts(&prog));
-    let mut labels = Labels::default();
-    if errors.is_empty() {
-        (labels, errors) = with_stack(|| spec_lang_types::labels(&prog, &typed));
-        errors.extend(with_stack(|| spec_lang_types::tenants(&prog, &typed)));
-    }
-    passed(Checked::new(prog, typed, labels), errors)
+    let wrong = Leaning::on(&prog, &errors);
+    let (labels, flows) = with_stack(|| spec_lang_types::labels(&prog, &typed));
+    errors.extend(wrong.apart(&prog, flows));
+    let tenants = with_stack(|| spec_lang_types::tenants(&prog, &typed));
+    let all: Vec<Diag> = told.iter().chain(&errors).cloned().collect();
+    errors.extend(Leaning::on(&prog, &all).with_what_they_write(&prog).apart(&prog, tenants));
+    (Checked::new(prog, typed, labels), errors)
+}
+
+/// What [`check_values`] says of what does not lean on one of `errors`.
+fn values_beside(program: &Checked, errors: &[Diag]) -> Vec<Diag> {
+    let mut values = with_stack(|| defaults::check_defaults(program));
+    // One without a name says that there is no first world, and what is wrong already may be why.
+    values.retain(|d| d.decl.is_some());
+    Leaning::on(&program.prog, errors).apart(&program.prog, values)
 }
 
 /// The second part: the initial world, the constants, the defaults and the arguments of notes, each evaluated. What it
@@ -128,6 +178,9 @@ pub struct CheckFailure {
 pub fn lint(prog: &Program, typed: &Typed) -> Vec<Diag> {
     let mut out = lint::lint(prog);
     settled::settled(prog, typed, &mut out);
+    slips::slips(prog, typed, &mut out);
+    stores::stores(prog, &mut out);
+    out.extend(with_stack(|| rows::rows(prog, typed)));
     each_once(&mut out);
     out
 }

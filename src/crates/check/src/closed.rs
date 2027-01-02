@@ -1,13 +1,15 @@
 //! What is computed outside a world reads none: a constant, a state's initial value, a default that names no
-//! parameter, when a timer rings next, and a `where` claim, which holds of a value in every world. A state or a world
-//! effect there is `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`. So is one in the body of
-//! a law: it would read the initial world, whatever its trace does.
+//! parameter, when a timer rings next, a `where` claim, which holds of a value in every world, and the sentence of an
+//! error, which is told after the refusal took its writes back. A state or a world effect there is `E-EFFECT-KIND`,
+//! written in the expression itself or reached through a `fn`. So is one in the body of a law: it would read the initial
+//! world, whatever its trace does.
 
 use crate::effects::{Effects, direct, does, of_core, of_fn};
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{claims_in, types_of, walk_expr};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
+use spec_lang_types::{Over, Worlds, written_args};
 use std::collections::{BTreeMap, VecDeque};
 
 /// `fns`: what every `fn` does, through what it calls.
@@ -18,6 +20,12 @@ pub(crate) fn check_closed(p: &Program, fns: &[Effects]) -> Vec<Diag> {
 
 const TIMER: &str = "a timer";
 const INSTEAD: &str = "a ring that is set stays where it is, whatever changes: let it ring as often as it ever may, `@on(every(1h))`, and let its rule ask the state whether it is time";
+
+const SENTENCE: &str = "the sentence of an error";
+const AS_DATA: &str = "it is made of the data of the error alone, and says the same whenever somebody reads it: let the error have the value as a field, and give it where it fails";
+
+const THROUGH: &str =
+    "a law sees the world through its trace: `t.states.all(it.x ...)`, or `before` and `after` of `t.steps`";
 
 struct Closed<'p> {
     p: &'p Program,
@@ -61,7 +69,15 @@ impl Closed<'_> {
                 }
                 _ => Vec::new(),
             },
-            DeclRef::Fn(f) => defaults(&p.func(f).params),
+            DeclRef::Fn(f) => {
+                let mut out = defaults(&p.func(f).params);
+                let sentence = p.error_told_by(f).and_then(|_| p.func(f).body.expr());
+                // That a `fn` reads the clock or draws is said of every one, with the edit that makes it data.
+                let read =
+                    sentence.and_then(|e| self.first(e)).filter(|(_, r)| r.kind == STATE || !of_core(p, &r.name));
+                out.extend(read.map(|(at, r)| self.says(SENTENCE, at, r).with_note(AS_DATA)));
+                out
+            }
             DeclRef::Rule(r) => {
                 let mut out = defaults(&p.rule(r).params);
                 let args = p.rule(r).triggers.iter().filter_map(Trigger::timer).flat_map(|t| &t.args);
@@ -80,8 +96,7 @@ impl Closed<'_> {
             DeclRef::Test(t) => defaults(&p.test(t).params),
             DeclRef::Law(l) => {
                 let mut out = defaults(&p.law(l).params);
-                let through = "a law sees the world through its trace: `t.states.all(it.x ...)`, or `before` and `after` of `t.steps`";
-                out.extend(self.reads("a law", &p.law(l).body).map(|d| d.with_note(through)));
+                out.extend(self.in_a_law(l));
                 out
             }
             DeclRef::Event(e) => defaults(&p.event(e).params),
@@ -98,15 +113,39 @@ impl Closed<'_> {
         out.into_iter().map(|x| x.with_decl(p.qualified(p.info(d)))).collect()
     }
 
+    /// A law sees the world through its trace alone. What a `fn` reads for it, the `fn` can be given.
+    fn in_a_law(&self, l: LawId) -> Option<Diag> {
+        let law = self.p.law(l);
+        let (at, read) = self.first(&law.body)?;
+        let over = read.through.first().and_then(|f| Over::of(self.p, *f));
+        let called = self.p.snippet(at).split('(').next().map_or(0, str::len);
+        let name = Span { hi: at.lo + u32::try_from(called).unwrap_or(0), ..at };
+        let (args, worlds) = (written_args(self.p, at, name), Worlds::at(self.p, &law.body, at));
+        let says = over.as_ref().and_then(|over| over.says(law.info.module, worlds.as_ref(), args));
+        let mut d = self.says("a law", at, read);
+        match says {
+            Some(says) => {
+                d.edits = over.and_then(|over| over.edits_in_a_law(l, at)).unwrap_or_default();
+                d.notes = vec![says];
+            }
+            None => d.notes.push(THROUGH.to_string()),
+        }
+        Some(d)
+    }
+
     /// The first read under `e`, as a diagnostic.
     fn reads(&self, what: &str, e: &Expr) -> Option<Diag> {
+        self.first(e).map(|(span, read)| self.says(what, span, read))
+    }
+
+    fn first(&self, e: &Expr) -> Option<(Span, Read)> {
         let mut first = None;
         walk_expr(self.p, e, &mut |x| {
             if first.is_none() {
                 first = self.read(x).map(|r| (x.span, r));
             }
         });
-        first.map(|(span, read)| self.says(what, span, read))
+        first
     }
 
     fn says(&self, what: &str, span: Span, Read { kind, name, through }: Read) -> Diag {

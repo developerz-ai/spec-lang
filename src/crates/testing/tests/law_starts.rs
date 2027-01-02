@@ -261,7 +261,8 @@ fn a_law_that_is_false_from_its_given_says_so() {
     let shown = said.counterexample.unwrap();
     assert_eq!((shown.broke_at, shown.start.reached), (1, Reached::Given));
     assert_eq!(shown.start.world, [("m.n".to_string(), "5".to_string())]);
-    assert!(shown.test.starts_with("@given(\n  at_five,\n)\ntest keyed_counterexample = {\n"), "{}", shown.test);
+    let test = shown.test.unwrap();
+    assert!(test.starts_with("@given(\n  at_five,\n)\ntest keyed_counterexample = {\n"), "{test}");
 }
 
 /// Each trace draws numbers of its own, also from one world; `random.seed(n)` in the `@given` says which they are.
@@ -279,9 +280,10 @@ fn a_row_of_numbers_that_is_given_is_the_row_of_every_trace() {
     // The row of seed 7, as `corpus/world-random` has it from a model of its own.
     let held = of("random.seed(7)");
     assert_eq!(held.status, Status::Pass, "{:?}", held.diag);
-    let drawn = of("nothing").diag.unwrap().counterexample.unwrap().test;
+    let test = |held: CheckResult| held.diag.unwrap().counterexample.unwrap().test.unwrap();
+    let drawn = test(of("nothing"));
     assert!(drawn.contains("  random.seed("), "{drawn}");
-    let given = of("random.seed(8)").diag.unwrap().counterexample.unwrap().test;
+    let given = test(of("random.seed(8)"));
     assert!(given.starts_with("@given(\n  random.seed(8),\n)") && !given.contains("\n  random.seed(1"), "{given}");
     assert_eq!(given.matches("random.seed(").count(), 1, "{given}");
 }

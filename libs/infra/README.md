@@ -93,8 +93,11 @@ An app names what goes on the cluster: `app Shop(services: [Api], networks: [Edg
 
 A test says how large the cluster is and what it bears, `@given(Cluster(nodes: 3, load: 500))`, and takes a node away: `cluster.kill(node: 1)` is a node that dies, `cluster.retire(node: 1)` one that is taken away on purpose, for repair or for a new version. The one that dies is asked until somebody notices, and ends nothing. The other is not asked any more, and ends what it has begun as far as `@drain` lets it. `Cluster(.., takes: 2s)` says how long a request takes, or there is nothing under way to lose. The pods are dealt to the nodes in turn, those of a lost node to the nodes that are left.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
+- A program can call `infra.expire` and the other steps of a `database` itself, and take away backups that `keep` still keeps, while `backups` goes on naming them. This is going to be closed before a runtime comes, as [`http`](../http/README.md#how-a-call-leaves) has it: use what `@backup`, `restore` and `destroy` do.
 - What a database holds is one text, enough to tell one backup from another. Its rows are not here.
 - An answer that is lost after a copy was made leaves the copy. The next restore of the same backup takes it up.
 - `@region`, `@encrypted`, `engine` and `disk` are said and not rehearsed: a law can read them, no test can break them.

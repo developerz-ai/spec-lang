@@ -1,5 +1,5 @@
 // What stands outside of the program sees none of its states, whatever its note says.
-state n: Int;
+state n: Int = 0;
 
 @uses(n.write)
 rule beep() = foreign c "sound#beep"; //~ E-EFFECT-KIND

@@ -1,0 +1,26 @@
+// A type that nobody knows ends no run: what is of it says nothing more, and all else is asked. `total` reads the field, and
+// `open_first` writes rows of that record: nothing follows for them.
+type Order(id: Id[Order], title: Strin, paid: Bool = false); //~ E-NAME-UNKNOWN
+
+state orders: Map[Id[Order], Order];
+
+fn titles() -> List[Text] = orders.values.map(it.title);
+
+@uses(orders[Id.fresh()].write, random.read)
+pub rule open_first(title: Text) = {
+  let id = Id.fresh();
+  orders[id] = Order(id, title: title);
+}
+
+fn half(n: Int) -> Int = n / 2.0; //~ E-TYPE-MISMATCH
+
+fn paid(by: Integr) -> Int = by + 1; //~ E-NAME-UNKNOWN
+
+// Of what nobody knows no sum is known either.
+type Row(first: Float, all: List[Flot]); //~ E-NAME-UNKNOWN
+
+fn whole(r: Row) -> Float = r.first + r.all.sum();
+
+test two_are_four = {
+  assert half(paid(3)) == "two"; //~ E-TYPE-MISMATCH
+}

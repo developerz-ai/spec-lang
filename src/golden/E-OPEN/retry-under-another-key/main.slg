@@ -1,0 +1,19 @@
+// Each try makes a key of its own, so the bank takes the money once for each of them.
+use http;
+
+const BANK: Url = url"https://bank.example/charges";
+
+state paid: Set[Int];
+
+rule note(order: Int) = {
+  paid.insert(order);
+}
+
+@idempotent(order)
+@retry(5, backoff: exponential, on: Unreachable)
+task charge(order: Int) = {
+  let key = "order-{order}-{random.token()}"; //~ E-OPEN
+  let reply = http.call(BANK, body: "{order}", headers: Map("Idempotency-Key" -> key));
+  if not reply.ok() { fail Unreachable; }
+  note(order);
+}

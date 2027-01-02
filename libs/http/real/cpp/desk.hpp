@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
@@ -33,7 +34,7 @@ struct Done {
 // A request on its way to be a call: who asks is looked up in the world that the call meets.
 class Asking final : public cli::waits::Request {
  public:
-  Asking(const Routes& routes, const rt::meta::Answers& answers, const Route& route,
+  Asking(const Routes& routes, const rt::meta::App& app, const Route& route,
          std::optional<std::pair<const Caller*, std::string>> key, Sent sent);
 
   bool is_done() const override {
@@ -70,7 +71,7 @@ class Asking final : public cli::waits::Request {
   rt::Data caller(cli::waits::Held& held, const rt::meta::Type& type);
 
   const Routes& routes_;
-  const rt::meta::Answers& answers_;
+  const rt::meta::App& app_;
   const Route& route_;
   std::optional<std::pair<const Caller*, std::string>> key_;
   Sent sent_;
@@ -98,8 +99,9 @@ class Desk {
 
   // Answers a question at once. When something is due first, or another process has the store, it waits like any other.
   void ask(std::unique_ptr<Asking> asking);
-  // The first turn: what is due comes first, and a store that nobody can read is told before anybody asks.
-  cli::waits::Left first();
+  // The first turn, before anybody asks: for it the server waits however long another process has the store. Nothing: it
+  // was told to end meanwhile.
+  std::optional<cli::waits::Left> first(const std::function<bool()>& is_told);
   // One turn with the calls that wait; what it throws the server cannot live with.
   cli::waits::Left turn();
 

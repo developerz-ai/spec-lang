@@ -1,12 +1,38 @@
 //! A type as source writes it; what no source can write, by the word the language has for it.
 
 use crate::ty::{Type, TypeArg};
-use spec_lang_ir::{DeclRef, Program, RuleId, Ty, TyArg, TyText};
+use spec_lang_ir::{DeclRef, ModuleId, Program, RuleId, Ty, TyArg, TyText};
+use std::cell::Cell;
+
+/// `ty` as the text of module `home` has it. `None` where that has no name for a part of it.
+pub(crate) fn type_in(p: &Program, home: ModuleId, ty: &Ty) -> Option<String> {
+    let unseen = Cell::new(false);
+    let name = |d: DeclRef| {
+        p.name_in(home, d).unwrap_or_else(|| {
+            unseen.set(true);
+            String::new()
+        })
+    };
+    let text = TyText { p, name: &name, claim: &str::to_string }.ty(ty);
+    (!unseen.get()).then_some(text)
+}
 
 impl Type {
     /// `Map[Text, List[Int]]`. What is not known is `_`.
     pub fn text(&self, p: &Program) -> String {
         self.in_words(p, &[])
+    }
+
+    /// This type as the text of module `home` has it behind a `let`, `List[shop.Item]`. `None` for one that no `let` writes,
+    /// as a function, which is no data, and for one with a name that the module has no `use` for, or that is a library's.
+    pub fn text_in(&self, p: &Program, home: ModuleId) -> Option<String> {
+        let is_none = |t: &Type| match t {
+            Type::Func(..) | Type::RangeOf(_) | Type::Param(_) | Type::Never | Type::Error => true,
+            Type::Named(id, _) => p.module(p.ty(*id).info.module).library.is_some() || p.is_core(&p.ty(*id).info),
+            _ => false,
+        };
+        let written = if self.any(&is_none) { None } else { self.written() };
+        type_in(p, home, &written?)
     }
 
     /// [`Type::text`] inside a declaration with these generic parameters.

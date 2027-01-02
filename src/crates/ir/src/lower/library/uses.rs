@@ -16,6 +16,10 @@ use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 use std::collections::BTreeSet;
 
+/// What a law would ask of a test handler, a test can.
+const OF_A_LAW: &str = "a law sees the states and the steps of a trace. A test with parameters asks it for many values: \
+                        `test each_once(n: 1..=9, lost: 0..=4) = { net.drop(lost); .. }`";
+
 impl Lowerer {
     /// `out.line` (called) or `out.text` (read): an operation of a handler, when `recv` is one. A handler of a library
     /// or of another module goes by its own name where nothing else has it. Tests read any handler's test operations;
@@ -84,7 +88,9 @@ impl Lowerer {
             OpKind::Rule | OpKind::Fn | OpKind::Test | OpKind::Task => None,
         };
         if let Some(what) = wrong {
-            return Err(IrError::error("E-EFFECT-KIND", span, format!("`{written}` is {what}")));
+            let d = IrError::error("E-EFFECT-KIND", span, format!("`{written}` is {what}"));
+            let is_asked_by_a_law = o.kind == OpKind::Test && cx.body == BodyKind::Law;
+            return Err(if is_asked_by_a_law { d.with_note(OF_A_LAW) } else { d });
         }
         if o.kind != OpKind::Test && visible.is_none() {
             let what = format!("`{written}` comes from {}", self.use_of(&handler.info));

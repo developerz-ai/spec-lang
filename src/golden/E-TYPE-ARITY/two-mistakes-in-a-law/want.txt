@@ -1,0 +1,24 @@
+parse   ok       
+check   error    3 errors
+  error[E-TYPE-ARITY]: `Trace[...]` takes one rule set: `Trace[a | b]`
+    --> <dir>/main.slg:14:27-14:45  in main.only_with_the_code
+     |
+  14 | law only_with_the_code(t: Trace[take, clear]) = t.steps.all(s => s.after.parcels == Map()); //~ E-TYPE-ARITY
+     |                           ^^^^^^^^^^^^^^^^^^
+     = edit: replace `take, clear` with `take | clear`
+  error[E-TYPE-MISMATCH]: `p.to` and `p.code` are no patterns
+    --> <dir>/main.slg:18:46-18:50  in main.only_theirs
+     |
+  18 |     id in s.after.parcels or s.event.is(take(p.to, id, p.code)))); //~ E-TYPE-MISMATCH
+     |                                              ^^^^
+     = expected a literal, a range, a name, a variant, a record, a tuple or the call of a rule, found an expression
+     = edit: replace `s.event.is(take(p.to, id, p.code))` with `(s.event.is(take(to, id, code)) and to == p.to and code == p.code)`
+     = in a pattern a new name takes what is there, and what is computed is compared behind it
+  error[E-TYPE-ARITY]: the function here is given 1 argument(s), and this one takes 2
+    --> <dir>/main.slg:17:49-17:56  in main.only_theirs body
+     |
+  17 |   t.steps.all(s => s.before.parcels.entries.all((id, p) => //~ E-TYPE-ARITY
+     |                                                 ^^^^^^^
+     = expected 1 parameter(s), found 2
+     = edit: replace `(id, p)` with `Entry(id, p)`
+     = the one argument is a record: a pattern takes it apart

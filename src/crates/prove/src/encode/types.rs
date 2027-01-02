@@ -5,8 +5,9 @@ use crate::claim::{End, Kind, Owed};
 use crate::term::Terms;
 use spec_lang_ir::{Date, TypeId};
 use spec_lang_lir::{ClaimId, DTy, LTy, Prim, TypeDef};
-use spec_lang_proof::{Bank, Sort, TermId};
+use spec_lang_proof::{Bank, Op, Sort, TermId};
 use spec_lang_syntax::Span;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 impl<'l> Encoder<'l> {
@@ -22,25 +23,29 @@ impl<'l> Encoder<'l> {
     /// A value that nobody worked out is of a declared type, on a run that comes here: whoever gave it was held to that.
     /// Not on any other, for a type may have no value at all, and then everything would follow.
     pub(super) fn is_known(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy) -> R<()> {
-        let is = self.of_its_type(fl, v, t)?;
-        self.fact(is, Since::Always);
+        let (path, term) = self.of_its_type(fl, v, t)?;
+        if term != Terms::TRUE {
+            let each = self.under.clone();
+            self.log.push(Entry::Fact { term, path: vec![path], since: Since::Always, each, owed: None, at: self.now });
+        }
         Ok(())
     }
 
     /// The same of what the declaration at `span` gave, which answers for it.
     pub(super) fn gave(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy, span: Span) -> R<()> {
-        let term = self.of_its_type(fl, v, t)?;
+        let (path, term) = self.of_its_type(fl, v, t)?;
         if term != Terms::TRUE {
-            let owed = Some(Owed { at: Some(span), end: End::of_result(span) });
-            self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
+            let (each, owed) = (self.under.clone(), Some(Owed { at: Some(span), end: End::of_result(span) }));
+            self.log.push(Entry::Fact { term, path: vec![path], since: Since::Here, each, owed, at: self.now });
         }
         Ok(())
     }
 
-    fn of_its_type(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy) -> R {
+    /// When a run is here, and that the value is of its type then.
+    fn of_its_type(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy) -> R<(TermId, TermId)> {
         let is = self.conform(v, t)?;
         let here = self.here(fl)?;
-        Ok(self.terms.implies(here, is)?)
+        Ok((here, self.terms.implies(here, is)?))
     }
 
     /// Whether every value conforms: no range, no date, no length and no claim anywhere inside.
@@ -225,7 +230,7 @@ impl<'l> Encoder<'l> {
                     TypeDef::Record { .. } | TypeDef::Sum { .. } if d.recursive => {
                         // Of a value whose own constructor shows, one level; of another, a name for it until somebody looks
                         // into the value ([`Self::opens`]).
-                        if matches!(self.terms.op(v)?.op, spec_lang_proof::Op::Con(_)) {
+                        if matches!(self.terms.op(v)?.op, Op::Con(_)) {
                             return self.fields_conform(v, *id);
                         }
                         self.is_of(v, t)
@@ -339,7 +344,6 @@ impl<'l> Encoder<'l> {
 
     /// The items of a list or a set written out in the program.
     pub(super) fn items_of(&self, of: TermId) -> R<Option<Vec<TermId>>> {
-        use spec_lang_proof::Op;
         let mut items = Vec::new();
         let mut at = of;
         loop {
@@ -396,19 +400,57 @@ impl<'l> Encoder<'l> {
     /// The number of members of a collection, or characters of a text.
     pub(super) fn size(&mut self, of: TermId) -> R {
         let size = self.terms.size(of)?;
-        self.counts(size)?;
+        self.counts(size, of)?;
         Ok(size)
     }
 
-    /// A count is never below 0, and no machine holds more than an address can say.
-    pub(super) fn counts(&mut self, size: TermId) -> R<()> {
+    /// `size`: how many there are in `of`, a collection or a text, or how many of its members are kept, each once. That is
+    /// never below 0. That no machine holds more than an address can say is known of what every run begins with, and of
+    /// nothing else: the terms have a size for a list that no run makes as well, `(0..<k).list` in a branch that is not
+    /// taken, or in the claim of a type whose value is not there.
+    pub(super) fn counts(&mut self, size: TermId, of: TermId) -> R<()> {
         let zero = self.terms.int(0)?;
         let least = self.terms.le(zero, size)?;
         self.fact(least, Since::Always);
         let most = self.terms.int(1 << 64)?;
-        let most = self.terms.le(size, most)?;
-        self.fact(most, Since::Machine);
+        if self.is_begun_with(of)? {
+            let most = self.terms.le(size, most)?;
+            self.fact(most, Since::Machine);
+            return Ok(());
+        }
+        // The size of what is put together is a sum. Asked is the collection: a part of the sum may be any number.
+        let (mut parts, mut seen) = (vec![of], BTreeSet::new());
+        while let Some(part) = parts.pop() {
+            if !seen.insert(part) {
+                continue;
+            }
+            let term = self.terms.op(part)?.clone();
+            match (term.op, &term.args[..]) {
+                (Op::Concat, all) | (Op::Ite, [_, all @ ..]) => parts.extend(all),
+                (Op::Push | Op::Store | Op::Remove, &[before, ..]) => parts.push(before),
+                _ if part != of && self.is_begun_with(part)? => {
+                    let size = self.terms.size(part)?;
+                    let most = self.terms.le(size, most)?;
+                    self.fact(most, Since::Machine);
+                }
+                _ => {}
+            }
+        }
         Ok(())
+    }
+
+    /// An argument of the declaration that is looked at, a state as its run finds it, or a field of such a record. Nothing
+    /// that lies in one and need not be there: no item, no value of an `Option`, no field of a variant.
+    fn is_begun_with(&self, mut v: TermId) -> R<bool> {
+        while !self.inputs.args.contains(&v) && !self.inputs.world.contains(&v) {
+            let term = self.terms.op(v)?;
+            let (Op::Sel(..), &[whole]) = (&term.op, &term.args[..]) else { return Ok(false) };
+            if self.terms.bank.cons_of(self.terms.bank.sort_of(whole)?)?.len() != 1 {
+                return Ok(false);
+            }
+            v = whole;
+        }
+        Ok(true)
     }
 
     pub(super) fn size_of_text(&mut self, text: TermId) -> R {
@@ -417,12 +459,12 @@ impl<'l> Encoder<'l> {
             return Ok(self.terms.int(t.chars().count() as i128)?);
         }
         let term = self.terms.op(text)?.clone();
-        if term.op == spec_lang_proof::Op::Ite {
+        if term.op == Op::Ite {
             let (a, b) = (self.size_of_text(term.args[1])?, self.size_of_text(term.args[2])?);
             return Ok(self.terms.ite(term.args[0], a, b)?);
         }
         let size = self.means(Meaning::Prim(Prim::TextSize, vec![LTy::Text], LTy::Int), &[text], Bank::INT)?;
-        self.counts(size)?;
+        self.counts(size, text)?;
         Ok(size)
     }
 

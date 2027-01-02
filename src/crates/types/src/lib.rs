@@ -11,10 +11,12 @@ mod by_expr;
 mod dim;
 mod divisor;
 mod exhaust;
+mod holds;
 mod infer;
 mod labels;
 mod oblige;
 mod offer;
+mod over;
 mod settle;
 mod solve;
 mod steps;
@@ -22,10 +24,12 @@ mod tenants;
 mod text;
 mod ty;
 
+pub use holds::{Cut, Settles};
 pub use infer::{arguments, head};
 pub use labels::Labels;
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};
+pub use over::{Over, Worlds, behind_the_bracket, written_args};
 pub use settle::{Owned, settle_owned};
 pub use ty::{Type, TypeArg, arg, erase};
 
@@ -204,7 +208,14 @@ impl Borrow<Program> for Checked {
 }
 
 impl Checked {
-    pub fn new(prog: Program, typed: Typed, labels: Labels) -> Checked {
+    pub fn new(mut prog: Program, typed: Typed, labels: Labels) -> Checked {
+        // Whoever shows a call has the parameter, and not what its default is made of.
+        let of_code = prog.fns.iter_mut().map(|f| &mut f.params).chain(prog.rules.iter_mut().map(|r| &mut r.params));
+        let of_checks = prog.tests.iter_mut().map(|t| &mut t.params).chain(prog.laws.iter_mut().map(|l| &mut l.params));
+        let of_pretends = prog.pretends.iter_mut().map(|x| &mut x.config);
+        for x in of_code.chain(of_checks).chain(of_pretends).flatten() {
+            x.by_default = x.default.as_ref().map_or(x.by_default, |default| labels.at(default.span));
+        }
         Checked { prog, typed, labels, found: OnceLock::new() }
     }
 

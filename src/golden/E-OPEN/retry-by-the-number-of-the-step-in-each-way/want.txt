@@ -1,0 +1,267 @@
+parse   ok       3 files
+check   error    27 errors
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(n)` is not done in each try
+    --> <dir>/main.slg:58:3-58:31  in main.marks_once
+     |
+  58 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `asked` is read before `marks_once` is started, and what it says given to it
+     = `mark` may change `asked` in between (<dir>/main.slg:57:16)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `marks_once` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `marks_once` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(n)` is not done in each try
+    --> <dir>/main.slg:64:3-64:31  in main.asks_first
+     |
+  64 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `asked` is read before `asks_first` is started, and what it says given to it
+     = `mark` may change `asked` in between (<dir>/main.slg:41:34)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `asks_first` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `asks_first` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `http.call(BOOK, body: "{n}")` is not done in each try
+    --> <dir>/main.slg:71:3-71:31  in main.customer_then_charge
+     |
+  71 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `customer_then_charge` is started, or in the rule that is the step
+     = `http.call(BOOK, method: http.Get)` may be answered otherwise (<dir>/main.slg:69:15)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `customer_then_charge` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `customer_then_charge` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for something else under the key of this, so one of them is not done: the app sends the number of the step as the key, and this is not asked in each try
+    --> <dir>/main.slg:78:14-78:42  in main.makes_or_changes
+     |
+  78 |     404 => { http.call(BOOK, body: "{n}"); }                   //~ E-OPEN
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `makes_or_changes` is started, or in the rule that is the step
+     = `http.call(BOOK, method: http.Get)` may be answered otherwise (<dir>/main.slg:76:15)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `makes_or_changes` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `makes_or_changes` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for something else under the key of this, so one of them is not done: the app sends the number of the step as the key, and this is not asked in each try
+    --> <dir>/main.slg:79:12-79:60  in main.makes_or_changes
+     |
+  79 |     _ => { http.call(BOOK, method: http.Patch, body: "{n}"); } //~ E-OPEN
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `makes_or_changes` is started, or in the rule that is the step
+     = `http.call(BOOK, method: http.Get)` may be answered otherwise (<dir>/main.slg:76:15)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `makes_or_changes` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `makes_or_changes` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `greet(n)` is not done in each try
+    --> <dir>/main.slg:86:3-86:31  in main.by_the_try
+     |
+  86 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `by_the_try` is started, or in the rule that is the step
+     = `run.attempt` counts the tries (<dir>/main.slg:85:6)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_the_try` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_the_try` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `greet(n)` is not done in each try
+    --> <dir>/main.slg:92:3-92:31  in main.by_the_clock
+     |
+  92 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `by_the_clock` is started, or in the rule that is the step
+     = the time of `now()` has moved on (<dir>/main.slg:91:6)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_the_clock` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_the_clock` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `greet(n)` is not done in each try
+    --> <dir>/main.slg:98:3-98:31  in main.by_what_is_there
+     |
+  98 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `by_what_is_there` is started, or in the rule that is the step
+     = `store.has(n)` may be answered otherwise (<dir>/main.slg:97:6)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_what_is_there` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_what_is_there` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `greet(n)` is not done in each try
+    --> <dir>/main.slg:107:3-107:31  in main.or_else
+      |
+  107 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `or_else` is started, or in the rule that is the step
+     = `http.call(BOOK, body: "{n}")` may be answered otherwise (<dir>/main.slg:103:18)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `or_else` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `or_else` says so, and every report lists it
+  error[E-OPEN]: where `http.call(BOOK, body: "{n}")` (<dir>/main.slg:112:15) has no good answer, this asks for something else: without a key of its own each is known by its number among the steps, and one may be taken for the other
+    --> <dir>/main.slg:112:49-112:77  in main.when_the_other_does_not_answer
+      |
+  112 |   let reply = http.call(BOOK, body: "{n}") else http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own for each of the two
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `when_the_other_does_not_answer` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `when_the_other_does_not_answer` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `http.call(SHOP, body: "{n}")` is not done in each try
+    --> <dir>/main.slg:113:3-113:36  in main.when_the_other_does_not_answer
+      |
+  113 |   http.call(SHOP, body: reply.body);                                          //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `when_the_other_does_not_answer` is started, or in the rule that is the step
+     = `http.call(BOOK, body: "{n}")` may be answered otherwise (<dir>/main.slg:112:15)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `when_the_other_does_not_answer` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `when_the_other_does_not_answer` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(n)` is not done in each try
+    --> <dir>/main.slg:122:3-122:31  in main.when_the_step_refuses
+      |
+  122 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `when_the_step_refuses` is started, or in the rule that is the step
+     = `not_early(n)` may be answered otherwise (<dir>/main.slg:118:18)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `when_the_step_refuses` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `when_the_step_refuses` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `look(n)` is not done in each try
+    --> <dir>/main.slg:129:3-129:31  in main.and_then
+      |
+  129 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `asked` is read before `and_then` is started, and what it says given to it
+     = `mark` may change `asked` in between (<dir>/main.slg:127:16)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `and_then` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `and_then` says so, and every report lists it
+  error[E-OPEN]: the next try may go another way: `mark` changes `asked`, which has decided for this one, so what is behind it here may never be done
+    --> <dir>/main.slg:128:3-128:10  in main.and_then
+      |
+  128 |   mark(n); //~ E-OPEN
+      |   ^^^^^^^
+     = option: what may fail is done first, and then this step
+     = option: where this step has to come first, a rule with `@idempotent(run)`, given `run.key`, reads what decides and returns it: that reply is kept, and each try goes the same way; where all tries fail, what this step wrote stays until somebody starts it again
+     = is it right each time? `@assume("why that is right")` on `and_then` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `greet(n + 1)` is not done in each try
+    --> <dir>/main.slg:135:3-135:31  in main.by_what_a_rule_may_change
+      |
+  135 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `orders` is read before `by_what_a_rule_may_change` is started, and what it says given to it
+     = `close` may change `orders` in between (<dir>/main.slg:134:6)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `by_what_a_rule_may_change` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `by_what_a_rule_may_change` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(n)` is not done in each try
+    --> <dir>/main.slg:142:3-142:31  in main.marks_at_the_end
+      |
+  142 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `greeted` is read before `marks_at_the_end` is started, and what it says given to it
+     = `greet` may change `greeted` in between (<dir>/main.slg:141:16)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `marks_at_the_end` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `marks_at_the_end` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(n)` is not done in each try
+    --> <dir>/main.slg:150:3-150:33  in main.with_a_head
+      |
+  150 |   http.call(SHOP, headers: head); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `asked` is read before `with_a_head` is started, and what it says given to it
+     = `mark` may change `asked` in between (<dir>/main.slg:149:16)
+     = whether `head` has a key does not follow from the text
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `with_a_head` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `with_a_head` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `open` may be another then
+    --> <dir>/main.slg:158:5-158:33  in main.each_open
+      |
+  158 |     http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: a task for each item in place of `each_open`: a rule starts it, and gives it what names the item
+     = `note` may change `open` in between (<dir>/main.slg:157:12)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `each_open` names without `@idempotent(..)`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `each_open` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `open.filter(it > day)` may be another then
+    --> <dir>/main.slg:166:5-166:33  in main.each_that_is_left
+      |
+  166 |     http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: a task for each item in place of `each_that_is_left`: a rule starts it, and gives it what names the item
+     = `note` may change `open` in between (<dir>/main.slg:165:12)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `each_that_is_left` names without `@idempotent(..)`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `each_that_is_left` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `0..<some` may be another then
+    --> <dir>/main.slg:175:5-175:33  in main.each_by_its_place
+      |
+  175 |     http.call(SHOP, body: "{i}"); //~ E-OPEN
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: a task for each item in place of `each_by_its_place`: a rule starts it, and gives it what names the item
+     = `note` may change `open` in between (<dir>/main.slg:173:14)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `each_by_its_place` names without `@idempotent(..)`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `each_by_its_place` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `reply.body.split(",")` may be another then
+    --> <dir>/main.slg:184:3-184:18  in main.each_that_was_answered
+      |
+  184 |   http.call(SHOP); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the loop in a task of its own, at whose end a rule starts `each_that_was_answered`
+     = `http.call(BOOK, body: "{n}")` may be answered otherwise (<dir>/main.slg:182:15)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `each_that_was_answered` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `each_that_was_answered` says so, and every report lists it
+  error[E-OPEN]: where a pass of the loop has no good answer, the next one asks again under another key, so it may be done twice in one try
+    --> <dir>/main.slg:191:5-191:33  in main.while_some_are_open
+      |
+  191 |     http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own for both, and the same one
+     = option: one call, and `@retry` asks again under the same key
+     = without a key of its own a call is known by its number among the steps
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `while_some_are_open` names without `@idempotent(..)`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `while_some_are_open` says so, and every report lists it
+  error[E-OPEN]: the next try may ask for one thing under the key of another: the app sends the number of the step as the key, and `open` may be another then
+    --> <dir>/main.slg:199:3-199:18  in main.behind_the_loop
+      |
+  199 |   http.call(SHOP); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the loop in a task of its own, at whose end a rule starts `behind_the_loop`
+     = `note` may change `open` in between (<dir>/main.slg:198:12)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `behind_the_loop` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `behind_the_loop` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `note(n)` is not done in each try
+    --> <dir>/main.slg:205:17-205:45  in main.each_with_a_step
+      |
+  205 |     let reply = http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: the choice is made before `each_with_a_step` is started, or in the rule that is the step
+     = `http.call(SHOP, body: "{n}")` may be answered otherwise (<dir>/main.slg:205:17)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `each_with_a_step` names without `@idempotent(..)`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `each_with_a_step` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(n)` is not done in each try
+    --> <dir>/main.slg:214:3-214:31  in main.outer
+      |
+  214 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = option: `asked` is read before `outer` is started, and what it says given to it
+     = `inner` may change `asked` in between (<dir>/main.slg:213:16)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `outer` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `outer` says so, and every report lists it
+  error[E-OPEN]: each try asks under another key: it begins another run of `with_tries`, and the app makes the key of that
+    --> <dir>/main.slg:225:3-225:31  in main.calls_it
+      |
+  225 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a key of its own, made of the arguments
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `calls_it` names without `@idempotent(..)`
+     = is it right each time? `@assume("why that is right")` on `calls_it` says so, and every report lists it
+  error[E-OPEN]: a start of `started_again` after a failure may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `mark(n)` is not done in each try
+    --> <dir>/main.slg:238:3-238:31  in main.started_again
+      |
+  238 |   http.call(SHOP, body: "{n}"); //~ E-OPEN
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a rule with `@idempotent(n)` reads `asked` and returns it: that reply is kept, the same in each try and each start
+     = option: a key of its own, made of the arguments
+     = `mark` may change `asked` in between (<dir>/main.slg:237:16)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `n`
+     = is it right each time? `@assume("why that is right")` on `started_again` says so, and every report lists it

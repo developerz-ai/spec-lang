@@ -1,7 +1,9 @@
 //! Finding the texts `parse` checks: `.slg` files whole, `.md` files by fence.
 
 use spec_lang_syntax::fence::slg_fences;
+use spec_lang_wire::shown;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// One text to parse: where it came from and its first line number.
 #[derive(Debug)]
@@ -9,6 +11,8 @@ pub struct Source {
     pub path: String,
     pub text: String,
     pub first_line: u32,
+    /// The file that it is, or is in, byte for byte as it was read.
+    pub file: Rc<str>,
 }
 
 /// Every `.slg` file and `slg` fence under `paths`, in sorted path order.
@@ -30,22 +34,20 @@ pub fn collect(paths: &[&str]) -> Result<Vec<Source>, String> {
         if ext != "slg" && ext != "md" {
             continue;
         }
-        let text = read(&f)?;
-        let name = f.display().to_string();
+        let name = shown(&f);
+        let file: Rc<str> = std::fs::read_to_string(&f).map_err(|e| format!("{name}: {e}"))?.into();
+        // As Python's text mode reads it.
+        let text = file.replace("\r\n", "\n");
         if ext == "slg" {
-            out.push(Source { path: name, text, first_line: 1 });
+            out.push(Source { path: name, text, first_line: 1, file });
         } else {
             for fence in slg_fences(&text) {
-                out.push(Source { path: name.clone(), text: fence.body, first_line: fence.first_line });
+                let (path, file) = (name.clone(), Rc::clone(&file));
+                out.push(Source { path, text: fence.body, first_line: fence.first_line, file });
             }
         }
     }
     Ok(out)
-}
-
-/// A text file with `\r\n` read as `\n`, as Python's text mode reads it.
-pub fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map(|t| t.replace("\r\n", "\n")).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {

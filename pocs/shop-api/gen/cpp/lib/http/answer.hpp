@@ -39,7 +39,8 @@ Answer given(const rt::meta::Type& type, const rt::Data& value);
 
 // What an error of the program is answered with: its status, and the name that is said.
 std::pair<int, std::string> status_of(const std::string& name, const rt::meta::Answers& answers);
-Answer refused(const rt::Failure& failure, const rt::meta::Answers& answers);
+// With what an app that answers has to say of it.
+Answer refused(const rt::Failure& failure, const rt::meta::App& app);
 
 }  // namespace lib::http
 

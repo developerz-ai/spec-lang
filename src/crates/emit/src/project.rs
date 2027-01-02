@@ -4,6 +4,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_lir::{Lir, OutFile};
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// A project's files by path. Two at one path are an error, never a quiet overwrite.
 #[derive(Debug, Default)]
@@ -61,16 +62,18 @@ pub fn location(lir: &Lir, span: Span) -> String {
     format!("{}:{}", source_path(lir, &at.path), at.line)
 }
 
+/// With `/` between its parts, on Windows too, whose paths have `\`: scripts/release/wsl.sh compares what is printed there.
 fn source_path(lir: &Lir, path: &str) -> String {
+    let at = Path::new(path);
     let in_library = |l: &spec_lang_lir::Library| {
-        let rest = path.strip_prefix(l.from.path(&l.name).trim_end_matches('/'))?.strip_prefix('/')?;
-        Some(format!("{}/{rest}", l.name))
+        let rest = at.strip_prefix(l.from.path(&l.name)).ok()?.iter().map(|part| part.to_string_lossy());
+        Some(std::iter::once(l.name.as_str().into()).chain(rest).collect::<Vec<_>>().join("/"))
     };
     let of_module = |m: &spec_lang_lir::Module| {
         let named = format!("{}.slg", m.name.replace('.', "/"));
-        (m.path == path && (path == named || path.ends_with(&format!("/{named}")))).then_some(named)
+        (m.path == path && at.ends_with(&named)).then_some(named)
     };
-    let file_name = || path.rsplit('/').next().unwrap_or(path).to_string();
+    let file_name = || at.file_name().map_or_else(|| path.to_string(), |name| name.to_string_lossy().into_owned());
     lir.libraries
         .iter()
         .find_map(in_library)

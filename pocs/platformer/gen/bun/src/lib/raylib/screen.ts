@@ -32,8 +32,8 @@ export function window(): Window {
 
 /** What `open` is asked for. */
 export interface WindowSpec {
-  /** The executable's name: `<BIN>_RAYLIB` and `<BIN>_ASSETS` are read. */
-  readonly bin: string;
+  /** What the names of the app's variables begin with: `<BIN>_RAYLIB` and `<BIN>_ASSETS` are read. */
+  readonly variables: string;
   readonly width: number;
   readonly height: number;
   readonly title: string;
@@ -51,7 +51,7 @@ function setting(env: Env, name: string): string | undefined {
 
 /** `<BIN>_RAYLIB` first; otherwise `vendor/raylib/lib/libraylib.so` from the working directory. */
 function libraryPath(spec: WindowSpec): string {
-  const path = setting(spec.env, `${spec.bin.toUpperCase()}_RAYLIB`) ?? "vendor/raylib/lib/libraylib.so";
+  const path = setting(spec.env, `${spec.variables}_RAYLIB`) ?? "vendor/raylib/lib/libraylib.so";
   // dlopen searches the system for a bare name; a path is always meant here.
   return isAbsolute(path) ? path : resolve(path);
 }
@@ -93,7 +93,7 @@ export class Screen implements rt.Handler {
     rl.c.SetConfigFlags(spec.hidden ? FLAG_WINDOW_HIDDEN : FLAG_MSAA_4X_HINT);
     rl.c.InitWindow(spec.width, spec.height, cString(spec.title));
     if (!rl.c.IsWindowReady()) return "window: cannot open";
-    const dir = setting(spec.env, `${spec.bin.toUpperCase()}_ASSETS`) ?? "assets";
+    const dir = setting(spec.env, `${spec.variables}_ASSETS`) ?? "assets";
     const loaded = load(rl, dir, modelNames(this.program));
     if (!loaded.ok) {
       rl.c.CloseWindow();

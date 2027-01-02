@@ -6,6 +6,7 @@ use crate::program::{Field, Program, TypeDef};
 use crate::ty::{ClaimUse, Ty, TyArg};
 use crate::visit::named_types;
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 /// The height of a value is its number of nested constructors: a number or a text has 0, `[]`, `none` and `Open` 1,
 /// `Node(Leaf, right: Leaf)` 2. The height of a type is that of its smallest values.
@@ -129,6 +130,21 @@ impl Shapes {
                 args.iter().filter_map(TyArg::ty).try_fold(self.height(*id)?, |high, t| Some(high.max(self.ty(t)?)))
             }
         }
+    }
+}
+
+impl Program {
+    /// Whether a type that nobody knows is in `ty`, or in what that is made of ([`Program::unknown_type`]).
+    pub fn holds_unknown(&self, ty: &Ty) -> bool {
+        let Some(unknown) = self.unknown_type else { return false };
+        let (mut seen, mut todo) = (BTreeSet::new(), Vec::new());
+        named_types(ty, &mut todo);
+        while let Some(t) = todo.pop() {
+            if seen.insert(t) {
+                todo.extend(parts(&self.ty(t).def));
+            }
+        }
+        seen.contains(&unknown)
     }
 }
 

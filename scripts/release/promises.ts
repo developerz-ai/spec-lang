@@ -16,6 +16,8 @@ export type Promises = {
   /** These are no names. The one list that may lose a word and never gain one. */
   reserved: string[];
   names: Named;
+  /** Those of the language: a library declares no kind of such a name. */
+  kinds: string[];
   /** By note, the kinds of declaration that it means something on. */
   notes: Record<string, string[]>;
   /** By command, each option with what stands behind it. */
@@ -36,9 +38,10 @@ export const promised = (): Promises | undefined =>
   existsSync(PROMISED) ? (JSON.parse(readFileSync(PROMISED, "utf8")) as Promises) : undefined;
 
 /** The part that stands in the sources. */
-export function written(): Pick<Promises, "codes" | "reserved" | "names" | "notes" | "tools"> {
+export function written(): Pick<Promises, "codes" | "reserved" | "names" | "kinds" | "notes" | "tools"> {
   const codes = read("src/crates/diag/codes.md").matchAll(/^\| `([EFW](?:-[A-Z]+)+)` \|/gm);
   const [, words = ""] = /RESERVED: \[&str; \d+\] = \[([^\]]*)\]/.exec(read("src/crates/syntax/src/token.rs")) ?? [];
+  const [, kinds = ""] = /CORE_KINDS: \[&str; \d+\] =\s*\[([^\]]*)\]/.exec(read("src/crates/ir/src/expand/mod.rs")) ?? [];
   const [, free = ""] = /FREE_NAMES: &\[&str\] = &\[([^\]]*)\]/.exec(read("src/crates/ir/src/lower/expr/free.rs")) ?? [];
   return {
     codes: [...codes].map(([, code = ""]) => code).sort(),
@@ -48,6 +51,7 @@ export function written(): Pick<Promises, "codes" | "reserved" | "names" | "note
       ...["members", "vocab"].flatMap((file) => signatures(read(`libs/core/${file}.slg`))),
       ...signatures(read("libs/cli/vocab.slg")).map(([name, is]) => [`cli: ${name}`, is] as const),
     ]),
+    kinds: quoted(kinds).sort(),
     notes: notes(),
     tools: tools(read("src/crates/mcp/src/tools.json")),
   };
@@ -187,6 +191,7 @@ export function broken(then: Promises, now: Promises): string[] {
     ...lacks(now.codes, then.codes).map((code) => `the code ${code} is gone`),
     ...lacks(then.reserved, now.reserved).map((word) => `${word} is a reserved word now, and may have been a name`),
     ...both(then.names, now.names, "the name", (was, is, name) => (was === is ? [] : [`${name} was \`${was}\` and is \`${is}\``])),
+    ...lacks(now.kinds, then.kinds).map((kind) => `the kind ${kind} is gone`),
     ...both(then.notes, now.notes, "the note", (was, is, name) =>
       lacks(is, was).map((kind) => `${name} means nothing on a ${kind} any more`),
     ),
@@ -205,13 +210,30 @@ export function broken(then: Promises, now: Promises): string[] {
   ];
 }
 
+/** A number may come out whole, as seconds do by chance. */
+const withWhole = (all: string[]): string[] => (all.includes("number") ? [...all, "int"] : all);
+
+/** `now` as it is to be written down: what was promised as a number stays one, also when it has come out whole this time. */
+export function withNumbers(then: Promises | undefined, now: Promises): Promises {
+  const replies = Object.entries(now.replies).map(([of, keys]) => {
+    const was = then?.replies[of] ?? {};
+    const number = (path: string) => kinds(was[path] ?? was[path.replace(/\?$/, "")] ?? was[`${path}?`] ?? "").includes("number");
+    const all = Object.entries(keys).map(([path, kind]) => {
+      const whole = kinds(kind).map((one) => (one === "int" && number(path) ? "number" : one));
+      return [path, whole.sort().join("|")] as const;
+    });
+    return [of, Object.fromEntries(all)] as const;
+  });
+  return { ...now, replies: Object.fromEntries(replies) };
+}
+
 /** What changed in the keys of one answer. One that is there each time may not begin to be left out; the other way is fine. */
 function answer(was: Named, is: Named, of: string): string[] {
   return Object.entries(was).flatMap(([path, kind]) => {
     const key = path.replace(/\?$/, "");
     const now = is[key] ?? is[`${key}?`];
     if (now === undefined) return [`${of}: the key ${key} is gone`];
-    const more = lacks(kinds(kind), kinds(now));
+    const more = lacks(withWhole(kinds(kind)), kinds(now));
     return [
       ...(more.length === 0 ? [] : [`${of}: ${key} was ${kind} and is ${now}`]),
       ...(path === key && is[key] === undefined ? [`${of}: the key ${key} was there each time and is not now`] : []),
@@ -224,6 +246,7 @@ export function added(then: Promises, now: Promises): string[] {
   const of = (p: Promises): string[] => [
     ...p.codes.map((code) => `the code ${code}`),
     ...Object.keys(p.names).map((name) => `the name ${name}`),
+    ...p.kinds.map((kind) => `the kind ${kind}`),
     ...Object.entries(p.notes).flatMap(([note, on]) => on.map((kind) => `the note ${note} on a ${kind}`)),
     ...Object.entries(p.options).flatMap(([command, all]) => [
       `the command ${command}`,

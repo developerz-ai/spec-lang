@@ -30,7 +30,7 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     (0..).map(ClaimId).zip(&lir.claims).filter(|(_, c)| c.module == m).for_each(|(id, _)| out.named_claim_decl(id));
     lir.consts.iter().filter(|c| here(&c.info)).for_each(|c| out.constant(c));
     for (id, f) in (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| here(&f.info) && !f.is_generic()) {
-        out.func(f, plan.worlds.is_given_to(id));
+        out.func(id, f, plan.worlds.is_given_to(id));
     }
     for (r, id) in lir.rules.iter().zip((0..).map(RuleId)).filter(|(r, _)| here(&r.info) && !r.is_generic()) {
         // The steps of a task are commits of their own: what they did stays when it fails.
@@ -151,7 +151,8 @@ impl<'l> Out<'_, 'l> {
         });
     }
 
-    fn func(&mut self, f: &'l Func, world: bool) {
+    fn func(&mut self, id: FnId, f: &'l Func, world: bool) {
+        let recurses = self.plan.facts.is_recursive(Callee::Fn(id));
         self.declaration("fn", &f.info, |out| {
             let body = out.body(&f.body, &f.info, &f.params, &f.result);
             let kept = out.kept(f);
@@ -164,6 +165,7 @@ impl<'l> Out<'_, 'l> {
                 contracts: Contracts { of: &f.info.qualified, pre: &f.pre, olds: &f.olds, post: &f.post, again: false },
                 kept,
                 caller: Caller::Rule,
+                recurses,
                 commit: Commit::ReadOnly,
                 result: &f.result,
                 result_check: f.asks(),
@@ -211,6 +213,7 @@ impl<'l> Out<'_, 'l> {
                 contracts,
                 kept: None,
                 caller: if task { Caller::Task } else { Caller::Rule },
+                recurses: plan.facts.is_recursive(Callee::Rule(id)),
                 commit,
                 result: &r.result,
                 result_check: r.asks(),
@@ -231,6 +234,7 @@ impl<'l> Out<'_, 'l> {
                 contracts: Contracts::default(),
                 kept: None,
                 caller: Caller::Rule,
+                recurses: false,
                 commit: Commit::ReadOnly,
                 result: &LTy::Bool,
                 result_check: None,

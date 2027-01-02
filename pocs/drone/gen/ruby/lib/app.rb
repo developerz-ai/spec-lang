@@ -8,7 +8,7 @@ require_relative "libs/cli"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("DroneRuby")
+  MANIFEST = PROGRAM.apps.fetch("DroneRuby").with(executable: "drone", variables: "DRONE", wanted: {"drone.log.fly" => {"points" => "Text", "wind" => "Seed: 1 to 2147483646"}})
   LIBRARIES = [Libs::Cli].freeze
 
   # Runs one command line; gives the exit code.

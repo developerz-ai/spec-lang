@@ -81,6 +81,12 @@ impl Lir {
         !self.labels.is_empty() || self.types.iter().any(|t| !t.info.labels.is_empty() || of_type(t))
     }
 
+    /// Whether a library declares it, and not the program.
+    pub fn is_of_a_library(&self, info: &Info) -> bool {
+        let name = &self.modules[info.module.index()].name;
+        self.libraries.iter().any(|l| l.name == *name)
+    }
+
     /// `under`, and then `strategy`: why something that a pass makes stands where it does.
     pub fn via(&mut self, under: Via, strategy: &str) -> Via {
         let mut chain = self.vias.get(usize::from(under.0)).cloned().unwrap_or_default();
@@ -324,6 +330,9 @@ pub struct TypeDecl {
     /// Of `Page[Score]`, where `Score` has a claim: `Page[Int]`, whose values are those of this one. It stands only in a
     /// [`DTy`], where its fields say what is asked and what is drawn; a printer declares no type for it.
     pub view_of: Option<TypeId>,
+    /// Of an error, what it says to whoever is refused: a `fn` of its fields, in their order, that gives a `Text` and reads
+    /// nothing else.
+    pub sentence: Option<FnId>,
     pub def: TypeDef,
 }
 
@@ -593,6 +602,8 @@ pub struct Func {
     pub memo: Option<u64>,
     /// It is a `fn` once more, over the rows that whoever asks may read.
     pub copy_of: Option<CopyOf>,
+    /// It gives the rows of this state that its caller may read, each under its key.
+    pub view_of: Option<StateId>,
 }
 
 /// Of a copy that `expand` makes: it promises what the `fn` in the text does, and of a state it sees some of the rows.
@@ -793,14 +804,14 @@ pub struct Kernel {
     pub item: TypeId,
     /// What variant `i` of an item waits for.
     pub waits: Vec<Wait>,
-    /// `fn () -> List[Turn]`: what may run now. Variant 0 is an item, `(at)` in the queue; variant `i + 1` a run of
+    /// `fn () -> List[Turn]`: what may run now. Variant 0 is an item of the queue, `(number)`; variant `i + 1` a run of
     /// `runs[i]`, `(number, key)`.
     pub ready: FnId,
     /// `fn (turn: Turn) -> Text`: whose turn that is, by the whole name of the rule.
     pub who: FnId,
     /// `fn () -> Int`: how much is under way, deliveries that wait and runs that have not ended.
     pub unfinished: FnId,
-    /// `rule (at: Int) -> Queued`: takes one out of the queue.
+    /// `rule (number: Int) -> Queued`: takes this one out of the queue.
     pub take: RuleId,
     /// `fn () -> List[Due(at: Time, what: What)]`: what falls due, the first first.
     pub due: FnId,
@@ -822,6 +833,33 @@ pub struct Kernel {
     pub sites: Vec<(RuleId, u32)>,
     /// One per state that holds places of a flow with an edge that has `after`.
     pub since: Vec<Since>,
+    /// What is at hand of the queue and of the runs, where anybody can wait in them.
+    pub index: Option<Index>,
+}
+
+/// What a store does not say. `states` follow from the queue and the tables of runs: every rule that writes to those keeps
+/// them, and no store has them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Index {
+    pub states: Vec<StateId>,
+    /// `rule ()`: makes them again. A timer that the store does not know is due at its first time after `now`, and one that
+    /// the program does not have is gone. Who has read a store calls it before anything else.
+    pub again: RuleId,
+    /// `rule (commit, listener)`: something was put at the end of the queue.
+    pub came: Option<RuleId>,
+}
+
+impl Kernel {
+    /// Whether all that `r` does is to keep the index.
+    pub fn keeps_index(&self, r: RuleId) -> bool {
+        let of_runs = self.runs.iter().flat_map(|t| [t.indexed, t.dropped]);
+        of_runs.chain(self.index.iter().map(|i| i.came)).any(|kept| kept == Some(r))
+    }
+
+    /// Whether this state follows from others.
+    pub fn is_index(&self, s: StateId) -> bool {
+        self.index.as_ref().is_some_and(|i| i.states.contains(&s))
+    }
 }
 
 /// Who an item of the queue calls. Its fields are the arguments of the parameters that `given` names, in order; any
@@ -846,10 +884,15 @@ pub enum Fall {
 }
 
 /// `rule` is called, or started when it is a task, after `fired`, a rule without parameters that says when it is due next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Timer {
     pub rule: RuleId,
+    /// What a store calls it, `remind.ring every(1s)`: its rule, and its trigger with the values of the arguments.
+    pub name: String,
     pub fired: RuleId,
+    /// What `fired` asks: when it is due next after the local `after`. The evaluator asks it a second time; `None` for a
+    /// timer of core, which counts from the beginning of time.
+    pub next: Option<Expr>,
     /// A call of `rule` that changes nothing changes nothing at a later time either, in the same states: it asks no
     /// handler, the clock and chance among them.
     pub timeless: bool,
@@ -863,6 +906,12 @@ pub struct TaskRuns {
     /// `Live | Well(reply) | Failed`; then `due`, when it was started, where there are `facts`; and `waits`, where the task
     /// can wait for a run: for which it does.
     pub runs: StateId,
+    /// `Map[number, key]`: its runs that have not ended, where `runs` keeps the others too (`@idempotent`).
+    pub live: Option<StateId>,
+    /// `rule (key)`: this run was written, so its place in [`Kernel::index`] is another.
+    pub indexed: Option<RuleId>,
+    /// `rule (key)`: the journal of this run is about to be emptied, so it waits for nobody.
+    pub dropped: Option<RuleId>,
     /// `rule (the task's parameters) -> Started`: `Began(key) | Joined(key) | Known(reply)`.
     pub start: RuleId,
     /// `rule (key)`: the attempt begins now.
@@ -993,6 +1042,8 @@ pub struct Law {
     pub ahead: bool,
     /// The longest `within`, in nanoseconds; `None` where it says `eventually` too, or a length that only a trace gives.
     pub horizon: Option<i128>,
+    /// It says `within`: time passes in its traces only while nothing waits (`spec_lang_ir::laws::is_prompt`).
+    pub prompt: bool,
     pub body: Expr,
     /// What the draws of its traces lean on.
     pub mentions: Mentions,
@@ -1129,6 +1180,9 @@ pub struct Pretend {
     pub handler: HandlerId,
     pub config: Vec<Param>,
     pub state: Vec<Param>,
+    /// Of each of these whether it is a record, which only the test reads: it begins anew where a test starts from another,
+    /// and the others go on.
+    pub records: Vec<bool>,
     /// Per operation, in the handler's order; `None`: not implemented
     /// (reaching it stops `E-UNSUPPORTED`).
     pub arms: Vec<Option<PretendArm>>,

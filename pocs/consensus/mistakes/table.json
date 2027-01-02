@@ -57,7 +57,12 @@
     "from": "let log = s.kept.log + [",
     "to": "let log = s.kept.log.take(s.commit + 1) + [",
     "law": "leader_append_only",
-    "checks": ["raft.tests.turns.what_a_majority_holds_is_committed"]
+    "checks": [
+      "raft.tests.turns.what_a_majority_holds_is_committed",
+      "raft.laws.state_machine_safety",
+      "raft.tests.middle.figure_3_from_the_middle_of_figure_8",
+      "raft.tests.middle.figure_3_from_two_leaders_apart"
+    ]
   },
   {
     "name": "gap",
@@ -128,5 +133,29 @@
     "to": "and true",
     "law": "leader_completeness",
     "checks": ["raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster"]
+  },
+  {
+    "name": "entry_lost",
+    "about": "the first entry of a line is not read",
+    "file": "raft/wire.slg",
+    "from": "entries: rest.drop(3)",
+    "to": "entries: rest.drop(4)",
+    "checks": ["raft.wire.every_message_comes_back"]
+  },
+  {
+    "name": "any_spelling",
+    "about": "a line is a message that would be written another way",
+    "file": "raft/wire.slg",
+    "from": "  if written(m) != line { fail NotAMessage; }\n",
+    "to": "",
+    "checks": ["raft.wire.read"]
+  },
+  {
+    "name": "seen_too_early",
+    "about": "what is written down is the world before the step, so a law takes it for one that nobody has come to",
+    "file": "raft/cluster.slg",
+    "from": "  world = now;\n  seen = \"{now}\";",
+    "to": "  seen = \"{world}\";\n  world = now;",
+    "checks": ["raft.cluster.every_world_was_come_to"]
   }
 ]

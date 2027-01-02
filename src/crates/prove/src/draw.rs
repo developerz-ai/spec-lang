@@ -1,12 +1,12 @@
 //! Runs of one declaration: where one starts, how it ends, and a smaller start that ends the same.
 
 use crate::claim::Kind;
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Limit};
 use spec_lang_ir::{FnId, LabelSet, Mentions, RuleId, StateId, Who};
 use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::{Failure, Value};
 use spec_lang_lir::eval::{Around, Draw, Halt, Machine, Trail, draw};
-use spec_lang_lir::{Body, Contract, CopyOf, Info, Lir, Param, State, set_of};
+use spec_lang_lir::{Body, Contract, CopyOf, Info, Lir, Param, State, StateRole, set_of};
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, seed_for};
 use std::rc::Rc;
@@ -125,14 +125,22 @@ pub fn start<'l>(
     (args.map(|args| Start { world, args }), steps + more)
 }
 
+/// Whether the state only says once more what others hold.
+fn is_index(lir: &Lir, state: usize) -> bool {
+    let state = u32::try_from(state).map(StateId);
+    lir.kernel.as_ref().zip(state.ok()).is_some_and(|(k, s)| k.is_index(s))
+}
+
 /// A world of the declared types, with the steps it took.
 pub fn world_of<'l>(at: &Machine<'l>, mentions: &'l Mentions, rng: &mut Rng) -> (Vec<Value<'l>>, u64) {
     let mut m = at.fork();
     let from = m.steps_left();
     let mut world = at.world.clone();
     let mut new = Draw::new(rng, Around::default(), mentions);
-    for (s, v) in at.lir.states.iter().zip(&mut world) {
-        // A type nobody draws a value of stays as it is.
+    // What the kernel has at hand is not asked for: what is drawn does not hang on how it keeps that.
+    let states = at.lir.states.iter().enumerate().zip(&mut world);
+    for ((_, s), v) in states.filter(|((i, _), _)| !is_index(at.lir, *i)) {
+        // A type nobody draws a value of, as those of the kernel are, stays as it is.
         if !new.keeps()
             && let Ok(drawn) = draw(&mut m, &mut new, &s.info.labels, &s.check)
         {
@@ -229,11 +237,10 @@ pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
     Ran { ended, args, world: m.world, trail, steps }
 }
 
-/// Not of a form that does not run, and not of a run that took too long or went too deep.
+/// Not of a form that does not run, and not of a run that took too long or went too deep: nobody knows how it would have
+/// ended. An operation that stops because its value would be too large is where the run ends, whoever makes it.
 fn says_something(d: &Diag) -> bool {
-    d.code != "E-UNSUPPORTED"
-        && !(d.code == "E-RUNTIME"
-            && (d.message.starts_with("the evaluation budget") || d.message.starts_with("the evaluation is nested")))
+    d.code != "E-UNSUPPORTED" && d.limit.is_none_or(|limit| limit == Limit::Size)
 }
 
 /// The smallest start on the way down from `from` for which `same` still says yes.
@@ -262,7 +269,8 @@ pub fn shrink_from<'l>(
     }
     'again: while left > 0 {
         let of_args = params.iter().map(|p| &p.check).enumerate().map(|(i, t)| (false, i, t));
-        let of_world = lir.states.iter().filter(|_| any_world).map(|s| &s.check).enumerate().map(|(i, t)| (true, i, t));
+        let of_world = lir.states.iter().enumerate().filter(|(i, _)| any_world && !is_index(lir, *i));
+        let of_world = of_world.map(|(i, s)| (true, i, &s.check));
         for (world, i, ty) in of_args.chain(of_world) {
             let now = if world { &best.world[i] } else { &best.args[i] };
             let mut tries = Vec::new();
@@ -282,6 +290,10 @@ pub fn shrink_from<'l>(
                 }
                 let mut next = best.clone();
                 *(if world { &mut next.world[i] } else { &mut next.args[i] }) = v;
+                if world && lir.states[i].role == StateRole::Kernel {
+                    let Some(indexed) = at.indexed(next.world) else { continue };
+                    next.world = indexed;
+                }
                 if same(&next) {
                     best = next;
                     continue 'again;
@@ -351,7 +363,7 @@ fn smaller<'l>(option: &spec_lang_ir::TypeId, v: &Value<'l>) -> Vec<Value<'l>> {
                     Value::Tuple(kv) => Some((kv.first()?.clone(), kv.get(1)?.clone())),
                     _ => None,
                 };
-                Value::Map(Rc::new(pairs.into_iter().filter_map(entry).collect()))
+                Value::Map(pairs.into_iter().filter_map(entry).collect())
             };
             fewer(&pairs, &make).into_iter().chain(one(&pairs, &make)).filter(|x| x != v).collect()
         }
@@ -393,5 +405,6 @@ pub fn call(lir: &Lir, decl: Decl, from: &Start<'_>) -> String {
 pub fn world(at: &Machine<'_>, from: &Start<'_>) -> Vec<(String, String)> {
     let states = at.lir.states.iter().zip(at.world.iter().zip(&from.world));
     let said = |s: &State, v| (s.info.qualified.clone(), said(at.lir, set_of(&s.info.labels), v));
-    states.filter(|(_, (a, b))| a != b).map(|(s, (_, v))| said(s, v)).collect()
+    let states = states.enumerate().filter(|(i, (_, (a, b)))| a != b && !is_index(at.lir, *i));
+    states.map(|(_, (s, (_, v)))| said(s, v)).collect()
 }

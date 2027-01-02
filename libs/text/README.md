@@ -15,6 +15,8 @@ A position counts code points from 0, as `size`, `take` and `drop` do. What lies
 
 The bodies are ordinary spec-lang, so every backend prints them and no runtime is needed. The suite is `spec-lang test libs/text/tests`.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - Code points, not grapheme clusters: a cut can part a letter from its accent, or a flag into its two halves.

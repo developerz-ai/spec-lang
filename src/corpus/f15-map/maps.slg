@@ -152,3 +152,42 @@ test sort_is_over_the_values = {
   assert m.sort() == [0, 5, 7] and m.sort(it, desc: true) == [7, 5, 0] and m.sort(-it) == [7, 5, 0];
   assert Map("a" -> "zz", "b" -> "y").sort(it.size) == ["y", "zz"];
 }
+
+/// Every third number up to `n`, written from the last to the first and each twice.
+fn thirds(n: Int) -> Map[Int, Int] = {
+  var m: Map[Int, Int] = Map();
+  for i in 0..<n {
+    let k = (n - 1 - i) * 3;
+    m[k] = k;
+    m[k] = m[k] + 1;
+  }
+  return m;
+}
+
+test a_large_map_is_in_order = {
+  let m = thirds(700);
+  assert m.size == 700;
+  assert m.keys == (0..<700).map(it * 3);
+  assert m.values == (0..<700).map(it * 3 + 1);
+  assert m[2097] == 2098;
+  assert (m[2098] else 0) == 0;
+}
+
+test a_large_map_loses_and_finds_again = {
+  let whole = thirds(700);
+  var m = whole;
+  for k in whole.keys {
+    if k mod 2 == 0 { m.remove(k); }
+  }
+  assert m.size == 350;
+  assert m.keys == (0..<350).map(it * 6 + 3);
+  assert not (6 in m);
+  for k in whole.keys {
+    if k mod 2 == 0 { m[k] = k + 1; }
+  }
+  assert m == whole;
+  m[1] = 0;
+  assert m.size == 701;
+  assert m.keys.take(3) == [0, 1, 3];
+  assert whole == thirds(700);
+}

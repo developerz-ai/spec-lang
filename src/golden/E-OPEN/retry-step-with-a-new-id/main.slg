@@ -1,0 +1,79 @@
+// `@idempotent(id)` does a step once for an id, and a step that writes one entry may come twice. Neither is so where each try
+// draws another id.
+use jobs;
+
+type Order(total: Int);
+
+state orders: Map[Id[Order], Order];
+state log: Map[Int, Text];
+state seen: Set[Text];
+
+rule book(id: Id[Order], total: Int) = {
+  orders[id] = Order(total);
+}
+
+rule book_deep(order: Id[Order], total: Int) = {
+  book(order, total);
+}
+
+rule see(what: Text) = {
+  seen.insert(what);
+}
+
+rule note(n: Int, what: Text) = {
+  log[n] = what;
+}
+
+@idempotent(id)
+rule once(id: Id[Order], n: Int) = {
+  log[n] = "once";
+}
+
+@idempotent(id)
+task told(id: Id[Order]) = {
+  book(id, total: 1);
+}
+
+@idempotent((n, attempt))
+rule each_try(n: Int, attempt: Int) = {
+  let id: Id[Order] = Id.fresh();
+  orders[id] = Order(attempt);
+  log[n] = "try {attempt}";
+}
+
+@idempotent(n)
+rule one_order(n: Int) = {
+  let id: Id[Order] = Id.fresh();
+  orders[id] = Order(n);
+}
+
+@idempotent(n)
+rule id_of(n: Int) -> Id[Order] = Id.fresh();
+
+@retry(3)
+task work(n: Int) = {
+  let id: Id[Order] = Id.fresh();
+  book(id, total: n);      //~ E-OPEN
+  book_deep(id, total: n); //~ E-OPEN
+  once(id, n);             //~ E-OPEN
+  told.start(id);          //~ E-OPEN
+  see("{n} at {now()}");   //~ E-OPEN
+}
+
+@retry(3)
+task calls(n: Int) = {
+  let id: Id[Order] = Id.fresh();
+  told(id); //~ E-OPEN
+}
+
+@retry(3)
+task right(n: Int, given: Id[Order]) = {
+  book(given, total: n);
+  once(id_of(n), n);
+  told.start(given);
+  see("{n} at {run.due}");
+  note(n, what: "{now()}");
+  one_order(n);
+  // That each try is another one is what this key says.
+  each_try(n, attempt: run.attempt);
+}

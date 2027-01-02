@@ -32,6 +32,16 @@ module Spec
     end
   end
 
+  # The same in a List or a Map that nobody else has, which is changed itself; what stands inside it is not.
+  def self.change(root, path, value)
+    step = path.first
+    if step.is_a?(Key)
+      root[step.key] = path.size == 1 ? value : put(Maps.at(root, step.key), path, value, 1)
+    else
+      root[step.index] = put(step.item(root), path, value, 1)
+    end
+  end
+
   # `T where claim` of a value that holds the place just written: the claim is asked again of the new value.
   def self.claim(value, text, &claim)
     reason = Type.refused(value, text, claim)

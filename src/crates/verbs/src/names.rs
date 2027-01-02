@@ -2,9 +2,10 @@
 //! in a text and not at a name.
 
 use crate::edit::rename::{slots, words};
-use crate::edit::{Refused, give};
+use crate::edit::{Accepted, Refused, accepted, give};
 use crate::members::{expressions, expressions_of, statements_of};
 use crate::{Loaded, Overlay, Project};
+use spec_lang_cache::Store;
 use spec_lang_ir::{DeclRef, Expr, ExprKind, NameTarget, Program, Stmt};
 use spec_lang_syntax::{FileId, Span};
 use spec_lang_types::{Offer, infer, members_of};
@@ -31,8 +32,7 @@ pub fn at(p: &Program, file: FileId, offset: u32) -> Option<(Named, Span)> {
 /// A parameter is a local in its body, and more than that outside.
 fn of(p: &Program, to: NameTarget) -> Named {
     let NameTarget::Local(bound) = to else { return Named::Name(to) };
-    let holder = p.own().find(|d| holds(p.info(*d).span, bound));
-    let slot = holder.into_iter().flat_map(|d| slots(p, d)).find(|(_, declared, _)| *declared == bound);
+    let slot = around(p, bound).into_iter().flat_map(|d| slots(p, d)).find(|(_, declared, _)| *declared == bound);
     slot.map_or(Named::Name(to), |(slot, declared, _)| named(slot, declared))
 }
 
@@ -45,6 +45,14 @@ fn named(slot: Slot, declared: Span) -> Named {
 
 fn holds(outer: Span, inner: Span) -> bool {
     outer.file == inner.file && outer.lo <= inner.lo && inner.hi <= outer.hi
+}
+
+/// The declarations written around `place`, the innermost first: a member before its type. A use of a kind is all that it
+/// stands for.
+pub fn around(p: &Program, place: Span) -> Vec<DeclRef> {
+    let mut all: Vec<DeclRef> = p.own().filter(|d| holds(p.info(*d).span, place)).collect();
+    all.sort_by_key(|d| p.info(*d).span.hi - p.info(*d).span.lo);
+    all
 }
 
 /// The declarations that a file of the program writes.
@@ -136,17 +144,17 @@ pub fn uses(p: &Program, what: Named) -> Result<Vec<Span>, String> {
     words(p, what)
 }
 
-/// The texts of the project when what stands at byte `offset` of a file of `loaded` is called `to`, everywhere: the
-/// rename of [`crate::edit`], which refuses a name that some word would then mean by mistake.
+/// The project when what stands at byte `offset` of a file of `loaded` is called `to`, everywhere: the rename of
+/// [`crate::edit`], which refuses a name that some word would then mean by mistake.
 pub fn rename(
     project: &Project,
     unwritten: &Overlay,
     loaded: &Loaded,
     what: Named,
     to: &str,
-) -> Result<Overlay, Refused> {
+    store: &Store,
+) -> Result<Accepted, Refused> {
     let p: &Program = loaded.program.borrow();
-    let holder = declared(p, what).and_then(|at| p.own().find(|d| holds(p.info(*d).span, at)));
-    let name = holder.map(|d| p.qualified(p.info(d))).unwrap_or_default();
-    give(project, unwritten, loaded, what, &name, to)
+    let place = declared(p, what).and_then(|word| Some((project.path_of(&p.sources.get(word.file)?.path)?, word.lo)));
+    accepted(project, unwritten, give(project, unwritten, loaded, what, place, to)?, store)
 }

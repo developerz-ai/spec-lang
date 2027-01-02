@@ -9,14 +9,14 @@ require_relative "form"
 module Libs
   module Cli
     module Waits
-      # A call that the user of a shell makes: its lines, which are the answer to it, once a turn got to it, and the name of
-      # its refusal. Whatever else a turn is given has `make(held)`, and `stopped(code)` when a stop undoes it alone.
+      # A call that the user of a shell makes: its lines, which are the answer to it, once a turn got to it, and the
+      # failure that refused it. Whatever else a turn is given has `make(held)`, and `stopped(code)` when a stop undoes it alone.
       Call = Struct.new(:rule, :args, :answer, :refused) do
         def make(held)
           self.refused = nil
           held.call(rule, args)
         rescue Spec::Failure => e
-          self.refused = e.name
+          self.refused = e
         ensure
           self.answer = held.said
         end

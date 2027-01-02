@@ -130,8 +130,8 @@ describe("the extension for Zed", () => {
   });
 });
 
-// CI has no Neovim; whoever has one runs this with the rest.
-describe.skipIf(!Bun.which("nvim"))("the plugin for Neovim", () => {
+// CI has one (.github/actions/leg), and must: elsewhere whoever has none is not kept from the other tests.
+describe.skipIf(!Bun.which("nvim") && !process.env.CI)("the plugin for Neovim", () => {
   const LOOK = `
 vim.opt.rtp:prepend(vim.env.PLUGIN)
 vim.opt.rtp:prepend(vim.env.PARSER)

@@ -1,0 +1,29 @@
+parse   ok       
+check   error    5 errors
+  error[E-NAME-UNKNOWN]: no `Strin` in scope
+    --> <dir>/main.slg:3:34-3:39  in main.Order
+    |
+  3 | type Order(id: Id[Order], title: Strin, paid: Bool = false); //~ E-NAME-UNKNOWN
+    |                                  ^^^^^
+  error[E-NAME-UNKNOWN]: no `Flot` in scope
+    --> <dir>/main.slg:20:34-20:38  in main.Row
+     |
+  20 | type Row(first: Float, all: List[Flot]); //~ E-NAME-UNKNOWN
+     |                                  ^^^^
+  error[E-NAME-UNKNOWN]: no `Integr` in scope
+    --> <dir>/main.slg:17:13-17:19  in main.paid
+     |
+  17 | fn paid(by: Integr) -> Int = by + 1; //~ E-NAME-UNKNOWN
+     |             ^^^^^^
+  error[E-TYPE-MISMATCH]: `/` does not take Int and Decimal together
+    --> <dir>/main.slg:15:30-15:33  in main.half body
+     |
+  15 | fn half(n: Int) -> Int = n / 2.0; //~ E-TYPE-MISMATCH
+     |                              ^^^
+     = expected Int, found Decimal
+  error[E-TYPE-MISMATCH]: only values of one type compare
+    --> <dir>/main.slg:25:27-25:32  in main.two_are_four body.stmt[0]
+     |
+  25 |   assert half(paid(3)) == "two"; //~ E-TYPE-MISMATCH
+     |                           ^^^^^
+     = expected Int, found Text

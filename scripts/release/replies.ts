@@ -37,8 +37,8 @@ export const OPEN: Record<string, string[]> = {
   test: ["checks[].digest"],
   prove: [
     ...["branches", "notSeen", "runs", "untried"].map((key) => `declarations[].${key}`),
-    ...["certificate", "neverReached", "over", "reached", "run.own"].map((key) => `declarations[].claims[].${key}`),
-    ...["bound", "branches", "by", "certificate", "held", "leans", "open"].map((key) => `laws[].${key}`),
+    ...["certificate", "neverReached", "over", "reached", "run.own", "untested"].map((key) => `declarations[].claims[].${key}`),
+    ...["bound", "branches", "by", "certificate", "held", "leans", "open", "untested"].map((key) => `laws[].${key}`),
   ],
 };
 

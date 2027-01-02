@@ -1,0 +1,50 @@
+parse   ok       2 files
+check   error    6 errors
+  error[E-OPEN]: `@retry` does `book` again, and the second time it writes another entry of `orders`: `Id.fresh()` is drawn again
+    --> <dir>/main.slg:56:3-56:21  in main.work
+     |
+  56 |   book(id, total: n);      //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^
+     = option: once for all tries: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `work` says so, and every report lists it
+  error[E-OPEN]: `@retry` does `book_deep` again, and the second time it writes another entry of `orders`: `Id.fresh()` is drawn again
+    --> <dir>/main.slg:57:3-57:26  in main.work
+     |
+  57 |   book_deep(id, total: n); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^
+     = option: once for all tries: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `work` says so, and every report lists it
+  error[E-OPEN]: `@retry` does `once` again, and the second time it has another key, so it is done again: `Id.fresh()` is drawn again
+    --> <dir>/main.slg:58:3-58:14  in main.work
+     |
+  58 |   once(id, n);             //~ E-OPEN
+     |   ^^^^^^^^^^^
+     = option: once for all tries: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `work` says so, and every report lists it
+  error[E-OPEN]: `@retry` does `told` again, and the second time it has another key, so it is done again: `Id.fresh()` is drawn again
+    --> <dir>/main.slg:59:3-59:17  in main.work
+     |
+  59 |   told.start(id);          //~ E-OPEN
+     |   ^^^^^^^^^^^^^^
+     = option: once for all tries: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `work` says so, and every report lists it
+  error[E-OPEN]: `@retry` does `see` again, and the second time it writes another entry of `seen`: the time of `now()` has moved on
+    --> <dir>/main.slg:60:3-60:24  in main.work
+     |
+  60 |   see("{n} at {now()}");   //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^
+     = option: once for all tries: it is asked before `work` is started, and given to it
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `work` says so, and every report lists it
+  error[E-OPEN]: `@retry` does `told` again, and the second time it has another key, so it is done again: `Id.fresh()` is drawn again
+    --> <dir>/main.slg:66:3-66:11  in main.calls
+     |
+  66 |   told(id); //~ E-OPEN
+     |   ^^^^^^^^
+     = option: once for all tries: a rule for this alone, with `@idempotent(..)` of all that names it, draws it and returns it
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `calls` says so, and every report lists it

@@ -1,0 +1,100 @@
+[
+  {
+    "name": "a backup goes on the day it is as old as it may be",
+    "file": "contract.slg",
+    "from": "it.at + keep >= at",
+    "to": "it.at + keep > at",
+    "checks": ["backups.what_goes_is_older"]
+  },
+  {
+    "name": "the backup that was taken last is taken for the newest",
+    "file": "contract.slg",
+    "from": "Some(fit.max(it.at))",
+    "to": "Some(fit[fit.size - 1])",
+    "checks": ["backups.no_newer_one_would_do"]
+  },
+  {
+    "name": "what expires of one database expires of all",
+    "file": "contract.slg",
+    "from": "if db == of and from < before { back = none; }",
+    "to": "if from < before { back = none; }",
+    "checks": ["cloud.what_was_there_comes_back"]
+  },
+  {
+    "name": "nobody writes down that a copy was made",
+    "file": "contract.slg",
+    "from": "Made(of, from) => { open.insert((of, from)); }",
+    "to": "Made(of, from) => {}",
+    "checks": ["cloud.a_copy_costs_until_it_is_destroyed"]
+  },
+  {
+    "name": "each change counts from the start of the span",
+    "file": "contract.slg",
+    "from": "    since = t;\n",
+    "to": "",
+    "checks": ["nodes.a_span_is_its_seconds"]
+  },
+  {
+    "name": "a pod that is lost twice counts twice",
+    "file": "contract.slg",
+    "from": "let alive = s.pods - gone.size;",
+    "to": "let alive = s.pods - out.size;",
+    "checks": ["nodes.it_is_a_share"]
+  },
+  {
+    "name": "nobody stands in for a lost pod",
+    "file": "contract.slg",
+    "from": "let back = if to == none then none else Some(noticed + s.start);",
+    "to": "let back: Option[Time] = none;",
+    "checks": ["nodes.it_heals_while_a_node_is_left"]
+  },
+  {
+    "name": "a lost pod stands again on no node",
+    "file": "contract.slg",
+    "from": "let back = if to == none then none else Some(noticed + s.start);",
+    "to": "let back = Some(noticed + s.start);",
+    "checks": ["nodes.nobody_answers_without_a_node"]
+  },
+  {
+    "name": "one that is taken away is asked until somebody notices",
+    "file": "contract.slg",
+    "from": "if k.on_purpose then k.at else k.at + s.notice",
+    "to": "k.at + s.notice",
+    "checks": ["nodes.who_goes_on_purpose_costs_nothing"]
+  },
+  {
+    "name": "what was begun is never lost",
+    "file": "contract.slg",
+    "from": "let cut = k.at - (takes - (if k.on_purpose then s.ends else 0s)).max(0s);",
+    "to": "let cut = k.at;",
+    "checks": ["nodes.what_is_not_ended_is_lost"]
+  },
+  {
+    "name": "who dies ends what it has begun, who has to go does not",
+    "file": "contract.slg",
+    "from": "(if k.on_purpose then s.ends else 0s)",
+    "to": "(if k.on_purpose then 0s else s.ends)",
+    "checks": ["nodes.who_dies_costs_no_less"]
+  },
+  {
+    "name": "the number of pods is rounded down",
+    "file": "contract.slg",
+    "from": ".div(each * percent, ceil)",
+    "to": ".div(each * percent, floor)",
+    "checks": ["nodes.as_many_as_it_takes"]
+  },
+  {
+    "name": "a route goes both ways",
+    "file": "contract.slg",
+    "from": "        if a == who { all.push(b); }",
+    "to": "        if a == who { all.push(b); } else if b == who { all.push(a); }",
+    "checks": ["ways.each_is_a_way"]
+  },
+  {
+    "name": "only the last route from somebody counts",
+    "file": "contract.slg",
+    "from": "        if a == who { all.push(b); }",
+    "to": "        if a == who { all = [b]; }",
+    "checks": ["ways.a_new_route_takes_no_way_away"]
+  }
+]

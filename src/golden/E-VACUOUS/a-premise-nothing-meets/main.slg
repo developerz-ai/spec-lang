@@ -9,7 +9,7 @@ test filled = {
   assert level > 5 implies level < 7; //~ E-VACUOUS
 }
 
-law beyond(n: 0..=9) = n > 9 implies n == 3; //~ E-VACUOUS
+law beyond(n: 0..=9) = n * 2 > 18 implies n == 3; //~ E-VACUOUS
 
 law never_there(n: 1..=9) = [0][n] == 0 implies n == 3; //~ E-VACUOUS
 

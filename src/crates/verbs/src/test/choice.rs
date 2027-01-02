@@ -72,7 +72,7 @@ pub fn since(project: &Project, now: &Loaded<Checked>, rev: &str, config: &Confi
     let (before, commit) = project.at(rev)?;
     // Of a program with errors no check says anything, and every check reads the libraries.
     let Ok(before) = before.check(&Overlay::new()) else { return Ok(all) };
-    if project.libraries_differ(&now.program.prog, &commit) {
+    if !project.libraries_that_differ(&now.program.prog, &commit).is_empty() {
         return Ok(all);
     }
     let known: BTreeSet<Hash> = keys(&before, config).into_values().collect();

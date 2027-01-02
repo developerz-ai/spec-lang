@@ -47,6 +47,27 @@ fn a_shard_runs_its_checks_and_the_shards_together_run_all() {
     assert_eq!(shards.map(|out| out.status.code()), [Some(1), Some(0), Some(0)]);
 }
 
+/// The engine finishes both, with its budget nearly spent: a turn of `fill` takes six steps of its 20,000,000, and `wide`
+/// makes 4,700,000 calls.
+#[test]
+fn what_the_engine_finishes_is_not_stopped_for_its_turns_or_calls() {
+    let source = r"
+fn fill(n: Int) -> Int = { var xs: List[Int] = []; while xs.size < n { xs.push(0); } return xs.size; }
+fn wide(n: Int) -> Int = if n == 0 then 0 else a(n);
+fn a(n: Int) -> Int = b(n);
+fn b(n: Int) -> Int = c(n);
+fn c(n: Int) -> Int = d(n);
+fn d(n: Int) -> Int = e(n);
+fn e(n: Int) -> Int = f(n);
+fn f(n: Int) -> Int = both(n);
+fn both(n: Int) -> Int = wide(n - 1) + wide(n - 1);
+test turns = { fill(3300000) -> 3300000; }
+test calls = { wide(19) -> 0; }
+";
+    let out = bun(&project("long", source), &["test/run.ts"]);
+    assert_eq!(out.status.code(), Some(0), "{:?}", lines(&out));
+}
+
 #[test]
 fn a_mistake_in_the_printed_code_is_a_red_line_and_the_exit_code() {
     let dir = project(
@@ -274,7 +295,7 @@ test locals_{i} = {{
 }
 
 /// Two pretends whose classes would be called like the handler's type and like the one that answers unasked; what one is
-/// told and nothing reads is a parameter whose name says so.
+/// told it keeps, for another test that starts from there, also where no operation reads it.
 #[test]
 fn a_test_names_who_answers_whatever_it_is_called() {
     let source = r#"
@@ -306,7 +327,8 @@ test nobody = { call(1); }
     let said = lines(&bun(&dir, &["test/run.ts"]));
     assert_eq!(said.iter().filter_map(status).collect::<Vec<_>>(), ["pass", "pass", "fail"], "{said:?}");
     let pretend = std::fs::read_to_string(dir.join("test/pretend.ts")).expect("the pretends");
-    assert!(pretend.contains("constructor(_why: string)"), "{pretend}");
+    let keeps = |line| assert!(pretend.contains(line), "{line}: {pretend}");
+    ["constructor(why: string)", "return [this.#why, this.#rings];"].into_iter().for_each(keeps);
 }
 
 /// A draw takes one value in eight from the constants its check mentions: they are the same at each.

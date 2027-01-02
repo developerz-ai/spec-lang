@@ -1,6 +1,6 @@
 // Asks a binary of the toolchain for what it promises: its options, and the keys of `--json` in every answer of every verb.
 // A key counts once a question here shows it, so a test holds the keys that the sources set against what is shown.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { beside, commit } from "../corpus/beside.ts";
@@ -22,6 +22,7 @@ const GOLDEN = [
   ...[
     "E-NOTE-PLACE/cases-on-rule",
     "E-PENDING/a-task-nobody-waits-for",
+    "E-RUNTIME/recursion",
     "E-VACUOUS/nobody-came",
     "F-LAW/prove-a-law-that-is-missing",
     "F-TEST/what-an-assert-saw",
@@ -88,6 +89,32 @@ pub rule enter(@pii name: Text) = { inside.push(name); }
 
 law empty(t: Trace[enter]) = t.states.all(it.inside.size < 2);
 `,
+  payer: `@uses(bank.ask)
+handler bank {
+  @uses(bank.ask)
+  @fails(Lost)
+  task ask() -> Bool;
+
+  test says(yes: Bool);
+}
+
+handler Teller(said: mut List[Bool] = []) = {
+  bank.ask() -> said.last else true;
+  bank.says(yes) -> said.push(yes);
+}
+
+state paid: 0..=1 = 0;
+
+rule pay() = { paid = 1; }
+
+@assume("to ask twice does no harm")
+task settle() = {
+  let yes = bank.ask() else false;
+  if yes { pay(); }
+}
+
+law stays_paid(t: Trace[settle]) = t.steps.all(it.before.paid <= it.after.paid);
+`,
   till: `state sum: Int = 0;
 
 @uses(sum.write)
@@ -127,6 +154,7 @@ function others(toy: Toy): [form: string, ...args: string[]][] {
     ["test", "test", toy("tank"), "--stream"],
     ["test", "test", "src/golden/F-CASE/refusal", "--fail-fast"],
     ["test", "test", toy("hall")],
+    ["test", "test", toy("payer")],
     ["test --find", "test", toy("hall"), "--find", "t.states.last.rows.size == 2"],
     ["test --find", "test", toy("till"), "--find", "t.states.last.sum == 11"],
     ["test --find", "test", toy("till"), "--find", "t.states.last.sum < 0", "--traces", "5"],
@@ -139,6 +167,7 @@ function others(toy: Toy): [form: string, ...args: string[]][] {
     ["edges", "edges", "src/corpus/vocab-own-kind", "hall.seats.up"],
     ["build", "build", "src/corpus/app-store", "--app", "ShelfBun", "--out", `${DIR}/app`],
     ["build", "build", "src/corpus/app-without-store", "--app", "TallyBun", "--out", `${DIR}/forgets`],
+    ["build", "build", "src/corpus/app-seats", "--app", "SeatsBun", "--out", `${DIR}/serves`],
     ["build", "build", SUMS, "--target", "ts", "--tests", "--out", `${DIR}/tests`],
     ["bench", "bench", SUMS, "--target", "ts", "--times", "1", "--out", `${DIR}/bench`],
     ["edit", ...edit("--remove", "shop.one")],
@@ -154,7 +183,7 @@ function others(toy: Toy): [form: string, ...args: string[]][] {
   ];
 }
 
-/** Questions in turn: a case that fails is kept, fails again and is replayed; a commit says why something is weaker. */
+/** Questions in turn: a case that fails is kept, fails again and is replayed; a commit says why something is weaker, and beside it is what is not. */
 async function inTurn(toy: Toy, ask: Ask): Promise<void> {
   const tank = toy("tank");
   const found = await ask(["test", tank], KEEPS);
@@ -172,10 +201,56 @@ async function inTurn(toy: Toy, ask: Ask): Promise<void> {
   writeFileSync(join(ROOT, other, "till.slg"), TOYS.till.replace("n * 2", "n * 3"));
   await ask(["diff", till, other, "--story"], KEEPS);
   const file = join(ROOT, till, "till.slg");
+  // Beside what is weaker: a rule that writes more, a body that nobody can ask, a guard that refuses more, one that lets one in and refuses another, a name that `edit`
+  // gives and one that it does not, and what only reads otherwise.
+  const rest = `
+state last: Int = 0;
+
+fn count[T](all: List[T]) -> Int = all.size;
+
+fn half(n: Int) -> Int = n.div(2, floor);
+
+fn third(n: Int) -> Int = n.div(3, floor);
+
+fn next(n: Int) -> Int = n + 1;
+
+@guard(n < 9 else Full)
+@uses(last.write)
+rule fill(n: 1..=9) = { last = n; }
+
+@guard(n != 3 else Taken)
+@uses(last.write)
+rule pick(n: 1..=9) = { last = n; }
+`;
+  writeFileSync(file, TOYS.till + rest);
   commit(join(ROOT, till));
-  writeFileSync(file, TOYS.till.replace("@cases(1 -> 2)\n", ""));
+  const less = TOYS.till.replace("@cases(1 -> 2)\n", "").replace("@uses(", "@uses(last.write, ").replace("sum + n;", "sum + n; last = n;");
+  const changes = [
+    ["all.size", "all.size + 1"],
+    ["half", "halved"],
+    ["n + 1", "1 + n"],
+    ["n < 9", "n < 5"],
+    ["n != 3", "n != 4"],
+  ] as const;
+  writeFileSync(file, less + changes.reduce((text, [was, is]) => text.replace(was, is), rest));
+  await ask(["edit", till, "--rename", "till.third", "--to", "part"], KEEPS);
   commit(join(ROOT, till), "Less is asked\n\nWeakens: till.twice: the test asks it\nWeakens: till.none: there is no such name");
   await ask(["land", "HEAD~1", till], KEEPS);
+  // Red before the change too, and the disk is not what the last commit has.
+  writeFileSync(file, TOYS.till.replace("sum == 3", "sum == 4"));
+  commit(join(ROOT, till));
+  writeFileSync(file, `${TOYS.till.replace("sum == 3", "sum == 4")}\nfn next(n: Int) -> Int = n + 1;\n`);
+  await ask(["land", "HEAD", till], KEEPS);
+}
+
+/** A program below a `libs` folder with a `cli` that is not the toolchain's. */
+async function besideItsOwnLibrary(ask: Ask): Promise<void> {
+  const [app, cli] = [`${DIR}/own/app`, `${DIR}/own/libs/cli`];
+  cpSync(join(ROOT, "src/corpus/app-without-store"), join(ROOT, app), { recursive: true });
+  cpSync(join(ROOT, "libs/cli"), join(ROOT, cli), { recursive: true });
+  appendFileSync(join(ROOT, cli, "vocab.slg"), "// Another one.\n");
+  await ask(["test", app]);
+  await ask(["build", app, "--app", "TallyBun", "--out", `${DIR}/own/out`]);
 }
 
 /** All that this binary promises, and every key it was seen to say, promised or not. */
@@ -235,6 +310,7 @@ export async function promises(binary: string, version: string): Promise<{ now: 
       if (got !== form) throw new Error(`${args.join(" ")}: meant to show \`${form}\`, and it answers with \`${got}\``);
     }),
     inTurn(toy, ask),
+    besideItsOwnLibrary(ask),
     // Where there is no compiler it says what is lacking.
     ask(["doctor"], { ...ALONE, PATH: "" }),
   ]);

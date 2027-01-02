@@ -1,5 +1,7 @@
 //! `spec-lang bench`: a time for each side that answers right, and a word for each that has none.
 
+// What is printed runs on no Windows.
+#![cfg(unix)]
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_wire::Json;

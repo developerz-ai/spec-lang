@@ -422,70 +422,75 @@ pub fn at_the_third_gem(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.under_the_first_gem`, `hop/world.slg:278`.
+/// Test `hop.world.at_the_third_gem_with_one_life`, `hop/world.slg:278`.
+pub fn at_the_third_gem_with_one_life(_m: &mut Machine) -> R<()> {
+    Ok(())
+}
+
+/// Test `hop.world.under_the_first_gem`, `hop/world.slg:285`.
 pub fn under_the_first_gem(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.falling_on_the_crawler`, `hop/world.slg:281`.
+/// Test `hop.world.falling_on_the_crawler`, `hop/world.slg:288`.
 pub fn falling_on_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.running_at_the_crawler`, `hop/world.slg:289`.
+/// Test `hop.world.running_at_the_crawler`, `hop/world.slg:296`.
 pub fn running_at_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.between_two_crawlers_at_the_flag`, `hop/world.slg:297`.
+/// Test `hop.world.between_two_crawlers_at_the_flag`, `hop/world.slg:304`.
 pub fn between_two_crawlers_at_the_flag(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.falling_onto_the_line`, `hop/world.slg:307`.
+/// Test `hop.world.falling_onto_the_line`, `hop/world.slg:314`.
 pub fn falling_onto_the_line(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.about_to_fall_out`, `hop/world.slg:313`.
+/// Test `hop.world.about_to_fall_out`, `hop/world.slg:320`.
 pub fn about_to_fall_out(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.about_to_fall_out_for_the_last_time`, `hop/world.slg:319`.
+/// Test `hop.world.about_to_fall_out_for_the_last_time`, `hop/world.slg:326`.
 pub fn about_to_fall_out_for_the_last_time(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.world.beside_the_flag`, `hop/world.slg:326`.
+/// Test `hop.world.beside_the_flag`, `hop/world.slg:333`.
 pub fn beside_the_flag(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// a gem already taken, then a fall
 ///
-/// Test `hop.world.about_to_fall_out_holding_a_gem`, `hop/world.slg:329`.
+/// Test `hop.world.about_to_fall_out_holding_a_gem`, `hop/world.slg:336`.
 pub fn about_to_fall_out_holding_a_gem(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// rising beside a crawler, feet above its middle
 ///
-/// Test `hop.world.rising_beside_the_crawler`, `hop/world.slg:337`.
+/// Test `hop.world.rising_beside_the_crawler`, `hop/world.slg:344`.
 pub fn rising_beside_the_crawler(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// under the mover, inside its thickness, falling
 ///
-/// Test `hop.world.under_the_mover`, `hop/world.slg:346`.
+/// Test `hop.world.under_the_mover`, `hop/world.slg:353`.
 pub fn under_the_mover(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
 /// falling as fast as anything falls, onto the first floor
 ///
-/// Test `hop.world.falling_fast_onto_the_floor`, `hop/world.slg:350`.
+/// Test `hop.world.falling_fast_onto_the_floor`, `hop/world.slg:357`.
 pub fn falling_fast_onto_the_floor(_m: &mut Machine) -> R<()> {
     Ok(())
 }

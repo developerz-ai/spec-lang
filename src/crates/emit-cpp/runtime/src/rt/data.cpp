@@ -2,6 +2,7 @@
 #include "rt/data.hpp"
 
 #include <algorithm>
+#include <cctype>
 
 #include "rt/meta.hpp"
 
@@ -85,7 +86,20 @@ const NoteValue* arg_of(const std::vector<NoteArg>& args, std::string_view param
   const auto found = std::ranges::find(args, param, &NoteArg::param);
   return found == args.end() ? nullptr : &found->value;
 }
+
+std::string in_lower_case(std::string name) {
+  std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return name;
+}
 }  // namespace
+
+std::string Variant::lowered() const {
+  return low.empty() ? in_lower_case(name) : low;
+}
+
+std::string Type::lowered() const {
+  return low.empty() ? in_lower_case(shown()) : low;
+}
 
 std::string Type::shown() const {
   if (!name.empty()) return name;
@@ -165,6 +179,23 @@ const Note* App::note(std::string_view library, std::string_view note_name) cons
     if (n.library == library && n.name == note_name) return &n;
   }
   return nullptr;
+}
+
+bool Hidden::has(std::string_view qualified, std::string_view name) const {
+  const auto of = calls.find(qualified);
+  return of != calls.end() && std::ranges::find(of->second, name) != of->second.end();
+}
+
+std::optional<Text> App::sentence_of(const Failure& failure) const {
+  try {
+    Text said = sentence(failure);
+    if (!said.empty()) return said;
+  } catch (const Failure&) {
+  } catch (const Stop&) {
+  } catch (const Blocked&) {
+  } catch (const std::exception&) {
+  }
+  return std::nullopt;
 }
 
 const Callable* App::find(std::string_view wanted) const {

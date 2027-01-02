@@ -1,5 +1,6 @@
 //! The files of a directory as a commit has them. Git is asked and nothing is written.
 
+use spec_lang_wire::shown;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io::Write;
@@ -10,7 +11,7 @@ use std::process::{Command, Stdio};
 pub(crate) fn commit(dir: &Path, rev: &str) -> Result<String, String> {
     let commit = format!("{rev}^{{commit}}");
     let hash = ask(dir, ["rev-parse", "--verify", "--quiet", "--end-of-options", &commit], b"").map_err(|why| {
-        if why.is_empty() { format!("`{rev}` is no commit of the repository of {}", dir.display()) } else { why }
+        if why.is_empty() { format!("`{rev}` is no commit of the repository of {}", shown(dir)) } else { why }
     })?;
     Ok(text(hash)?.trim().to_string())
 }
@@ -61,7 +62,7 @@ pub(crate) fn files(
     let mut files = BTreeMap::new();
     for path in paths {
         // `<hash> blob <size>`, the content, a line's end.
-        let garbled = || format!("git gave no content for {} at {commit}", path.display());
+        let garbled = || format!("git gave no content for {} at {commit}", shown(&path));
         let end = rest.iter().position(|b| *b == b'\n').ok_or_else(garbled)?;
         let size = std::str::from_utf8(&rest[..end]).ok().and_then(|head| head.rsplit(' ').next()?.parse().ok());
         let size: usize = size.ok_or_else(garbled)?;
@@ -72,11 +73,19 @@ pub(crate) fn files(
     Ok(files)
 }
 
-/// Whether a file under `dir` is not as `commit` has it. A directory of no repository is no commit's.
-pub(crate) fn differs(dir: &Path, commit: &str) -> bool {
-    let silent = |args: &[&str]| ask(dir, args, b"").is_ok_and(|said| said.is_empty());
-    !(silent(&["diff", "--name-only", commit, "--", "."])
-        && silent(&["ls-files", "--others", "--exclude-standard", "--", "."]))
+/// The files under `dir` that are not as `commit` has them, by their path from it. A directory of no repository is no
+/// commit's.
+pub(crate) fn changed(dir: &Path, commit: &str) -> Result<Vec<PathBuf>, String> {
+    let mut all = Vec::new();
+    for args in [
+        &["diff", "--name-only", "--relative", "-z", commit, "--", "."][..],
+        &["ls-files", "--others", "--exclude-standard", "-z", "--", "."],
+    ] {
+        let said = text(ask(dir, args, b"")?)?;
+        all.extend(said.split('\0').filter(|path| !path.is_empty()).map(PathBuf::from));
+    }
+    all.sort();
+    Ok(all)
 }
 
 /// Whether two directories are of one repository.

@@ -21,7 +21,7 @@ query open(by: Id[User]) -> List[Task] = Task.values.filter(not it.done);
 | Question | Answer |
 |---|---|
 | who is answered | `by`. What takes no `by` and may be called from outside answers somebody nobody knows, who may have no row. What takes none and is called from the program alone hands its rows on, and whoever calls it answers for them |
-| whose rows are theirs | those whose field is `by`; or, where it is of another type, those whose field is the one of that type in the row a state has under `by` (`users[by].org`); or those whose field is in `f(by)`, with `@tenant(org, of: f)`. Several fields, or none, is `E-OPEN` |
+| whose rows are theirs | those whose field is `by`; or, where it is of another type, those whose field is the one of that type in the row a state has under `by` (`users[by].org`); or those whose field is in `f(by)`, with `@tenant(org, of: f)`: said of the field, `row.org in f(by)`, or of whoever it names, `by in f(by) and row.org == by`. Several fields, or none, is `E-OPEN` |
 | what shows it | `==` and `in` in `@access`, `@guard`, `if`, `and`, the predicate of `filter` `any` `all` `find`, and in a `fn` that any of these calls |
 | where a row leaves | a reply, a page, whether a call is refused and the data of its error, an event, a task, a handler, a `foreign` body, a state, a row of another tenant |
 | what refuses a call | whatever ends it: `@access`, `@guard`, `fail`, an entry that is not there, and what no `else` handles: a broken `@pre`, `@post` or `assert`, a value that is none of its type, a number that is none |

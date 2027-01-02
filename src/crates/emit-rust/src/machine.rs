@@ -53,10 +53,15 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         }
     }
     let (undo, methods, put_back) = crate::undo::items(cx);
+    let begins = if crate::pretend::writes_down(cx.lir) {
+        "/// What they began with, for a run that goes on from this one.\npub begins: Handlers, "
+    } else {
+        ""
+    };
     let fields: String = more_fields(cx).into_iter().map(|(n, t, _)| format!(" {n}: {t},")).collect();
     out.push(format!(
         "/// One run of the program: the world and the handlers' state, with what an open step puts back.\n\
-         #[derive(Clone, Debug)]\npub struct Machine {{ pub world: World, pub handlers: Handlers, log: rt::undo::Log<Undo>,{fields} }}"
+         #[derive(Clone, Debug)]\npub struct Machine {{ pub world: World, pub handlers: Handlers, {begins}log: rt::undo::Log<Undo>,{fields} }}"
     ));
     out.push(undo);
     if !methods.is_empty() {
@@ -92,11 +97,12 @@ pub fn file(cx: &mut Cx<'_>) -> String {
          fn tests() -> &'static [TestDecl<Machine>] {{ crate::checks::TESTS }}\n\n\
          fn laws() -> &'static [LawDecl<Machine>] {{ crate::checks::LAWS }}\n\n\
          fn checks() -> &'static [Check<Machine>] {{ crate::checks::CHECKS }}\n\n\
-         {draws}\n\n{call}\n\n{}\n\n{}\n\n{} {} }}",
+         {draws}\n\n{call}\n\n{}\n\n{}\n\n{}\n\n{} {} }}",
         if things.is_empty() { "()" } else { "Thing" },
         declared("world", &digest),
         crate::things::keys(cx, &things),
         registers.unwrap_or_default(),
+        crate::pretend::take_over(cx),
         crate::drawn::hooks(cx).join("\n\n"),
         crate::kernel::hooks(cx)
     ));
@@ -181,18 +187,26 @@ fn start(cx: &mut Cx<'_>, handlers: &[String]) -> String {
         }
         lines.extend(fx.check(&s.check, f, &format!("the initial value of {}", s.info.qualified)));
     }
+    let handlers = format!("Handlers {{ {} }}", handlers.join(", "));
+    let (held, placed) = if crate::pretend::writes_down(lir) {
+        (format!("let begins = {handlers};"), "handlers: begins.clone(), begins".to_string())
+    } else {
+        (String::new(), format!("handlers: {handlers}"))
+    };
     format!(
-        "fn start() -> R<Machine> {{ {} Ok(Machine {{ world: World {{ {} }}, handlers: Handlers {{ {} }}, log: rt::undo::Log::default(){more} }}) }}",
+        "fn start() -> R<Machine> {{ {} {held} Ok(Machine {{ world: World {{ {} }}, {placed}, log: rt::undo::Log::default(){more} }}) }}",
         lines.join(" "),
         world.join(", "),
-        handlers.join(", ")
     )
 }
+
+const RETURNS: &str = "return ";
 
 /// The calls a trace records and what they give; and `Program::call`.
 fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     let lir = cx.lir;
     let (mut variants, mut shows, mut calls, mut rules) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut tasks = 0;
     for (i, r) in lir.rules.iter().enumerate().filter(|(i, _)| is_event(lir, RuleId(*i as u32))) {
         let v = cx.names.event(RuleId(i as u32)).to_string();
         let names = names::params(&r.params);
@@ -229,7 +243,8 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         let gives = cx.names.out(&r.result).unwrap_or("Unit");
         if r.kind == RuleKind::Task {
             let why = format!("`{}` is a task: it is started", r.info.qualified);
-            calls.push(format!("Event::{v} {{ .. }} => return Err(rt::stop(\"E-RUNTIME\", {why:?})),"));
+            calls.push(format!("Event::{v} {{ .. }} => {RETURNS}Err(rt::stop(\"E-RUNTIME\", {why:?})),"));
+            tasks += 1;
             continue;
         }
         calls.push(format!("{pat} => rt::settle({path}({}))?.map(Out::{gives}),", args.join(", ")));
@@ -251,7 +266,12 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         "/// What a law reads.\npub type Trace = rt::trace::Trace<Event, Out, World>;".into(),
         "/// The draws of one call, one start world, one run or one set of a law's parameters.\npub type Draw<'a> = rt::draw::Draw<'a, Machine>;".into(),
     ];
-    let call = if calls.is_empty() { "match *event {}".into() } else { format!("Ok({})", matched("event", &calls)) };
+    let call = match calls.len() {
+        0 => "match *event {}".into(),
+        // Each arm is what it returns.
+        n if n == tasks => matched("event", &calls).replace(RETURNS, ""),
+        _ => format!("Ok({})", matched("event", &calls)),
+    };
     let rule = matched("event", &rules);
     let methods = format!(
         "fn rule_of(event: &Event) -> usize {{ {rule} }}\n\n\

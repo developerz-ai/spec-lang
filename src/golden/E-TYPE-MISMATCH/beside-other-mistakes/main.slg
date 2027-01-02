@@ -1,0 +1,21 @@
+// What else is wrong is told in the same run. What leans on a mistake is not looked at before that is mended.
+@secret
+state key: Text = "k";
+state log: List[Text];
+
+fn wrong(n: Int) -> Int = "a"; //~ E-TYPE-MISMATCH
+
+rule leans(n: Int) = {
+  log.push("{wrong(n)} {key}");
+}
+
+rule shows() = {
+  log.push(key); //~ E-LABEL-FLOW
+}
+
+const few: 0..=3 = 7; //~ E-TYPE-MISMATCH
+
+test nothing = {
+  shows();
+  assert log.size == log.size; //~ E-VACUOUS
+}

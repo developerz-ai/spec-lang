@@ -1,0 +1,23 @@
+[
+  {
+    "name": "the controller is asked and not heard",
+    "file": "contract.slg",
+    "from": "science.rk4(act(now, out),",
+    "to": "science.rk4(now,",
+    "checks": ["loops.what_is_missing"]
+  },
+  {
+    "name": "the controller always sees the start",
+    "file": "contract.slg",
+    "from": "match control(now, kept) {",
+    "to": "match control(plant, kept) {",
+    "checks": ["loops.what_is_missing", "loops.stays_between"]
+  },
+  {
+    "name": "what it remembers is its default again",
+    "file": "vocab.slg",
+    "from": "    this.kept.m = next;",
+    "to": "    this.kept.m = m.default;",
+    "checks": ["loops.sampled_as_called"]
+  }
+]

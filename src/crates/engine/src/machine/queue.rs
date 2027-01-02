@@ -80,21 +80,14 @@ impl Interp<'_> {
         };
         let flight = Rc::make_mut(&mut self.world.flight);
         let Some(item) = flight.queue.take(lane) else { return Ok(false) };
-        // What a lane has delivered never comes again after its next one.
-        flight.again.retain(|i| i.lane() != item.lane());
-        if self.machine.policy.again && matches!(item.cause, Cause::Event(_)) {
-            flight.again.push(item.clone());
-        }
+        flight.delivers(&item, self.machine.policy.again && matches!(item.cause, Cause::Event(_)));
         self.deliver(&item)?;
         Ok(true)
     }
 
     /// Make the `n`-th delivery that may come once more. `false`: there are not that many.
     pub fn run_again(&mut self, n: usize) -> Halted<bool> {
-        if n >= self.repeatable() {
-            return Ok(false);
-        }
-        let item = Rc::make_mut(&mut self.world.flight).again.remove(n);
+        let Some(item) = Rc::make_mut(&mut self.world.flight).repeats(n) else { return Ok(false) };
         self.deliver(&item)?;
         Ok(true)
     }

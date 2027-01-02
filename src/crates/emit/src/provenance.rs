@@ -1,14 +1,15 @@
-//! `provenance.json`: for each printed file, which lines come from which declaration. The `view` crate reads it.
+//! `provenance.json`: for each printed file, which lines come from which declaration, and every check of the program by its
+//! name. The `view` crate reads the first, the `bin/check` of a printed project the second.
 
 use crate::marks::Lines;
-use spec_lang_lir::OutFile;
+use spec_lang_lir::{Check, OutFile};
 use spec_lang_wire::Object;
 
 /// The path of the file in a printed project.
 pub const PATH: &str = "provenance.json";
 
-/// The file for the marks of each printed file, one span on a line, in path and line order.
-pub fn file<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Lines])>) -> OutFile {
+/// The file for the marks of each printed file, one span on a line, in path and line order, then one check on a line.
+pub fn file<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Lines])>, checks: &[Check]) -> OutFile {
     let mut spans: Vec<(&str, &Lines)> =
         files.into_iter().flat_map(|(path, lines)| lines.iter().map(move |l| (path, l))).collect();
     // Stable: a declaration before the statements that start on its first line.
@@ -27,7 +28,9 @@ pub fn file<'a>(files: impl IntoIterator<Item = (&'a str, &'a [Lines])>) -> OutF
                 .to_string()
         })
         .collect();
-    let text = format!("{{\"spans\":[\n{}\n]}}\n", spans.join(",\n"));
+    // A name is of letters, digits, `_`, `.`, and the ` case[1]` of a row.
+    let checks: Vec<String> = checks.iter().map(|c| format!("\"{}\"", c.name)).collect();
+    let text = format!("{{\"spans\":[\n{}\n],\n\"checks\":[\n{}\n]}}\n", spans.join(",\n"), checks.join(",\n"));
     OutFile::new(PATH, text, false)
 }
 
@@ -45,10 +48,10 @@ mod tests {
         };
         let b = [at(Level::Stmt, 4, 4), at(Level::Decl, 2, 9)];
         let a = [at(Level::Decl, 1, 1)];
-        let file = file([("src/b.rs", b.as_slice()), ("src/a.rs", a.as_slice())]);
+        let file = file([("src/b.rs", b.as_slice()), ("src/a.rs", a.as_slice())], &[]);
         let text = String::from_utf8_lossy(&file.bytes);
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 5);
+        assert_eq!(lines.len(), 8);
         assert_eq!(
             lines[1],
             r#"{"file":"src/a.rs","start":1,"end":1,"level":"decl","kind":"rule","decl":"m.add","origin":"m.slg:3"},"#

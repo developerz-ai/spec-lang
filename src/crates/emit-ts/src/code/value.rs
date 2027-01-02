@@ -1,9 +1,9 @@
 //! Values that take statements to make, where statements can stand: what a block does first stands before what it gives,
 //! and a choice assigns it.
 
-use super::known::is_literal;
 use super::{Code, Sink};
 use crate::names::camel;
+use spec_lang_lir::facts::Owner;
 use spec_lang_lir::node::{Block, Expr, ExprKind, Stmt, StmtKind};
 use spec_lang_lir::{DTy, LTy, walk};
 
@@ -22,26 +22,23 @@ enum Made<'e> {
 pub(super) struct Later {
     pub(super) read: bool,
     pub(super) assigned: bool,
+    /// It holds a list that nobody else has.
+    pub(super) owner: Option<Owner>,
+}
+
+impl Later {
+    /// Of a local; `rest` are the statements after it in its block.
+    pub(super) fn of(name: &str, mutable: bool, rest: &[Stmt], owner: Option<Owner>) -> Later {
+        let after = walk::locals(rest);
+        let [read, written] = [&after.read, &after.written].map(|names| names.contains(name));
+        Later { read, assigned: mutable && written, owner }
+    }
 }
 
 impl Code<'_, '_, '_> {
-    /// `let name = value;`; `later` are the statements after it in its block.
-    pub(super) fn let_stmt(
-        &mut self,
-        name: &str,
-        mutable: bool,
-        ty: &LTy,
-        check: Option<&DTy>,
-        value: &Expr,
-        later: &[Stmt],
-    ) {
-        let after = walk::locals(later);
-        let later = Later { read: after.read.contains(name), assigned: mutable && after.written.contains(name) };
-        self.let_value(name, ty, check, value, later);
-    }
-
+    /// `let name = value;`.
     pub(super) fn let_value(&mut self, name: &str, ty: &LTy, check: Option<&DTy>, value: &Expr, later: Later) {
-        let Later { read, assigned } = later;
+        let Later { read, assigned, owner } = later;
         let made = self.opened(value, |c, last| match last {
             None => Made::Text("null".into(), None),
             Some(e) if check.is_some() || !c.needs_statements(e) => {
@@ -71,7 +68,19 @@ impl Code<'_, '_, '_> {
         {
             local.data.holds = Some(e.clone());
         }
-        let ty = if assigned || value.is_some_and(needs_annotation) || self.is_circular(&made) {
+        if let Some(owner) = owner {
+            if let Some(local) = self.locals.lookup_mut(name) {
+                local.data.owns = true;
+            }
+            let ty = self.out.type_text(ty);
+            let ty = ty.strip_prefix("readonly ").unwrap_or(&ty);
+            let word = if owner.replaced { "let" } else { "const" };
+            self.line(format!("{word} {bound}: {ty} = {};", its_own(made)));
+            return;
+        }
+        // `[] + []` is written `[]` too.
+        let is_open = made == "[]" || value.is_some_and(needs_annotation);
+        let ty = if assigned || is_open || self.is_circular(&made) {
             format!(": {}", self.out.type_text(ty))
         } else {
             String::new()
@@ -79,10 +88,8 @@ impl Code<'_, '_, '_> {
         self.line(format!("{} {bound}{ty} = {made};", if assigned { "let" } else { "const" }));
         // The type of `const x = 1n` is `1n`; a `let` narrows only where its type is a union.
         match value {
-            Some(e) if is_literal(e) && (!assigned || matches!(e.kind, ExprKind::Bool(_))) => {
-                self.learn(bound, made, true);
-            }
-            Some(e) if !assigned => self.learn_choice(bound, e),
+            Some(e) if !assigned => self.learn_held(&bound, e),
+            Some(e) if matches!(e.kind, ExprKind::Bool(_)) => self.learn(bound, made, true),
             _ => {}
         }
     }
@@ -140,6 +147,11 @@ impl Code<'_, '_, '_> {
             _ => false,
         }
     }
+}
+
+/// A list as one that nobody else has: what is written out is, of any other a copy.
+pub(super) fn its_own(list: String) -> String {
+    if list.starts_with('[') { list } else { format!("[...{list}]") }
 }
 
 /// How many statements a block runs before it gives its value, and that value, none for `()`: when only its end gives

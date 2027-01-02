@@ -136,15 +136,19 @@ class Document {
 
   std::string refusal(const std::string& name) const {
     const auto said = std::ranges::find(answers_.errors, name, &rt::meta::ErrorInfo::name);
-    const bool has_data = said != answers_.errors.end() && !said->fields.empty();
-    const std::string text = name == "BadRequest" ? object({{"type", as_json("string")}}) : "";
+    const bool is_known = said != answers_.errors.end();
+    const bool has_data = is_known && !said->fields.empty();
+    const bool is_bad = name == "BadRequest";
+    const std::string text = object({{"type", as_json("string")}});
+    // A sentence that stops is left out, so nobody is promised one.
+    const bool says = is_bad || (is_known && said->says);
     std::vector<std::string> required{as_json("error")};
     if (has_data) required.push_back(as_json("data"));
     return object({{"type", as_json("object")},
                    {"properties", object({{"error", object({{"const", as_json(name)}})},
                                           {"data", has_data ? said->schema : ""},
-                                          {"parameter", text},
-                                          {"why", text}})},
+                                          {"parameter", is_bad ? text : ""},
+                                          {"why", says ? text : ""}})},
                    {"required", array(required)}});
   }
 
@@ -166,7 +170,7 @@ std::string document(const rt::meta::App& app, const rt::meta::Answers& answers,
   for (const auto& [path, operations] : paths) all.emplace_back(path, object(operations));
   return object(
              {{"openapi", as_json("3.1.0")},
-              {"info", object({{"title", as_json(cli::bin_of(app))}, {"version", as_json("1")}})},
+              {"info", object({{"title", as_json(app.executable)}, {"version", as_json("1")}})},
               {"paths", object(all)},
               {"components", object({{"schemas", answers.schemas}, {"securitySchemes", security(routes.callers)}})}}) +
          "\n";

@@ -4,7 +4,7 @@
 //! **What "proven" takes**: the kernel accepted a certificate (`solve::solve`), no run of the audit differs from the
 //! terms, at least one came to the claim, and none broke it.
 
-use crate::audit::{Audit, Auditor, Seen};
+use crate::audit::{self, Audit, Auditor, Past, Seen};
 use crate::claim::{Claim, End, Kind, Owed};
 use crate::draw::{self, Decl};
 use crate::encode::{Encoder, Entry, Gone, NotSeen};
@@ -137,12 +137,20 @@ pub struct Ruling {
     pub over: Option<String>,
     /// Of a proof that a row is there: a call by who may not write it is refused all the same, and nothing shows that none is.
     pub denied: bool,
+    /// Facts that its proof leans on and that no run was held against, by the place of the code that says them: the kernel took
+    /// them as they are, and nothing was held against them.
+    pub(crate) untested: BTreeSet<Past>,
     pub(crate) end: End,
     /// What its proof leans on of what others answer for, and of the claims before it.
     pub(crate) leans: Vec<Owed>,
 }
 
 impl Ruling {
+    /// The places of the code that says what the proof leans on and no run tested.
+    pub fn untested(&self) -> impl Iterator<Item = Span> {
+        audit::spans(self.untested.iter().filter(|_| matches!(self.level, Level::Proven { .. })))
+    }
+
     /// Of one that is neither proven nor broken: the runs on which it held.
     pub fn sampled(&self) -> Option<u32> {
         (matches!(self.level, Level::Unknown { counter: None, .. }) && self.reached > 0).then_some(self.reached)
@@ -401,8 +409,8 @@ fn report<'l>(
                 Gone::Fault(Fault::TooMany) => (Some(info.span), "a body too large to be written as terms".into()),
                 Gone::Fault(f) => (Some(info.span), format!("a term that could not be made: {f:?}")),
             };
+            enc.hide(span, || what.clone());
             enc.not_seen.push(NotSeen { span, what });
-            enc.hidden += 1;
             (enc.inputs.clone(), None)
         }
     };
@@ -416,11 +424,11 @@ fn report<'l>(
     let looks = u64::from(options.steps) * LOOKS;
     let mut left = looks;
     let mut found: BTreeMap<usize, Result<Found, Fault>> = BTreeMap::new();
-    let mut leans: BTreeMap<usize, Vec<Owed>> = BTreeMap::new();
+    let mut uses: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for &(n, ref c) in &claims {
         let share = left.min(looks / SHARE);
         let mut own = share;
-        found.insert(n, asked(&mut enc, (n, c), options.steps, &mut own, leans.entry(n).or_default()));
+        found.insert(n, asked(&mut enc, (n, c), options.steps, &mut own, uses.entry(n).or_default()));
         left -= share - own;
     }
     let proved = found.iter().filter(|(_, f)| matches!(f, Ok(Found::Proved { goal: true, .. }))).map(|(&n, _)| n);
@@ -455,6 +463,17 @@ fn report<'l>(
         }
         let level = level(&enc, &at, (decl, &text.caller), &audit, c, found, &seen);
         let denied = c.kind == Kind::Key && matches!(level, Level::Proven { .. }) && audit.refuses.contains(&c.span);
+        let uses = uses.remove(&n).unwrap_or_default();
+        let untested = if let Level::Proven { .. } = level {
+            audit::untested(&log, uses.iter().copied(), &audit.tried)
+        } else {
+            BTreeSet::new()
+        };
+        let leans = uses.iter().filter_map(|&n| match &log[n] {
+            Entry::Fact { owed, .. } => owed.clone(),
+            Entry::Claim(c) => c.kind.promised().then(|| Owed { at: Some(c.span), end: c.end.clone() }),
+        });
+        let leans = leans.collect();
         let holes = enc.holes.iter().filter(|(at, _)| *at <= n && matches!(level, Level::Proven { .. }));
         let rests = holes
             .map(|(_, hole)| Rest { claim: hole.clone(), level: "stated", why: "a hole".into(), call: None })
@@ -469,7 +488,8 @@ fn report<'l>(
             over: None,
             denied,
             end: c.end.clone(),
-            leans: leans.remove(&n).unwrap_or_default(),
+            untested,
+            leans,
         });
     }
     contradicted(&mut report, &log, &audit.one_of);
@@ -541,23 +561,24 @@ fn level<'l>(
     }
 }
 
-/// Asks whether a claim follows from what is known when a run comes to it. `leans`: the promises a proof of it used.
+/// Asks whether a claim follows from what is known when a run comes to it. `uses`: the entries of the log that its proof
+/// used.
 fn asked(
     enc: &mut Encoder<'_>,
     (at, c): (usize, &Claim),
     steps: u32,
     looks: &mut u64,
-    leans: &mut Vec<Owed>,
+    uses: &mut Vec<usize>,
 ) -> Result<Found, Fault> {
     if *looks == 0 {
         return Ok(Found::Open(Why::Looks.into()));
     }
-    let (known, promised): (Vec<TermId>, Vec<Option<Owed>>) =
+    let (known, entries): (Vec<TermId>, Vec<usize>) =
         enc.known_at(at, matches!(c.kind, Kind::Fits | Kind::Room))?.into_iter().unzip();
     let goal = enc.terms.implies(c.path, c.goal)?;
     let found = solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps, looks);
     if let Found::Proved { known: used, .. } = &found {
-        leans.extend(used.iter().filter_map(|&n| promised[n].clone()));
+        uses.extend(used.iter().map(|&n| entries[n]));
     }
     Ok(found)
 }

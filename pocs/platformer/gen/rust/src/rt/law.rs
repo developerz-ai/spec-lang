@@ -2,7 +2,7 @@
 //! law must hold of every prefix of a trace. One without a trace is asked of drawn values, as a property is.
 
 use super::close::Close;
-use super::draw::{Draw, Mentions, SETS, sights};
+use super::draw::{Draw, LONG, Mentions, SETS, sights};
 use super::program::{Claim, LawBody, LawDecl, Program, TraceOf};
 use super::rng::{Rng, seed_for};
 use super::runner::{Config, Note, Start, Weight, decide};
@@ -425,6 +425,9 @@ impl<P: Program> Laws<'_, P> {
         let steps = if law.ahead { rng.below(most + 1) } else { most };
         let mut close = Close::draw(rng, law, i);
         for _ in 0..steps {
+            if run.steps.len() >= LONG {
+                break;
+            }
             match m.next(rng, l, close.as_mut(), &mut run) {
                 Ok(true) => {}
                 Ok(false) => break,

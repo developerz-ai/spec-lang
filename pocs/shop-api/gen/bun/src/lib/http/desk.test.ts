@@ -1,7 +1,8 @@
 // The `http` library's runtime for TypeScript (libs/http/real/ts): tests of what a request can cost the others, on the app
 // it was built into.
 
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,11 +39,26 @@ class Asked {
   }
 }
 
-test("what is raised costs the request that it came of", () => {
+/** What `run` gives, and what it wrote for whoever runs the app: a check that provokes a bug takes what is said of it. */
+async function heard<T>(run: () => T | Promise<T>): Promise<readonly [T, string]> {
+  let said = "";
+  const write = spyOn(fs, "writeSync").mockImplementation(((_: number, bytes: Uint8Array) => {
+    said += new TextDecoder().decode(bytes);
+    return bytes.length;
+  }) as typeof fs.writeSync);
+  try {
+    return [await run(), said];
+  } finally {
+    write.mockRestore();
+  }
+}
+
+test("what is raised costs the request that it came of", async () => {
   const all = { program, manifest: app, libraries: [cli(waits)], waits, path: undefined, clock: () => 0n };
   const turns = new Turns(all, () => {}, 0);
   const [raises, other] = [new Asked(true), new Asked(false)];
-  const took = turns.take([raises, other], 0, () => {});
+  const [took, said] = await heard(() => turns.take([raises, other], 0, () => {}));
+  expect(said).toBe("error: E-RUNTIME: TypeError\n");
   expect(took.ok && took.value.lines).toEqual([]);
   expect([raises.code, raises.spoke, raises.made]).toEqual(["E-RUNTIME", true, false]);
   expect([other.code, other.made]).toEqual([undefined, true]);
@@ -67,8 +83,12 @@ test("what is raised on a connection is a 500 to its request", async () => {
     throw new TypeError("a test");
   };
   const door = new Door(raises as never, {} as never, {} as never);
-  const { status } = await door.answer(new Request("http://a.example/b", { headers: { host: "a.example" } }), () => {});
+  const request = new Request("http://a.example/b", { headers: { host: "a.example" } });
+  const [{ status }, said] = await heard(() => door.answer(request, () => {}));
   expect([status, door.isIdle]).toEqual([500, true]);
+  expect(said).toMatch(
+    /^error: E-RUNTIME: TypeError\n\{"at":.*"status":500,"error":"Stopped","stop":"E-RUNTIME".*\}\n$/,
+  );
 });
 
 test("a bug of a runtime is said without its message", () => {

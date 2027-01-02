@@ -1,0 +1,15 @@
+state n: Int = 0;
+state last: Int = 0;
+
+@why("the last value stays known")
+@uses(n.write)
+pub rule put(x: Int) = { //~ E-EFFECT-UNDECLARED
+  last = n;
+  n = x;
+}
+
+test keeps_the_last = {
+  put(4);
+  put(5);
+  assert last == 4;
+}

@@ -2,6 +2,8 @@
 
 use super::Tick;
 use super::flows::{self, Places};
+use super::index::Awake;
+use super::lanes::Lanes;
 use super::make::{At, Cases, Making, Named, Shape, flat, id32, named, place, step};
 use super::runs::{self, Runs};
 use crate::node::*;
@@ -31,9 +33,11 @@ pub(super) struct Queue {
     pub(super) clock: Clock,
     pub(super) counters: (StateId, Shape),
     queue: StateId,
-    queued: Shape,
+    pub(super) queued: Shape,
     item: Cases,
     waits: Vec<Wait>,
+    /// `None` where nobody listens and no run leaves a call behind: the queue stays empty.
+    pub(super) lanes: Option<Lanes>,
 }
 
 /// Who waits for an event, or for the end of a run.
@@ -92,8 +96,9 @@ impl Queue {
         let item = m.sum(at, "Item", variants);
         let queued = m.record(at, "Queued", vec![named("commit", LTy::Int), named("item", item.ty())]);
         let queue = m.state(at, "queue", LTy::list(queued.ty()), None);
-        let waits = asks.into_iter().map(|a| a.wait).collect();
-        Queue { clock, counters: (state, counters), queue, queued, item, waits }
+        let waits: Vec<Wait> = asks.into_iter().map(|a| a.wait).collect();
+        let lanes = (!waits.is_empty()).then(|| Lanes::make(m, at, &item, &waits));
+        Queue { clock, counters: (state, counters), queue, queued, item, waits, lanes }
     }
 
     pub(super) fn count(&self, at: At, name: &str) -> Expr {
@@ -105,17 +110,19 @@ impl Queue {
     }
 
     /// Puts what waits for `wait` at the end of the queue.
-    fn push(&self, at: At, wait: usize, args: Vec<Expr>) -> Stmt {
+    fn push(&self, at: At, wait: usize, args: Vec<Expr>) -> Vec<Stmt> {
         let item = at.variant(&self.item, wait, args);
         let queued = at.record(&self.queued, vec![self.count(at, "commits"), item]);
-        at.mutate(self.all(), Prim::ListPush, vec![queued])
+        let lane = vec![self.count(at, "commits"), at.int(self.waits[wait].rule.0)];
+        let comes = self.lanes.as_ref().map(|l| l.comes(at, lane));
+        std::iter::once(at.mutate(self.all(), Prim::ListPush, vec![queued])).chain(comes).collect()
     }
 
     /// Leaves the call `x` behind, with those arguments that it is told.
-    pub(super) fn leave(&self, at: At, x: &Exhausted, args: Vec<Expr>) -> Option<Stmt> {
+    pub(super) fn leave(&self, at: At, x: &Exhausted, args: Vec<Expr>) -> Vec<Stmt> {
         let (rule, given) = told(x);
-        let wait = self.waits.iter().position(|w| w.event.is_none() && w.rule == rule && w.given == given)?;
-        Some(self.push(at, wait, args))
+        let wait = self.waits.iter().position(|w| w.event.is_none() && w.rule == rule && w.given == given);
+        wait.map_or(Vec::new(), |wait| self.push(at, wait, args))
     }
 
     /// The rule that an `emit` of each event calls: one delivery for each listener.
@@ -133,7 +140,7 @@ impl Queue {
             let args = l.args.iter().flatten().filter_map(|a| params.get(*a as usize)).map(|p| at.local(p)).collect();
             self.push(at, i, args)
         };
-        let body = at.value(of_event.zip(&event.listeners).map(push).collect(), LTy::Unit);
+        let body = at.value(of_event.zip(&event.listeners).flat_map(push).collect(), LTy::Unit);
         let name = format!("{}_emit", flat(&event.info));
         let r = m.rule(at, &name, &params, body);
         for (p, (check, default)) in m.lir.rules[r.index()].params.iter_mut().zip(defaults) {
@@ -142,15 +149,29 @@ impl Queue {
         r
     }
 
-    /// `rule (at: Int) -> Queued`: takes it out of the queue.
+    /// `rule (number: Int) -> Queued`: takes this item, the first of its lane, out of the queue.
     fn take(&self, m: &mut Making<'_>, at: At) -> RuleId {
-        let index = named("at", LTy::Int);
-        let all = LTy::list(self.queued.ty());
-        let read = at.prim(Prim::ListIndex, vec![at.state(self.queue, &all), at.local(&index)], self.queued.ty());
+        let number = named("number", LTy::Int);
+        let (from, bind_from) = at.let_("from", self.place_of(at, at.local(&number)));
+        let read = at.prim(Prim::ListIndex, vec![self.waiting(at), at.local(&from)], self.queued.ty());
         let (taken, bind) = at.let_("taken", read);
-        let remove = at.mutate(self.all(), Prim::ListRemove, vec![at.local(&index)]);
-        let body = at.value(vec![bind, remove, at.ret(at.local(&taken))], self.queued.ty());
-        m.rule(at, "take", &[index], body)
+        let mut stmts = vec![bind_from, bind, at.mutate(self.all(), Prim::ListRemove, vec![at.local(&from)])];
+        stmts.extend(self.lanes.iter().flat_map(|l| l.went(at, m.lir.option_type, &self.queued, &taken, &from)));
+        stmts.push(at.ret(at.local(&taken)));
+        m.rule(at, "take", &[number], at.value(stmts, self.queued.ty()))
+    }
+
+    /// Where the item with this number is in the queue.
+    fn place_of(&self, at: At, number: Expr) -> Expr {
+        match &self.lanes {
+            Some(l) => l.place_of(at, number),
+            None => number,
+        }
+    }
+
+    /// The whole queue, to be read.
+    pub(super) fn waiting(&self, at: At) -> Expr {
+        at.state(self.queue, &LTy::list(self.queued.ty()))
     }
 
     /// The whole queue, to be written.
@@ -159,87 +180,36 @@ impl Queue {
     }
 
     /// `rule ()`: nothing waits, and no run lives.
-    fn forget(&self, m: &mut Making<'_>, at: At, runs: &[Runs]) -> RuleId {
-        let none = at.assign(self.all(), at.e(ExprKind::List(Vec::new()), LTy::list(self.queued.ty())));
-        let stmts = std::iter::once(none).chain(runs.iter().map(|r| r.forget(at))).collect();
+    fn forget(&self, m: &mut Making<'_>, at: At, runs: &[Runs], awake: Option<&Awake>) -> RuleId {
+        let none = at.assign(self.all(), at.nothing(LTy::list(self.queued.ty())));
+        let lanes = self.lanes.iter().flat_map(|l| l.empty(at));
+        let runs = runs.iter().flat_map(|r| r.forget(at));
+        let stmts = std::iter::once(none).chain(lanes).chain(awake.map(|a| a.empty(at))).chain(runs).collect();
         m.rule(at, "forget", &[], at.value(stmts, LTy::Unit))
     }
 
     /// `fn () -> List[Turn]`: what may run now, in the order of `README.md`, Events and the queue, 2.
-    fn ready(&self, m: &mut Making<'_>, at: At, runs: &[Runs]) -> (FnId, Cases) {
-        let mut variants = vec![("Asked".to_string(), vec![named("at", LTy::Int)])];
-        variants.extend(
-            runs.iter().map(|r| {
-                (format!("Run{}", upper(&r.name)), vec![named("number", LTy::Int), named("key", r.key.clone())])
-            }),
-        );
-        let turn = m.sum(at, "Turn", variants);
+    fn ready(&self, m: &mut Making<'_>, at: At, turn: &Cases, awake: Option<&Awake>) -> FnId {
         let turns = LTy::list(turn.ty());
-        let of = |n: &Named| place(PlaceRoot::Local(n.0.clone()), Vec::new(), n.1.clone());
-        let (first, f) = at.var("first", at.e(ExprKind::List(Vec::new()), turns.clone()));
-        let mut stmts = vec![f];
-        if !self.waits.is_empty() {
-            let lane = |tag: usize| self.waits[tag].rule.0;
-            let item = named("item", self.item.ty());
-            let arms = (0..self.waits.len()).map(|tag| at.arm(&self.item, tag, |_| at.int(lane(tag)))).collect();
-            let lane_of = m.func(at, "lane", std::slice::from_ref(&item), at.choose(at.local(&item), arms));
-
-            let q = named("queued", self.queued.ty());
-            let lane_ty = LTy::Tuple(vec![LTy::Int, LTy::Int]);
-            let (lanes, l) = at.var("lanes", at.e(ExprKind::SetOf(Vec::new()), LTy::set(lane_ty.clone())));
-            let (index, i) = at.var("index", at.int(0));
-            let asked = at.call_fn(lane_of, vec![at.field(&self.queued, at.local(&q), "item")], LTy::Int);
-            let lane = at.e(ExprKind::Tuple(vec![at.field(&self.queued, at.local(&q), "commit"), asked]), lane_ty);
-            let (lane, bind) = at.let_("lane", lane);
-            let new = at.not(at.prim(Prim::SetContains, vec![at.local(&lanes), at.local(&lane)], LTy::Bool));
-            let head = vec![
-                at.mutate(of(&lanes), Prim::SetInsert, vec![at.local(&lane)]),
-                at.mutate(of(&first), Prim::ListPush, vec![at.variant(&turn, 0, vec![at.local(&index)])]),
-            ];
-            let next = at.assign(of(&index), at.add(at.local(&index), 1));
-            let queue = at.state(self.queue, &LTy::list(self.queued.ty()));
-            stmts.extend([l, i, at.for_(&q, queue, vec![bind, at.when(new, head), next])]);
+        let (mut stmts, mut all) = (Vec::new(), awake.map_or(at.nothing(turns.clone()), |a| a.turns(at)));
+        if let Some(lanes) = &self.lanes {
+            let (first, found) = lanes.first(at, turn);
+            stmts = found;
+            all = at.prim(Prim::ListConcat, vec![at.local(&first), all], turns.clone());
         }
-
-        let (live, start) = at.var("live", at.e(ExprKind::List(Vec::new()), turns.clone()));
-        stmts.push(start);
-        for (tag, r) in runs.iter().enumerate() {
-            let go = |number, key| at.variant(&turn, tag + 1, vec![number, key]);
-            stmts.push(r.each(at, |run, me| {
-                vec![at.when(
-                    me.awake(m.lir, at, run),
-                    vec![at.mutate(
-                        of(&live),
-                        Prim::ListPush,
-                        vec![go(at.field(&me.run, at.local(run), "number"), at.field(&me.run, at.local(run), "key"))],
-                    )],
-                )]
-            }));
-        }
-        let x = named("turn", turn.ty());
-        let numbers = (0..=runs.len()).map(|tag| at.arm(&turn, tag, |mut of| of.swap_remove(0))).collect();
-        let number = Lambda {
-            params: vec![x.clone()],
-            captures: Vec::new(),
-            result: LTy::Int,
-            body: LambdaBody::Expr(at.choose(at.local(&x), numbers)),
-        };
-        let number = at.e(ExprKind::Lambda(Box::new(number)), LTy::func(vec![turn.ty()], LTy::Int));
-        let live = at.prim(Prim::ListSortBy, vec![at.local(&live), number, at.bool(false)], turns.clone());
-        stmts.push(at.ret(at.prim(Prim::ListConcat, vec![at.local(&first), live], turns.clone())));
-        (m.func(at, "ready", &[], at.value(stmts, turns)), turn)
+        stmts.push(at.ret(all));
+        m.func(at, "ready", &[], at.value(stmts, turns))
     }
 
     /// `fn (turn: Turn) -> Text`.
     fn who(&self, m: &mut Making<'_>, at: At, runs: &[Runs], turn: &Cases) -> FnId {
         let name = |r: RuleId| at.e(ExprKind::Text(m.lir.rule(r).info.qualified.clone()), LTy::Text);
-        let all = LTy::list(self.queued.ty());
         let arm = |tag: usize| {
             at.arm(turn, tag, |mut of| match tag.checked_sub(1) {
                 Some(run) => name(runs[run].task),
                 None if self.waits.is_empty() => at.e(ExprKind::Text(String::new()), LTy::Text),
                 None => {
-                    let queued = vec![at.state(self.queue, &all), of.swap_remove(0)];
+                    let queued = vec![self.waiting(at), self.place_of(at, of.swap_remove(0))];
                     let queued = at.prim(Prim::ListIndex, queued, self.queued.ty());
                     let to = |tag: usize| at.arm(&self.item, tag, |_| name(self.waits[tag].rule));
                     at.choose(at.field(&self.queued, queued, "item"), (0..self.waits.len()).map(to).collect())
@@ -253,13 +223,24 @@ impl Queue {
 
     /// `fn () -> Int`.
     fn unfinished(&self, m: &mut Making<'_>, at: At, runs: &[Runs]) -> FnId {
-        let queue = at.state(self.queue, &LTy::list(self.queued.ty()));
-        let (count, start) = at.var("count", at.prim(Prim::ListSize, vec![queue], LTy::Int));
-        let mut stmts = vec![start];
-        stmts.extend(runs.iter().map(|r| r.count(at, &count)));
-        stmts.push(at.ret(at.local(&count)));
-        m.func(at, "unfinished", &[], at.value(stmts, LTy::Int))
+        let queued = at.prim(Prim::ListSize, vec![self.waiting(at)], LTy::Int);
+        // A sum of a list: one `+` in another for each task would be as deep as a program has tasks.
+        let each = std::iter::once(queued).chain(runs.iter().map(|r| r.living(at))).collect();
+        let each = at.e(ExprKind::List(each), LTy::list(LTy::Int));
+        m.func(at, "unfinished", &[], at.prim(Prim::ListSum, vec![each], LTy::Int))
     }
+}
+
+/// What may run: an item of the queue, by its number, or a run of one of `tasks`.
+pub(super) fn turn(m: &mut Making<'_>, at: At, tasks: &[RuleId]) -> Cases {
+    let run = |t: &RuleId| {
+        let task = m.lir.rule(*t);
+        let fields = vec![named("number", LTy::Int), named("key", runs::key_type(task))];
+        (format!("Run{}", upper(&flat(&task.info))), fields)
+    };
+    let asked = ("Asked".to_string(), vec![named("number", LTy::Int)]);
+    let variants = std::iter::once(asked).chain(tasks.iter().map(run)).collect();
+    m.sum(at, "Turn", variants)
 }
 
 /// What falls due, in the order of the source.
@@ -269,30 +250,53 @@ enum Falls<'p> {
     Wake(usize),
 }
 
-/// The timers of a program: `List[Time]`, when each is due next.
-fn timers(m: &mut Making<'_>, at: At, clock: Clock, timers: Vec<Tick>) -> (StateId, Vec<Timer>, RuleId) {
+/// The timers of a program: `Map[Text, Time]`, when each is due next, by its name: a store outlives the program, and in the
+/// next one another timer has its place.
+fn timers(
+    m: &mut Making<'_>,
+    at: At,
+    clock: Clock,
+    (timers, names): (Vec<Tick>, Vec<String>),
+    index: Option<Index>,
+) -> (StateId, Vec<Timer>, RuleId, Option<Index>) {
+    let is_own: Vec<bool> = timers.iter().map(|t| m.is_of_a_module(t.next)).collect();
     timers.iter().for_each(|t| m.adopt(t.next, at));
-    let ty = LTy::list(LTy::Time);
+    let ty = LTy::map(LTy::Text, LTy::Time);
+    let timers: Vec<(Tick, String)> = timers.into_iter().zip(names).collect();
+    let called = |name: &str| at.e(ExprKind::Text(name.into()), LTy::Text);
     let next = |t: &Tick, after: Expr| {
         at.call_fn(t.next, std::iter::once(after).chain(t.args.iter().cloned()).collect(), LTy::Time)
     };
-    let from = |after: &Expr| at.e(ExprKind::List(timers.iter().map(|t| next(t, after.clone())).collect()), ty.clone());
+    let each = |due: &dyn Fn(&Tick, &str) -> Expr| {
+        at.e(ExprKind::MapOf(timers.iter().map(|(t, name)| (called(name), due(t, name))).collect()), ty.clone())
+    };
+    let from = |after: &Expr| each(&|t, _| next(t, after.clone()));
     let due = m.state(at, "due_next", ty.clone(), Some(from(&at.e(ExprKind::Int(0), LTy::Time))));
     let mut made = Vec::new();
-    for (i, t) in timers.iter().enumerate() {
-        let one = at.prim(Prim::ListIndex, vec![at.state(due, &ty), at.int(id32(i))], LTy::Time);
-        let to = place(PlaceRoot::State(due), vec![PlaceStep::ListIndex(at.int(id32(i)))], LTy::Time);
+    for (i, ((t, name), is_own)) in timers.iter().zip(is_own).enumerate() {
+        let one = at.prim(Prim::MapIndex, vec![at.state(due, &ty), called(name)], LTy::Time);
+        let to = place(PlaceRoot::State(due), vec![PlaceStep::MapKey(called(name))], LTy::Time);
         let body = at.value(vec![at.assign(to, next(t, one))], LTy::Unit);
-        let name = format!("fired{i}");
-        made.push(Timer { rule: t.rule, fired: m.rule(at, &name, &[], body), timeless: t.timeless });
+        let asks = is_own.then(|| next(t, at.local(&named("after", LTy::Time))));
+        let fired = m.rule(at, &format!("fired{i}"), &[], body);
+        made.push(Timer { rule: t.rule, name: name.clone(), fired, next: asks, timeless: t.timeless });
     }
     let t = named("to", LTy::Time);
     let set = vec![
         at.assign(place(PlaceRoot::State(clock.now), Vec::new(), LTy::Time), at.local(&t)),
         at.assign(place(PlaceRoot::State(due), Vec::new(), ty.clone()), from(&at.local(&t))),
     ];
+    // One that the store does not know begins as in a new one; what it knows and the program does not is gone.
+    let kept = |t: &Tick, name: &str| {
+        let known = at.prim(Prim::MapGet, vec![at.state(due, &ty), called(name)], LTy::option(LTy::Time));
+        let kept = named("kept", LTy::Time);
+        at.if_some(m.lir.option_type, known, &kept.0, at.local(&kept), next(t, clock.now(at)))
+    };
+    let again = at.assign(place(PlaceRoot::State(due), Vec::new(), ty.clone()), each(&kept));
+    // Only an app has a store.
+    let index = if m.has_app && !timers.is_empty() { Some(super::index::also(m, at, index, again)) } else { index };
     let set = m.rule(at, "set", &[t], at.value(set, LTy::Unit));
-    (due, made, set)
+    (due, made, set, index)
 }
 
 /// `fn () -> List[Due]`: everything that falls due, the first first.
@@ -336,10 +340,11 @@ fn due(
     let due = m.record(at, "Due", vec![named("at", LTy::Time), named("what", what.ty())]);
     let ty = LTy::list(due.ty());
     // Timers are always there; the others are met one by one.
-    let times = LTy::list(LTy::Time);
+    let times = LTy::map(LTy::Text, LTy::Time);
     let timer = |(n, (_, f)): (usize, &(_, Falls<'_>))| {
         let Falls::Timer(i) = f else { return None };
-        let when = at.prim(Prim::ListIndex, vec![at.state(due_next, &times), at.int(id32(*i))], LTy::Time);
+        let name = at.e(ExprKind::Text(timers[*i].name.clone()), LTy::Text);
+        let when = at.prim(Prim::MapIndex, vec![at.state(due_next, &times), name], LTy::Time);
         Some(at.record(&due, vec![when, at.variant(&what, n, Vec::new())]))
     };
     let timers: Vec<Expr> = all.iter().enumerate().filter_map(timer).collect();
@@ -363,19 +368,25 @@ fn due(
                 let key = named("place", d.places.key());
                 let keys = at.prim(Prim::MapKeys, vec![since.clone()], LTy::list(key.1.clone()));
                 let (stay, bind) = at.let_("stay", at.prim(Prim::MapIndex, vec![since, at.local(&key)], d.stay.ty()));
-                let here = at.eq(at.field(d.stay, at.local(&stay), "tag"), at.int(d.edge.from));
+                let from = at.variant(d.variants, d.edge.from as usize, Vec::new());
+                let here = at.eq(at.field(d.stay, at.local(&stay), "tag"), from);
                 let when = at.add(at.field(d.stay, at.local(&stay), "from"), d.after);
                 let to = d.to(m.lir, at);
                 let args = if d.keyed() { vec![at.local(&key), to] } else { vec![to] };
                 at.for_(&key, keys, vec![bind, at.when(here, vec![push(when, at.variant(&what, n, args))])])
             }
-            Falls::Wake(i) => runs[*i].each(at, |run, me| {
-                let until = named("until", LTy::Time);
-                let args = ["number", "key"].map(|f| at.field(&me.run, at.local(run), f)).to_vec();
-                let wake = at.value(vec![push(at.local(&until), at.variant(&what, n, args))], LTy::Unit);
-                let sleeps = at.field(&me.run, at.local(run), "sleeps");
-                vec![at.s(StmtKind::Expr(at.if_some(m.lir.option_type, sleeps, "until", wake, at.unit())))]
-            }),
+            Falls::Wake(i) => {
+                let r = &runs[*i];
+                let asleep = r.each_asleep(at, |run| {
+                    let until = named("until", LTy::Time);
+                    let args = ["number", "key"].map(|f| at.field(&r.run, at.local(run), f)).to_vec();
+                    let wake = at.value(vec![push(at.local(&until), at.variant(&what, n, args))], LTy::Unit);
+                    let sleeps = at.field(&r.run, at.local(run), "sleeps");
+                    vec![at.s(StmtKind::Expr(at.if_some(m.lir.option_type, sleeps, "until", wake, at.unit())))]
+                });
+                let Some(asleep) = asleep else { continue };
+                asleep
+            }
         });
     }
     stmts.push(sorted(at.local(&found)));
@@ -400,17 +411,17 @@ pub(super) fn make(
     m: &mut Making<'_>,
     at: At,
     q: &Queue,
-    runs: Vec<Runs>,
+    (runs, awake, turn): (Vec<Runs>, Option<&Awake>, &Cases),
     places: &[Places],
-    ticks: Vec<Tick>,
+    (ticks, names, index): (Vec<Tick>, Vec<String>, Option<Index>),
     entry: TypeId,
 ) -> Kernel {
-    let (due_next, timers, set) = timers(m, at, q.clock, ticks);
-    let (ready, turn) = q.ready(m, at, &runs);
-    let who = q.who(m, at, &runs, &turn);
+    let (due_next, timers, set, index) = timers(m, at, q.clock, (ticks, names), index);
+    let ready = q.ready(m, at, turn, awake);
+    let who = q.who(m, at, &runs, turn);
     let unfinished = q.unfinished(m, at, &runs);
     let take = q.take(m, at);
-    let forget = q.forget(m, at, &runs);
+    let forget = q.forget(m, at, &runs, awake);
     let crash = crash(m, at);
     let (due, falls) = due(m, at, due_next, &timers, places, &runs);
     Kernel {
@@ -433,6 +444,7 @@ pub(super) fn make(
         entry,
         // [`super::expand`] knows them.
         sites: Vec::new(),
+        index,
         since: places.iter().filter_map(Places::stays).collect(),
     }
 }

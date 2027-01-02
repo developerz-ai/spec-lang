@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The gate: bin/check [spec|assets|apps], all when none is named. The repository's bin/check and CI run these parts.
+# The gate: bin/check [spec|planted|assets|apps], all when none is named. The repository's bin/check and CI run these parts.
 #   spec   the program parses, checks and tests green, gen/ is what it builds to, the scripts lint and pass
+#   planted [part of a name]... [--seeds n]   each mistake of mistakes/table.json, planted, turns its checks red
 #   assets the models are what their recipes make, and load in raylib
 #   apps   every backend, by hand (out/) and generated (gen/), passes its own gate, the parity suite holds, and every key is its button
 set -euo pipefail

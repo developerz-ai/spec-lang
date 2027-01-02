@@ -1,6 +1,5 @@
 //! Calls: what is called, and its arguments in parameter order.
 
-use super::free::FREE_NAMES;
 use crate::error::IrError;
 use crate::expr::*;
 use crate::ids::*;
@@ -27,7 +26,7 @@ impl Lowerer {
         };
         if !matches!(cx.body, BodyKind::Test | BodyKind::Value) {
             let d = IrError::error("E-EFFECT-KIND", span, format!("{makes}: only a test or a constant may"));
-            return Err(d.with_note("take it as a parameter, or from a `state`"));
+            return Err(d.with_note("take it from a `state`, or as a parameter where nobody outside says what it is"));
         }
         slots_of(&[param], written(args))?;
         let [x] = args else { return Err(IrError::error("E-TYPE-ARITY", span, takes)) };
@@ -51,13 +50,9 @@ impl Lowerer {
         }
         if let AK::Name(n) = &callee.kind {
             match self.resolve(cx, n, callee.span) {
-                Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) || self.core_decl(n).is_some() => {
-                    return Err(IrError::error(
-                        "E-NAME-SHADOW",
-                        callee.span,
-                        format!("`{n}` is a local here, so this body cannot call the free `{n}`"),
-                    )
-                    .with_note("rename the local, or move the call out of this body"));
+                Ok(Named::Local) if n == "old" && cx.before.is_some() => {
+                    let what = "`old` in a `@post` is a value before the body, and a parameter is called so";
+                    return Err(IrError::error("E-NAME-SHADOW", callee.span, what).with_note("rename the parameter"));
                 }
                 Ok(Named::Local) => return self.call_value(cx, callee, args, span),
                 Ok(Named::Core(Core::Token)) => return self.lower_made(cx, Callee::Token, args, span),
@@ -86,6 +81,14 @@ impl Lowerer {
         {
             return self.lower_instance(cx, d, of, targs, args, span);
         }
+        // `nobody[Int](x)`: what stands in the brackets may be a type, which is no value.
+        if let AK::Index(of, _) = &callee.kind
+            && let Some(n) = of.as_name()
+            && Word::named(n).is_none()
+            && matches!(self.resolve(cx, n, of.span), Err(LookupError::Unknown))
+        {
+            return Err(self.unknown_name(cx, n, of.span));
+        }
         if let AK::Field(recv, name) = &callee.kind
             && let Some(effect) = self.effect_of(cx, recv, name, true, span)?
         {
@@ -100,6 +103,9 @@ impl Lowerer {
             return Ok(access);
         }
         if let Some(b) = self.binding_of(cx, callee) {
+            if cx.before.is_some() && callee.as_name() == Some("old") {
+                return Err(self.meant_twice(cx, "old", callee.span, "in a `@post` is a value before the body"));
+            }
             let c = match b? {
                 Binding::Decl(DeclRef::Fn(f)) => Callee::Fn(f),
                 Binding::Decl(DeclRef::Rule(r)) => Callee::Rule(r),
@@ -196,7 +202,17 @@ impl Lowerer {
                 }
                 let of = recv;
                 let recv = Box::new(self.lower_expr(cx, recv)?);
-                let takes_fn = self.prog.core.members.takes_fn(m);
+                if recv.is_wrong() {
+                    // What it is may know words of its own: `net.drop(1, leg: request)`.
+                    let words = args.iter().filter(|a| a.value.as_name().is_some()).map(|a| a.value.span);
+                    self.lose(words);
+                }
+                let members = &self.prog.core.members;
+                // A member that nothing has is told by the type of `recv`: `it` is what one would be handed, if no other
+                // call hands it.
+                let is_nowhere =
+                    !members.has(m) && self.prog.members_named(m).next().is_none() && !cx.is_local("it", name.span);
+                let takes_fn = members.takes_fn(m) || is_nowhere;
                 // A member that the program declares may keep what it is given.
                 let at_once = takes_fn && self.prog.members_named(m).next().is_none();
                 let mut out = Vec::new();
@@ -204,7 +220,7 @@ impl Lowerer {
                     if at_once && (matches!(a.value.kind, AK::Lambda(..)) || self.mentions_it(&a.value)) {
                         cx.runs_the_next_lambda();
                     }
-                    let around = cx.visits.len();
+                    let (around, from) = (cx.visits.len(), self.told());
                     cx.visits.extend(self.visit(cx, of, &a.value).filter(|_| takes_fn));
                     let value = if let Some(choice) = self.member_choice(m, i, a) {
                         Ok(choice)
@@ -214,7 +230,8 @@ impl Lowerer {
                         self.lower_arg(cx, &a.value)
                     };
                     cx.visits.truncate(around);
-                    let value = value.map_err(|d| if takes_fn { self.as_lambda(cx, &a.value, d) } else { d })?;
+                    let as_lambda = |lw: &Self, d| if takes_fn { lw.as_lambda(cx, &a.value, d) } else { d };
+                    let value = self.worded(from, value, as_lambda)?;
                     out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
                 Ok(Expr::new(ExprKind::Method { recv, name: Name::new(m), args: out }, span))
@@ -385,7 +402,10 @@ impl Lowerer {
             let value = match ty.and_then(|ty| self.core_choice(ty, &a.value)) {
                 Some(choice) => choice,
                 None if is_fn && self.mentions_it(&a.value) => self.implicit_lambda(cx, &a.value)?,
-                None => self.lower_arg(cx, &a.value).map_err(|e| self.as_data(cx, &a.value, e))?,
+                None => {
+                    let (from, value) = (self.told(), self.lower_arg(cx, &a.value));
+                    self.worded(from, value, |lw, e| lw.as_data(cx, &a.value, e))?
+                }
             };
             slots.give(idx, value);
         }

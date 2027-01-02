@@ -12,7 +12,7 @@ module Checks
       w = Drone::World::World.new(body: Drone::Body::Body.new(z: 10.0), lost: Spec::Some.new(2))
       there = []
       Spec::Ranges.list((0..4)).each do |_|
-        there = there + [Drone::World.seen(w) != Spec::NONE]
+        there.push(Drone::World.seen(w) != Spec::NONE)
         w = Drone::World.asked(w, Drone::Body.hOVER_)
       end
       Spec.assert(there == [true, true, false, true, true])

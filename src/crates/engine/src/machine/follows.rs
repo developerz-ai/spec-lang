@@ -2,7 +2,7 @@
 
 use crate::error::Halted;
 use crate::interp::Interp;
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_world::turns::{LAST, MOST, endless};
 use std::collections::BTreeSet;
 
@@ -32,6 +32,7 @@ impl Interp<'_> {
             let who = if call.turns > MOST - LAST { self.ready(which) } else { None };
             let before = self.under_way();
             self.run_ready(which)?;
+            self.steps_fit()?;
             if let Some(who) = who
                 && self.under_way() >= before
             {
@@ -46,6 +47,6 @@ impl Interp<'_> {
             call.turns += 1;
             return Ok(());
         }
-        Err(Diag::new(Severity::Error, "E-RUNTIME", endless(&call.going)).into())
+        Err(Diag::new(Severity::Error, "E-RUNTIME", endless(&call.going)).with_limit(Limit::Turns).into())
     }
 }

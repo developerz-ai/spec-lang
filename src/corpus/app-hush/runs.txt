@@ -1,0 +1,26 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). What it writes when it is asked
+# wrongly, stops or serves is played by scripts/strangers, which looks for a word in all of it.
+bin hush
+store .hush.json
+app rust HushRust
+app ts HushBun
+app ruby HushRuby
+app cpp HushCpp
+
+# case: a refusal has the sentence of its error, and not its data
+$ ["add","1","a@x","1234"]
+$ ["add","1","a@x","1234"]
+! error: Theirs: somebody else has it
+? 1
+
+# case: a word too many is told by its place
+$ ["add","1","a@x","1234","5"]
+! error: argument 5: unexpected
+? 2
+= absent
+
+# case: a store that an earlier build left goes on, and the file keeps its form
+@ 1766448001000
+< {"version":1,"token":"KEYTOKEN","much":0,"people":[{"mail":"a@x","pin":"1234","tries":0}],"keys":[["KEYSECRET",7777001]],"heard":[],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448000000000000","counters":{"commits":1,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"hush_later_runs":[],"http_call_runs":[],"due_next":[]}}
+$ ["add","1","c@x","5678"]
+= {"version":1,"token":"KEYTOKEN","much":0,"people":[{"mail":"a@x","pin":"1234","tries":0},{"mail":"c@x","pin":"5678","tries":0}],"keys":[["KEYSECRET",7777001]],"heard":[],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448001000000000","counters":{"commits":2,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"hush_later_runs":[],"http_call_runs":[],"due_next":[]}}

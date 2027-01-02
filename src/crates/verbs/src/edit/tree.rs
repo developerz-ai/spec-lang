@@ -112,6 +112,14 @@ impl Tree {
         self.files.iter().enumerate().flat_map(of).collect()
     }
 
+    /// The whole name of the declaration that is written around byte `at` of a file, the innermost one. What a use of a
+    /// kind stands for is written nowhere: there it is the use.
+    pub(crate) fn around(&self, path: &Path, at: u32) -> Option<String> {
+        let holds =
+            |x: &At| self.files[x.file].path == path && self.decl(x).is_some_and(|d| d.span.lo <= at && at < d.span.hi);
+        self.decls().into_iter().rfind(|(x, _)| holds(x)).map(|(_, name)| name)
+    }
+
     /// The module or declaration `name` names: by its whole name, else by an end of it, `board.done`, that no other
     /// has. The error lists the ones it could be.
     pub(crate) fn find(&self, name: &str) -> Result<Found, Vec<String>> {

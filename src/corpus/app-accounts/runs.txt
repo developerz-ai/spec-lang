@@ -10,29 +10,30 @@ app cpp AccountsCpp
 # case: each call is a line, and what has a label is not in it
 & ACCOUNTS_LOG=calls.log
 $ ["open","Ann","--pin","1234"]
++ {"world":null}
 + {"rule":"accounts.open","args":{},"ok":1,"from":"cbf29ce484222325","hidden":["owner","pin"]}
 + {"world":null}
 = {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":0}],"paid":[]}
 $ ["pay","1","500","--on","2026-12-23"]
-+ {"rule":"accounts.pay","args":{"no":1,"cents":500,"on":"2026-12-23"},"ok":{"no":1,"cents":495,"on":"2026-12-23"},"from":"95e37a8db379ebc4"}
++ {"rule":"accounts.pay","args":{"no":1,"cents":500,"on":"2026-12-23"},"ok":{"no":1,"cents":495,"on":"2026-12-23"}}
 = {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":495}],"paid":[{"no":1,"cents":495,"on":"2026-12-23"}]}
 $ ["pay","1","500","--fee","0"]
-+ {"rule":"accounts.pay","args":{"no":1,"cents":500,"fee":0},"ok":{"no":1,"cents":500,"on":null},"from":"d954cd185240e3e6"}
++ {"rule":"accounts.pay","args":{"no":1,"cents":500,"fee":0},"ok":{"no":1,"cents":500,"on":null}}
 = {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":995}],"paid":[{"no":1,"cents":495,"on":"2026-12-23"},{"no":1,"cents":500,"on":null}]}
 $ ["pay","2","1"]
 ! error: NoAccount
 ? 1
-+ {"rule":"accounts.pay","args":{"no":2,"cents":1},"fails":"NoAccount","from":"a0bc8c55e86d1675"}
++ {"rule":"accounts.pay","args":{"no":2,"cents":1},"fails":"NoAccount"}
 $ ["sum"]
-+ {"rule":"accounts.sum","args":{},"ok":995,"from":"a0bc8c55e86d1675"}
++ {"rule":"accounts.sum","args":{},"ok":995}
 $ ["pin","1"]
-+ {"rule":"accounts.pin_of","args":{"no":1},"from":"a0bc8c55e86d1675","hidden":["reply"]}
++ {"rule":"accounts.pin_of","args":{"no":1},"hidden":["reply"]}
 $ ["pin","2"]
 ! error: NoAccount
 ? 1
-+ {"rule":"accounts.pin_of","args":{"no":2},"fails":"NoAccount","from":"a0bc8c55e86d1675"}
++ {"rule":"accounts.pin_of","args":{"no":2},"fails":"NoAccount"}
 $ ["open","Bob"]
-+ {"rule":"accounts.open","args":{},"ok":2,"from":"a0bc8c55e86d1675","hidden":["owner","pin"]}
++ {"rule":"accounts.open","args":{},"ok":2,"hidden":["owner","pin"]}
 + {"world":null}
 = {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":995},{"no":2,"owner":"Bob","pin":"0000","cents":0}],"paid":[{"no":1,"cents":495,"on":"2026-12-23"},{"no":1,"cents":500,"on":null}]}
 
@@ -59,9 +60,9 @@ $ ["open","Ann","--pin","1234"]
 & ACCOUNTS_LOG=calls.log
 $ ["sum"]
 + {"world":null}
-+ {"rule":"accounts.sum","args":{},"ok":0,"from":"95e37a8db379ebc4"}
++ {"rule":"accounts.sum","args":{},"ok":0}
 $ ["sum"]
-+ {"rule":"accounts.sum","args":{},"ok":0,"from":"95e37a8db379ebc4"}
++ {"rule":"accounts.sum","args":{},"ok":0}
 
 # case: a number that the file cannot hold is not in the log either
 < {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":0},{"no":2,"owner":"Bob","pin":"1234","cents":0}],"paid":[]}
@@ -72,9 +73,9 @@ $ ["pay","2","9007199254740992","--fee","0"]
 & ACCOUNTS_LOG=calls.log
 $ ["sum"]
 + {"world":null}
-+ {"rule":"accounts.sum","args":{},"from":"e0017444a49aaff9","hidden":["reply"]}
++ {"rule":"accounts.sum","args":{},"hidden":["reply"]}
 $ ["pay","1","9007199254740993","--fee","9007199254740994"]
-+ {"rule":"accounts.pay","args":{"no":1},"ok":{"no":1,"cents":-1,"on":null},"from":"e0017444a49aaff9","hidden":["cents","fee"]}
++ {"rule":"accounts.pay","args":{"no":1},"ok":{"no":1,"cents":-1,"on":null},"hidden":["cents","fee"]}
 + {"world":null}
 $ ["pay","2","1","--fee","0"]
 ! error: store .accounts.json: full

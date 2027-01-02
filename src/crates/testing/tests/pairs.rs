@@ -84,7 +84,7 @@ fn shown(c: CheckResult) -> Counterexample {
 }
 
 #[test]
-fn a_counterexample_is_both_runs_side_by_side_and_a_test_for_each() {
+fn a_counterexample_is_both_runs_side_by_side() {
     let c = shown(law("
         state n: Int = 0;
         rule up() = { n = n + 1; }
@@ -99,12 +99,8 @@ fn a_counterexample_is_both_runs_side_by_side_and_a_test_for_each() {
         vec![format!("{more}: m.up();"), format!("{more}: m.read(1) -> 1;"), format!("{less}: m.read(1) -> 0;")];
     want[1..].sort();
     assert_eq!(c.trace, want);
-    let test =
-        |side: &str, body: &str| format!("test same_counterexample_{side} = {{\n  // the trace starts here\n{body}}}");
-    let (one, other) = (test(more, "  up();\n  read(1) -> 1;\n"), test(less, "  read(1) -> 0;\n"));
-    let both = if more == "a" { [one, other] } else { [other, one] };
-    let want = format!("// Both hold as the program is, and `same` says that one should not.\n{}", both.join("\n\n"));
-    assert_eq!(c.test, want);
+    // No test compares two runs: each of them holds as the program is.
+    assert_eq!((c.test, c.calls), (None, None));
 }
 
 /// A trace is any finite one, so two of them are any two.

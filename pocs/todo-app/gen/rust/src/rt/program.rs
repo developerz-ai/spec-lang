@@ -91,6 +91,12 @@ pub trait Program: Clone + Debug + 'static {
     fn go_on(&mut self, from: &Self) {
         self.set_world(from.world().clone());
     }
+    /// The handlers are as they were at the `end` of another run, and what was still to go wrong is; not those that a
+    /// `@given` names a pretend for, `own`. False where something was told here too and says otherwise. `began`: the
+    /// beginning of every run.
+    fn take_over(&mut self, _end: &Self, _began: &Self, _own: &[usize]) -> bool {
+        true
+    }
     /// A drawn world is where a trace starts.
     fn stand(&mut self, world: Self::World) -> R<()> {
         self.set_world(world);
@@ -149,6 +155,19 @@ pub type Follow<P> = Box<dyn Fn(&Laws<'_, P>) -> Result<(Executed<P>, Option<<P 
 /// The claim of a law without a trace, its parameters drawn.
 pub type Claim<P> = Box<dyn FnOnce(&mut P) -> R<bool>>;
 
+/// What stands becomes what another run ended with, where that is not what it `began` with. False: both changed it, and
+/// not to the same.
+pub fn takes<T: Clone + PartialEq>(stands: &mut T, end: &T, began: &T) -> bool {
+    if end == began || end == stands {
+        return true;
+    }
+    let is_free = stands == began;
+    if is_free {
+        stands.clone_from(end);
+    }
+    is_free
+}
+
 /// One `@given` item.
 #[derive(Debug)]
 pub enum Given<P> {
@@ -158,8 +177,8 @@ pub enum Given<P> {
     Test(usize),
     /// The same behind another item: put over the world that stands, which fails where the two differ.
     Join(usize, fn(&mut P, &P) -> R<()>),
-    /// Has a pretend answer for its handler, from its start on.
-    Answer(fn(&mut P) -> R<()>),
+    /// Has a pretend answer for the handler of this number, from its start on.
+    Answer(usize, fn(&mut P) -> R<()>),
 }
 
 #[derive(Debug)]

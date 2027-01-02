@@ -18,9 +18,11 @@ module Spec
         @made = []
       end
 
-      def answer(_machine, fails)
+      def answer(_machine, fails, asked)
         number = @made.size
         @made << !fails.nil?
+        return asked if asked
+
         hit = @on ? number >= @from : number == @from
         @how if hit && (fails || @how == :crash)
       end

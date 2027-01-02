@@ -127,7 +127,10 @@ fn is_path(path: &str, is_file: bool) -> bool {
     let is_step = |part: &str| matches!(part.to_ascii_lowercase().replace("%2e", ".").as_str(), "." | "..");
     let is_drive = |part: &str| matches!(part.as_bytes(), [letter, b'|'] if letter.is_ascii_alphabetic());
     let mut parts = path.split('/').skip(1);
-    !has(path, "^`") && !parts.clone().any(is_step) && !(is_file && parts.next().is_some_and(is_drive))
+    if has(path, "^`") || parts.clone().any(is_step) {
+        return false;
+    }
+    !(is_file && parts.next().is_some_and(is_drive))
 }
 
 fn is_host(host: &str, is_special: bool) -> bool {

@@ -1,0 +1,18 @@
+// A trace takes one set of rules. And what is wrong in the body of a function does not hide what is wrong with its names.
+type Parcel(to: Text, code: Int);
+
+state parcels: Map[Int, Parcel];
+
+rule take(by: Text, id: Int, code: Int) = {
+  parcels.remove(id);
+}
+
+rule clear() = {
+  parcels = Map();
+}
+
+law only_with_the_code(t: Trace[take, clear]) = t.steps.all(s => s.after.parcels == Map()); //~ E-TYPE-ARITY
+
+law only_theirs(t: Trace[take]) =
+  t.steps.all(s => s.before.parcels.entries.all((id, p) => //~ E-TYPE-ARITY
+    id in s.after.parcels or s.event.is(take(p.to, id, p.code)))); //~ E-TYPE-MISMATCH

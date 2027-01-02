@@ -34,6 +34,7 @@ module Kernel_
     Site0 = variant("Site0", :gave) { [Spec::Type::PLAIN] }
     Site1 = variant("Site1", :gave) { [Spec::Type::PLAIN] }
     Site2 = variant("Site2", :gave) { [Spec::Type::PLAIN] }
+    Site3 = variant("Site3", :gave) { [Spec::Type::PLAIN] }
     Since = variant("Since", :at) { [Spec::Type::TIME] }
   end
 
@@ -51,7 +52,7 @@ module Kernel_
     extend Spec::Sum
 
     spec "Turn"
-    Asked = variant("Asked", :at) { [Spec::Type::INT] }
+    Asked = variant("Asked", :number) { [Spec::Type::INT] }
     RunHttpCall = variant("RunHttpCall", :number, :key) { [Spec::Type::INT, Spec::Type::INT] }
   end
 
@@ -98,6 +99,13 @@ module Kernel_
     Spec.world = Spec.world.with(dead: value)
   end
 
+  # state awake (apps/bun.slg:1)
+  def self.awake = Spec.world.awake
+
+  def self.awake=(value)
+    Spec.world = Spec.world.with(awake: value)
+  end
+
   # state due_next (apps/bun.slg:1)
   def self.due_next = Spec.world.due_next
 
@@ -111,39 +119,7 @@ module Kernel_
   end
 
   # fn ready (apps/bun.slg:1)
-  def self.ready
-    first = []
-    live = []
-    http_call_runs.values.each do |run|
-      if begin
-        subject = run.end_
-        case subject
-        when HttpCallEnd::Live then true
-        when HttpCallEnd::Well then false
-        when HttpCallEnd::Failed then false
-        end
-      end &&
-        begin
-          subject2 = run.sleeps
-          case subject2
-          when Spec::Some then false
-          when Spec::NONE then true
-          end
-        end
-        live = live + [Turn::RunHttpCall.new(number: run.number, key: run.key)]
-      end
-    end
-    first + Spec::Lists.sort_by(live) do |turn|
-      case turn
-      when Turn::Asked
-        at0 = turn.at
-        at0
-      when Turn::RunHttpCall
-        number1 = turn.number
-        number1
-      end
-    end
-  end
+  def self.ready = awake.values
 
   # fn who (apps/bun.slg:1)
   def self.who(turn)
@@ -154,18 +130,47 @@ module Kernel_
   end
 
   # fn unfinished (apps/bun.slg:1)
-  def self.unfinished
-    count = queue.size
-    count = count + http_call_runs.size
-    count
-  end
+  def self.unfinished = Spec::Lists.sum([queue.size, http_call_runs.size])
 
   # fn due (apps/bun.slg:1)
-  def self.due = Spec::Lists.sort([Due.new(at: Spec::Lists.at(due_next, 0), what: What::Timer0)])
+  def self.due
+    Spec::Lists.sort(
+      [Due.new(at: Spec::Maps.at(due_next, "shop.expire every(1min)"), what: What::Timer0)]
+    )
+  end
+
+  # rule index (apps/bun.slg:1)
+  def self.index
+    Spec.rule do
+      self.awake = Spec::Maps::EMPTY
+      http_call_runs.values.each do |run|
+        http_call_indexed(run.key)
+      end
+      self.due_next = Spec::Maps.of(
+        [
+          ["shop.expire every(1min)", begin
+            subject = Spec::Maps.get(due_next, "shop.expire every(1min)")
+            case subject
+            when Spec::Some
+              kept = subject.value
+              kept
+            when Spec::NONE
+              next_every(now, 60_000_000_000)
+            end
+          end]
+        ]
+      )
+      nil
+    end
+  end
 
   # rule fired0 (apps/bun.slg:1)
   def self.fired0
-    self.due_next = Spec.put(due_next, [Spec.index(0)], next_every(Spec::Lists.at(due_next, 0), 60_000_000_000))
+    self.due_next = Spec::Maps.put(
+      due_next,
+      "shop.expire every(1min)",
+      next_every(Spec::Maps.at(due_next, "shop.expire every(1min)"), 60_000_000_000)
+    )
     nil
   end
 
@@ -173,40 +178,31 @@ module Kernel_
   def self.set(to)
     Spec.rule do
       self.now = to
-      self.due_next = [next_every(to, 60_000_000_000)]
+      self.due_next = Spec::Maps.of([["shop.expire every(1min)", next_every(to, 60_000_000_000)]])
       nil
     end
   end
 
   # rule take (apps/bun.slg:1)
-  def self.take(at)
-    taken = Spec::Lists.at(queue, at)
-    self.queue = Spec::Lists.remove(queue, at)
+  def self.take(number)
+    from = number
+    taken = Spec::Lists.at(queue, from)
+    self.queue = Spec::Lists.remove(queue, from)
     taken
   end
 
   # rule forget (apps/bun.slg:1)
   def self.forget
     self.queue = []
-    http_call_runs.values.each do |run|
-      if begin
-        subject = run.end_
-        case subject
-        when HttpCallEnd::Live then true
-        when HttpCallEnd::Well then false
-        when HttpCallEnd::Failed then false
-        end
-      end
-        self.http_call_runs = http_call_runs.except(run.key)
-      end
-    end
+    self.awake = Spec::Maps::EMPTY
+    self.http_call_runs = Spec::Maps::EMPTY
     nil
   end
 
   # fn shop_order_life_tags1 (web/vocab.slg:16)
   def self.shop_order_life_tags1(value, key0)
-    found = Spec::Maps::EMPTY
-    found = Spec::Maps.put(found, key0, shop_order_life_tag(value.status))
+    found = Spec::Maps::EMPTY.dup
+    found[key0] = shop_order_life_tag(value.status)
     found
   end
 
@@ -261,7 +257,7 @@ module Kernel_
     nil
   end
 
-  # type HttpCallEnd (http/contract.slg:41)
+  # type HttpCallEnd (http/contract.slg:46)
   module HttpCallEnd
     extend Spec::Sum
 
@@ -271,7 +267,25 @@ module Kernel_
     Failed = variant("Failed")
   end
 
-  # type HttpCallRun (http/contract.slg:41)
+  # type HttpCallArgs (http/contract.slg:46)
+  HttpCallArgs = Data.define(:url, :method_, :body, :headers, :bearer, :keys, :sign, :inside) do
+    extend Spec::Record
+
+    spec("HttpCallArgs", %w[url method body headers bearer keys sign inside]) do
+      [
+        Spec::Type::URL,
+        Http::Method_,
+        Spec::Type::TEXT,
+        Spec::Type.map(Spec::Type::TEXT, Spec::Type::TEXT),
+        Spec::Type.option(Spec::Type::TOKEN),
+        Spec::Type.map(Spec::Type::TEXT, Spec::Type::TOKEN),
+        Spec::Type.option(Spec::Type::TEXT),
+        Spec::Type::BOOL
+      ]
+    end
+  end
+
+  # type HttpCallRun (http/contract.slg:46)
   HttpCallRun = Data.define(:number, :key, :args, :attempt, :tries, :began, :sleeps, :journal, :end_) do
     extend Spec::Record
 
@@ -279,7 +293,7 @@ module Kernel_
       [
         Spec::Type::INT,
         Spec::Type::INT,
-        Spec::Type.tuple(Spec::Type::URL, Http::Method_, Spec::Type::TEXT, Spec::Type.map(Spec::Type::TEXT, Spec::Type::TEXT), Spec::Type.option(Spec::Type::TOKEN), Spec::Type.map(Spec::Type::TEXT, Spec::Type::TOKEN), Spec::Type.option(Spec::Type::TEXT), Spec::Type::BOOL),
+        HttpCallArgs,
         Spec::Type::INT,
         Spec::Type::INT,
         Spec::Type.option(Spec::Type::TIME),
@@ -290,7 +304,7 @@ module Kernel_
     end
   end
 
-  # type HttpCallStarted (http/contract.slg:41)
+  # type HttpCallStarted (http/contract.slg:46)
   module HttpCallStarted
     extend Spec::Sum
 
@@ -300,22 +314,54 @@ module Kernel_
     Known = variant("Known", :reply) { [::Http::Reply] }
   end
 
-  # state http_call_runs (http/contract.slg:41)
+  # state http_call_runs (http/contract.slg:46)
   def self.http_call_runs = Spec.world.http_call_runs
 
   def self.http_call_runs=(value)
     Spec.world = Spec.world.with(http_call_runs: value)
   end
 
-  # fn http_call_said (http/contract.slg:41)
+  # fn http_call_said (http/contract.slg:46)
   def self.http_call_said(key) = "##{key}"
 
-  # fn http_call_noted (http/contract.slg:41)
+  # fn http_call_noted (http/contract.slg:46)
   def self.http_call_noted(key, path)
     Spec::Maps.get(Spec::Maps.at(http_call_runs, key).journal, path)
   end
 
-  # rule http_call_start (http/contract.slg:41)
+  # rule http_call_indexed (http/contract.slg:46)
+  def self.http_call_indexed(key)
+    subject = Spec::Maps.get(http_call_runs, key)
+    case subject
+    when Spec::Some
+      run = subject.value
+      if begin
+        subject2 = run.end_
+        case subject2
+        when HttpCallEnd::Live then true
+        when HttpCallEnd::Well then false
+        when HttpCallEnd::Failed then false
+        end
+      end &&
+        begin
+          subject3 = run.sleeps
+          case subject3
+          when Spec::Some then false
+          when Spec::NONE then true
+          end
+        end
+        self.awake = Spec::Maps.put(awake, run.number, Turn::RunHttpCall.new(number: run.number, key:))
+      else
+        self.awake = awake.except(run.number)
+      end
+      nil
+    when Spec::NONE
+      self.awake = awake.except(key)
+      nil
+    end
+  end
+
+  # rule http_call_start (http/contract.slg:46)
   def self.http_call_start(
     url,
     method: Http::Method_::Post,
@@ -335,7 +381,7 @@ module Kernel_
         HttpCallRun.new(
           number: counters.starts,
           key: run_key,
-          args: Spec::Tuple[url, method, body, headers, bearer, keys, sign, inside],
+          args: HttpCallArgs.new(url:, method_: method, body:, headers:, bearer:, keys:, sign:, inside:),
           attempt: 1,
           tries: 1,
           began: Spec::NONE,
@@ -344,44 +390,54 @@ module Kernel_
           end_: HttpCallEnd::Live
         )
       )
+      http_call_indexed(run_key)
       self.counters = Spec.put(counters, [:starts], Spec.int(counters.starts + 1))
       HttpCallStarted::Began.new(key: run_key)
     end
   end
 
-  # rule http_call_began (http/contract.slg:41)
+  # rule http_call_began (http/contract.slg:46)
   def self.http_call_began(key)
     self.http_call_runs = Spec.put(http_call_runs, [Spec.key(key), :began], Spec::Some.new(now))
     nil
   end
 
-  # rule http_call_wake (http/contract.slg:41)
+  # rule http_call_wake (http/contract.slg:46)
   def self.http_call_wake(key)
-    self.http_call_runs = Spec.put(http_call_runs, [Spec.key(key), :sleeps], Spec::NONE)
-    nil
+    Spec.rule do
+      self.http_call_runs = Spec.put(http_call_runs, [Spec.key(key), :sleeps], Spec::NONE)
+      http_call_indexed(key)
+      nil
+    end
   end
 
-  # rule http_call_note (http/contract.slg:41)
+  # rule http_call_note (http/contract.slg:46)
   def self.http_call_note(key, path, entry)
     self.http_call_runs = Spec.put(http_call_runs, [Spec.key(key), :journal, Spec.key(path)], entry)
     nil
   end
 
-  # rule http_call_well (http/contract.slg:41)
+  # rule http_call_well (http/contract.slg:46)
   def self.http_call_well(key, reply)
-    self.http_call_runs = http_call_runs.except(key)
-    nil
+    Spec.rule do
+      self.http_call_runs = http_call_runs.except(key)
+      http_call_indexed(key)
+      nil
+    end
   end
 
-  # rule http_call_failed (http/contract.slg:41)
+  # rule http_call_failed (http/contract.slg:46)
   def self.http_call_failed(key, error, shown, direct)
-    run = Spec::Maps.at(http_call_runs, key)
-    if !direct
-      _clause = -1
-      text = "##{key}"
-      self.dead = dead.select { |dead| !(dead.task == "http.call" && dead.key == text) } + [Dead.new(task: "http.call", key: text, attempt: run.attempt, error: shown, at: now)]
+    Spec.rule do
+      run = Spec::Maps.at(http_call_runs, key)
+      if !direct
+        _clause = -1
+        text = "##{key}"
+        self.dead = dead.select { |dead| !(dead.task == "http.call" && dead.key == text) } + [Dead.new(task: "http.call", key: text, attempt: run.attempt, error: shown, at: now)]
+      end
+      self.http_call_runs = http_call_runs.except(key)
+      http_call_indexed(key)
+      true
     end
-    self.http_call_runs = http_call_runs.except(key)
-    true
   end
 end

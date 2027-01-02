@@ -125,6 +125,7 @@ impl Out<'_, '_> {
             format!("falls: {{ {} }}", falls.join(", ")),
             format!("set: {}", self.decl(&lir.rule(k.set).info)),
             format!("forget: {}", self.decl(&lir.rule(k.forget).info)),
+            format!("index: {}", k.index.as_ref().map_or("undefined".into(), |i| self.decl(&lir.rule(i.again).info))),
             format!("crash: {}", k.crash.map_or("undefined", |r| plan.rule_info(r))),
             format!("tasks: {{ {} }}", tasks.join(", ")),
             format!("called: {}", self.called()),

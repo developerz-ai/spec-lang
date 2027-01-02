@@ -20,6 +20,27 @@ pub fn lex(file: FileId, src: &str) -> Vec<Token> {
     lex_from(file, src, 0)
 }
 
+/// Whether two texts say one thing, however they are laid out: they have the same tokens, and the same comments between
+/// them. The spaces inside of a text in quotes are what it says.
+pub fn are_one(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    // Most differ in a letter, and need no tokens.
+    let letters = |text: &'_ str| text.chars().filter(|c| !is_space(*c)).collect::<Vec<_>>();
+    if letters(a) != letters(b) {
+        return false;
+    }
+    let words = |text: &str| -> Vec<String> {
+        let toks = lex(FileId(0), text);
+        let mut all: Vec<_> = comments(FileId(0), text, &toks).into_iter().map(|c| (c.span.lo, c.text)).collect();
+        all.extend(toks.iter().map(|t| (t.span.lo, text[t.span.lo as usize..t.span.hi as usize].to_string())));
+        all.sort();
+        all.into_iter().map(|(_, word)| word).collect()
+    };
+    words(a) == words(b)
+}
+
 /// The comments of `src`, which stand between the tokens lexed from it.
 pub(crate) fn comments(file: FileId, src: &str, toks: &[Token]) -> Vec<Comment> {
     let mut out = Vec::new();
@@ -218,6 +239,23 @@ mod tests {
             .into_iter()
             .map(|t| (t.kind, src[t.span.lo as usize..t.span.hi as usize].to_string()))
             .collect()
+    }
+
+    #[test]
+    fn two_texts_are_one_however_they_are_laid_out() {
+        for (a, b) in [("a+b", "a  +\n b"), ("f(x) // twice", "f( x )   // twice"), (r#""a b" "#, r#" "a b""#)] {
+            assert!(are_one(a, b), "{a} and {b}");
+        }
+        for (a, b) in [
+            (r#""a b""#, r#""a  b""#),
+            (r#""{n}  of""#, r#""{n} of""#),
+            ("a b", "ab"),
+            ("1 2", "12"),
+            ("n // one", "n // two"),
+            ("a", "b"),
+        ] {
+            assert!(!are_one(a, b), "{a} and {b}");
+        }
     }
 
     #[test]

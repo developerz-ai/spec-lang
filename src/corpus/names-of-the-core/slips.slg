@@ -1,0 +1,8 @@
+/// A kind whose template says `it`, for a use that has a field of that name.
+
+@allows(module)
+kind slip(data: List[Field]) -> Int {
+  pub type this(data);
+  pub fn total(data) -> Int = body;
+  pub fn added(data, to: List[Int]) -> List[Int] = to.map(it + body);
+}

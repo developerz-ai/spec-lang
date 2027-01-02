@@ -16,6 +16,7 @@
 #include "rt/collections.hpp"
 #include "rt/contract.hpp"
 #include "rt/halt.hpp"
+#include "rt/handlers.hpp"
 #include "rt/int.hpp"
 #include "rt/text.hpp"
 #include "rt/value.hpp"

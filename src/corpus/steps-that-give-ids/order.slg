@@ -1,0 +1,50 @@
+// A task keeps what each step gave. Here they are ids of two types, which a target may not tell apart.
+type Order(of: Id[User]);
+type First(who: Id[User], order: Id[Order]);
+
+state orders: Map[Id[Order], Order];
+state names: Map[Id[User], Text];
+
+@why("somebody new")
+rule join(name: Text) -> Id[User] = {
+  let id = Id.fresh();
+  names[id] = name;
+  return id;
+}
+
+@why("an order of theirs")
+rule put(by: Id[User]) -> Id[Order] = {
+  let id = Id.fresh();
+  orders[id] = Order(by);
+  return id;
+}
+
+@why("who is called so")
+rule called(name: Text) -> Option[Id[User]] = names.keys.find(names[it] == name);
+
+@why("what they have ordered")
+rule theirs(by: Id[User]) -> Option[Id[Order]] = orders.keys.find(orders[it].of == by);
+
+@why("the first order of somebody, who joins with it")
+@idempotent(name)
+task first(name: Text) -> First = {
+  let known = called(name);
+  let who = known else join(name);
+  let before = theirs(who);
+  let order = before else put(who);
+  return First(who, order: order);
+}
+
+test each_step_gives_an_id_of_its_own = {
+  let done = first("Ann");
+  assert names == Map(done.who -> "Ann");
+  assert orders == Map(done.order -> Order(done.who));
+}
+
+test who_is_there_joins_no_more = {
+  let ann = join("Ann");
+  let done = first("Ann");
+  assert done.who == ann and names.size == 1 and orders[done.order].of == ann;
+  assert first("Ann") == done;
+  assert orders.size == 1;
+}

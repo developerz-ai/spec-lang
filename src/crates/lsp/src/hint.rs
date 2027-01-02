@@ -82,8 +82,8 @@ fn types(v: &View<'_>) -> Vec<Hint> {
             _ => return None,
         };
         let label = format!(": {}", ty.text(p));
-        let can_be_written = matches!(s.kind, StmtKind::Let { .. }) && ty.written().is_some();
-        let write = can_be_written.then(|| (bound.hi, label.clone()));
+        let is_let = matches!(s.kind, StmtKind::Let { .. });
+        let write = ty.text_in(p, v.home).filter(|_| is_let).map(|text| (bound.hi, format!(": {text}")));
         Some(Hint { at: bound.hi, label, kind: Some(TYPE), gap: false, write })
     };
     statements_in(p, v.file).filter_map(one).collect()
@@ -115,8 +115,9 @@ fn parameters(v: &View<'_>) -> Vec<Hint> {
         for (arg, name) in args.iter().zip(&names).take_while(|(arg, _)| arg.name.is_none()) {
             let text = v.p.snippet(arg.value.span);
             let last = text.rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or("");
-            let is_bare = matches!(arg.value.kind, ast::ExprKind::Num(_) | ast::ExprKind::Text(_))
-                || ["true", "false", "none"].contains(&text);
+            let is_bare =
+                matches!(arg.value.kind, ast::ExprKind::Num(_) | ast::ExprKind::Bool(_) | ast::ExprKind::Text(_))
+                    || text == "none";
             if last != name && (names.len() > 1 || is_bare) {
                 let label = format!("{name}:");
                 out.push(Hint { at: arg.span.lo, label, kind: Some(PARAMETER), gap: false, write: None });

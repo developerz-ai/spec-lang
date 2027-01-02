@@ -68,7 +68,7 @@ module Libs
         to = proxy || request
         host = bare(to.host)
         # Looked up once: what is connected to is an address that was asked about, wherever the name leads a moment later.
-        addresses = address?(host) ? [host] : resolve.call(host, until_ - now)
+        addresses = Address.written?(host) ? [host] : resolve.call(host, until_ - now)
         raise Lost, proxy ? "proxy" : "address" if addresses.empty?
         raise Lost, "inside" unless proxy || request.is_inside || addresses.all? { |one| Address.public?(one) }
 
@@ -83,9 +83,6 @@ module Libs
       end
 
       def self.bare(host) = host.delete_prefix("[").delete_suffix("]")
-
-      # A `Url` writes four numbers and nothing else for an IPv4 address, and no name has a colon.
-      def self.address?(host) = host.match?(/\A[0-9.]+\z|:/)
 
       # A connection to the first of the addresses that takes one.
       def self.first_of(addresses, port, until_)
@@ -124,7 +121,7 @@ module Libs
         context.options |= OpenSSL::SSL::OP_IGNORE_UNEXPECTED_EOF
         socket = OpenSSL::SSL::SSLSocket.new(plain, context)
         socket.sync_close = true
-        socket.hostname = host unless address?(host)
+        socket.hostname = host unless Address.written?(host)
         shake_hands(socket, plain, until_)
         raise Lost, "certificate" unless of?(socket.peer_cert, host)
 
@@ -143,7 +140,7 @@ module Libs
         names = certificate.extensions.select { |one| one.oid == "subjectAltName" }.flat_map do |one|
           OpenSSL::ASN1.decode(one.value_der).value.map { |name| [name.tag, name.value] }
         end
-        return names.include?([7, IPAddr.new(host).hton]) if address?(host)
+        return names.include?([7, IPAddr.new(host).hton]) if Address.written?(host)
 
         first, rest = host.downcase.split(".", 2)
         wild = "*.#{rest}" if rest&.include?(".") && !first.empty?
@@ -175,7 +172,7 @@ module Libs
         raise Lost, "certificate"
       end
 
-      private_class_method :bytes, :connection, :bare, :address?, :first_of, :tunnel, :secured, :of?, :shake_hands, :roots
+      private_class_method :bytes, :connection, :bare, :first_of, :tunnel, :secured, :of?, :shake_hands, :roots
 
       # The proxy that the environment names for a request, if it names one. `authorization` is what it is told of who asks.
       Proxy = Data.define(:host, :port, :authorization) do

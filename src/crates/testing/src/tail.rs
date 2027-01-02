@@ -16,13 +16,14 @@ const WATCHED: u32 = 1000;
 /// The same where the law says for how long it asks: that may be an hour of a timer that rings every second.
 const WATCHED_FOR_A_TIME: u32 = 10_000;
 
-/// The tail behind the world of `it`, the `index`-th of the trace. `horizon`: a time that no question goes beyond.
+/// The tail behind the world of `it`, the `index`-th of the trace. `horizon`: a time that no question goes beyond. Each
+/// thing that falls due is a choice of its own in what its steps may hold.
 pub(crate) fn tail(ctx: &Ctx<'_>, it: &mut Interp<'_>, index: usize, horizon: Option<i128>) -> Result<Tail, Diag> {
     let stopped = |h| halt_diag(ctx.prog, h, None);
+    it.only_watches();
     it.machine.picks = Picks::First;
     let policy = &mut it.machine.policy;
     (policy.again, policy.outside, policy.crash, policy.ties) = (false, Outside::AsAsked, false, false);
-    it.machine.log = Some(Vec::new());
     let mut tail = Tail::default();
     // The timers that rang since something changed, and changed nothing.
     let mut idle = BTreeSet::new();
@@ -31,6 +32,7 @@ pub(crate) fn tail(ctx: &Ctx<'_>, it: &mut Interp<'_>, index: usize, horizon: Op
             if !it.run_ready(0).map_err(stopped)? {
                 break;
             }
+            it.steps_fit().map_err(stopped)?;
         }
         if keep(it, &mut tail, index) {
             idle.clear();
@@ -48,7 +50,13 @@ pub(crate) fn tail(ctx: &Ctx<'_>, it: &mut Interp<'_>, index: usize, horizon: Op
         if horizon.is_some_and(|horizon| next.at > horizon) {
             break;
         }
+        if it.is_watched_enough() {
+            tail.full = true;
+            break;
+        }
+        it.chooses();
         it.run_due(0).map_err(stopped)?;
+        it.steps_fit().map_err(stopped)?;
         let changed = keep(it, &mut tail, index);
         match next.what {
             Waits::Timer(rule, n) if !changed && it.waiting() == 0 => drop(idle.insert((rule, n))),

@@ -1,0 +1,4 @@
+type Hidden = Seen | Unseen;
+
+pub type Names = List[Hidden];
+pub type Row(what: Hidden, no: Int);

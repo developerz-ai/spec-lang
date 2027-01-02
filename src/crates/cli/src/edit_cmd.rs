@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 
 /// The flags that say what to do to their value, the target.
-pub const DO: [&str; 6] = ["--replace", "--add", "--create", "--remove", "--move", "--rename"];
+pub const DO: [&str; 7] = ["--replace", "--add", "--create", "--remove", "--move", "--rename", "--renamed"];
 /// The flags that say how, where and to what.
 pub const HOW: [&str; 7] = ["--at", "--before", "--after", "--to", "--with", "--base", "--reads"];
 
@@ -94,7 +94,7 @@ fn errors(edited: &Edited) -> String {
 }
 
 fn human(edited: &Edited, written: bool) -> String {
-    let status = if written { "written" } else { "not written" };
+    let mut status = if written { "written" } else { "not written" }.to_string();
     let (changes, checks) = match &edited.came {
         Came::Refused(r) => {
             let current: String =
@@ -111,6 +111,11 @@ fn human(edited: &Edited, written: bool) -> String {
                 .filter(|c| c.status != Status::Pass)
                 .map(|c| format!("  {:<8} {}\n", c.status.as_str(), c.name))
                 .collect();
+            if !r.green() {
+                let red = r.affected.iter().filter(|c| c.status != Status::Pass && !c.blocked_by_foreign()).count();
+                let are = if red == 1 { "is" } else { "are" };
+                status += &format!(", and red: {} {are} not green", render::count(red, "check"));
+            }
             let count = |s| r.count(s);
             let line = format!(
                 "{} checks affected: {} passed, {} failed, {} blocked; {} others passed before, {} have no known result\n",
@@ -138,7 +143,7 @@ fn listed(c: &Changes) -> String {
             out += &render::indented(text);
         }
     }
-    for (what, names) in [("removed", &c.removed), ("follow", &c.follow)] {
+    for (what, names) in [("removed", &c.removed), ("only call it by its new name", &c.follow)] {
         if !names.is_empty() {
             out += &format!("{what}: {}\n", names.join(", "));
         }

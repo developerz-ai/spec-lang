@@ -1,0 +1,58 @@
+[
+  {
+    "name": "the share is one of the answers, not of the examples",
+    "file": "vocab.slg",
+    "from": "(on.size * 1.0)",
+    "to": "(m.answers.size * 1.0)",
+    "checks": ["judge.it_is_a_share"]
+  },
+  {
+    "name": "what is wrong is counted",
+    "file": "vocab.slg",
+    "from": "m.answers.get(e.input) == Some(e.label)",
+    "to": "m.answers.get(e.input) != Some(e.label)",
+    "checks": ["judge.who_answers_as_the_examples_do_is_right", "judge.no_answer_is_a_wrong_one"]
+  },
+  {
+    "name": "the last example is not asked",
+    "file": "vocab.slg",
+    "from": "let right = on.filter(",
+    "to": "let right = on.take(on.size - 1).filter(",
+    "checks": ["judge.the_order_does_not_count", "judge.who_answers_as_the_examples_do_is_right"]
+  },
+  {
+    "name": "the whole row decides, not its key",
+    "file": "vocab.slg",
+    "from": "is_for_training(as_text(split.by),",
+    "to": "is_for_training(as_text(row),",
+    "checks": ["split.no_user_in_both", "split.no_visit_of_a_day_in_both"]
+  },
+  {
+    "name": "a model is judged on what it learned, too",
+    "file": "vocab.slg",
+    "from": "-> List[this] = rows.filter(not this.learns(it));",
+    "to": "-> List[this] = rows;",
+    "checks": ["split.every_row_is_on_one_side", "split.no_user_in_both"]
+  },
+  {
+    "name": "the first four of five are to learn from",
+    "file": "vocab.slg",
+    "from": "Data(rows.filter(this.learns(it)))",
+    "to": "Data(rows.take((rows.size * 4).div(5, floor)))",
+    "checks": ["split.a_new_row_moves_no_other"]
+  },
+  {
+    "name": "the share is that of the test",
+    "file": "contract.slg",
+    "from": "* 0.01% < train;",
+    "to": "* 0.01% >= train;",
+    "checks": ["split.a_larger_share_keeps_what_it_had", "split.a_part_is_one_side_up_to_its_end"]
+  },
+  {
+    "name": "a share has one part too many",
+    "file": "contract.slg",
+    "from": "* 0.01% < train;",
+    "to": "* 0.01% <= train;",
+    "checks": ["split.a_part_is_one_side_up_to_its_end"]
+  }
+]

@@ -1,0 +1,28 @@
+// One app, once for each language.
+
+use cli;
+use defaults;
+
+@why("defaults as one static binary")
+@target(rust)
+@bin("defaults")
+@store(file(".defaults.json"))
+app DefaultsRust(rules: [defaults.sell, defaults.both, defaults.quote, defaults.list]);
+
+@why("defaults as a Bun program")
+@target(bun)
+@bin("defaults")
+@store(file(".defaults.json"))
+app DefaultsBun(rules: [defaults.sell, defaults.both, defaults.quote, defaults.list]);
+
+@why("defaults as a Ruby program")
+@target(ruby)
+@bin("defaults")
+@store(file(".defaults.json"))
+app DefaultsRuby(rules: [defaults.sell, defaults.both, defaults.quote, defaults.list]);
+
+@why("defaults as one static binary")
+@target(cpp)
+@bin("defaults")
+@store(file(".defaults.json"))
+app DefaultsCpp(rules: [defaults.sell, defaults.both, defaults.quote, defaults.list]);

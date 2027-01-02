@@ -84,6 +84,7 @@ pub fn func(name: &str, params: Vec<Param>, body: Expr) -> Func {
         budget: Budget::default(),
         memo: None,
         copy_of: None,
+        view_of: None,
     }
 }
 
@@ -123,6 +124,7 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
             recursive: false,
             layout: None,
             view_of: None,
+            sentence: None,
             def: TypeDef::Sum { variants: variants.map(variant).into() },
         }
     };

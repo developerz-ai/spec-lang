@@ -86,7 +86,7 @@ test nothing_is_normalised = {
   assert "é" == "\u{E9}";
   assert "Å" != "\u{212B}";
   assert "a" != "A";
-  assert "" == "";
+  assert "a".take(0) == "";
   assert "a " != "a";
 }
 

@@ -1,0 +1,4 @@
+// Both are words of the grammar, and so no name of anything.
+const true: Bool = false; //~ E-PARSE
+fn count(false: Int) -> Int = 1; //~ E-PARSE
+fn is_set(flag: Bool) -> Bool = flag == true;

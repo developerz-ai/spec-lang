@@ -23,6 +23,8 @@ pub enum Place<'t> {
     Test,
     /// The value a name is declared with.
     Value,
+    /// The value of a parameter that nobody gives.
+    Default,
     /// The value assigned to a place, which may be only a name.
     Assigned {
         name: bool,
@@ -74,7 +76,7 @@ pub fn expr(e: &Expr<'_>, place: Place<'_>) -> Doc {
 
 /// Whether a value stands here that is given a name, assigned, returned, or under a unary operator.
 fn is_operand(place: Place<'_>) -> bool {
-    matches!(place, Place::Value | Place::Assigned { .. } | Place::Return | Place::Unary(_))
+    matches!(place, Place::Value | Place::Default | Place::Assigned { .. } | Place::Return | Place::Unary(_))
 }
 
 /// As [`is_operand`], for the chain of fields and calls this is part of.

@@ -54,6 +54,8 @@ describe("the command that repeats a failure", () => {
     expect(again("corpus-cpp", "x", "\nf02-sums, lir:\n  a.b\n")).toBe("src/bin/corpus f02-sums");
     const log = "\nnum-time: the engine is not as the program says\n  warning[W-LINT-UNUSED-DECL]\n";
     expect([again("corpus-ruby", "x", log), failures(log)]).toEqual(["src/bin/corpus num-time", ["num-time on the engine"]]);
+    const row = "\nnum-time: the index is not as the program says\n  src/corpus/README.md: no row\n";
+    expect([again("corpus-ruby", "x", row), failures(row)]).toEqual(["src/bin/corpus --index num-time", ["num-time on the index"]]);
   });
 
   it("else the command, or the leg when the command needs the gate's environment", () => {

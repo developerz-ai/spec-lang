@@ -1,0 +1,7 @@
+parse   ok       
+check   error    1 error
+  error[E-NAME-UNKNOWN]: no `Hidden` in scope
+    --> <dir>/src/main.slg:2:16-2:22  in main.first
+    |
+  2 | fn first(what: Hidden) -> Int = 1; //~ E-NAME-UNKNOWN
+    |                ^^^^^^

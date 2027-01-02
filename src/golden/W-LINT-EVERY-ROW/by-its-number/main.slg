@@ -1,0 +1,21 @@
+use http;
+
+type User(name: Text);
+type Order(owner: Id[User], what: Text);
+
+@access(owner -> all)
+state orders: Map[Int, Order];
+
+@why("who changes the number in the address has the order of somebody else")
+@on(http.post("/orders/{no}/again"))
+@access(true)
+@uses(orders.read)
+pub rule again(by: Id[User], no: Int) -> Text = orders[no].what; //~ W-LINT-UNUSED-PARAM W-LINT-EVERY-ROW
+
+@on(http.get("/orders/{no}"))
+pub fn show(no: Int) -> Order = orders[no]; //~ W-LINT-EVERY-ROW
+
+@given(orders -> Map(1 -> Order(Id(1), what: "tea")))
+test somebody_else_has_it = {
+  assert again(Id(2), no: 1) == "tea" and show(1).what == "tea";
+}

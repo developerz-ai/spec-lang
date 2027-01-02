@@ -474,6 +474,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
 const rt::meta::App& app() {
   static const rt::meta::App app{
 .name = "SkyhopCpp",
+.executable = "skyhop",
+.variables = "SKYHOP",
 .qualified = "apps.cpp.SkyhopCpp",
 .module = "apps.cpp",
 .target = "cpp",

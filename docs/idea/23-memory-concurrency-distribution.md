@@ -270,6 +270,7 @@ rule mark_paid(id: Id[Order], receipt: Receipt) = {
 @fails(Unreachable)
 task charge(id: Id[Order]) -> Receipt = {
   let reply = http.call(url"https://pay.example.com/", body: "{id}");
+  if not reply.ok() { fail Unreachable; }
   return Receipt(reply.body);
 }
 -->

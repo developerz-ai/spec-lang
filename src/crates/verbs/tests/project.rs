@@ -2,7 +2,9 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use spec_lang_verbs::reading::Reading;
 use spec_lang_verbs::{Overlay, Project, Stage, Stopped};
+use spec_lang_wire::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
@@ -29,7 +31,7 @@ fn files(dir: &Path) -> Vec<(String, String)> {
         if path.is_dir() {
             found.extend(fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
         } else if let Ok(text) = fs::read_to_string(&path) {
-            out.push((path.strip_prefix(dir).unwrap().display().to_string(), text));
+            out.push((shown(path.strip_prefix(dir).unwrap()), text));
         }
     }
     out.sort();
@@ -58,6 +60,27 @@ fn an_edit_that_is_not_written_loads_as_if_it_were() {
 }
 
 /// The loader's errors and the check stage's are of one stage, and only the second kind has a program.
+/// `test --watch` waits for something else than it has read, so its answer has to be about just that.
+#[test]
+fn a_program_is_what_was_read_whatever_is_written_meanwhile() {
+    let dir = project("as-read");
+    let library = |text: &str| {
+        fs::create_dir_all(dir.join("libs/pair")).unwrap();
+        fs::write(dir.join("libs/pair/contract.slg"), text).unwrap();
+    };
+    library("pub fn two() -> Int = 2;\n");
+    fs::write(dir.join("shop/b.slg"), "use pair;\nfn four() -> Int = 2 * pair.two();\n").unwrap();
+    let root = dir.join("shop");
+    let opened = Project::open(&root);
+    let reading = Reading::of(&root, &opened);
+    library("pub fn other() -> Int = 2;\n");
+    let project = opened.unwrap();
+    assert!(project.check(&Overlay::new()).is_err(), "it reads its library when it is asked");
+    assert!(project.as_read(&reading).check(&Overlay::new()).is_ok());
+    let again = Reading::of(&root, &Project::open(&root));
+    assert_eq!(again.changed(&reading), [shown(dir.canonicalize().unwrap().join("libs/pair/contract.slg"))]);
+}
+
 #[test]
 fn a_program_stops_at_the_first_stage_with_errors() {
     let dir = project("stages");

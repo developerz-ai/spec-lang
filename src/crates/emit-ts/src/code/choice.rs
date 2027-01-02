@@ -32,6 +32,10 @@ impl Code<'_, '_, '_> {
         if !fails && !unwrap {
             return self.expr(value);
         }
+        // Of `none` alone TypeScript knows no type, and nothing is asked of it.
+        if unwrap && matches!(value.kind, ExprKind::None) {
+            return self.expr(fallback);
+        }
         // `m[k] else ..`, where nothing but the key can be missing.
         if let ExprKind::Prim { op: Prim::MapIndex, args, .. } = &value.kind
             && !unwrap

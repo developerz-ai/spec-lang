@@ -11,7 +11,7 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::{Event, Failure, Value};
-use crate::world::{Cause, Dead, Entry, Held, Item, Journal, Run, RunId, RunKey, RunState, StepPath};
+use crate::world::{BodyNo, Cause, Dead, Entry, Held, Item, Journal, Run, RunId, RunKey, RunState, StepAt};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
@@ -22,8 +22,7 @@ use std::rc::Rc;
 #[derive(Clone, Debug)]
 pub struct TaskFrame {
     pub run: RunKey,
-    /// The steps and branches around this body: `[2, 0]` is the first branch of step 2. Empty in the run's own body.
-    pub(super) within: Vec<u32>,
+    pub(super) body: BodyNo,
     /// How many steps of this body were met, and how many states it read.
     pub(super) steps: u32,
     looks: u32,
@@ -100,15 +99,15 @@ impl Interp<'_> {
     }
 
     /// The place of the next step of the body that is running.
-    pub(super) fn next_step(&mut self) -> Halted<StepPath> {
+    pub(super) fn next_step(&mut self) -> Halted<StepAt> {
         let frame = self.task_frame()?;
         frame.steps += 1;
-        Ok(StepPath(frame.within.iter().copied().chain([frame.steps - 1]).collect()))
+        Ok(StepAt { body: frame.body, n: frame.steps - 1 })
     }
 
-    /// What the step at `path` gave, if it was done.
-    pub(super) fn done(&self, path: &StepPath) -> Halted<Option<Halted<Value>>> {
-        let entry = self.run_now()?.journal.steps.get(path).cloned();
+    /// What the step at `at` gave, if it was done.
+    pub(super) fn done(&self, at: StepAt) -> Halted<Option<Halted<Value>>> {
+        let entry = self.run_now()?.journal.steps.get(&at).cloned();
         Ok(entry.map(|e| match e {
             Entry::Done(v) => Ok(v),
             Entry::Failed(f) => Err(Halt::Fail(f)),
@@ -116,28 +115,28 @@ impl Interp<'_> {
         }))
     }
 
-    /// Writes down what the step at `path` gave. One that was cut off gave nothing and is done again.
-    pub(super) fn write_down(&mut self, path: StepPath, gave: &Halted<Value>) -> Halted<()> {
+    /// Writes down what the step at `at` gave. One that was cut off gave nothing and is done again.
+    pub(super) fn write_down(&mut self, at: StepAt, gave: &Halted<Value>) -> Halted<()> {
         let entry = match gave {
             Ok(v) => Entry::Done(v.clone()),
             Err(Halt::Fail(f)) => Entry::Failed(f.clone()),
             Err(_) => return Ok(()),
         };
-        self.journal()?.steps.insert(path, entry);
+        self.journal()?.steps.insert(at, entry);
         Ok(())
     }
 
     /// The next step of the body: what the journal says it gave, or `act`, which is done now.
     pub(crate) fn step_of_task(&mut self, act: impl FnOnce(&mut Self) -> Halted<Value>) -> Halted<Value> {
-        let path = self.next_step()?;
-        if let Some(gave) = self.done(&path)? {
+        let at = self.next_step()?;
+        if let Some(gave) = self.done(at)? {
             return gave;
         }
         self.new_step()?;
         let frame = std::mem::replace(&mut self.machine.frame, Frame::Read);
         let gave = act(self);
         self.machine.frame = frame;
-        self.write_down(path, &gave)?;
+        self.write_down(at, &gave)?;
         gave
     }
 
@@ -145,39 +144,42 @@ impl Interp<'_> {
     pub(crate) fn look(&mut self, s: StateId, span: Span) -> Halted<Value> {
         let frame = self.task_frame()?;
         frame.looks += 1;
-        let path = StepPath(frame.within.iter().copied().chain([frame.looks - 1]).collect());
-        if let Some(v) = self.run_now()?.journal.looks.get(&path) {
+        let at = StepAt { body: frame.body, n: frame.looks - 1 };
+        if let Some(v) = self.run_now()?.journal.looks.get(&at) {
             return Ok(v.clone());
         }
         let v = self.world.states.get(s.index()).cloned();
         let v = v.ok_or_else(|| Diag::error("E-RUNTIME", span, "a state read before the world exists"))?;
-        self.journal()?.looks.insert(path, v.clone());
+        self.journal()?.looks.insert(at, v.clone());
         Ok(v)
     }
 
-    /// `f` as the branch `b` of the step at `path`, and how much of what it may do is left.
+    /// `f` as the branch `b` of the step at `at`, and how much of what it may do is left.
     pub(super) fn branch(
         &mut self,
-        path: &StepPath,
+        at: StepAt,
         b: u32,
         may: May,
         f: impl FnOnce(&mut Self) -> Halted<Value>,
     ) -> Halted<(Halted<Value>, May)> {
-        let outer = self.task_frame()?.clone();
-        let within = path.0.iter().copied().chain([b]).collect();
-        let inner = TaskFrame { run: outer.run.clone(), within, steps: 0, looks: 0, may };
-        self.machine.frame = Frame::Task(Box::new(inner));
+        let (run, known) = (self.run_key_now()?.clone(), self.run_now()?.journal.body(at, b));
+        let body = match known {
+            Some(body) => body,
+            None => self.journal()?.enters(at, b),
+        };
+        let inner = Frame::Task(Box::new(TaskFrame { run, body, steps: 0, looks: 0, may }));
+        let outer = std::mem::replace(&mut self.machine.frame, inner);
         let gave = f(self);
         let left = self.task_frame()?.may;
-        self.machine.frame = Frame::Task(Box::new(outer));
+        self.machine.frame = outer;
         Ok((gave, left))
     }
 
     /// A call of a task that has runs of its own: the step starts one or joins the one that has its key, and gives what
     /// that comes to. That it was called is written down with the start, so nothing calls it twice.
     pub(super) fn call_run(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
-        let path = self.next_step()?;
-        if let Some(gave) = self.done(&path)? {
+        let at = self.next_step()?;
+        if let Some(gave) = self.done(at)? {
             return gave;
         }
         self.new_step()?;
@@ -188,26 +190,26 @@ impl Interp<'_> {
             Ok(Started::Began(run) | Started::Joined(run)) => {
                 let caller = self.run_key_now()?.clone();
                 Rc::make_mut(&mut self.world.flight).runs.calls(caller, run.clone());
-                self.journal()?.steps.insert(path.clone(), Entry::Called(run));
-                return self.done(&path)?.unwrap_or_else(|| Err(lost()));
+                self.journal()?.steps.insert(at, Entry::Called(run));
+                return self.done(at)?.unwrap_or_else(|| Err(lost()));
             }
             Ok(Started::Replayed(v)) => Ok(v),
             Err(h) => Err(h),
         };
-        self.write_down(path, &gave)?;
+        self.write_down(at, &gave)?;
         gave
     }
 
     /// Any other task that a task calls: its steps are steps of this run.
     pub(super) fn inline(&mut self, r: RuleId, args: Vec<Option<Value>>) -> Halted<Value> {
-        let path = self.next_step()?;
-        if let Some(gave) = self.done(&path)? {
+        let at = self.next_step()?;
+        if let Some(gave) = self.done(at)? {
             return gave;
         }
         let may = self.task_frame()?.may;
-        let (gave, left) = self.branch(&path, 0, may, |it| it.task_body(r, args))?;
+        let (gave, left) = self.branch(at, 0, may, |it| it.task_body(r, args))?;
         self.task_frame()?.may = left;
-        self.write_down(path, &gave)?;
+        self.write_down(at, &gave)?;
         gave
     }
 
@@ -223,15 +225,15 @@ impl Interp<'_> {
         let d = self.prog.rule(r);
         let mut env = self.bind(&d.info, &d.params, args)?;
         self.called_by(&env);
-        let at = StepPath(self.task_frame()?.within.clone());
-        if !self.run_now()?.journal.admitted.contains(&at) {
+        let body = self.task_frame()?.body;
+        if !self.run_now()?.journal.admitted.contains_key(&body) {
             self.reading(|it| {
                 it.access(&mut env, DeclRef::Rule(r), &d.access)?;
                 it.entry_moves(&mut env, r, &d.entry_moves)?;
                 it.check_pre(&mut env, &d.info, &d.pre)?;
                 d.guards.iter().try_for_each(|g| it.clause(&mut env, DeclRef::Rule(r), "guard", g))
             })?;
-            self.journal()?.admitted.insert(at);
+            self.journal()?.admitted.insert(body, ());
         }
         self.save_old(&mut env, &d.info, &d.post)?;
         let v = self.named_body(&mut env, d)?;
@@ -268,16 +270,16 @@ impl Interp<'_> {
     /// A start from outside every body: a commit of its own, and a step when it is refused or its reply is kept. One that
     /// began a run or joined one is no step: the run is, when it ends.
     pub(super) fn begin(&mut self, task: RuleId, args: Vec<Option<Value>>) -> Halted<()> {
-        let given: Vec<Value> = args.iter().map_while(Option::clone).collect();
         let before = self.machine.log.is_some().then(|| self.world.clone());
+        self.machine.bound = None;
         let gave = self.commit_start(task, args);
         let reply = match &gave {
             Ok(Started::Began(_) | Started::Joined(_)) => None,
             Ok(Started::Replayed(v)) => Some(Ok(v.clone())),
             Err(h) => Some(Err(h.clone())),
         };
-        if let (Some(before), Some(reply)) = (before, reply) {
-            self.note_step(Event::call(task, given), &reply, before);
+        if let Some(reply) = reply {
+            self.note_call(task, &reply, before);
         }
         gave.map(drop)
     }
@@ -317,6 +319,8 @@ impl Interp<'_> {
         let mut env = self.bind(&d.info, &d.params, args)?;
         self.made(DeclRef::Rule(task), &env);
         let args = Rc::new(env.values());
+        // A start in a rule is a part of that call.
+        self.machine.bound.get_or_insert_with(|| env.values());
         // Before the key: a stranger neither takes one nor learns that somebody has it.
         self.access(&mut env, DeclRef::Rule(task), &d.access)?;
         let key = self.run_key(&mut env, task, d)?;
@@ -376,7 +380,7 @@ impl Interp<'_> {
             run.args.iter().cloned().map(Some).collect()
         });
         let args = args.ok_or_else(lost)?;
-        let frame = TaskFrame { run: key.clone(), within: Vec::new(), steps: 0, looks: 0, may };
+        let frame = TaskFrame { run: key.clone(), body: BodyNo::default(), steps: 0, looks: 0, may };
         let outer = std::mem::replace(&mut self.machine.frame, Frame::Task(Box::new(frame)));
         self.machine.over = None;
         let gave = self.task_body(key.task, args);
@@ -482,14 +486,17 @@ impl Interp<'_> {
 
     /// What `key` came to is what the steps that called it give, and who waited for it goes on.
     fn tell_end(&mut self, key: &RunKey, end: &End) {
-        let of_key = |e: &Entry| matches!(e, Entry::Called(run) if run == key);
+        let of_key = |(at, e): (&StepAt, &Entry)| match e {
+            Entry::Called(run) if run == key => Some(*at),
+            _ => None,
+        };
         let runs = &mut Rc::make_mut(&mut self.world.flight).runs;
         for caller in runs.callers(key) {
             runs.change(&caller, |run| {
-                if run.journal.steps.values().any(of_key) {
-                    for e in Rc::make_mut(&mut run.journal).steps.values_mut().filter(|e| of_key(e)) {
-                        *e = end.clone().map_or_else(Entry::Failed, Entry::Done);
-                    }
+                let called: Vec<StepAt> = run.journal.steps.iter().filter_map(of_key).collect();
+                for at in called {
+                    let gave = end.clone().map_or_else(Entry::Failed, Entry::Done);
+                    Rc::make_mut(&mut run.journal).steps.insert(at, gave);
                 }
                 // One that has ended, or that a branch left behind, is in the journal of a run that waits for others.
                 if run.waits_for.contains(key) {

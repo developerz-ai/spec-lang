@@ -8,7 +8,7 @@ use crate::program::*;
 use crate::rewrite::{Rewrite, inside};
 use crate::{LTy, walk};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{EngineOp, Over, RuleId, RuleKind};
+use spec_lang_ir::{Over, RuleId, RuleKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The sites of every task, by their number.
@@ -31,8 +31,7 @@ pub(super) fn mark(m: &mut Making<'_>) -> Result<Sites, Vec<Diag>> {
     let kept = m.unused("kept");
     let facts = Facts::of(m.lir);
     let called = m.lir.rules.iter().map(Called::of).collect();
-    let outside = m.lir.handlers.iter().map(|h| h.ops.iter().map(|o| o.kind == OpKind::Task).collect()).collect();
-    let mut marks = Marks { facts, called, outside, sites: Sites::default(), kept, names: 0 };
+    let mut marks = Marks { facts, called, sites: Sites::default(), kept, names: 0 };
     for (id, r) in (0..).map(RuleId).zip(&mut m.lir.rules) {
         if r.kind == RuleKind::Task {
             let first = marks.sites.gives.len();
@@ -84,8 +83,6 @@ pub(super) fn is_of_a_run(e: &Expr) -> bool {
 struct Marks {
     facts: Facts,
     called: Vec<Called>,
-    /// By handler and operation: whether it is a call to the outside.
-    outside: Vec<Vec<bool>>,
     sites: Sites,
     kept: String,
     names: u32,
@@ -96,10 +93,8 @@ impl Marks {
         match &e.kind {
             ExprKind::CallRule { rule, .. } => self.called[rule.index()] != Called::Task,
             ExprKind::Start { .. } => true,
-            ExprKind::Effect { handler, op, .. } => self.outside[handler.index()][*op as usize],
-            ExprKind::Engine { op, .. } => {
-                matches!(op, EngineOp::ClockNow | EngineOp::IdFresh | EngineOp::RandomInt | EngineOp::RandomToken)
-            }
+            ExprKind::Effect { .. } | ExprKind::EffectRead { .. } => true,
+            ExprKind::Engine { op, .. } => !op.is_of_a_run(),
             _ => false,
         }
     }

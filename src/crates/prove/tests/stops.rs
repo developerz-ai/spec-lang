@@ -6,7 +6,8 @@
 
 use spec_lang_lir::Lir;
 use spec_lang_prove::law::{self, LawReport};
-use spec_lang_prove::run::{Level, Options, Report, declarations, prove};
+use spec_lang_prove::run::{Level, Options, Report, Ruling, declarations, prove};
+use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeSet;
@@ -290,5 +291,41 @@ fn a_claim_that_the_search_did_not_end_on_may_have_ended_a_run() {
     let change = reports.iter().find(|r| r.name == "m.change").unwrap();
     let is_proven = |key: &str| change.claims.iter().any(|c| c.key == key && matches!(c.level, Level::Proven { .. }));
     assert!(!is_proven("m.change#[]~5") && is_proven("m.change#remove~4"), "{:?}", change.claims);
+    assert_eq!(change.unsound, vec![]);
+}
+
+/// The write behind the two loops looks its row up twice, at one place. The search has no looks left for the first, and
+/// the second, behind it, is proven: the call for a row that is not there broke the first.
+#[test]
+fn a_claim_without_a_ruling_takes_the_stop_at_its_place() {
+    let text = "type Who = Ana | Bob;
+        type Row(owner: Who, n: Int = 0, readers: Set[Who] = Set(), xs: List[Text] = [\"a\"], ys: List[Text] = []);
+        state known: Set[Who] = Set();
+        @access(owner -> all, reads -> read, knows -> read)
+        state rows: Map[1..=4, Row];
+        fn knows(by: Who) -> Bool = by in known;
+        fn reads(by: Who, row: Row) -> Bool = by in row.readers;
+        @access(true)
+        rule change(by: Who, at: 1..=4, is: Bool) = {
+        for m in [[\"a\"], []].take(3) {
+        var w = 0;
+        while w < 2 {
+        w = w + 1;
+        if is {
+        if rows[at].xs.size > 0 { rows[at].xs[0] = (rows[at].ys[w] else \"b\"); }
+        if rows[at].xs.size > 0 { rows[at].xs[0] = ([\"c\"].find(x => is) else \"d\"); }
+        }
+        }
+        for d in [1, 2].take(3) { rows[at].ys.push(\"e\"); }
+        }
+        }
+        rule outer(by: Who, at: 1..=4, is: Bool) = { let got = try_call(change(by, at: at, is: is)); }";
+    let (reports, _) = of_with(text, Options { steps: 60, runs: 10, stops: true, ..Options::default() });
+    let change = reports.iter().find(|r| r.name == "m.change").unwrap();
+    let outer = reports.iter().find(|r| r.name == "m.outer").unwrap();
+    let is_left = |at: Span| change.not_seen.iter().any(|n| n.span == Some(at));
+    let is_beside = |c: &Ruling| is_left(c.span) && outer.audit.stopped.iter().any(|s| s.at == c.span);
+    let mut proven = change.claims.iter().filter(|c| matches!(c.level, Level::Proven { .. }));
+    assert!(proven.any(is_beside), "{:?}", change.not_seen);
     assert_eq!(change.unsound, vec![]);
 }

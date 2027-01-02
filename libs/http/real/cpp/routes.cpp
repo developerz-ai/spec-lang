@@ -98,7 +98,9 @@ Routes::Routes(const rt::meta::App& app) {
   };
   const auto asked = [&](const rt::meta::Callable& called, const rt::meta::Note& note) {
     const auto method = std::ranges::find(kMethods, note.name, &Method::trigger);
-    if (method != kMethods.end()) all.push_back(route_of(called, note, *method));
+    if (method == kMethods.end()) return;
+    all.push_back(route_of(called, note, *method));
+    all.back().hides_caller = app.hidden.has(called.qualified, "by");
   };
   each("rules", asked);
   each("queries", asked);

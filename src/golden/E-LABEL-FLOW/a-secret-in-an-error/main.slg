@@ -1,0 +1,30 @@
+// The data of an error goes to whoever is refused as it is, so it holds no secret, whoever raises it: by a field, by the
+// field's type, or by what that holds.
+use errors;
+
+type User(name: Text, @secret key: Text);
+@secret type Pin = Text where self.size == 4;
+type Keys(all: List[Pin]);
+
+error ByField(@secret pin: Text) = "a wrong pin"; //~ E-LABEL-FLOW
+error ByType(no: Int, pin: Pin) = "a wrong pin for {no}"; //~ E-LABEL-FLOW
+error InIt(no: Int, known: Map[Int, Option[User]]) = "{no} is none of them"; //~ E-LABEL-FLOW
+error Deeper(keys: Keys) = "none of these keys"; //~ E-LABEL-FLOW
+error Which(user: Id[User], name: Text) = "{name} has another key";
+
+// Nor does the default of a field, which stands in the data of whoever gives none.
+const SALT: Pin = "1234";
+error Salted(no: Int, with: Text = SALT) = "{no} is not known"; //~ E-LABEL-FLOW
+
+// An error without a sentence is a type, and one by being raised.
+type Wrong(@secret pin: Text); //~ E-LABEL-FLOW
+type Refused(no: Int, user: User); //~ E-LABEL-FLOW
+type Kept(@secret pin: Text);
+
+state users: Map[Int, User];
+
+@uses(users.read)
+@guard(no in users else Refused(no, user: User("", key: "")))
+rule enter(no: Int, @secret pin: Text) = {
+  if users[no].key != pin { fail Wrong(pin); }
+}

@@ -81,10 +81,15 @@ fn checked(text: &str) -> Result<Checked, Box<CheckFailure>> {
 fn what_owes_nothing_never_divides_by_zero() {
     let (text, all) = program(&BTreeSet::new());
     let failure = checked(&text).unwrap_err();
-    assert!(failure.errors.iter().all(|e| e.code == "E-FAIL-UNDECLARED"), "{:?}", failure.errors[0]);
-    let owed: BTreeSet<String> =
-        failure.errors.iter().filter_map(|e| Some(e.decl.as_ref()?.rsplit('.').next()?.to_string())).collect();
-    let (text, names) = program(&owed);
+    let of = |code: &str| -> BTreeSet<String> {
+        let errors = failure.errors.iter().filter(|e| e.code == code);
+        errors.filter_map(|e| Some(e.decl.as_ref()?.rsplit('.').next()?.to_string())).collect()
+    };
+    // A `@pre` that says nothing, `b < 1 and b > 1`, is refused for that.
+    let (owed, empty) = (of("E-FAIL-UNDECLARED"), of("E-VACUOUS"));
+    let other = failure.errors.iter().find(|e| !["E-FAIL-UNDECLARED", "E-VACUOUS"].contains(&e.code));
+    assert!(other.is_none(), "{other:?}");
+    let (text, names) = program(&owed.union(&empty).cloned().collect());
     let p = checked(&text).unwrap_or_else(|f| panic!("{:?}", f.errors));
     for (i, name) in names.iter().enumerate() {
         for (a, b) in [3, 7].into_iter().flat_map(|a| DIVISORS.map(move |b| (a, b))) {

@@ -1,0 +1,16 @@
+[
+  {
+    "name": "a copy is taken as it comes",
+    "file": "vocab.slg",
+    "from": "    this[copy.id] = if copy.id in this then merge(this[copy.id], copy) else copy;",
+    "to": "    this[copy.id] = copy;",
+    "checks": ["notes.an_old_copy_changes_nothing"]
+  },
+  {
+    "name": "of two copies with as many edits each device keeps its own",
+    "file": "tests/notes.slg",
+    "from": ".max((it.edits, it.text))",
+    "to": ".max(it.edits)",
+    "checks": ["notes.the_order_does_not_matter"]
+  }
+]

@@ -610,7 +610,7 @@ fn a_planned_law_whose_task_takes_another_collection_is_refused_by_name() {
             "@why(\"another machine\")\n@uses(bank.write)\nhandler bank {{\n  @uses(bank.write)\n  @fails(Unreachable)\n  \
              task charge(orders: Set[Int]);\n}}\n@why(\"hears nothing\")\nhandler Deaf() = {{ bank.charge(_) -> (); }}\n\
              @retry(2, backoff: 1s, on: Unreachable)\ntask capture(orders: Set[Int]) = {{ bank.charge(orders); }}\n\
-             law heard(t: Trace[capture], names: {names}) = t.steps.all(it.reply.is(Ok(_)) or names.size >= 0);\n"
+             law heard(t: Trace[capture], names: {names}) = t.steps.all(it.reply.is(Ok(_)) or names.size < 1000);\n"
         ))
     };
     printed(PRINTER.tests(&of("Set[Int]"), &TestsMode::default()));

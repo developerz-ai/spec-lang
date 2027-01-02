@@ -2,7 +2,7 @@
 //! (`README.md`, Tasks).
 
 use super::follows::Follows;
-use super::kernel::{Frame, Reply, reply};
+use super::kernel::{Faults, Frame, Reply, reply};
 use super::machine::{Env, Halt, Halted, Machine, PassEnd, runtime};
 use super::show::exact;
 use super::value::{Failure, Value};
@@ -387,20 +387,18 @@ impl<'l> Machine<'l> {
         }
     }
 
-    /// The task's arguments, from the one value that a run keeps them in.
-    fn args_of(&self, t: &TaskRuns, run: &[Value<'l>]) -> Vec<Value<'l>> {
-        match (self.lir.rule(t.task).params.len(), run.get(ARGS)) {
-            (0, _) | (_, None) => Vec::new(),
-            (1, Some(v)) => vec![v.clone()],
-            (_, Some(Value::Tuple(vs))) => vs.to_vec(),
-            (_, Some(v)) => vec![v.clone()],
+    /// The task's arguments, from the record that a run keeps them in.
+    fn args_of(run: &[Value<'l>]) -> Vec<Value<'l>> {
+        match run.get(ARGS) {
+            Some(Value::Record(_, given)) => given.to_vec(),
+            _ => Vec::new(),
         }
     }
 
     /// One pass over an attempt: to its end in a test, to its next new step in a trace. What it ended with, if it did.
     fn pass(&mut self, t: &'l TaskRuns, key: &Value<'l>, new: New) -> Halted<'l, Option<(Vec<Value<'l>>, Reply<'l>)>> {
         let Some(run) = self.run_of(t, key) else { return Ok(None) };
-        let args = self.args_of(t, &run);
+        let args = Self::args_of(&run);
         if matches!(run.get(BEGAN), Some(Value::Variant(_, NONE_TAG, _))) {
             self.joined(t.began, vec![Some(key.clone())])?;
         }
@@ -557,40 +555,40 @@ impl<'l> Machine<'l> {
         }
     }
 
+    /// What a test asked for comes first, also in a trace that starts where the test ended.
     fn answer(&mut self, can_fail: bool) -> Answer {
-        match self.around.traced.as_mut().and_then(|t| t.outside.as_mut()) {
-            Some(&mut Outside::Drawn { crash }) => {
-                return match self.pick(8) {
-                    5 if can_fail => Answer::LosesReply,
-                    6 if can_fail => Answer::LosesRequest,
-                    7 if crash => Answer::Crashes,
-                    _ => Answer::Replies,
-                };
-            }
+        let asked = if can_fail { self.around.faults.next() } else { None };
+        let of_trace = match self.around.traced.as_mut().and_then(|t| t.outside.as_mut()) {
             Some(Outside::Planned { plan, made }) => {
                 let n = made.len();
                 made.push(can_fail);
                 let is_hit = n == plan.from || plan.on && n > plan.from;
                 let is_possible = can_fail || plan.how == Answer::Crashes;
-                return if is_hit && is_possible { plan.how } else { Answer::Replies };
+                if is_hit && is_possible { plan.how } else { Answer::Replies }
             }
-            None => {}
-        }
-        if !can_fail {
-            return Answer::Replies;
-        }
-        let f = &mut self.around.faults;
-        for (left, how) in [
-            (&mut f.requests, Answer::LosesRequest),
-            (&mut f.replies, Answer::LosesReply),
-            (&mut f.twice, Answer::Twice),
-        ] {
-            if *left > 0 {
-                *left -= 1;
-                return how;
-            }
-        }
-        Answer::Replies
+            Some(&mut Outside::Drawn { crash }) if asked.is_none() => match self.pick(8) {
+                5 if can_fail => Answer::LosesReply,
+                6 if can_fail => Answer::LosesRequest,
+                7 if crash => Answer::Crashes,
+                _ => Answer::Replies,
+            },
+            _ => Answer::Replies,
+        };
+        asked.unwrap_or(of_trace)
+    }
+}
+
+impl Faults {
+    /// What the next call that can be lost meets.
+    fn next(&mut self) -> Option<Answer> {
+        let all = [
+            (&mut self.requests, Answer::LosesRequest),
+            (&mut self.replies, Answer::LosesReply),
+            (&mut self.twice, Answer::Twice),
+        ];
+        let (left, how) = all.into_iter().find(|(left, _)| **left > 0)?;
+        *left -= 1;
+        Some(how)
     }
 }
 

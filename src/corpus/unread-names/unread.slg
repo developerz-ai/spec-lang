@@ -1,11 +1,11 @@
 // Names nothing reads, in every place that gives one: each is still evaluated, checked and drawn, and no target may
 // refuse the program for it.
-type Any = Int where 1 < 2;
+type Any = Int where ends();
 type Small = Int where self < 100;
 type Box(a: Any, b: Small = 3);
-type Boxed = Box where 2 > 1;
+type Boxed = Box where ends();
 type Tok = Num(n: Int, m: Any) | Word(t: Text) | End;
-type Many = List[Int where 1 < 2];
+type Many = List[Int where ends()];
 type Failing = Int where head([1]) == 1;
 type Light = Red | Green;
 state n: Any = 1;
@@ -159,13 +159,15 @@ test refused = {
   called(End) -> fail Missing;
 }
 
+fn ends() -> Bool = true;
+
 test drawn(k: Any, b: Boxed, t: Tok) = {
   let z = 1;
-  assert 1 < 2;
+  assert ends();
 }
 
 law nothing(t: Trace[put | twice], k: Small, w: Tok) =
-  1 < 2;
+  ends();
 
 law steps(t: Trace[put | twice]) =
   t.steps.all(s => {

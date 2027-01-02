@@ -1,4 +1,4 @@
-// vocab: what the template of a kind is written with. Each word is bound to a meaning the toolchain knows by its symbol;
+// vocab: what the template of a kind is written with, and a call to the outside. Each word is bound to a meaning the toolchain knows by its symbol;
 // the toolchain does not know this library.
 
 @why("a use has this part only where the condition holds")
@@ -26,3 +26,11 @@ pub fn path(of: Name) -> Text = foreign expand "path";
 
 @why("where the program raises this error: a set of \"access\", \"guard\" and \"fail\"")
 pub fn raised(error: Name) -> Set[Text] = foreign check "raised";
+
+@why("whoever is asked twice under one value of this parameter does it once, so a call that is tried again needs the same one. Of a `Map` it is the entry with this name, in capital or in small letters, and a call that leaves it out gets one from the app")
+@allows(param)
+note known_by(entry: Text = "") = foreign check "call.key";
+
+@why("a call where this parameter is this variant only asks: whoever is asked twice has changed nothing")
+@allows(param)
+note only_asks(of: Name) = foreign check "call.asks";

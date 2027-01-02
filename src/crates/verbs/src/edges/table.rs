@@ -4,8 +4,9 @@ use super::ints::Case;
 use super::look::Shown;
 use crate::rows::{args, in_a_test, params_of, row, set};
 use spec_lang_engine::Value;
-use spec_lang_engine::display::{is_said, show};
+use spec_lang_engine::display::{is_named, is_said, show};
 use spec_lang_ir::*;
+use spec_lang_syntax::lexer::are_one;
 use std::collections::BTreeSet;
 
 /// `refund(1, today: 31)`.
@@ -29,7 +30,8 @@ pub(super) struct Table {
     pub(super) rows: Vec<String>,
     /// The states of other modules that some of the calls need: a `@given` sets those of its own module and no others.
     pub(super) out_of_reach: Vec<String>,
-    /// The calls with a value that is not shown or a function: a row with a hole in it is no example.
+    /// The calls with a value that is not shown, a function, or of a type that the module has no name for: a row with a hole
+    /// in it is no example.
     pub(super) hidden: usize,
 }
 
@@ -45,9 +47,10 @@ pub(super) fn of<'a>(
     let home = p.info(d).module;
     let mut worlds: Vec<(World<'a>, Option<String>, Vec<String>)> = Vec::new();
     let (mut out_of_reach, mut hidden) = (BTreeSet::new(), 0);
+    let is_said = |labels: LabelSet, v: &Value| is_said(p, labels, v) && is_named(p, v, home);
     let is_all_said = |s: &Shown, w: &World<'_>| {
-        let args = params.iter().zip(&s.case.args).all(|(x, v)| is_said(p, p.labels_of(&x.labels, &x.ty), v));
-        let states = w.iter().all(|(s, v)| is_said(p, p.labels_of(&s.info.labels, &s.ty), v));
+        let args = params.iter().zip(&s.case.args).all(|(x, v)| is_said(p.labels_of_param(x), v));
+        let states = w.iter().all(|(s, v)| is_said(p.labels_of(&s.info.labels, &s.ty), v));
         args && states && s.gave.is_said(p, reply)
     };
     for s in rows {
@@ -76,17 +79,15 @@ pub(super) fn of<'a>(
         }
     }
     let name = &p.info(d).name;
-    let test = in_a_test(name);
+    let test = format!("{}_at_its_edges", in_a_test(name));
+    let mut names = p.free_names(home, &test);
     let note =
         |rows: &[String]| format!("@cases(\n{})\n", rows.iter().map(|r| format!("  {r},\n")).collect::<String>());
     let (mut out, mut own) = (Vec::new(), Vec::new());
-    for (i, (world, now, rows)) in worlds.iter().enumerate() {
+    for (world, now, rows) in &worlds {
         if let (DeclRef::Fn(f), true) = (d, world.is_empty()) {
-            let is_there = |r: &&String| {
-                let plain = |text: &str| text.split_whitespace().collect::<String>();
-                !p.func(f).cases.iter().any(|c| plain(p.snippet(c.span)) == plain(r))
-            };
-            let new: Vec<String> = rows.iter().filter(is_there).cloned().collect();
+            let is_new = |r: &&String| !p.func(f).cases.iter().any(|c| are_one(p.snippet(c.span), r));
+            let new: Vec<String> = rows.iter().filter(is_new).cloned().collect();
             if !new.is_empty() {
                 out.push(note(&new));
                 own = new;
@@ -102,11 +103,11 @@ pub(super) fn of<'a>(
             _ => None,
         };
         let result = result.filter(|ty| !matches!(ty, Ty::Unit));
-        let number = if i == 0 { String::new() } else { format!("_{}", i + 1) };
+        let test = names.next().unwrap_or_default();
         if params.is_empty() {
             // A row has an argument.
             let steps: String = rows.iter().map(|r| format!("  {name}{r};\n")).collect();
-            out.push(format!("{text}test {test}_at_its_edges{number} = {{\n{steps}}}\n"));
+            out.push(format!("{text}test {test} = {{\n{steps}}}\n"));
             continue;
         }
         text += &note(rows);
@@ -120,7 +121,7 @@ pub(super) fn of<'a>(
             Some(ty) => (format!(" -> {}", spec_lang_engine::display::show_ty(p, ty)), format!("return {call};")),
             None => (String::new(), format!("{call};")),
         };
-        out.push(format!("{text}test {test}_at_its_edges{number}({}){gives} = {{\n  {body}\n}}\n", taken.join(", ")));
+        out.push(format!("{text}test {test}({}){gives} = {{\n  {body}\n}}\n", taken.join(", ")));
     }
     Table { texts: out, rows: own, out_of_reach: out_of_reach.into_iter().collect(), hidden }
 }

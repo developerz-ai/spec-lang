@@ -1,0 +1,36 @@
+// A parcel goes back after four days, says the law, and after two, says the program. The clock of a trace never gets that
+// far: the rule is due every minute. From `it_waits` it would, and the law would be red.
+
+const stay: Time = 2d;
+
+state put_in: Map[1..=2, Time];
+
+@guard(not (door in put_in) else Taken)
+rule put(door: 1..=2) = { put_in[door] = now(); }
+
+@on(every(1min))
+rule send_back() = {
+  for door in put_in.keys {
+    if put_in[door] + stay <= now() { put_in.remove(door); }
+  }
+}
+
+test it_is_in = {
+  put(1);
+  assert 1 in put_in;
+}
+
+test it_waits = {
+  put(1);
+  clock.advance(stay - 1min);
+  assert 1 in put_in;
+}
+
+@given(it_is_in)
+law four_days(t: Trace[put | send_back]) =
+  t.steps.all(s =>
+    s.before.put_in.keys.all(d => d in s.after.put_in or s.at >= s.before.put_in[d] + 4d)); //~ E-VACUOUS
+
+@given(it_is_in)
+law none_is_put_in_later(t: Trace[put | send_back]) =
+  t.states.all(w => w.put_in.values.all(at => at <= w.at));

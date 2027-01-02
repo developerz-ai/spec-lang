@@ -1,0 +1,9 @@
+parse   ok       
+check   error    1 error
+  error[E-NOTE-PLACE]: `cli("ask")` calls a `rule` or a `task`, and this is a `fn`
+    --> <dir>/main.slg:10:5-10:15  in main.ask
+     |
+  10 | @on(cli("ask")) //~ E-NOTE-PLACE
+     |     ^^^^^^^^^^
+     = expected a `rule` or a `task`, found a `fn`
+     = a `fn` changes nothing, so it can only be asked

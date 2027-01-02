@@ -7,6 +7,9 @@ mod support;
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::Runtimes;
 use spec_lang_emit::model::{AppModel, Shape};
+use spec_lang_ir::{LibPath, load_sources_with};
+use spec_lang_lir::facts::Facts;
+use spec_lang_types::Checked;
 use support::{Program, SHELL, directory, program};
 
 /// A library that listens: a question, a change, and the two ways to say who asks.
@@ -33,7 +36,7 @@ paths = net.ask net.put
 words = net.ask
 callers = net.key net.badge
 ";
-const SHELL_CONF: &str = "executable = bin.name\nwaits = later\nstays = cmd.serve\n";
+const SHELL_CONF: &str = "executable = bin.name\ncommands = cmd\nwaits = later\nstays = cmd.serve\n";
 const WHO: &str = "state users: Map[Text, Id[User]];
 rule add(key: Text, user: Id[User]) = { users[key] = user; }
 @on(net.key())
@@ -95,6 +98,65 @@ app Tally(rules: [up], queries: [now_at]);",
     assert_eq!(r.runner.of_waits("mod.x").as_deref(), Some("mod.x"), "all of the runtime is for one that stays");
 }
 
+/// What `spec-lang test` says of an app is what a build says: a library that only helps does not make it stay.
+#[test]
+fn whoever_runs_the_app_says_whether_it_stays() {
+    let libs = directory(
+        "helper",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", SHELL_CONF),
+            ("lamp/vocab.slg", "@allows(app)\nnote lamp(name: Text);\n"),
+            ("lamp/real/lang/runtime.conf", "waits = .\n"),
+        ],
+    );
+    let text =
+        "use shell;\nuse lamp;\n@on(cmd(\"serve\"))\nrule go() = { }\n@lamp(\"a\")\n@bin(\"a\")\napp A(rules: [go]);";
+    let sources = vec![("m".to_string(), "m.slg".to_string(), text.to_string())];
+    let lib = LibPath { dirs: vec![libs], ..LibPath::default() };
+    let p = load_sources_with(sources, &lib).unwrap_or_else(|f| panic!("{}", f.render()));
+    let told = spec_lang_emit::declared(&p, &p.apps[0], "lang");
+    assert!(told.is_empty(), "{told:?}");
+    let lir = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap();
+    let facts = Facts::of(&lir);
+    let built = Runtimes::of(&lir, &facts, &lir.apps[0], "lang").unwrap();
+    assert_eq!(built.runner.library, "shell");
+    assert!(built.model(&lir, &facts, &lir.apps[0]).is_ok());
+}
+
+/// It is due again and again, whatever it does: so the app has a `serve` of its own, for a build and for `spec-lang test`.
+#[test]
+fn an_app_that_names_a_timer_stays() {
+    let libs = directory(
+        "rings",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", SHELL_CONF),
+            ("shell/real/lang/later/loop.x", "loop"),
+        ],
+    );
+    let of = |rings: &str, rules: &str| {
+        let text = format!(
+            "use shell;\nstate n: Int = 0;\n{rings}\n@on(cmd(\"serve\"))\nrule go() = {{ n = 1; }}\n@bin(\"a\")\napp A(rules: [{rules}]);"
+        );
+        let sources = vec![("m".to_string(), "m.slg".to_string(), text)];
+        let lib = LibPath { dirs: vec![libs.clone()], ..LibPath::default() };
+        let p = load_sources_with(sources, &lib).unwrap_or_else(|f| panic!("{}", f.render()));
+        let told = spec_lang_emit::declared(&p, &p.apps[0], "lang");
+        let lir = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap();
+        let facts = Facts::of(&lir);
+        let built = Runtimes::of(&lir, &facts, &lir.apps[0], "lang").unwrap().model(&lir, &facts, &lir.apps[0]);
+        let messages = |ds: Vec<Diag>| ds.into_iter().map(|d| d.message).collect::<Vec<_>>();
+        (messages(told), messages(built.err().unwrap_or_default()))
+    };
+    let own = "unsupported: the command `serve`, which an app has itself that stays: `cmd(\"serve\")`".to_string();
+    for does in ["n = n + 1;", "say.line(\"a\");", ""] {
+        let timer = format!("@on(every(1h))\nrule ring() = {{ {does} }}");
+        assert_eq!(of(&timer, "go, ring"), (vec![own.clone()], vec![own.clone()]), "{does}");
+    }
+    assert_eq!(of("", "go"), (vec![], vec![]));
+}
+
 #[test]
 fn the_commands_of_the_runtime_are_no_rules() {
     let body = |command: &str| {
@@ -107,6 +169,45 @@ fn the_commands_of_the_runtime_are_no_rules() {
     };
     assert_eq!(refusals("own_go", &body("go")), [""; 0]);
     assert_eq!(refusals("own_serve", &body("serve")), [says("serve")]);
+}
+
+/// Nobody calls one by its trigger, so it is told apart from a rule without one by nothing.
+#[test]
+fn a_rule_that_the_app_only_reaches_is_no_door() {
+    let two = "@on(net.put(\"/a\"))
+rule there(xs: List[Int]) = { }
+@on(cmd(\"serve\"))
+rule here() = { there([1]); }
+@on(cmd(\"go\"))
+rule go() = { here(); }
+app A(rules: [go]);";
+    let p = net_app("reached", two);
+    let of = |p: &Program| Runtimes::of(&p.lir, &p.facts, p.app(), "lang").unwrap();
+    assert_eq!(of(&p).all().map(|r| r.library.as_str()).collect::<Vec<_>>(), ["shell"], "nobody asks it over the net");
+    assert!(model(&p).unwrap().waits.is_none(), "so it does not stay");
+    let asked = two
+        .replace("app A(rules: [go]);", "@on(net.ask(\"/b\"))\nfn b() -> Int = 1;\napp A(rules: [go], queries: [b]);");
+    assert_eq!(refusals("reached_and_stays", &asked), [""; 0], "`serve` is still the app's own");
+    let named = asked.replace("[go]", "[go, here, there]");
+    assert_eq!(refusals("named_and_stays", &named).len(), 1);
+}
+
+/// The reply of a command; a request is told it.
+#[test]
+fn a_reply_that_nobody_sees() {
+    let body = "@on(cmd(\"one\"))
+rule one() -> Int = { return 1; }
+@on(cmd(\"none\"))
+rule none_() = { one(); }
+@on(cmd(\"both\"))
+@on(net.put(\"/both\"))
+rule both() -> Int = { return 2; }
+rule inner() -> Int = { return 3; }
+app A(rules: [one, none_, both, inner]);";
+    let p = net_app("unheard", body);
+    let r = Runtimes::of(&p.lir, &p.facts, p.app(), "lang").unwrap();
+    let names: Vec<_> = r.unheard(&p.lir, p.app()).into_iter().map(|r| p.lir.rule(r).info.name.as_str()).collect();
+    assert_eq!(names, ["one"]);
 }
 
 #[test]
@@ -169,6 +270,16 @@ fn a_caller_is_whom_the_program_says() {
         refusals("nobody", &format!("{WHO}{asked}{nobody}")),
         ["m.mine: a `by`, and the app names nothing that says who it is"]
     );
+    // Whoever has a command too is told how to leave the net out.
+    let both = "@on(cmd(\"take\"))\n@on(net.put(\"/take\"))\n@access(true)\nrule take(by: Id[User]) = { }\n";
+    let notes = |test: &str, body: &str| {
+        let refused = model(&net_app(test, body)).err().unwrap_or_default();
+        refused.into_iter().flat_map(|d| d.notes).collect::<Vec<_>>()
+    };
+    let caller = "a `fn` with `@on(net.key(..))` or `@on(net.badge(..))` does";
+    let shell = "an app for a shell alone has no path: it names a rule with `@on(cmd(..))` alone, which calls `take`";
+    assert_eq!(notes("nobody_asks", &format!("{WHO}{asked}{nobody}")), [caller]);
+    assert_eq!(notes("nobody_takes", &format!("{WHO}{both}app A(rules: [add, take]);")), [caller, shell]);
     let in_path = "@on(net.ask(\"/of/{by}\"))\n@access(true)\nfn of(by: Id[User]) -> Id[User] = by;\n";
     assert_eq!(
         refusals("in_path", &format!("{WHO}{asked}{in_path}{}", app(", of"))),

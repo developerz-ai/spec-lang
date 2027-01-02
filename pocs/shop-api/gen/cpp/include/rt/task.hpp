@@ -281,13 +281,13 @@ struct TableOf<Map<Key_, Run_> Kernel::*> {
 
 }  // namespace detail
 
-// A task by the parts of it that the program has: the states with its runs, the rules that begin and end them, and its
-// own rule. Null where the program needs none: `Access` asks what a call from outside has to pass, `Facts` gives what a
+// A task by the parts of it that the program has: the states with its runs, what gives the arguments of one, the rules that
+// begin and end them, and its own rule. Null where the program needs none: `Access` asks what a call from outside has to pass, `Facts` gives what a
 // body asks of its run, `Hold` lets a run wait for others, and `Waits` and `Ended` are of a task that others wait for. Of
 // one that asks the outside in an app `Said` gives the key as text, and `Sleep` lets a run sleep.
-template <auto Runs, auto Start, auto Began, auto Note, auto Well, auto Failed, auto Body, auto Access = nullptr,
-          auto Facts = nullptr, auto Hold = nullptr, auto Waits = nullptr, auto Ended = nullptr, auto Said = nullptr,
-          auto Sleep = nullptr>
+template <auto Runs, auto Given, auto Start, auto Began, auto Note, auto Well, auto Failed, auto Body,
+          auto Access = nullptr, auto Facts = nullptr, auto Hold = nullptr, auto Waits = nullptr, auto Ended = nullptr,
+          auto Said = nullptr, auto Sleep = nullptr>
 class TaskOf final : public Task {
   using M = typename detail::Signature<decltype(Body)>::Machine;
   using Entry = typename M::Entry;
@@ -312,13 +312,7 @@ class TaskOf final : public Task {
   std::optional<Args> args(const Tasks& ctx, const Dyn& key) const override {
     const Run* found = run(ctx, key);
     if (found == nullptr) return std::nullopt;
-    if constexpr (detail::Signature<decltype(Body)>::arity == 0) {
-      return Args{};
-    } else if constexpr (detail::Signature<decltype(Body)>::arity == 1) {
-      return Args{Dyn{found->args}};
-    } else {
-      return std::apply([](const auto&... each) { return Args{Dyn{each}...}; }, found->args);
-    }
+    return Given(found->args);
   }
   std::optional<Time> since(const Tasks& ctx, const Dyn& key) const override {
     const Run* found = run(ctx, key);

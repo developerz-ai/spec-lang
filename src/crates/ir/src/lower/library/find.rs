@@ -89,7 +89,7 @@ impl Finder<'_> {
         };
         hash.part(file.as_bytes());
         hash.part(text.as_bytes());
-        let id = self.map.add(SourceFile::new(format!("{}/{file}", from.path(name)), text.clone(), 1));
+        let id = self.map.add(SourceFile::new(format!("{}/{file}", from.path(name)), text.clone(), 1).of_library(name));
         let (tree, wrong) = parse_all(id, &text);
         self.errors.extend(wrong.iter().map(IrError::syntax));
         wrong.is_empty().then_some(tree)

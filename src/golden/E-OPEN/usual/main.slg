@@ -1,0 +1,3 @@
+// `7 / 2` is 3 or 4: the program has to say.
+@cases((7) -> 3, (8) -> 4)
+fn half(n: Int) -> Int = n / 2; //~ E-OPEN

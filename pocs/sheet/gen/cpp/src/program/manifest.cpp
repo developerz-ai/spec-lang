@@ -549,6 +549,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
 const rt::meta::App& app() {
   static const rt::meta::App app{
 .name = "SheetCpp",
+.executable = "sheet",
+.variables = "SHEET",
 .qualified = "apps.cpp.SheetCpp",
 .module = "apps.cpp",
 .target = "cpp",

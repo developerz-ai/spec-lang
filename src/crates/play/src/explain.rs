@@ -110,7 +110,7 @@ fn failing<'e>(
     let lambda = it.prog.lambda(*id);
     let (LambdaBody::Expr(body), [name]) = (&lambda.body, lambda.params.as_slice()) else { return None };
     let elements: Vec<Value> = match it.eval_in(env, recv).ok()? {
-        Value::List(xs) => xs.to_vec(),
+        Value::List(xs) => xs.iter().cloned().collect(),
         Value::Set(xs) => xs.iter().cloned().collect(),
         _ => return None,
     };

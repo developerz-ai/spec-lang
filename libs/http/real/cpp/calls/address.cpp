@@ -1,5 +1,5 @@
-// The `http` library's runtime for C++ (libs/http/real/cpp): whether everybody reaches an address. The tables are those of
-// libs/http/contract.slg, whose `is_public` asks the same of a host as it is written.
+// The `http` library's runtime for C++ (libs/http/real/cpp): whether everybody reaches an address, and a host as
+// it is written. The tables are those of libs/http/contract.slg.
 #include "lib/http/calls/address.hpp"
 
 #include <arpa/inet.h>
@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <ranges>
 #include <string_view>
 
 namespace lib::http {
@@ -38,6 +39,27 @@ constexpr std::array kKept6{
     std::string_view{"2001:db8::/32"},
     std::string_view{"2620:4f:8000::/48"},
 };
+
+// The names that nobody can register, and what networks and their resolvers call themselves.
+constexpr std::array kKeptNames{
+    std::string_view{"alt"},   std::string_view{"arpa"},      std::string_view{"invalid"},
+    std::string_view{"local"}, std::string_view{"localhost"}, std::string_view{"onion"},
+    std::string_view{"test"},  std::string_view{"internal"},  std::string_view{"corp"},
+    std::string_view{"home"},  std::string_view{"mail"},      std::string_view{"intranet"},
+    std::string_view{"lan"},   std::string_view{"private"},   std::string_view{"localdomain"},
+    std::string_view{"svc"},   std::string_view{"consul"}};
+
+bool is_letter(char c) {
+  return c >= 'a' && c <= 'z';
+}
+
+bool is_label(std::string_view label) {
+  const auto is_sign = [](char c) {
+    return is_letter(c) || (c >= '0' && c <= '9') || c == '-';
+  };
+  return !label.empty() && label.size() <= 63 && std::ranges::all_of(label, is_sign) && !label.starts_with('-') &&
+         !label.ends_with('-');
+}
 
 struct Bytes {
   std::array<unsigned char, 16> all{};
@@ -76,6 +98,18 @@ bool is_public(const std::string& address) {
   };
   if (bytes->is_4) return std::ranges::none_of(kKept4, is_in);
   return std::ranges::any_of(kGiven6, is_in) && std::ranges::none_of(kKept6, is_in);
+}
+
+bool is_public_host(std::string_view host) {
+  if (host.starts_with('[')) return is_public(std::string{host.substr(1, host.size() - 2)});
+  if (host.find_first_not_of("0123456789.") == std::string_view::npos) return is_public(std::string{host});
+  const std::size_t dot = host.rfind('.');
+  if (dot == std::string_view::npos || host.size() > 253) return false;
+  const std::string_view last = host.substr(dot + 1);
+  // No number, and none that is kept.
+  if (last.size() < 2 || !std::ranges::all_of(last, is_letter) || std::ranges::contains(kKeptNames, last)) return false;
+  return std::ranges::all_of(std::views::split(host, '.'),
+                             [](const auto& label) { return is_label({label.begin(), label.end()}); });
 }
 
 }  // namespace lib::http

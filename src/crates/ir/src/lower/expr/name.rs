@@ -23,8 +23,6 @@ impl Lowerer {
                 Ok(Expr::new(ExprKind::Local(cx.called(n, span)), span))
             }
             Ok(Named::Bind(b)) => self.lower_binding(cx, b, n, span),
-            Ok(Named::Core(Core::True)) => Ok(Expr::new(ExprKind::Bool(true), span)),
-            Ok(Named::Core(Core::False)) => Ok(Expr::new(ExprKind::Bool(false), span)),
             Ok(Named::Core(Core::None)) => {
                 Ok(Expr::new(ExprKind::Variant { ty: self.prog.option_type, tag: NONE_TAG }, span))
             }

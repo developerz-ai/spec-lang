@@ -187,6 +187,11 @@ impl Type {
         is(self) || self.inside().into_iter().any(|t| t.any(is))
     }
 
+    /// Whether a part of it is told to be wrong, so that nobody knows what it is.
+    pub(crate) fn is_unknown(&self) -> bool {
+        self.any(&|t| matches!(t, Type::Error))
+    }
+
     /// The types written directly inside this one.
     pub fn inside(&self) -> Vec<&Type> {
         match self {
@@ -325,6 +330,7 @@ pub fn erase(p: &Program, t: &Ty, args: &[TypeArg]) -> Type {
             Some(TypeArg::Ty(t)) => t.clone(),
             _ => Type::Param(*i),
         },
+        Ty::Named(id, _) if p.unknown_type == Some(*id) => Type::Error,
         Ty::Named(id, own) => {
             let own: Vec<TypeArg> = own.iter().map(|a| arg(p, a, args)).collect();
             match &p.ty(*id).def {

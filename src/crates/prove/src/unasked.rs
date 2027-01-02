@@ -8,10 +8,11 @@ use crate::draw::Decl;
 use crate::encode::NotSeen;
 use crate::rests::Rest;
 use crate::run::{Report, declarations, hidden_body, written};
+use crate::words::made_for;
 use spec_lang_ir::{DeclRef, FnId, PretendId, Program, RuleId, RuleKind};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{Fall, Info, Lir, Param, Pretend, walk};
+use spec_lang_lir::{Fall, Lir, Param, Pretend, walk};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 
@@ -83,7 +84,8 @@ pub(crate) fn all(prog: &Program, lir: &Lir, facts: &Facts) -> Vec<Unasked> {
     let asks = Asks { lir, facts, own: &own };
     let mut out = Vec::new();
     for d in made(lir, &own) {
-        let name = format!("what runs for `{}`", made_for(lir, d.info(lir)));
+        let info = d.info(lir);
+        let name = format!("what runs for `{}`", made_for(lir, info).map_or(&info.qualified, |(_, of)| &of.qualified));
         let mut look = |e: &Expr| out.extend(asks.owed((By::Made(d), &name, &[]), d.params(lir), e));
         match d {
             Decl::Fn(f) => walk::fn_exprs(lir.func(f), &mut look),
@@ -162,16 +164,6 @@ fn made(lir: &Lir, own: &BTreeSet<Decl>) -> Vec<Decl> {
     };
     let all = fns.chain(rules.filter(stands_alone).map(Decl::Rule));
     all.filter(|d| !own.contains(&d.origin(lir)) && !tasks.contains(&d.info(lir).span)).collect()
-}
-
-/// The declaration of the text that something is made for, by its place.
-fn made_for<'l>(lir: &'l Lir, made: &'l Info) -> &'l str {
-    let states = lir.states.iter().map(|s| &s.info);
-    let rules = lir.rules.iter().map(|r| &r.info);
-    let types = lir.types.iter().map(|t| &t.info);
-    let flows = lir.flows.iter().map(|f| &f.info);
-    let mut all = states.chain(flows).chain(types).chain(rules).filter(|i| i.span == made.span);
-    all.next().map_or(&made.qualified, |i| &i.qualified)
 }
 
 struct Asks<'a> {

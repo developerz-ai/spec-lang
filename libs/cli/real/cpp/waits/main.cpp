@@ -25,7 +25,7 @@ using std::chrono::steady_clock;
 // The longest it sleeps before it looks at the clock and the file again.
 constexpr milliseconds kLongest{1'000};
 
-// A command that somebody typed: its lines, which are the answer to it, and the name of its refusal.
+// A command that somebody typed: its lines, which are the answer to it, and the failure that refused it.
 class Typed final : public Request {
  public:
   explicit Typed(const Call& call) : call_(call) {}
@@ -37,7 +37,7 @@ class Typed final : public Request {
     try {
       static_cast<void>(held.call(*call_.command->rule, call_.values));
     } catch (const rt::Failure& failure) {
-      refused_ = failure.name;
+      refused_ = failure;
     }
     answer_ = take_lines(held.machine);
     is_done_ = true;
@@ -52,15 +52,15 @@ class Typed final : public Request {
   const std::vector<std::string>& answer() const {
     return answer_;
   }
-  Output output() const {
-    return refused_ ? failure(*refused_, kRefused) : Output{};
+  Output output(const rt::meta::App& app) const {
+    return refused_ ? refused(app, *refused_) : Output{};
   }
 
  private:
   const Call& call_;
   bool is_done_ = false;
   std::vector<std::string> answer_;
-  std::optional<std::string> refused_;
+  std::optional<rt::Failure> refused_;
 };
 
 // Whether a turn has something to do: something is due, a reply is there, or a call that nobody makes any more.
@@ -77,7 +77,7 @@ Output call(const App& app, const Call& call) {
   if (typed.reads()) {
     if (turns.look(typed)) {
       say(typed.answer());
-      return typed.output();
+      return typed.output(app.manifest);
     }
   }
   Late late;
@@ -93,7 +93,7 @@ Output call(const App& app, const Call& call) {
       bell.wait(until(app.clock.now(), left.next));
     }
   }
-  return typed.output();
+  return typed.output(app.manifest);
 }
 
 // Turns whenever something is due, a reply came or another process wrote, until a signal ends it between two of them.
@@ -155,7 +155,7 @@ Output run(const App& app, const std::vector<Own>& own, const std::vector<std::s
   if (const auto* help = std::get_if<Help>(&parsed)) {
     std::vector<std::string> usages;
     for (const Own& one : own) usages.push_back(one.usage);
-    const std::string text = help_text(bin_of(app.manifest), all, usages);
+    const std::string text = help_text(app.manifest.executable, all, usages);
     return help->to_stdout ? Output{text, {}, 0} : Output{{}, text, kUsage};
   }
   // Without an argument there was help.
@@ -187,7 +187,9 @@ std::chrono::milliseconds until(rt::Time now, const std::optional<rt::Time>& nex
 }
 
 int main(const rt::meta::App& manifest, const rt::meta::Waits& waits, int argc, char** argv) {
-  const Own stays{.name = "serve", .usage = "serve", .run = serve};
+  const Own stays{.name = "serve",
+                  .usage = "serve  stays, and does what falls due at its time; without it the next command does",
+                  .run = serve};
   return main_of(manifest, waits, waits.falls ? std::vector{stays} : std::vector<Own>{}, argc, argv);
 }
 

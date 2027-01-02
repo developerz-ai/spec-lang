@@ -473,6 +473,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
 const rt::meta::App& app() {
   static const rt::meta::App app{
 .name = "TogetherCpp",
+.executable = "together",
+.variables = "TOGETHER",
 .qualified = "apps.cpp.TogetherCpp",
 .module = "apps.cpp",
 .target = "cpp",
@@ -524,6 +526,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"together.terminal.mine", "mine", &type_option_desk}, {"together.terminal.log", "log", &type_list_change}},
+.wanted = {{"together.terminal.open", {{"site", "Site, such as 7"}}}, {"together.terminal.edit", {{"at", "Count, such as 7"}, {"cut", "Count, such as 7"}, {"add", "Text"}}}, {"together.terminal.hear", {{"lines", "Text"}}}, {"together.terminal.play", {{"told", "Text"}}}},
 .world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.mine), to_data(ctx.world.log)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.mine);

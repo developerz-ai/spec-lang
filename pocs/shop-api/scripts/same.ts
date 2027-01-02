@@ -251,9 +251,9 @@ function time(ns: string): string {
   return `${BigInt(ns) / size}${unit}`;
 }
 
-/** The note has a label, so the engine does not show it: the servers are held against each other for it. */
+/** The note has a label, so the engine says no more than that there is one: the servers are held against each other for it. */
 const order = (o: Order) =>
-  `Order(Id(${o.id}), owner: Id(${o.owner}), lines: [${o.lines.map(line).join(", ")}], total: ${o.total}, until: ${time(o.until)}, status: ${o.status}, note: ?pii)`;
+  `Order(Id(${o.id}), owner: Id(${o.owner}), lines: [${o.lines.map(line).join(", ")}], total: ${o.total}, until: ${time(o.until)}, status: ${o.status}${o.note === null ? "" : ", note: ?pii"})`;
 
 const READ: Readonly<Record<Gives, (body: string) => string>> = {
   nothing: (body) => (body === "" ? "()" : `not nothing: ${body}`),

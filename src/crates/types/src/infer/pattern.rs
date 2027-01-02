@@ -64,7 +64,12 @@ impl<'p> Body<'_, 'p> {
                 self.check(x, &t, Why::Pattern);
             }
             Pattern::Variant { ty, tag, args, span } => {
-                let fields = self.variant(pattern, *ty, *tag, args, value, *span);
+                let mut fields = self.variant(pattern, *ty, *tag, args, value, *span);
+                if self.known(value) == Type::Error {
+                    // Nor does anybody know what is in it.
+                    let mut is_open = |t: &Type| self.known(t).any(&|t| matches!(t, Type::Var(_)));
+                    fields.iter_mut().filter(|(_, t)| is_open(t)).for_each(|(_, t)| *t = Type::Error);
+                }
                 self.pattern_args(args, &fields);
             }
             Pattern::Tuple(items, span) => {

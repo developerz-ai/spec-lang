@@ -23,3 +23,5 @@ One record per one-way door: what was chosen, what was rejected, when to reopen.
 - [019 An item may be `none`](019-an-item-may-be-none.md)
 - [020 The language of 1.0 is closed](020-the-language-of-1-0-is-closed.md)
 - [021 A request is a call](021-a-request-is-a-call.md)
+- [022 An error says its sentence, and nothing secret](022-an-error-says-its-sentence.md)
+- [023 A call is known by its number, and the check refuses what it cannot tell](023-a-call-is-known-by-its-number.md)

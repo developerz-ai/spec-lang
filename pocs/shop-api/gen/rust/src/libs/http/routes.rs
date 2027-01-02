@@ -1,7 +1,7 @@
 //! The paths of an app, from its manifest. That a path has one rule, that its names are parameters and that a word can
 //! say each of them, `spec-lang build` has seen to.
 
-use crate::rt::app::{App, Decl, Func, Note, Param, Rule};
+use crate::rt::app::{App, Decl, Func, Hidden, Note, Param, Rule};
 use crate::rt::data::Ty;
 use crate::rt::program::Program;
 
@@ -78,6 +78,8 @@ pub struct Route<P: 'static> {
     pub params: Vec<Asked>,
     /// The parameter `by`.
     pub by: Option<Asked>,
+    /// It has a label, so no line of the log says who asks.
+    pub hides_caller: bool,
 }
 
 /// Which header a caller's key is in.
@@ -127,7 +129,7 @@ impl<P: Program> Routes<P> {
             Decl::Fn(i) => Called::Fn(&app.fns[*i]),
         };
         let named = app.param("rules").iter().chain(app.param("queries"));
-        let all = named.flat_map(|d| routes(|| called(d))).collect();
+        let all = named.flat_map(|d| routes(&app.hidden, || called(d))).collect();
         let callers = app.param("callers").iter().flat_map(|d| match called(d) {
             Called::Fn(who) => who.triggers.iter().filter_map(|n| Some(Caller { key: key(n)?, who })).collect(),
             Called::Rule(_) => Vec::new(),
@@ -161,7 +163,7 @@ impl<P: Program> Routes<P> {
     }
 }
 
-fn routes<P>(called: impl Fn() -> Called<P>) -> Vec<Route<P>> {
+fn routes<P>(hidden: &Hidden, called: impl Fn() -> Called<P>) -> Vec<Route<P>> {
     let one = |note: &'static Note| {
         let method = METHODS.into_iter().find(|m| note.name.strip_prefix("http.") == Some(&m.to_lowercase()))?;
         let (path, called) = (text(note), called());
@@ -173,7 +175,8 @@ fn routes<P>(called: impl Fn() -> Called<P>) -> Vec<Route<P>> {
         };
         let (mut by, params): (Vec<Asked>, Vec<Asked>) =
             called.params().iter().enumerate().map(asked).partition(|a| a.param.name == "by");
-        Some(Route { method, path, called, params, by: by.pop() })
+        let hides_caller = hidden.of(called.qualified()).contains(&"by");
+        Some(Route { method, path, called, params, by: by.pop(), hides_caller })
     };
     called().triggers().iter().filter(|n| n.library == "http").filter_map(one).collect()
 }

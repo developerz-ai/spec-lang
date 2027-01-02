@@ -63,7 +63,7 @@ module Together
           words = Spec::Texts.split(line, " ")
           who = Together::Wire.counted(Spec::Lists.at(words, 0))
           if Spec::Lists.at(words, 1) == "reads"
-            read = read + [Together::Wire.on_one_line(Together::Shared.text(Spec::Maps.at(people, who).desk.text))]
+            read.push(Together::Wire.on_one_line(Together::Shared.text(Spec::Maps.at(people, who).desk.text)))
           else
             p =
               begin

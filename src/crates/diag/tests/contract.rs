@@ -42,7 +42,9 @@ fn conserved() -> (SourceMap, Diag) {
         changed: strings(&["bank.accounts[#1]: 1 -> 2"]),
         with: vec![("n".into(), "3".into())],
         shrunk: (9, 1),
-        test: "test conserved_counterexample = {\n  deposit(#1, amount: 1);\n}".into(),
+        test: Some("test conserved_counterexample = {\n  deposit(#1, amount: 1);\n}".into()),
+        calls: None,
+        yet: false,
     });
     d.fixes = vec![Fix {
         does: "refuses it".into(),

@@ -64,6 +64,14 @@ export function fails<T>(type: rt.Type<T>, subject: () => T, name: string, data?
 
 // ---- the program as the runner reads it ----
 
+/** Who answers for an effect handler in the checks. */
+export interface Pretend extends rt.Handler {
+  /** What it was told and holds, but for what it has only written down for the test. */
+  told(): readonly unknown[];
+  /** Another that was told the same and holds the same, in another world, with nothing written down yet. */
+  copy(world: () => never): Pretend;
+}
+
 export interface Program<W extends rt.Machine, V> {
   /** A machine at the initial world: every state's initial value, checked; fresh handlers. */
   readonly fresh: () => W;
@@ -83,6 +91,8 @@ export interface Program<W extends rt.Machine, V> {
   readonly states: readonly rt.StateInfo<W>[];
   /** Every state's value now. */
   readonly value: (w: W) => V;
+  /** Who answers for each handler, by its name. */
+  readonly pretends: (w: W) => Record<string, Pretend>;
   readonly tests: Readonly<Record<string, Test<W>>>;
   readonly laws: readonly rt.LawInfo<W>[];
   /** Each type that can hold a value of its own type, with the variants its smallest values are. */
@@ -102,7 +112,7 @@ export interface Program<W extends rt.Machine, V> {
 export type Given<W> =
   | { readonly state: string; readonly value: (w: W) => unknown }
   | { readonly test: string; readonly joins?: (w: W, end: W) => void }
-  | { readonly answers: (w: W) => void }
+  | { readonly handler: string; readonly answers: (w: W) => void }
   | { readonly change: (w: W) => unknown; readonly state?: string };
 
 /** The world of a law's `@given`. */
@@ -128,6 +138,8 @@ export interface Owners {
 export interface Waiting<W extends rt.Machine, V> {
   /** The world of a run or a trace, by its name, begins; `goesOn` when it is another test's. */
   begin(w: W, seed: bigint, run: string, goesOn: boolean): void;
+  /** What was still to go wrong where another run ended is to come in `w`; false where something else is. */
+  takeOver(w: W, end: W): boolean;
   /** `state` was written from outside every rule. */
   placed(w: W, state: string): void;
   /** The tasks that have a run under way. */
@@ -196,10 +208,10 @@ export interface Config {
 export const DEFAULTS: Config = { seed: 0n, runs: 100, traces: 200, steps: 40, prefix: 10 };
 
 /**
- * `while` turns one machine may take. The engine's budget is 20,000,000 evaluation steps and a turn takes at least
- * seven, so no loop the engine finishes is stopped here.
+ * Turns and calls one machine may take. The engine allows as many evaluation steps, and a turn is at least one of
+ * those, so nothing it finishes is stopped here.
  */
-const TURNS = 3_000_000;
+const TURNS = 20_000_000;
 
 // ---- running ----
 
@@ -238,6 +250,11 @@ class ParentFailed extends rt.Blocked {
   }
 }
 
+/** Whether two of the same handler go on alike. */
+function alike(a: Pretend, b: Pretend): boolean {
+  return a.constructor === b.constructor && rt.equal(a.told(), b.told());
+}
+
 export class Runner<W extends rt.Machine, V> {
   readonly recursion: Recursion;
   readonly repeats: Repeats;
@@ -246,6 +263,8 @@ export class Runner<W extends rt.Machine, V> {
   /** Of the properties and the laws that drew something. */
   private readonly sources = new Map<string, Source>();
   private readonly running: string[] = [];
+  /** As every run begins. */
+  private beginning: W | undefined;
 
   constructor(
     readonly program: Program<W, V>,
@@ -430,17 +449,22 @@ export class Runner<W extends rt.Machine, V> {
   /** A fresh world, then each item of a `@given` in order: that of the test `of`, or of a law. */
   given(items: readonly Given<W>[], of?: string): W {
     const w = this.fresh();
-    this.install(w, items);
+    const own: string[] = [];
+    for (const g of items) {
+      if (!("answers" in g)) continue;
+      g.answers(w);
+      own.push(g.handler);
+    }
     for (const g of items) {
       if ("answers" in g) continue;
       if ("test" in g) {
         const [end, joins] = [this.startOf(g.test, of), g.joins];
+        const agree = this.takeOver(w, end, own) && (joins === undefined || rt.outcome(() => joins(w, end)).ok);
+        if (!agree) rt.stop("E-WORLD", `\`${g.test}\` and an item of the \`@given\` before it leave different worlds`);
         if (joins === undefined) {
-          // All of it, what the handlers kept apart: that belongs to that test alone.
+          // All of it but what the handlers keep: that is there.
           const { fx } = w.save() as { readonly fx: unknown };
           w.restore({ ...(end.save() as object), fx });
-        } else if (!rt.outcome(() => joins(w, end)).ok) {
-          rt.stop("E-WORLD", `\`${g.test}\` and an item of the \`@given\` before it leave different worlds`);
         }
       } else if ("change" in g) {
         g.change(w);
@@ -464,14 +488,21 @@ export class Runner<W extends rt.Machine, V> {
     return end.world;
   }
 
-  /** The pretends of a `@given`: those of the tests it names, then its own in their place, each at its start. */
-  install(w: W, given: readonly Given<W>[], met = new Set<string>()): void {
-    for (const g of given) {
-      if (!("test" in g) || met.has(g.test)) continue;
-      met.add(g.test);
-      this.install(w, this.testNamed(g.test).given, met);
+  /**
+   * The handlers of `w` are as they were where another run ended, and what was still to go wrong is, but for the handlers
+   * `own`, whose pretends a `@given` names. False where something was told here too and says otherwise.
+   */
+  takeOver(w: W, end: W, own: readonly string[] = []): boolean {
+    const [stands, left] = [this.program.pretends(w), this.program.pretends(end)];
+    this.beginning ??= this.program.fresh();
+    for (const [name, first] of Object.entries(this.program.pretends(this.beginning))) {
+      const [here, there] = [stands[name], left[name]];
+      if (here === undefined || there === undefined || own.includes(name)) continue;
+      if (alike(there, first) || alike(there, here)) continue;
+      if (!alike(here, first)) return false;
+      stands[name] = there.copy((() => w) as () => never);
     }
-    for (const g of given) if ("answers" in g) g.answers(w);
+    return this.program.waiting?.takeOver(w, end) ?? true;
   }
 
   /** How a test another starts from ended, run once; it records no lines. */

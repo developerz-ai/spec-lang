@@ -6,13 +6,14 @@ use crate::place;
 use crate::state::State;
 use crate::view::Here;
 use crate::workspace::{Doc, Workspace};
+use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, NameTarget};
 use spec_lang_verbs::Overlay;
 use spec_lang_verbs::edges::Edges;
-use spec_lang_verbs::edit::{Change, Edit, Place, Request, propose};
+use spec_lang_verbs::edit::{Accepted, Change, Edit, Place, Proposal, Refused, Request, accept, propose};
 use spec_lang_verbs::fill;
 use spec_lang_verbs::names::{Named, at};
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::{Json, Object, shown};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -172,9 +173,10 @@ fn filling(w: &Workspace, state: &State, doc: &Doc, asked: &Asked<'_>) -> Vec<Ob
     let bodies = found.bodies.iter().map(|b| (format!("Write `{}`: {}", b.body, b.passed()), &b.edit, is_only));
     let choices = found.questions.iter().flat_map(|q| &q.choices);
     let rows = choices.map(|c| (format!("Say what is meant: `{}`", c.row()), &c.check, false));
-    // One that the texts leave no place for is not offered.
+    // One that the texts leave no place for is not offered. That each checks was asked when it was found.
     let one = |(title, request, is_sure): (String, &Request, bool)| {
-        let edit = write(w, state, request.edits.clone()).ok()?;
+        let (project, unwritten) = state.read.as_ref()?;
+        let edit = changes(w, project.dir(), unwritten, &propose(project, unwritten, request).ok()?.edits);
         Some(action(title.replace('\n', " "), QUICK).set("isPreferred", is_sure).set("edit", edit))
     };
     bodies.chain(rows).filter_map(one).collect()
@@ -230,17 +232,26 @@ pub(crate) fn moved(w: &Workspace, uri: &str, decl: &str, to: &str) -> Result<Js
     write(w, state, vec![Edit { target: decl.into(), base: None, change }])
 }
 
-/// What `spec-lang edit` makes of the texts that the editor has.
+/// What `spec-lang edit` makes of the texts that the editor has, or why it does not. The program is checked for it: this is
+/// for what somebody has picked, and not for what is only offered.
 fn write(w: &Workspace, state: &State, edits: Vec<Edit>) -> Result<Json, String> {
     let (project, unwritten) = state.read.as_ref().ok_or("the project cannot be read")?;
-    let made = propose(project, unwritten, &Request { edits, ..Request::default() }).map_err(|refused| {
-        let errors: Vec<&str> = refused.errors.iter().map(|d| d.message.as_str()).collect();
-        errors.join("\n")
-    })?;
+    let request = Request { edits, ..Request::default() };
+    let made = to_write(accept(project, unwritten, &request, w.store()))?;
     if let Some((path, _)) = made.edits.iter().find(|(_, text)| text.is_none()) {
-        return Err(format!("nothing would be left in {}: move the file", path.display()));
+        return Err(format!("nothing would be left in {}: move the file", shown(path)));
     }
     Ok(changes(w, project.dir(), unwritten, &made.edits).into())
+}
+
+/// An edit that an editor makes, or in the words of `spec-lang edit` why it would refuse it.
+pub(crate) fn to_write(made: Result<Accepted, Refused>) -> Result<Proposal, String> {
+    let said = |errors: &[Diag]| errors.iter().map(|d| d.message.as_str()).collect::<Vec<_>>().join("\n");
+    let made = made.map_err(|refused| said(&refused.errors))?;
+    match made.breaks() {
+        Some(stopped) => Err(said(stopped.errors())),
+        None => Ok(made.proposal),
+    }
 }
 
 /// The edit that writes the rows of `found` beside their declaration, or why there are none to write.

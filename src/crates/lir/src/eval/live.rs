@@ -39,16 +39,19 @@ impl<'l> TraceRun<'l> {
 }
 
 impl<'l> Machine<'l> {
-    /// What comes after the last of `steps` steps. `horizon`: a time that no question goes beyond.
+    /// What comes after the last of `steps` steps. `horizon`: a time that no question goes beyond. Each thing that falls
+    /// due is a choice of its own in what its steps may hold.
     fn fair_end(&mut self, steps: usize, horizon: Option<i128>) -> Halted<'l, Tail<'l>> {
         let mut tail = Tail::default();
         let mut last = self.seen();
+        self.only_watches();
         // The timers that rang since something changed, and changed nothing.
         let mut idle = BTreeSet::new();
         for _ in 0..horizon.map_or(WATCHED, |_| WATCHED_FOR_A_TIME) {
             for _ in 0..WATCHED {
                 let Some(first) = self.ready()?.first().cloned() else { break };
                 self.perform(&first)?;
+                self.steps_fit()?;
             }
             if self.watched(&mut tail, &mut last, steps) {
                 idle.clear();
@@ -70,7 +73,13 @@ impl<'l> Machine<'l> {
             if horizon.is_some_and(|horizon| next.0 > horizon) {
                 break;
             }
+            if self.is_watched_enough() {
+                tail.full = true;
+                break;
+            }
+            self.chooses();
             self.next_due()?;
+            self.steps_fit()?;
             let changed = self.watched(&mut tail, &mut last, steps);
             match next.1 {
                 Fall::Timer(i) if !changed && self.ready()?.is_empty() => drop(idle.insert(i)),

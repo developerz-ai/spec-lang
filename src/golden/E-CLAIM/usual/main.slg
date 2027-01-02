@@ -1,0 +1,12 @@
+// Nothing keeps the eleventh stamp off the card but its type.
+state stamps: 0..=10 = 9;
+
+rule stamp() = {
+  stamps = stamps + 1; //~ E-CLAIM
+}
+
+test ten_fill_a_card = {
+  stamp();
+  assert stamps == 10;
+  stamp();
+}

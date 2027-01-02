@@ -20,7 +20,7 @@ impl<'l> Machine<'l> {
             (Prim::MapHas, [V::Map(m), k]) => V::Bool(m.contains_key(k)),
             (Prim::MapRemove, [V::Map(m), k]) => {
                 let mut m = m.clone();
-                Rc::make_mut(&mut m).remove(k);
+                m.remove(k);
                 V::Map(m)
             }
             _ => return Err(no_fit(op, span)),

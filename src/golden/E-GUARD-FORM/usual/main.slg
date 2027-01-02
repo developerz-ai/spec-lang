@@ -1,0 +1,13 @@
+type Cents = Int where self >= 0;
+state balance: Cents = 5;
+
+@guard(n <= balance) //~ E-GUARD-FORM
+rule pay(n: Cents) = {
+  balance = balance - n;
+}
+
+test pays_what_is_there = {
+  pay(9) -> fail Insufficient;
+  pay(5);
+  assert balance == 0;
+}

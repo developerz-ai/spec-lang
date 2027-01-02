@@ -1,23 +1,22 @@
 //! Scenarios and `@cases`: build the `@given` world, run the steps.
 
 use crate::fits::Fits;
-use crate::given::{Stated, twice};
+use crate::given::{End, Stated};
 use crate::pending::{Pending, Starts, pending};
 use crate::plan::{Table, at_row};
 use crate::reach::{Known, Marks};
 use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, exact, show, show_as};
-use spec_lang_engine::machine::Installed;
+use spec_lang_engine::machine::answering::Answering;
 use spec_lang_engine::watch::{Came, Took};
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, MISSING, Value, World};
 use spec_lang_ir::*;
-use spec_lang_syntax::Span;
 use spec_lang_types::{Checked, TypeArg};
 use spec_lang_world::choice::Picks;
 use spec_lang_world::{Config, Record, Rng, seed_for};
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// How many refusals that no step shows are told of a run that failed.
@@ -57,6 +56,8 @@ pub(crate) enum Run {
     /// Every step held: the end world, and what the body returned, `()` without a `return`.
     Pass {
         world: World,
+        /// What the handlers were told and hold there.
+        handlers: Answering,
         value: Value,
     },
     /// A refusal nothing in the body handled. Only a `@cases` row expects
@@ -267,6 +268,11 @@ impl<'p> Ctx<'p> {
         r
     }
 
+    /// From here on nobody hears what the tests that have run came to, only where they ended.
+    pub(crate) fn keeps_only_ends(&mut self) {
+        self.end_worlds.values_mut().for_each(|(_, came)| *came = Came::default());
+    }
+
     /// Another check begins.
     pub(crate) fn begin(&mut self) {
         // What a counterexample came to that broke nothing is not this check's.
@@ -350,11 +356,11 @@ impl<'p> Ctx<'p> {
     fn start_of(&mut self, of: DeclRef, seed: Option<u64>) -> Result<Interp<'p>, Run> {
         let decl = self.prog.qualified(self.prog.info(of));
         let mut it = self.interp().map_err(Run::Fail)?;
-        self.installs(&mut it, of, &mut Vec::new()).map_err(|(d, at)| Run::Fail(d.in_decl(&decl).with_at(at)))?;
+        let own = self.installs(&mut it, of).map_err(|(d, at)| Run::Fail(d.in_decl(&decl).with_at(at)))?;
         if let Some(seed) = seed {
             it.seed(seed);
         }
-        let mut stated = Stated::default();
+        let mut stated = Stated::with(own);
         for (i, g) in self.givens(of).iter().enumerate() {
             let at = format!("given[{i}]");
             let refused = |span, form: &str| Run::Fail(Diag::unsupported(span, form).with_decl(decl.clone()));
@@ -429,10 +435,10 @@ impl<'p> Ctx<'p> {
                     self.running.pop();
                     let name = self.prog.qualified(&self.prog.test(*test).info);
                     match parent {
-                        Run::Pass { world, .. } => {
-                            let began = self.interp().map_err(Run::Fail)?.world;
-                            let joined = stated.test(self.prog, &mut it.world, world, &began, *span);
-                            joined.map_err(|d| Run::Fail(d.with_decl(decl.clone())))?;
+                        Run::Pass { world, handlers, .. } => {
+                            let began = self.interp().map_err(Run::Fail)?;
+                            let joined = stated.test(&mut it, End { world, handlers }, &began, *span);
+                            joined.map_err(|d| Run::Fail(d.with_decl(decl.clone()).with_at(at)))?;
                         }
                         Run::Blocked(pd) if pd.code == "B-FOREIGN" => {
                             let mut d = Diag::new(
@@ -459,63 +465,31 @@ impl<'p> Ctx<'p> {
                     }
                 }
                 Given::Do { call, span } => {
+                    let before = it.answering();
                     it.eval_closed(call).map_err(|h| {
                         Run::Fail(halt_diag(self.prog, h, Some(*span)).in_decl(&decl).with_at(at.clone()))
                     })?;
-                    stated.did(sets_the_clock(self.prog, call), *span);
+                    stated.did(self.prog, &before, &it.answering(), sets_the_clock(self.prog, call), *span);
                 }
-                // Before the rest: a parent's end is reached with the parent's own.
+                // Before the rest.
                 Given::Install { .. } => {}
             }
         }
         Ok(it)
     }
 
-    /// The pretends of a test or a law: those of the tests it starts from, then its own in their place, each at its
-    /// starting state. Two of those tests that ran one handler differently leave the choice to it. An error comes with
-    /// its place in the `@given` of `of`; `path` leads from what runs to `of`.
-    fn installs(&self, it: &mut Interp<'p>, of: DeclRef, path: &mut Vec<DeclRef>) -> Result<(), (Diag, String)> {
-        let given = || self.givens(of).iter().enumerate().map(|(i, g)| (format!("given[{i}]"), g));
-        let its_own = |h: HandlerId| {
-            given()
-                .any(|(_, g)| matches!(g, Given::Install { pretend, .. } if self.prog.pretend(*pretend).handler == h))
-        };
-        let by_default = it.machine.installed.clone();
-        let mut inherited: BTreeMap<HandlerId, (Installed, Span, String)> = BTreeMap::new();
-        path.push(of);
-        for (at, g) in given() {
-            let Given::Test { test, span } = g else { continue };
-            let parent = DeclRef::Test(*test);
-            if path.contains(&parent) {
-                continue;
-            }
-            it.machine.installed.clone_from(&by_default);
-            self.installs(it, parent, path).map_err(|(d, _)| (d, at.clone()))?;
-            for (h, x) in it.machine.installed.iter().filter(|(h, x)| by_default.get(h) != Some(x)) {
-                if let Some((_, first, _)) = inherited.get(h).filter(|(first, ..)| first != x && !its_own(*h)) {
-                    let what = format!("run another pretend for `{}`", self.prog.handler(*h).info.name);
-                    let d = twice(self.prog, &what, *first, *span);
-                    return Err((d.with_note("name the one that runs here in this `@given`"), at));
-                }
-                inherited.insert(*h, (x.clone(), *span, at.clone()));
-            }
+    /// The pretends that the `@given` of a test or a law names, each at its starting state, and their handlers. An error
+    /// comes with its place there.
+    fn installs(&self, it: &mut Interp<'p>, of: DeclRef) -> Result<BTreeSet<HandlerId>, (Diag, String)> {
+        let mut own = BTreeSet::new();
+        for (i, g) in self.givens(of).iter().enumerate() {
+            let Given::Install { pretend, args, span } = g else { continue };
+            let args = args.iter().map(|a| a.as_ref().map(|e| it.eval_closed(e)).transpose()).collect::<Result<_, _>>();
+            let done = args.and_then(|args| it.install(*pretend, args));
+            done.map_err(|h| (halt_diag(self.prog, h, Some(*span)), format!("given[{i}]")))?;
+            own.insert(self.prog.pretend(*pretend).handler);
         }
-        path.pop();
-        it.machine.installed = by_default;
-        let failed = |h, span| halt_diag(self.prog, h, Some(span));
-        for (x, span, at) in inherited.into_values() {
-            let config = x.config.into_iter().map(Some).collect();
-            it.install(x.pretend, config).map_err(|h| (failed(h, span), at))?;
-        }
-        for (at, g) in given() {
-            if let Given::Install { pretend, args, span } = g {
-                let args =
-                    args.iter().map(|a| a.as_ref().map(|e| it.eval_closed(e)).transpose()).collect::<Result<_, _>>();
-                let done = args.and_then(|args| it.install(*pretend, args));
-                done.map_err(|h| (failed(h, *span), at))?;
-            }
-        }
-        Ok(())
+        Ok(own)
     }
 
     /// One run of a test from its `@given` world, its parameters bound to `args` as a call binds them.
@@ -644,7 +618,7 @@ impl<'p> Ctx<'p> {
             starts.after.push(it.world.flight.drawn.starts);
         }
         match it.check_result(&env, &test.info, &test.result, &value) {
-            Ok(()) => Run::Pass { world: it.world.clone(), value },
+            Ok(()) => Run::Pass { world: it.world.clone(), handlers: it.answering(), value },
             Err(h) => stopped(it, h, test.info.name_span, None, false),
         }
     }

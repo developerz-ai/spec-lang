@@ -1,0 +1,10 @@
+state total: Int = 0;
+
+rule add(n: Int) = {
+  total = totl + n; //~ E-NAME-UNKNOWN
+}
+
+test adds = {
+  add(2);
+  assert total == 2;
+}

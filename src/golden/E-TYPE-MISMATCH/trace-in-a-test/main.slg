@@ -1,0 +1,10 @@
+// What is so in every order is a `law`. A `test` with a trace could draw none, and said so only when it ran.
+state lines: Int = 0;
+rule add() = { lines = lines + 1; }
+rule clear() = { lines = 0; }
+
+test never_less_than_none(t: Trace[add | clear], n: 0..=9) = { //~ E-TYPE-MISMATCH
+  assert t.states.all(w => w.lines + n >= 0);
+}
+
+law never_negative(t: Trace[add | clear], n: 0..=9) = t.states.all(w => w.lines + n >= 0);

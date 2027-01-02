@@ -5,7 +5,7 @@ import * as rt from "../../src/runtime/index.ts";
 import type { Runner, Traced } from "./checks.ts";
 import { Close } from "./close.ts";
 import type { End } from "./ends.ts";
-import { callable, made, randomEvent, type Start, stepsOf } from "./laws.ts";
+import { callable, LONG, made, randomEvent, type Start, stepsOf } from "./laws.ts";
 import type { Next, Side } from "./pair.ts";
 import type { Rng } from "./rng.ts";
 import { TestEngine, type World } from "./world.ts";
@@ -96,6 +96,8 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
 
   protected override answer(canFail: boolean): rt.Answer {
     if (this.lossy === undefined) return super.answer(canFail);
+    const asked = this.askedFor(canFail);
+    if (asked !== undefined) return asked;
     const drawn = this.pick(8);
     if (canFail && drawn === 5) return "loses the reply";
     if (canFail && drawn === 6) return "loses the request";
@@ -149,11 +151,11 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
   drawn(rng: Rng, law: rt.LawInfo<W>, close?: Close<W>): Next | undefined {
     const ready = this.waiting();
     const rules = close?.rules ?? law.traced;
-    const { timed, crash } = law.waits ?? { timed: false, crash: false };
+    const { timed, crash, prompt } = law.waits ?? { timed: false, crash: false };
     const weighed: readonly (readonly [Kind, number, boolean])[] = [
       ["call", 4, callable(this.r, this.w, rules).length > 0],
       ["ready", 4, ready > 0],
-      ["advance", 2, timed],
+      ["advance", 2, timed && !(prompt && ready > 0)],
       ["again", 1, this.again.length > 0],
       ["crash", 1, crash],
     ];
@@ -352,7 +354,7 @@ export function traceOf<W extends World<W>, V>(
   return ended(engine, law, () => {
     const most = stepsOf(r, rng, law);
     const close = Close.draw(rng, law, index);
-    for (let i = most; i > 0; i--) {
+    for (let i = most; i > 0 && engine.steps.length < LONG; i--) {
       const next = engine.drawn(rng, law, close);
       if (next === undefined) break;
       engine.does(next, rng);

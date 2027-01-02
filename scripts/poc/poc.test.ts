@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { renamed, write } from "./new.ts";
-import { type Mistake, planted, type Reply, red } from "./planted.ts";
+import { forgotten, type Mistake, parts, planted, type Reply, red } from "./planted.ts";
 import { parseTranscript } from "./transcript.ts";
 import { judge, readCases } from "./vectors.ts";
 
@@ -109,7 +109,10 @@ describe("the proofs of concept", () => {
 
 describe("a planted mistake", () => {
   const m: Mistake = { name: "off by one", file: "m.slg", from: "< 3", to: "<= 3", checks: ["m.law"] };
-  const reply = (checks: { check: string; status: string; diagnostic?: number }[] | undefined, message = "x is false"): Reply => ({
+  const reply = (
+    checks: { check: string; kind?: string; status: string; diagnostic?: number }[] | undefined,
+    message = "x is false",
+  ): Reply => ({
     result: checks ? { checks } : {},
     diagnostics: [{ message }],
   });
@@ -118,6 +121,26 @@ describe("a planted mistake", () => {
     expect(planted(m, "a < 3;")).toBe("a <= 3;");
     expect(() => planted(m, "a < 4;")).toThrow("stands 0 times in m.slg");
     expect(() => planted(m, "a < 3 and b < 3;")).toThrow("stands 2 times in m.slg");
+  });
+
+  it("goes into a copy of a POC, of a library or of a program without either", () => {
+    const at = (path: string) => parts(join(ROOT, path));
+    expect(at("pocs/sheet")).toEqual({
+      copied: ["src", "libs"].map((name) => [join(ROOT, "pocs/sheet", name), name]),
+      files: "src",
+      tested: "src",
+    });
+    expect(at("libs/science")).toEqual({
+      copied: [[join(ROOT, "libs/science"), "libs/science"]],
+      files: "libs/science",
+      tested: "libs/science/tests",
+    });
+    const program = "p04-task-lifecycle";
+    expect(at(`src/corpus/${program}`)).toEqual({
+      copied: [[join(ROOT, "src/corpus", program), program]],
+      files: program,
+      tested: program,
+    });
   });
 
   it("is seen by a check that is red, or by one row of its table", () => {
@@ -137,6 +160,41 @@ describe("a planted mistake", () => {
     expect(() => red("m.law", reply([{ check: "m.law", status: "blocked" }], "a hole"))).toThrow("m.law is blocked: a hole");
   });
 
+  it("is there for every law and every test with parameters, or a reason says why there is none", () => {
+    const all = reply([
+      { check: "m.law", kind: "law", status: "pass" },
+      { check: "m.late", kind: "law", status: "pass" },
+      { check: "m.any", kind: "property", status: "fail" },
+      { check: "m.one", kind: "test", status: "pass" },
+      { check: "m.table case[1]", kind: "case", status: "pass" },
+    ]);
+    const rows = [m, { ...m, checks: ["m.one"], law: "late" }];
+    expect(forgotten(all, rows, {})).toEqual([expect.stringMatching(/^no mistake shows that m\.any can turn red: name it in a row of /)]);
+    expect(forgotten(all, rows, { "m.any": "it is of a library" })).toEqual([]);
+    expect(forgotten(all, [...rows, { ...m, checks: ["m.any"] }], { "m.any": "?", "m.gone": "?" })).toEqual([
+      "mistakes/unplanted.json speaks of m.any, and a row names it",
+      "mistakes/unplanted.json speaks of m.gone, which is no law and no property",
+    ]);
+    // Two laws of one name: the row shows it of one of them, and nobody knows of which.
+    const two = reply([
+      { check: "m.late", kind: "law", status: "pass" },
+      { check: "other.late", kind: "law", status: "pass" },
+    ]);
+    const row = (law: string) => [{ ...m, checks: ["m.one"], law }];
+    expect(forgotten(two, row("late"), {})).toEqual([
+      "mistakes/table.json has the law late, and that is m.late and other.late: say which",
+      expect.stringMatching(/^no mistake shows that m\.late /),
+      expect.stringMatching(/^no mistake shows that other\.late /),
+    ]);
+    expect(forgotten(two, row("m.late"), { "other.late": "it is of a library" })).toEqual([]);
+    // A program that is none has neither, and the same answer would say that nothing is missing.
+    for (const nothing of [reply(undefined, "it is no program"), reply([], "it is no program")])
+      expect(forgotten(nothing, rows, {})).toEqual(["no check ran, so nobody knows what is forgotten: it is no program"]);
+    expect(forgotten(two, row("gone"), { "m.late": "?", "other.late": "?" })).toEqual([
+      "mistakes/table.json has the law gone, and there is none",
+    ]);
+  });
+
   it("is named and red when nothing is known of it, and counted", () => {
     const poc = join(dir, "planted");
     mkdirSync(join(poc, "src"), { recursive: true });
@@ -145,14 +203,20 @@ describe("a planted mistake", () => {
     const slg = join(dir, "slg");
     const table = (...mistakes: Partial<Mistake>[]) =>
       writeFileSync(join(poc, "mistakes/table.json"), JSON.stringify(mistakes.map((other) => ({ ...m, ...other }))));
-    const says = (answer: Reply) => {
-      writeFileSync(slg, `#!/bin/sh\ncat <<'END'\n${JSON.stringify(answer)}\nEND\n`);
+    const green = reply([
+      { check: "m.law", kind: "law", status: "pass" },
+      { check: "m.one", status: "pass" },
+    ]);
+    /** `before`: what it answers of the program as it is. */
+    const says = (answer: Reply, before = green) => {
+      const of = (one: Reply) => `cat <<'END'\n${JSON.stringify(one)}\nEND\n`;
+      writeFileSync(slg, `#!/bin/sh\nif grep -rq '<= 3' "$2"; then\n${of(answer)}else\n${of(before)}fi\n`);
       chmodSync(slg, 0o755);
       const env = { ...process.env, SPEC_LANG: slg };
       const run = Bun.spawnSync(["bun", join(ROOT, "scripts/poc/planted.ts")], { cwd: poc, env });
       return { exit: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() };
     };
-    const seen = reply([{ check: "m.law", status: "fail", diagnostic: 0 }]);
+    const seen = reply([{ check: "m.law", kind: "law", status: "fail", diagnostic: 0 }]);
 
     table({}, { name: "gone", from: "< 4" });
     const half = says(seen);
@@ -162,10 +226,25 @@ describe("a planted mistake", () => {
 
     table({});
     expect(says(seen)).toMatchObject({ exit: 0, err: "" });
-    const refused = says(reply(undefined, "it is no program"));
-    expect(refused).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    // What is red without the mistake, or does not run, would be red with any.
+    const anyway = says(seen, seen);
+    expect(anyway).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    expect(anyway.out).toContain("SHOWS NOTHING: m.law is not green without it either: x is false");
+    const blocked = says(seen, reply([{ check: "m.law", kind: "law", status: "blocked" }], "a hole"));
+    expect(blocked).toMatchObject({ exit: 1, out: expect.stringContaining("without it either: m.law is blocked: a hole") });
+    const none = reply(undefined, "it is no program");
+    const refused = says(none, none);
+    const unknown = "no check ran, so nobody knows what is forgotten: it is no program\n";
+    expect(refused).toMatchObject({ exit: 1, err: `not seen: off by one\n${unknown}` });
     expect(refused.out).toContain("SHOWS NOTHING: m.law did not run: it is no program");
     expect(says(reply([{ check: "m.law", status: "pass" }]))).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    table({ checks: ["m.one"] });
+    const one = { check: "m.one", status: "fail", diagnostic: 0 };
+    const law = { check: "m.law", kind: "law", status: "pass" };
+    expect(says(reply([one, law]))).toMatchObject({
+      exit: 1,
+      err: expect.stringMatching(/^no mistake shows that m\.law can turn red: .*\n$/),
+    });
     table();
     expect(says(seen).exit).toBe(1);
   });

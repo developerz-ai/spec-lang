@@ -1,0 +1,27 @@
+// One app, once for each language.
+use cli;
+use pays;
+
+@why("pays as a Bun program")
+@target(bun)
+@bin("pays")
+@store(file(".pays.json"))
+app PaysBun(rules: [pays.pay, pays.tell_of, pays.close_of, pays.forget, pays.list]);
+
+@why("pays as a Ruby program")
+@target(ruby)
+@bin("pays")
+@store(file(".pays.json"))
+app PaysRuby(rules: [pays.pay, pays.tell_of, pays.close_of, pays.forget, pays.list]);
+
+@why("pays as a Rust program")
+@target(rust)
+@bin("pays")
+@store(file(".pays.json"))
+app PaysRust(rules: [pays.pay, pays.tell_of, pays.close_of, pays.forget, pays.list]);
+
+@why("pays as a C++ program")
+@target(cpp)
+@bin("pays")
+@store(file(".pays.json"))
+app PaysCpp(rules: [pays.pay, pays.tell_of, pays.close_of, pays.forget, pays.list]);

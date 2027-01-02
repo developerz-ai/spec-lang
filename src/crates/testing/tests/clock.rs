@@ -2,6 +2,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::contract::Counterexample as Shown;
 use spec_lang_ir::load_sources;
 use spec_lang_testing::{BrokenTrace, Choice, Config, Counterexample, Judged, Next, Runner, Status, checks, run_all};
 use spec_lang_types::Checked;
@@ -22,6 +23,11 @@ fn holds(text: &str) {
     assert_eq!(j.check.status, Status::Pass, "{:?}", j.check.diag);
 }
 
+/// The run that breaks a law as calls, with an `assert` where that says what the law asks.
+fn written(c: Shown) -> String {
+    c.test.or(c.calls).unwrap()
+}
+
 /// The trace that breaks the law, and the test it is shown as.
 fn breaks(text: &str) -> (BrokenTrace, String) {
     breaks_in(text, Config::default())
@@ -31,7 +37,7 @@ fn breaks_in(text: &str, config: Config) -> (BrokenTrace, String) {
     let j = judged(text, config);
     assert_eq!(j.check.status, Status::Fail, "{text}");
     let Counterexample::Trace(t) = j.found.unwrap().case else { panic!("a law gives a trace") };
-    (t, j.check.diag.unwrap().counterexample.unwrap().test)
+    (t, written(j.check.diag.unwrap().counterexample.unwrap()))
 }
 
 const DOOR: &str = "
@@ -41,6 +47,19 @@ state guests: Int = 0;
 @on(every(1d)) rule shut() = { is_open = false; }
 @guard(is_open else Shut) rule enter() = { guests = guests + 1; }
 ";
+
+/// How long ago that was is more than a number holds.
+#[test]
+fn a_moment_as_long_ago_as_can_be_written() {
+    holds(
+        "state since: Time = -170141183460469231731687303715884105727ns;
+        state n: Int = 0;
+        rule up() = { n = n + 1; }
+        test later = { clock.advance(2ns); }
+        @given(later)
+        law law_(t: Trace[up]) = t.states.all(w => w.n < 900 and w.since < 0s);",
+    );
+}
 
 #[test]
 fn a_call_comes_between_two_things_that_are_due_together() {

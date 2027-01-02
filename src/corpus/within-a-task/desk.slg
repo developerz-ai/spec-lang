@@ -1,0 +1,193 @@
+// within-a-task pins: `t.within(d, ..)` of what a task or a listener does. In the traces of a law that says it, time
+// passes only while nothing waits, as in `clock.advance` of a test. So what is late is late by the program: by its
+// tries, its timers and its deadlines, or because nobody does it. Each law here has a neighbour that is false by one word.
+
+// ---- a rule starts a task ----
+
+state open: Map[1..=3, Time];
+
+@guard(not (n in open) else IsOpen)
+rule begin(n: 1..=3) = {
+  open[n] = now();
+  finish.start(n);
+}
+
+rule shut(n: 1..=3) = {
+  open.remove(n);
+}
+
+task finish(n: 1..=3) = {
+  shut(n);
+}
+
+// The run has no other time than that of its start.
+law finished_at_once(t: Trace[begin]) =
+  t.steps.all(s => s.event.is(begin(_)) and s.reply.is(Ok(_)) implies
+    t.within(0s, not (s.event.n in it.open)));
+
+law finished_in_a_minute(t: Trace[begin]) =
+  t.steps.all(s => s.event.is(begin(_)) and s.reply.is(Ok(_)) implies
+    t.within(1min, not (s.event.n in it.open)));
+
+// The process stops, also before the run began, and what it left is gone on with.
+law finished_after_a_crash(t: Trace[begin | crash]) =
+  t.steps.all(s => s.event.is(begin(_)) and s.reply.is(Ok(_)) implies
+    t.within(1min, not (s.event.n in it.open)));
+
+// A law that asks for no length has every trace as before: time may pass while the run waits.
+law finished_some_day(t: Trace[begin]) =
+  t.steps.all(s => s.event.is(begin(_)) and s.reply.is(Ok(_)) implies
+    t.eventually(not (s.event.n in it.open)));
+
+// False: that law's trace shows a desk that is open for longer.
+law open_for_a_minute_at_most(t: Trace[begin]) =
+  t.states.all(w => w.open.values.all(since => w.at <= since + 1min));
+
+// ---- one that never does it ----
+
+state left: Map[1..=3, Time];
+state looks: Int = 0;
+
+@guard(not (n in left) else IsOpen)
+rule leave(n: 1..=3) = {
+  left[n] = now();
+  look_at.start(n);
+}
+
+rule look(n: 1..=3) = {
+  looks = looks + n;
+}
+
+task look_at(n: 1..=3) = {
+  look(n);
+}
+
+// False for every length.
+law left_is_picked_up(t: Trace[leave]) =
+  t.steps.all(s => s.event.is(leave(_)) and s.reply.is(Ok(_)) implies
+    t.within(1min, not (s.event.n in it.left)));
+
+// ---- a task that sleeps between its tries ----
+
+state tries: Map[1..=2, 0..=3];
+state sent: Set[1..=2];
+
+@guard(not (n in tries) else Known)
+rule send(n: 1..=2) = {
+  tries[n] = 0;
+  deliver.start(n);
+}
+
+rule tried(n: 1..=2) -> Int = {
+  let made = tries[n].min(2) + 1;
+  tries[n] = made;
+  return made;
+}
+
+rule arrived(n: 1..=2) = {
+  sent.insert(n);
+}
+
+@why("the third try gets through, ten seconds after the first")
+@assume("each try is counted")
+@fails(Busy)
+@retry(3, backoff: 5s, on: Busy, exhausted: arrived)
+task deliver(n: 1..=2) = {
+  if tried(n) < 3 { fail Busy; }
+  arrived(n);
+}
+
+law sent_after_the_tries(t: Trace[send]) =
+  t.steps.all(s => s.event.is(send(_)) and s.reply.is(Ok(_)) implies
+    t.within(10s, s.event.n in it.sent));
+
+// False: it sleeps for longer than that.
+law sent_before_the_last_try(t: Trace[send]) =
+  t.steps.all(s => s.event.is(send(_)) and s.reply.is(Ok(_)) implies
+    t.within(9s, s.event.n in it.sent));
+
+// ---- an event and who listens, and a task that starts another ----
+
+event rang(no: Int);
+
+state rings: Int = 0;
+state heard: List[Int];
+state written: List[Int];
+
+rule ring() = {
+  rings = rings + 1;
+  rang.emit(rings);
+}
+
+@on(rang)
+rule hear(no: Int) = {
+  heard.push(no);
+  tell.start(no);
+}
+
+@idempotent(no)
+task tell(no: Int) = {
+  write_down(no);
+}
+
+@idempotent(no)
+task write_down(no: Int) = {
+  write(no);
+}
+
+rule write(no: Int) = {
+  written.push(no);
+}
+
+law heard_in_a_second(t: Trace[ring]) =
+  t.steps.all(s => s.event.is(ring()) implies t.within(1s, s.after.rings in it.heard));
+
+law written_in_a_second(t: Trace[ring | crash]) =
+  t.steps.all(s => s.event.is(ring()) implies t.within(1s, s.after.rings in it.written));
+
+// ---- a timer that starts the task ----
+
+state asked: Map[1..=2, Time];
+
+@guard(not (n in asked) else Known)
+rule ask(n: 1..=2) = {
+  asked[n] = now();
+}
+
+@on(every(1h))
+rule tidy() = {
+  for n in asked.keys { answer.start(n); }
+}
+
+rule answered(n: 1..=2) = {
+  asked.remove(n);
+}
+
+task answer(n: 1..=2) = {
+  answered(n);
+}
+
+law answered_by_the_hour(t: Trace[ask | tidy]) =
+  t.steps.all(s => s.event.is(ask(_)) and s.reply.is(Ok(_)) implies
+    t.within(1h, not (s.event.n in it.asked)));
+
+// False: nobody looks before the hour is over.
+law answered_before_the_hour(t: Trace[ask | tidy]) =
+  t.steps.all(s => s.event.is(ask(_)) and s.reply.is(Ok(_)) implies
+    t.within(59min, not (s.event.n in it.asked)));
+
+test as_the_laws_say = {
+  begin(1);
+  assert open.size == 0;
+  send(1);
+  clock.advance(9s);
+  assert sent.size == 0;
+  clock.advance(1s);
+  assert sent == Set(1);
+  ring();
+  assert heard == [1] and written == [1];
+  leave(2);
+  ask(2);
+  clock.advance(1h);
+  assert asked.size == 0 and left.size == 1;
+}

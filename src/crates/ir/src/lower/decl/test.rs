@@ -37,14 +37,16 @@ impl Lowerer {
     }
 
     pub(super) fn test_body(&mut self, t: TestId, m: ModuleId, decl: &ast::Decl) -> R<()> {
-        let given = self.lower_givens(m, decl)?;
+        let given = self.lower_givens(m, decl);
+        let given = self.or(given, None, Vec::new)?;
         let sig: Vec<(String, bool)> =
             decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
-        let cases = self.lower_cases(m, &sig, decl)?;
+        let cases = self.lower_cases(m, &sig, decl);
+        let cases = self.or(cases, None, Vec::new)?;
         let mut cx = self.params_cx(m, BodyKind::Test, &decl.params, &self.prog.test(t).params);
         let body = match &decl.tail {
             Tail::Body(ast::Body::Value(ast::Value::Block(b))) => {
-                self.lower_block(&mut cx, b).map_err(|e| prefix_at(e, "body"))?
+                self.placed(|e| prefix_at(e, "body"), |lw| lw.lower_block(&mut cx, b))?
             }
             _ => {
                 return Err(IrError::error("E-TYPE-MISMATCH", decl.span, "a test body is a block: `test t = { ... }`"));
@@ -61,7 +63,8 @@ impl Lowerer {
     pub(super) fn lower_givens(&mut self, m: ModuleId, decl: &ast::Decl) -> R<Vec<Given>> {
         let mut given = Vec::new();
         for (i, e) in clauses(&decl.notes, "given").enumerate() {
-            given.push(self.lower_given(m, e, &given).map_err(|e| e.with_at(format!("given[{i}]")))?);
+            let at = |e: IrError| e.with_at(format!("given[{i}]"));
+            given.push(self.placed(at, |lw| lw.lower_given(m, e, &given))?);
         }
         Ok(given)
     }
@@ -200,8 +203,9 @@ impl Lowerer {
                 AK::Group { args, .. } if n_params != 1 || args.iter().any(|x| x.name.is_some()) => args.clone(),
                 _ => vec![one],
             };
-            let bound = self.bind_with(&mut cx, sig, &inputs, input.span).map_err(|e| e.with_at(at.clone()))?;
-            let expect = self.lower_expect(&mut cx, expected).map_err(|e| e.with_at(at))?;
+            let at = |e: IrError| e.with_at(at.clone());
+            let bound = self.placed(at, |lw| lw.bind_with(&mut cx, sig, &inputs, input.span))?;
+            let expect = self.placed(at, |lw| lw.lower_expect(&mut cx, expected))?;
             out.push(Case { args: bound, expect, span: case.span });
         }
         Ok(out)

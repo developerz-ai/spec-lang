@@ -15,6 +15,8 @@ export interface Ended<W> {
   /** The store it read, and the one that took its place. */
   readonly read: Uint8Array | undefined;
   readonly wrote: Uint8Array | undefined;
+  /** The world that a missing store is, as a store has it. Throws `Full` when it does not fit. */
+  readonly initial: () => string;
 }
 
 /** Where `<BIN>_LOG` says that the calls go. */
@@ -58,11 +60,12 @@ export class Unwritable {
 /** What an app says that writes none, when one is asked for. */
 export function unlogged<W>(app: rt.App<W>, env: Environment): string {
   if (variable(app, env, "LOG") === undefined) return "";
-  return "no log: an app writes one that has a store and in which nothing waits\n";
+  return "no log: an app with a store writes one, but no server, and none that waits, reads the clock or draws\n";
 }
 
 /** The lines of a call; `first`: the log is empty. */
-export function linesOf<W>(app: rt.App<W>, { rule, args, reply, read, wrote }: Ended<W>, first: boolean): string {
+export function linesOf<W>(app: rt.App<W>, call: Ended<W>, first: boolean): string {
+  const { rule, args, reply, read, wrote, initial } = call;
   const labelled = app.hidden?.calls[rule.id] ?? [];
   const hidden: string[] = [];
   const shown = (name: string, type: rt.Type, value: unknown): string | undefined => {
@@ -87,24 +90,32 @@ export function linesOf<W>(app: rt.App<W>, { rule, args, reply, read, wrote }: E
     `"rule":${quote(rule.id)}`,
     `"args":{${given.join(",")}}`,
     ...(gave === undefined ? [] : [`"${reply.kind === "Err" ? "fails" : "ok"}":${gave}`]),
-    `"from":"${hash(read)}"`,
+    // Whoever knows the program could try short values of a state until the hash is right.
+    ...(app.hidden?.world === true && read !== undefined ? [] : [`"from":"${hash(read)}"`]),
     ...(hidden.length === 0 ? [] : [`"hidden":[${hidden.map(quote).join(",")}]`]),
   ];
-  const world = (bytes: Uint8Array | undefined) => (bytes === undefined ? "" : worldLine(app, bytes));
   // Whoever makes the calls again cannot make this one, and goes on from what it left.
-  return `${first ? world(read) : ""}{${members.join(",")}}\n${unknown ? world(wrote) : ""}`;
+  const world = (bytes: Uint8Array | undefined) => (bytes === undefined ? "" : worldLine(app, textOf(bytes)));
+  const begins = () => (read === undefined ? initialLine(app, initial) : world(read));
+  return `${first ? begins() : ""}{${members.join(",")}}\n${unknown ? world(wrote) : ""}`;
 }
 
 /** A store as a line. No text of JSON has a line feed in it as it is, so all of them are white space. */
-function worldLine<W>(app: rt.App<W>, store: Uint8Array): string {
-  const text =
-    app.hidden?.world === true
-      ? "null"
-      : Buffer.from(store)
-          .toString("utf8")
-          .replace(/[\r\n]/g, "");
-  return `{"world":${text}}\n`;
+function worldLine<W>(app: rt.App<W>, store: string): string {
+  return `{"world":${app.hidden?.world === true ? "null" : store.replace(/[\r\n]/g, "")}}\n`;
 }
+
+/** The same of a world that no store holds yet. One that does not fit is never written, so no call reads another. */
+function initialLine<W>(app: rt.App<W>, initial: () => string): string {
+  try {
+    return worldLine(app, initial());
+  } catch (e) {
+    if (e instanceof Full) return "";
+    throw e;
+  }
+}
+
+const textOf = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 
 /** FNV-1a, 64 bits. */
 function hash(bytes: Uint8Array = new Uint8Array()): string {

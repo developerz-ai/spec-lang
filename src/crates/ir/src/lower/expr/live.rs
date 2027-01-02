@@ -118,7 +118,7 @@ fn visited(cx: &Cx, e: &ast::Expr) -> Option<bool> {
         }
         AK::Compare(a, rest) => visited(cx, a).or_else(|| rest.iter().find_map(|(_, x)| visited(cx, x))).map(|_| false),
         AK::Cond(a, b, c) => [a, b, c].into_iter().find_map(|x| visited(cx, x)).map(|_| false),
-        AK::Lambda(..) | AK::Num(_) | AK::Hole(_) | AK::Text(_) => None,
+        AK::Lambda(..) | AK::Num(_) | AK::Bool(_) | AK::Hole(_) | AK::Text(_) => None,
     }
 }
 

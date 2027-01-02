@@ -310,6 +310,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {};
 const rt::meta::App& app() {
   static const rt::meta::App app{
 .name = "ChessCpp",
+.executable = "chess",
+.variables = "CHESS",
 .qualified = "apps.cpp.ChessCpp",
 .module = "apps.cpp",
 .target = "cpp",
@@ -409,6 +411,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"chess.game.current", "current", &type_lawful}, {"chess.game.past", "past", &type_list_ply}, {"chess.game.claimed", "claimed", &type_option_claim}},
+.wanted = {{"chess.table.new", {{"from", "Text"}}}, {"chess.table.moves_of", {{"from", "Text"}}}, {"chess.table.play", {{"move", "Text"}}}, {"chess.table.answer", {{"depth", "Depth: 1 to 6"}}}, {"chess.table.claim", {{"before", "Text"}}}, {"chess.table.count", {{"depth", "Int: 0 to 9"}, {"from", "Text"}}}, {"chess.table.best", {{"depth", "Depth: 1 to 6"}, {"from", "Text"}}}},
 .world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.current), to_data(ctx.world.past), to_data(ctx.world.claimed)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.current);

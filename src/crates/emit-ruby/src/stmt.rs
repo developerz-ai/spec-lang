@@ -191,13 +191,20 @@ impl Fx<'_> {
     /// One statement that does not end its body; `rest` is what follows it in its block.
     fn stmt(&mut self, s: &Stmt, rest: &[Stmt]) -> R<Vec<String>> {
         Ok(match &s.kind {
-            StmtKind::Let { name, mutable, check, value, .. } => {
+            StmtKind::Let { name, mutable, ty, check, value } => {
                 let read = walk::locals(rest).read.contains(name);
                 let (ruby, v) = self.bind_to((name, *mutable, read), |fx| {
                     let v = fx.expr(value)?.s;
                     if let Some(t) = check { fx.checked(t, v, &format!("`{name}`")) } else { Ok(v) }
                 })?;
-                vec![assign(&ruby, &v)]
+                let mut lines = vec![assign(&ruby, &v)];
+                if let Some(owner) = self.g.grown.owner(s) {
+                    self.owns_from_here(name);
+                    if owner.copies || is_table(ty) {
+                        lines = vec![own(&ruby, &v)];
+                    }
+                }
+                lines
             }
             StmtKind::Assign { place, value } => self.assign(s.span, place, value)?,
             StmtKind::Mutate { place, op, args, was } => {
@@ -348,6 +355,16 @@ impl Fx<'_> {
             *k = self.checked(t, std::mem::take(k), &format!("a key of {what}"))?;
         }
         let (read, _) = self.root(at, place)?;
+        if self.owns(&place.root) {
+            lines.push(match (steps.as_slice(), place.path.as_slice()) {
+                ([], _) if is_table(&place.ty) => own(&read, &v),
+                ([], _) => assign(&read, &v),
+                ([key], [PlaceStep::MapKey(_)]) => format!("{read}[{key}] = {v}"),
+                ([index], [PlaceStep::ListIndex(_)]) => code::call("Spec::Lists.put", &[read, index.clone(), v]).s,
+                _ => code::call("Spec.change", &[read, path_text(&place.path, &steps), v]).s,
+            });
+            return Ok(lines);
+        }
         let new = match (steps.as_slice(), place.path.as_slice()) {
             ([], _) => v,
             ([key], [PlaceStep::MapKey(_)]) => code::call("Spec::Maps.put", &[read, key.clone(), v]).s,
@@ -369,6 +386,10 @@ impl Fx<'_> {
         }
         let steps = self.steps(place, true, &mut lines)?;
         let (read, _) = self.root(at, place)?;
+        if !deep && self.owns(&place.root) {
+            lines.push(self.changed_there(place, &read, op, &codes)?);
+            return Ok(lines);
+        }
         let path = path_text(&place.path, &steps);
         let current =
             if deep { code::call("Spec.dig", &[read.clone(), path.clone()]) } else { Text::atom(read.clone()) };
@@ -382,10 +403,37 @@ impl Fx<'_> {
             new = self.checked(t, new, &self.written(place))?;
         }
         if deep {
-            new = code::call("Spec.put", &[read, path, new]).s;
+            let write = if self.owns(&place.root) { "Spec.change" } else { "Spec.put" };
+            new = code::call(write, &[read, path, new]).s;
+        }
+        if self.owns(&place.root) {
+            lines.push(new);
+            return Ok(lines);
         }
         self.store(at, place, &steps, &new, &mut lines)?;
         Ok(lines)
+    }
+
+    /// An operation on all of a collection that nobody else has, as a call that changes it. Its type asks nothing of the
+    /// whole ([`Grown`](spec_lang_lir::facts::Grown)), and the items in it are of it already.
+    fn changed_there(&mut self, place: &Place, whole: &str, op: Prim, args: &[Text]) -> R<String> {
+        let mut given: Vec<String> = args.iter().map(|a| a.s.clone()).collect();
+        let item = place.check.as_ref().map(|t| self.g.lir.unclaimed(t));
+        if let (Prim::ListPush | Prim::SetInsert, Some(DTy::List(item) | DTy::Set(item)), Some(x)) =
+            (op, item, given.last_mut())
+        {
+            *x = self.checked(item, std::mem::take(x), &self.written(place))?;
+        }
+        let call = match op {
+            Prim::ListPush => "push",
+            Prim::ListRemove => {
+                given.insert(0, whole.to_string());
+                return Ok(code::call("Spec::Lists.take_out", &given).s);
+            }
+            Prim::SetInsert => "insert",
+            _ => "delete",
+        };
+        Ok(code::call(&format!("{whole}.{call}"), &given).s)
     }
 
     /// The root's new value into the root, once every claim around the place holds of it.
@@ -427,6 +475,17 @@ fn path_text(path: &[PlaceStep], steps: &[String]) -> String {
 
 fn paren_low(text: &str) -> String {
     if text.contains(" ? ") || text.starts_with("raise") { format!("({text})") } else { text.to_string() }
+}
+
+/// Whether Ruby has the collection as one of the runtime, which is frozen until it is copied.
+fn is_table(ty: &LTy) -> bool {
+    matches!(ty, LTy::Set(_) | LTy::Map(..))
+}
+
+/// `name = value`, the value a copy that `name` has for itself.
+fn own(name: &str, value: &str) -> String {
+    let value = if value.contains([' ', '\n']) { format!("({value})") } else { value.to_string() };
+    assign(name, &format!("{value}.dup"))
 }
 
 /// `name = value`, the value on its own lines when it is a statement that spans several.

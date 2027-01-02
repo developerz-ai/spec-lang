@@ -28,18 +28,20 @@ inline constexpr int shop_back_on_the_shelf = 7;
 inline constexpr int shop_remark = 8;
 inline constexpr int http_secret = 9;
 inline constexpr int http_call = 10;
-inline constexpr int kernel_http_call_start = 11;
-inline constexpr int kernel_http_call_began = 12;
-inline constexpr int kernel_http_call_wake = 13;
-inline constexpr int kernel_http_call_note = 14;
-inline constexpr int kernel_http_call_well = 15;
-inline constexpr int kernel_http_call_failed = 16;
-inline constexpr int kernel_shop_order_life_moved = 17;
-inline constexpr int kernel_shop_order_life_changed = 18;
-inline constexpr int kernel_fired0 = 19;
-inline constexpr int kernel_set = 20;
-inline constexpr int kernel_take = 21;
-inline constexpr int kernel_forget = 22;
+inline constexpr int kernel_http_call_indexed = 11;
+inline constexpr int kernel_http_call_start = 12;
+inline constexpr int kernel_http_call_began = 13;
+inline constexpr int kernel_http_call_wake = 14;
+inline constexpr int kernel_http_call_note = 15;
+inline constexpr int kernel_http_call_well = 16;
+inline constexpr int kernel_http_call_failed = 17;
+inline constexpr int kernel_index = 18;
+inline constexpr int kernel_shop_order_life_moved = 19;
+inline constexpr int kernel_shop_order_life_changed = 20;
+inline constexpr int kernel_fired0 = 21;
+inline constexpr int kernel_set = 22;
+inline constexpr int kernel_take = 23;
+inline constexpr int kernel_forget = 24;
 }  // namespace rule
 
 // Every state of the program at one moment.
@@ -71,10 +73,12 @@ struct Kernel {
   rt::List<slg_program::kernel::Queued> queue;
   // state kernel.dead
   rt::List<slg_program::kernel::Dead> dead;
+  // state kernel.awake
+  rt::Map<rt::Int, slg_program::kernel::Turn> awake;
   // state kernel.http_call_runs
   rt::Map<rt::Int, slg_program::kernel::HttpCallRun> http_call_runs;
   // state kernel.due_next
-  rt::List<rt::Time> due_next;
+  rt::Map<rt::Text, rt::Time> due_next;
 };
 
 // handler cli.out: what a rule may ask of the world outside. A runtime performs it in an app, in tests a
@@ -86,6 +90,10 @@ class Out {
   virtual rt::Text text();
   // A copy of the handler as it is now: what a refused rule goes back to.
   virtual std::unique_ptr<Out> clone() const;
+  // Another where a test starts from the end of this one: what it has only written down for the test is as it began.
+  virtual std::unique_ptr<Out> goes_on() const;
+  // Whether the other is the same pretend, was told the same and holds the same.
+  virtual bool same(const Out& other) const;
 };
 
 // pretend PretendOut: what tests run for `out`.
@@ -94,9 +102,12 @@ class PretendOut final : public Out {
   void line(const rt::Text& text) override;
   rt::Text text() override;
   std::unique_ptr<Out> clone() const override;
+  std::unique_ptr<Out> goes_on() const override;
+  bool same(const Out& other) const override;
 
  private:
   rt::List<rt::Text> sent = {};
+  rt::List<rt::Text> sent_at_first = sent;
 };
 
 // handler http.http: what a rule may ask of the world outside. A runtime performs it in an app, in tests a
@@ -104,29 +115,36 @@ class PretendOut final : public Out {
 class Http {
  public:
   virtual ~Http() = default;
-  virtual void send(const slg_program::http::Call& request);
+  virtual void send(const slg_program::http::Permitted& request);
   virtual void refuse(const slg_program::http::Call& request, slg_program::http::Refused why);
-  virtual slg_program::http::Reply answer(const slg_program::http::Call& request);
+  virtual slg_program::http::Reply answer(const slg_program::http::Permitted& request);
   virtual rt::List<slg_program::http::Call> calls();
   virtual void reply(rt::Int status, const rt::Text& body);
   // A copy of the handler as it is now: what a refused rule goes back to.
   virtual std::unique_ptr<Http> clone() const;
+  // Another where a test starts from the end of this one: what it has only written down for the test is as it began.
+  virtual std::unique_ptr<Http> goes_on() const;
+  // Whether the other is the same pretend, was told the same and holds the same.
+  virtual bool same(const Http& other) const;
 };
 
 // pretend Answers: what tests run for `http`.
 class Answers final : public Http {
  public:
   Answers();
-  void send(const slg_program::http::Call& request) override;
+  void send(const slg_program::http::Permitted& request) override;
   void refuse(const slg_program::http::Call& request, slg_program::http::Refused why) override;
-  slg_program::http::Reply answer(const slg_program::http::Call& request) override;
+  slg_program::http::Reply answer(const slg_program::http::Permitted& request) override;
   rt::List<slg_program::http::Call> calls() override;
   void reply(rt::Int status, const rt::Text& body) override;
   std::unique_ptr<Http> clone() const override;
+  std::unique_ptr<Http> goes_on() const override;
+  bool same(const Http& other) const override;
 
  private:
   rt::List<slg_program::http::Call> came;
   rt::List<slg_program::http::Reply> said;
+  rt::List<slg_program::http::Call> came_at_first;
 };
 
 // The world and the handlers. A rule writes them through rt::Atomic, which can take its writes back.
@@ -141,6 +159,10 @@ struct Machine : rt::Tasks {
   Kernel kernel;
   std::unique_ptr<Out> out;
   std::unique_ptr<Http> http;
+
+  // The handlers are as they were at the `end` of another run, but for those of the numbers `own`, whose pretends a
+  // `@given` names. False where something was told here too and says otherwise. `began`: as every run begins.
+  bool take_over(const Machine& end, const Machine& began, const std::vector<int>& own);
 
   // The world where a trace starts: whatever is in it began now.
   void stand(World start);

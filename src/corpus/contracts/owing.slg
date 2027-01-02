@@ -10,5 +10,7 @@ rule fill(by: 0..=2) = {
 // It keeps that `@pre` only for `n` other than 0.
 rule fill_on(n: 0..=2) = fill(n);
 
+fn is_low(n: Int) -> Bool = n <= 9;
+
 law a_body_that_owes(t: Trace[fill_on]) =
-  t.states.all(s => s.level <= 9);
+  t.states.all(s => is_low(s.level));

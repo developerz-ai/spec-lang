@@ -44,6 +44,8 @@ class Drawing {
 struct Passing {
   // Time passes.
   bool timed;
+  // But only while nothing waits: the law says by when something comes.
+  bool prompt;
   // The process may stop.
   bool crashes;
   // The timers that fire, by the numbers of their rules.
@@ -109,9 +111,8 @@ class WaitingSuite : public Base {
     budget::refill();
     prepare(m);
     if (this->laws[law].given) this->laws[law].given(*this, m);
-    // Each trace has a seed of its own. Of what was said where it starts only the seed of chance goes on, not a fault.
+    // Each trace has a seed of its own; one that was said where it starts goes on.
     m.between.goes_on = false;
-    m.between.faults = {};
     m.seed_world(seed);
   }
   // On to where random calls lead from there, with nothing under way.

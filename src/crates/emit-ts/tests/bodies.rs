@@ -125,6 +125,7 @@ fn program(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
         recursive: false,
         layout: None,
         view_of: None,
+        sentence: None,
         def: TypeDef::Record { fields },
     };
     lir.types.push(pair);

@@ -1,0 +1,27 @@
+// One app, once for each language.
+use cli;
+use grows;
+
+@why("grows as a Bun program")
+@target(bun)
+@bin("grows")
+@store(file(".grows.json"))
+app GrowsBun(rules: [grows.hourly, grows.sweep, grows.back_up, grows.list, grows.reset]);
+
+@why("grows as a Ruby program")
+@target(ruby)
+@bin("grows")
+@store(file(".grows.json"))
+app GrowsRuby(rules: [grows.hourly, grows.sweep, grows.back_up, grows.list, grows.reset]);
+
+@why("grows as a Rust program")
+@target(rust)
+@bin("grows")
+@store(file(".grows.json"))
+app GrowsRust(rules: [grows.hourly, grows.sweep, grows.back_up, grows.list, grows.reset]);
+
+@why("grows as a C++ program")
+@target(cpp)
+@bin("grows")
+@store(file(".grows.json"))
+app GrowsCpp(rules: [grows.hourly, grows.sweep, grows.back_up, grows.list, grows.reset]);

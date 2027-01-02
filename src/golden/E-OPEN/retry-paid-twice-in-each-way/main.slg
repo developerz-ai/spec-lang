@@ -1,0 +1,1497 @@
+// Programs that took money twice, or not at all, at a bank that takes it once for each key, while every check was green.
+use http;
+use jobs;
+use vocab;
+
+type Order = 1..=1_000_000;
+type Member = 1..=1_000;
+type Stage = Asked | Done;
+
+const BANK: Url = url"https://bank.example/charges";
+
+state seen: Set[Order];
+state paid: Set[Order];
+state due: List[Order];
+state stages: Map[Order, Stage];
+state hooks: Map[Order, Url];
+state months: Map[Member, Int];
+state looked: Map[Order, http.Status];
+
+rule mark(order: Order) = {
+  seen.insert(order);
+}
+
+rule note(order: Order) = {
+  paid.insert(order);
+}
+
+@idempotent(order)
+rule settled(order: Order) = {
+  due = due.filter(it != order);
+  paid.insert(order);
+}
+
+rule goes(order: Order, to: Stage) = {
+  stages[order] = to;
+}
+
+rule hook(who: Order, at: Url) = {
+  hooks[who] = at;
+}
+
+rule leave(who: Order) = {
+  hooks.remove(who);
+}
+
+rule renewed(member: Member, month: Int) = {
+  months[member] = month;
+}
+
+rule saw(order: Order, status: http.Status) = {
+  looked[order] = status;
+}
+
+// ---- what the number of the step hangs on ----
+
+event tried(order: Order);
+
+@on(tried)
+rule remember(order: Order) = {
+  seen.insert(order);
+}
+
+@idempotent(order)
+rule tell(order: Order) = {
+  tried.emit(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task written_by_a_listener(order: Order) = {
+  if not (order in seen) { tell(order); }
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@idempotent(order)
+task marks(order: Order) = {
+  mark(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task written_by_a_task_it_starts(order: Order) = {
+  if not (order in seen) { marks.start(order); }
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+state gave_up: Set[Order];
+
+rule give_up(order: Order) = {
+  gave_up.insert(order);
+}
+
+@retry(2, on: Unreachable, exhausted: give_up)
+@idempotent(order)
+task written_when_the_tries_are_over(order: Order) = {
+  if order in gave_up { mark(order); }
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@retry(3, on: Unreachable)
+@idempotent(order)
+task started_again_after_another_failure(order: Order) = {
+  if not (order in seen) { mark(order); }
+  match try_call(http.call(BANK, body: "charge {order}")) { //~ E-OPEN
+    Ok(_) => { note(order); }
+    Err(_) => { fail NotNow; }
+  }
+}
+
+@within(2s, over: refuse)
+@idempotent(order)
+task started_again_after_overrun(order: Order) = {
+  if not (order in seen) { mark(order); }
+  match try_call(http.call(BANK, body: "charge {order}")) { //~ E-OPEN
+    Ok(_) => { note(order); }
+    Err(_) => {}
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task left_before_the_other_call(order: Order) = {
+  let what = http.call(BANK, method: http.Get).body;
+  if what == "refund" {
+    http.call(BANK, body: "refund {order}"); //~ E-OPEN
+    return;
+  }
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task two_steps_in_a_try_call(order: Order) = {
+  let before = try_call(saw(order, status: http.call(BANK, method: http.Get).status));
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task two_steps_or_else(order: Order) = {
+  let before = http.call(
+    BANK,
+    method: http.Get,
+    body: "{http.call(BANK, method: http.Get).status}",
+  ).status else 200;
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_block_that_is_left_early(order: Order) = {
+  let nr = [order].map(o => {
+    if o in seen { return 1; }
+    mark(o); //~ E-OPEN
+    return 2;
+  });
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+}
+
+fn twice(n: Int) -> Int = n + n;
+
+fn a_lot(n: Int) -> Int =
+  twice(twice(twice(twice(twice(twice(twice(twice(n))))))))
+  + twice(twice(twice(twice(twice(twice(n))))));
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task behind_many_expressions(order: Order) = {
+  let price = a_lot(a_lot(a_lot(order)));
+  if not (order in seen) { mark(order); }
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+// ---- which pass it is ----
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task polled_until_ready(order: Order) = {
+  var is_ready = false;
+  while not is_ready { is_ready = http.call(BANK, method: http.Get).body == "ready"; }
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task polled_three_times(order: Order) = {
+  var is_ready = false;
+  for turn in 1..=3 {
+    if not is_ready { is_ready = http.call(BANK, method: http.Get).body == "ready"; }
+  }
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task to_all_who_are_there(order: Order) = {
+  for who in hooks.keys {
+    http.call(hooks[who], body: "{who} hears of {order}"); //~ E-OPEN
+  }
+  note(order);
+}
+
+task one(order: Order) = {
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  settled(order);
+}
+
+@retry(5, on: Unreachable)
+task a_map_over_a_state(order: Order) = {
+  let all = due.map(o => one(o));
+}
+
+@retry(5, on: Unreachable)
+task by_its_place(order: Order) = {
+  let now = due;
+  for i in 0..<now.size {
+    http.call(BANK, body: "charge {now[i]}"); //~ E-OPEN
+    settled(now[i]);
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task by_its_place_under_a_key(order: Order) = {
+  let now = due;
+  for i in 0..<now.size {
+    http.call(
+      BANK,
+      body: "charge {now[i]}",
+      headers: Map("Idempotency-Key" -> "settle-{order}-{i}"), //~ E-OPEN
+    );
+    settled(now[i]);
+  }
+}
+
+fn unpaid(month: Int) -> List[Member] = months.keys.filter(m => months[m] < month);
+
+@retry(5, on: Unreachable)
+task each_month(month: Int) = {
+  for member in unpaid(month) {
+    http.call(BANK, body: "charge {member}"); //~ E-OPEN
+    renewed(member, month: month);
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task each_part_of_what_is_marked(order: Order) = {
+  if not (order in seen) { mark(order); }
+  let asked = [1, 2, 3].map(part => http.call(BANK, body: "charge {order} part {part}")); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task counts_in_a_loop(order: Order, parts: List[Int]) = {
+  var nr = seen.size;
+  for part in parts { nr = nr + 1; }
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}")); //~ E-OPEN
+}
+
+// ---- asked twice in one try ----
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_by_else(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}") else http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@idempotent(order)
+task asked_again_when_time_is_over(order: Order) = {
+  let r = race(http.call(BANK, body: "charge {order}"), timeout(1s))
+    else http.call(BANK, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+@idempotent(order)
+task asked_again_by_a_loop(order: Order) = {
+  var is_done = false;
+  for turn in 1..=3 {
+    if not is_done {
+      match try_call(http.call(BANK, body: "charge {order}")) { //~ E-OPEN
+        Ok(_) => { is_done = true; }
+        Err(_) => {}
+      }
+    }
+  }
+  if is_done { note(order); }
+}
+
+@idempotent(order)
+task asked_again_until_it_is_well(order: Order) = {
+  for turn in 1..=3 {
+    let r = http.call(BANK, body: "charge {order}"); //~ E-OPEN
+    if r.ok() { return; }
+  }
+}
+
+@idempotent(order)
+task asked_again_where_it_is_not_well(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}");
+  if not r.ok() { http.call(BANK, body: "charge {order}"); } //~ E-OPEN
+}
+
+@idempotent(order)
+task the_first_has_no_key(order: Order) = {
+  match try_call(http.call(BANK, body: "charge {order}")) { //~ E-OPEN
+    Ok(_) => {}
+    Err(_) => {
+      http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "charge-{order}"));
+    }
+  }
+}
+
+// Each has a key, so whoever is asked does both.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_under_a_key_of_its_own(order: Order) = {
+  let first = Map("Idempotency-Key" -> "first-{order}");
+  let r = http.call(BANK, body: "charge {order}", headers: first)
+    else http.call(BANK, body: "charge {order}", headers: keyed("second-{order}")); //~ E-OPEN
+  note(order);
+}
+
+@idempotent(order)
+task asked_again_under_another_let(order: Order) = {
+  let first = "first-{order}";
+  let second = "second-{order}";
+  match try_call(http.call(BANK, body: "charge {order}", headers: keyed(first))) {
+    Ok(_) => {}
+    Err(_) => { http.call(BANK, body: "charge {order}", headers: keyed(second)); } //~ E-OPEN
+  }
+}
+
+@idempotent(order)
+task under_the_key_of_the_pass(order: Order) = {
+  var is_done = false;
+  for turn in 1..=3 {
+    if not is_done {
+      let key = "charge-{order}-{turn}";
+      match try_call(http.call(BANK, body: "charge {order}", headers: keyed(key))) { //~ E-OPEN
+        Ok(_) => { is_done = true; }
+        Err(_) => {}
+      }
+    }
+  }
+  if is_done { note(order); }
+}
+
+task asked_again_and_never_tried_again(order: Order) = {
+  http.call(BANK, body: "charge {order}") else http.call(BANK, body: "charge {order}"); //~ E-OPEN
+}
+
+task is_charged(order: Order) -> Bool = {
+  match try_call(http.call(BANK, body: "charge {order}")) { //~ E-OPEN
+    Ok(_) => { return true; }
+    Err(_) => { return false; }
+  }
+}
+
+task asked_again_in_a_task_of_its_own(order: Order) = {
+  if not is_charged(order) { is_charged(order); }
+}
+
+// ---- one key for two things ----
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task one_key_for_two_calls(order: Order) = {
+  let key = "charge-{order}";
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key));
+  http.call(BANK, body: "ship {order}", headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task one_key_for_each_part(order: Order) = {
+  for part in 1..=3 {
+    http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> "part-{order}")); //~ E-OPEN
+  }
+}
+
+// ---- a key that is none ----
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_key_of_a_size(order: Order) = {
+  let nr = seen.size + 1;
+  mark(order);
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}")); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task nr_of_a_reply(order: Order) = {
+  let nr = http.call(BANK, method: http.Get).body;
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "nr-{nr}")); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_key_under_another_name(order: Order) = {
+  if not (order in seen) { mark(order); }
+  http.call(BANK, body: "charge {order}", headers: Map("X-Idempotency-Key" -> "charge-{order}")); //~ E-OPEN
+  http.call(BANK, body: "charge {order}", headers: Map("PayPal-Request-Id" -> "charge-{order}")); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task headers_changed_before_the_call(order: Order) = {
+  if not (order in seen) { mark(order); }
+  var headers: Map[Text, Text] = Map("content-type" -> "text/plain", "x-trace" -> "");
+  headers.remove("x-trace");
+  http.call(BANK, body: "charge {order}", headers: headers); //~ E-OPEN
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_key_that_is_there_or_not(order: Order) = {
+  var headers: Map[Text, Text] = Map("content-type" -> "text/plain");
+  if order in seen { headers["Idempotency-Key"] = "charge-{order}"; } //~ E-OPEN
+  http.call(BANK, body: "charge {order}", headers: headers);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task the_method_is_a_let(order: Order) = {
+  let method = http.Post;
+  if not (order in seen) { mark(order); }
+  http.call(BANK, method: method, body: "charge {order}"); //~ E-OPEN
+  note(order);
+}
+
+task ask(method: http.Method, body: Text) -> http.Reply = {
+  return http.call(BANK, method: method, body: body); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task the_method_is_a_parameter(order: Order) = {
+  if not (order in seen) { mark(order); }
+  ask(method: http.Post, body: "charge {order}");
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+task started_twice_on_purpose(order: Order) = {
+  http.call(
+    BANK,
+    body: "ten credits for {order}",
+    headers: Map("Idempotency-Key" -> "{random.token()}"), //~ E-OPEN
+  );
+  note(order);
+}
+
+task drops_its_key(order: Order, @known_by key: Text) = {
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task believes_who_drops_it(order: Order) = {
+  if not (order in seen) { mark(order); }
+  drops_its_key(order, key: "charge-{order}");
+}
+
+task by_a_default(name: Text, key: Text = "charge-{name}") = {
+  http.call(BANK, body: "charge", headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task gives_a_drawn_name(order: Order) = {
+  let name = "{order}";
+  by_a_default("{name}-{random.token()}");
+}
+
+@idempotent(order)
+rule drawn_for(order: Order) -> Text = "{random.token()}";
+
+// The rule keeps its first reply, so each pass has the same key.
+task one_drawn_key_for_each_part(order: Order) = {
+  for part in 1..=3 {
+    http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> drawn_for(order))); //~ E-OPEN
+  }
+}
+
+task one_key_by_way_of_a_function(order: Order) = {
+  let key = "shop-{order}";
+  http.call(BANK, body: "charge {order}", headers: keyed(key));
+  http.call(BANK, body: "ship {order}", headers: keyed(key)); //~ E-OPEN
+}
+
+task one_key_for_each_by_its_place(order: Order) = {
+  for i in 0..<due.size {
+    http.call(BANK, body: "part {due[i]} of {order}", headers: keyed("pay-{order}")); //~ E-OPEN
+  }
+}
+
+task the_key_of_the_run_for_two_calls(order: Order) = {
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "{run.key}"));
+  http.call(BANK, body: "tell {order}", headers: Map("Idempotency-Key" -> "{run.key}")); //~ E-OPEN
+}
+
+task the_same_text_for_two_calls(order: Order) = {
+  http.call(BANK, body: "charge {order}", headers: keyed("pay-{order}"));
+  http.call(BANK, body: "tell the store of {order}", headers: keyed("pay-{order}")); //~ E-OPEN
+}
+
+task the_same_text_for_two_calls_of_a_pass(order: Order, to: List[Order]) = {
+  for who in to {
+    http.call(BANK, body: "charge {who}", headers: keyed("pay-{order}-{who}"));
+    http.call(BANK, body: "mail {who}", headers: keyed("pay-{order}-{who}")); //~ E-OPEN
+  }
+}
+
+task charges_a_part(order: Order) = {
+  http.call(BANK, body: "charge {order}", headers: keyed("{run.key}"));
+}
+
+task tells_the_store(order: Order) = {
+  http.call(BANK, body: "tell the store of {order}", headers: keyed("{run.key}")); //~ E-OPEN
+}
+
+task the_key_of_the_run_in_two_parts(order: Order) = {
+  charges_a_part(order);
+  tells_the_store(order);
+}
+
+task its_key_is_taken_out(order: Order, is_plain: Bool) = {
+  var given: Map[Text, Text] = Map("Idempotency-Key" -> "charge-{order}", "x-trace" -> "");
+  if is_plain { given.remove("Idempotency-Key"); }
+  http.call(BANK, body: "charge {order}", headers: given)
+    else http.call(BANK, body: "charge {order}", headers: given); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task by_the_value_of_an_entry(order: Order) = {
+  for entry in hooks.entries {
+    http.call(
+      BANK,
+      body: "tell {entry.key}",
+      headers: Map("Idempotency-Key" -> "tell-{entry.value}"), //~ E-OPEN
+    );
+  }
+}
+
+// ---- another run of a task that asks ----
+
+@retry(3, on: Unreachable)
+@idempotent(nr)
+task charge(nr: Int, order: Order) = {
+  http.call(BANK, body: "charge {order} as {nr}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task calls_one_by_a_size(order: Order) = {
+  let nr = seen.size + 1;
+  mark(order);
+  charge(nr, order: order); //~ E-OPEN
+  note(order);
+}
+
+@retry(5)
+@idempotent(order)
+task starts_one_by_a_size(order: Order) = {
+  charge.start(seen.size, order: order); //~ E-OPEN
+  mark(order);
+}
+
+// ---- more ways to another number, or to another pass ----
+
+@retry(5)
+@idempotent(order)
+task a_call_in_a_value(order: Order) = {
+  let go = b => http.call(BANK, body: b); //~ E-OPEN
+  if not (order in seen) { mark(order); }
+  go("x");
+}
+
+@retry(5)
+@idempotent(order)
+task until_one_is_well(order: Order) = {
+  let r = [1, 2, 3].any(p => http.call(BANK, body: "x {p}").ok()); //~ E-OPEN
+}
+
+@retry(5)
+@idempotent(order)
+task behind_an_and(order: Order) = {
+  if http.call(BANK, body: "a {order}").ok() and http.call(BANK, body: "b {order}").ok() {
+    note(order);
+  }
+  http.call(BANK, body: "c {order}"); //~ E-OPEN
+}
+
+@retry(5)
+@idempotent(order)
+task in_an_argument(order: Order) = {
+  saw(order, status: if order in seen then 200 else http.call(BANK, body: "a {order}").status);
+  http.call(BANK, body: "c {order}"); //~ E-OPEN
+}
+
+@retry(5)
+@idempotent(order)
+task of_a_chosen_list(order: Order, to: List[Order]) = {
+  for o in to.filter(it => months.size * it > 5) {
+    http.call(BANK, body: "c {o}"); //~ E-OPEN
+  }
+}
+
+@retry(5)
+@idempotent(order)
+task of_a_list_that_a_loop_left(order: Order, to: List[Order]) = {
+  var left = to;
+  for o in to {
+    if o in paid { left = left.filter(it != o); }
+  }
+  for o in left { http.call(BANK, body: "c {o}"); } //~ E-OPEN
+}
+
+@retry(5)
+@idempotent(order)
+task twice_in_a_branch(order: Order) = {
+  all(
+    http.call(BANK, body: "a {order}"),
+    http.call(BANK, body: "b {order}") else http.call(BANK, body: "b {order}"), //~ E-OPEN
+  );
+}
+
+// ---- more keys that are none ----
+
+rule bump(x: mut Int) = {
+  x = x + 1;
+}
+
+task size() -> Int = {
+  return seen.size;
+}
+
+fn deep(n: Int) -> Int = if n < 1 then seen.size else deep(n - 1);
+
+type Bill(id: Id[Bill], amount: Int);
+
+state bills: List[Bill];
+
+rule put(amount: Int) = {
+  bills.push(Bill(Id.fresh(), amount: amount));
+}
+
+@idempotent(id)
+rule drop(id: Id[Bill]) = {
+  bills = bills.filter(it.id != id);
+}
+
+@retry(5)
+@idempotent(order)
+task of_a_place_that_was_lent(order: Order) = {
+  var n = 0;
+  bump(mut n);
+  http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{order}-{n}")); //~ E-OPEN
+}
+
+@retry(5)
+@idempotent(order)
+task of_what_a_task_gives(order: Order) = {
+  let n = size();
+  http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{n}")); //~ E-OPEN
+}
+
+@retry(5)
+@idempotent(order)
+task of_a_function_of_a_state(order: Order) = {
+  let n = deep(3);
+  http.call(BANK, body: "c {order}", headers: Map("Idempotency-Key" -> "c-{n}")); //~ E-OPEN
+}
+
+@retry(5)
+@idempotent(order)
+task of_the_pass_before(order: Order, to: List[Order]) = {
+  var found = 0;
+  for o in to {
+    http.call(BANK, body: "c {o}", headers: Map("Idempotency-Key" -> "{order}-{found}")); //~ E-OPEN
+    found = seen.size;
+  }
+}
+
+@retry(5)
+@idempotent(order)
+task of_an_item_that_the_try_has_made(order: Order) = {
+  for n in due.map(o => seen.size + o) {
+    http.call(BANK, body: "c {n}", headers: Map("Idempotency-Key" -> "bill-{order}-{n}")); //~ E-OPEN
+  }
+}
+
+@retry(5)
+@idempotent(order)
+task of_a_field_that_may_change(order: Order) = {
+  for b in bills {
+    http.call(BANK, body: "c {b.amount}", headers: Map("Idempotency-Key" -> "bill-{b.amount}")); //~ E-OPEN
+    drop(b.id);
+  }
+}
+
+@idempotent(order)
+task starts_one_by_a_size_and_has_no_tries(order: Order) = {
+  charge.start(seen.size, order: order); //~ E-OPEN
+  goes(order, to: Asked);
+}
+
+task charge_once(order: Order) = {
+  http.call(BANK, body: "charge {order}");
+}
+
+@idempotent(order)
+task starts_one_that_has_no_key(order: Order) = {
+  charge_once.start(order); //~ E-OPEN
+  let r = http.call(BANK, method: http.Get);
+}
+
+event wanted(order: Order);
+
+@on(wanted)
+rule charge_what_is_wanted(order: Order) = {
+  charge_once.start(order);
+}
+
+rule wants(order: Order) = {
+  wanted.emit(order);
+}
+
+@idempotent(order)
+task emits_for_one_that_has_no_key(order: Order) = {
+  wants(order); //~ E-OPEN
+  let r = http.call(BANK, method: http.Get);
+}
+
+// ---- the number is the same, and what is asked for under it may be another ----
+
+state amounts: Map[Order, Int];
+state price_now: Int = 1;
+state newest: Id[Bill] = Id(0);
+
+rule costs(order: Order, amount: Int) = {
+  amounts[order] = amount;
+}
+
+rule price_is(now_it_is: Int) = {
+  price_now = now_it_is;
+}
+
+rule newest_is(id: Id[Bill]) = {
+  newest = id;
+}
+
+@retry(5, on: Unreachable)
+task the_first() = {
+  let nr = due.first;
+  http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  settled(nr);
+}
+
+@retry(5, on: Unreachable)
+task the_first_of_what_is_left() = {
+  let nr = due.filter(not (it in paid)).sort().first;
+  http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task the_least() = {
+  http.call(BANK, body: "charge {due.min()}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task at_a_place() = {
+  http.call(BANK, body: "charge {due[0]}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task what_is_found(of: List[Order]) = {
+  match of.find(not (it in paid)) {
+    Some(nr) => { http.call(BANK, body: "charge {nr}"); } //~ E-OPEN
+    none => {}
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task under_a_number_of_its_own(order: Order) = {
+  http.call(BANK, body: "charge {order}", headers: Map("x-nr" -> "{seen.size + 1}")); //~ E-OPEN
+  http.call(BANK, body: "charge {order}: {random.token()}");                          //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task whatever_the_state_names() = {
+  http.call(BANK, body: "charge {newest}"); //~ E-OPEN
+}
+
+fn next_one() -> Order = due.first else 1;
+fn first_of(orders: List[Order]) -> Order = orders.first else 1;
+
+@retry(5, on: Unreachable)
+task by_a_function() = {
+  http.call(BANK, body: "charge {next_one()}");    //~ E-OPEN
+  http.call(BANK, body: "charge {first_of(due)}"); //~ E-OPEN
+}
+
+task asks_for(order: Order) = {
+  http.call(BANK, body: "charge {order}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task in_a_task_of_its_own() = {
+  asks_for(due.first);
+}
+
+@retry(5, on: Unreachable)
+task what_is_said_of_the_first() = {
+  let said = http.call(BANK, method: http.Get, body: "{due.first}").body;
+  http.call(BANK, body: "charge {said}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task by_a_loop_that_ends_with_one() = {
+  var nr = 0;
+  for o in due { nr = o; }
+  http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+}
+
+state parts_paid: Map[Order, Int];
+state serves: Map[Member, Order];
+state next: Order = 1;
+
+type Bought(total: Int, status: Stage = Asked, sent: Int = 0, lines: List[Text] = []);
+
+state bought: Map[Order, Bought];
+
+rule part_paid(order: Order, nr: Int) = {
+  parts_paid[order] = nr;
+}
+
+@idempotent(order)
+rule served(at: Member, order: Order) = {
+  serves[at] = order + 1;
+  next = order + 1;
+}
+
+@idempotent((order, nr))
+rule one_is_sent(order: Order, nr: Int) = {
+  bought[order] = bought[order].with(sent: nr, status: Done);
+}
+
+// A step of the task moves it on, so the next try looks up the next one.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task the_next_part(order: Order) = {
+  let nr = (parts_paid.get(order) else 0) + 1;
+  http.call(BANK, body: "charge part {nr} of {order}"); //~ E-OPEN
+  part_paid(order, nr: nr);                             //~ E-OPEN
+  http.call(BANK, body: "mail {order}");
+}
+
+@retry(5, on: Unreachable)
+task who_is_at_the_till(at: Member) = {
+  let nr = serves[at];
+  http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  served(at, order: nr);
+}
+
+@retry(5, on: Unreachable)
+task the_next_number(at: Member) = {
+  let nr = next;
+  http.call(BANK, body: "charge {nr}"); //~ E-OPEN
+  served(at, order: nr);
+}
+
+fn left_to_send(what: Bought) -> Int = what.sent + 1;
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task by_a_field_that_a_step_writes(order: Order) = {
+  let what = bought[order];
+  http.call(BANK, body: "send {what.sent}");          //~ E-OPEN
+  http.call(BANK, body: "send {left_to_send(what)}"); //~ E-OPEN
+  one_is_sent(order, nr: what.sent + 1);              //~ E-OPEN
+  http.call(BANK, body: "mail {order}");
+}
+
+// ---- the name of an item that is none ----
+
+task one_at(i: Int) = {
+  http.call(BANK, body: "charge {due[i]}", headers: Map("Idempotency-Key" -> "settle-{i}")); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task by_its_place_in_a_task() = {
+  for i in 0..<due.size { one_at(i); }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task of_a_number_in_a_list(order: Order) = {
+  for n in [price_now] {
+    http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{n}")); //~ E-OPEN
+  }
+}
+
+@retry(5, on: Unreachable)
+task of_what_a_map_holds() = {
+  for month in months.values {
+    http.call(BANK, body: "charge {month}", headers: Map("Idempotency-Key" -> "bill-{month}")); //~ E-OPEN
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task of_an_item_that_is_not_asked_for(order: Order) = {
+  for nr in due {
+    http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}")); //~ E-OPEN
+  }
+}
+
+// ---- Asked once, or under one key, however a try ends: each of these was run against a bank that loses answers ----
+
+state sent: Map[Order, Int];
+state tries: Map[Order, Int];
+state last: Int = 0;
+
+rule part_is_there(order: Order, part: Int) = {
+  sent[order] = part;
+}
+
+@idempotent((order, nr))
+rule counted(order: Order, nr: Int) = {
+  tries[order] = nr;
+}
+
+@idempotent(order)
+rule number(order: Order) -> Int = {
+  last = last + 1;
+  return last;
+}
+
+@idempotent(order)
+rule key_of(order: Order) -> Text = "{random.token()}";
+
+fn keyed(key: Text) -> Map[Text, Text] = Map("Idempotency-Key" -> key);
+
+// ---- its number is the same in each try ----
+
+@guard(order in amounts else NoOrder)
+@retry(5, on: Unreachable)
+@idempotent(order)
+task guard_look_up_charge_note(order: Order) = {
+  let r = http.call(BANK, body: "charge {order} {amounts[order]}");
+  if not r.ok() { fail Unreachable; }
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task paid_already_is_left_alone(order: Order) = {
+  if order in paid { return; }
+  let r = http.call(BANK, body: "charge {order}");
+  if not r.ok() { fail Unreachable; }
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_mail_after_a_payment(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}");
+  if not r.ok() { fail Unreachable; }
+  note(order);
+  http.call(BANK, body: "mail {order}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task refused_by_the_bank(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}");
+  if r.status == 402 {
+    settled(order);
+    return;
+  }
+  if not r.ok() { fail Unreachable; }
+  note(order);
+  http.call(BANK, body: "mail {order}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_rate_that_may_be_missing(order: Order) = {
+  let rate = match try_call(http.call(BANK, method: http.Get)) {
+    Ok(r) => r.body;
+    Err(_) => "1";
+  }
+  http.call(BANK, body: "charge {order} at {rate}");
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task begun_is_written_in_each_try(order: Order) = {
+  goes(order, to: Asked);
+  http.call(BANK, body: "charge {order}");
+  goes(order, to: Done);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task by_what_it_was_given(order: Order) = {
+  if order > 100 { http.call(BANK, body: "ask the owner of {order}"); }
+  http.call(BANK, body: "charge {order}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task the_time_in_the_body(order: Order) = {
+  let when = now();
+  http.call(BANK, body: "charge {order} at {when}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task the_tries_are_counted(order: Order) = {
+  counted(order, nr: run.attempt);
+  http.call(BANK, body: "charge {order}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task two_at_once(order: Order) = {
+  all(http.call(BANK, body: "charge {order}"), http.call(BANK, body: "tell the store of {order}"));
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task parts_from_the_start(order: Order) = {
+  for part in 1..=3 { http.call(BANK, method: http.Put, body: "part {part} of {order}"); }
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task to_those_of_the_start(order: Order, to: List[Url]) = {
+  for at in to {
+    let r = http.call(at, body: "hear of {order}");
+    if not r.ok() { fail Unreachable; }
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent((order, who))
+task a_task_for_each(order: Order, who: Order) = {
+  let r = http.call(hooks[who], body: "{who} hears of {order}");
+  if not r.ok() { fail Unreachable; }
+}
+
+@retry(5, on: Unreachable)
+@idempotent((member, month))
+task a_task_for_each_member(member: Member, month: Int) = {
+  let r = http.call(BANK, body: "charge {member} for {month}");
+  if not r.ok() { fail Unreachable; }
+  renewed(member, month: month);
+}
+
+rule starts_a_round(month: Int) = {
+  for member in unpaid(month) { a_task_for_each_member.start(member, month: month); }
+}
+
+rule starts_them(order: Order) = {
+  for who in hooks.keys { a_task_for_each.start(order, who: who); }
+}
+
+@retry(5)
+@idempotent(order)
+task starts_them_itself(order: Order) = {
+  for who in hooks.keys { a_task_for_each.start(order, who: who); }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task poll_then_take_what_is_there(order: Order) = {
+  var is_ready = false;
+  while not is_ready { is_ready = http.call(BANK, method: http.Get).body == "ready"; }
+  note(order);
+}
+
+// ---- a key of its own, the same in each try ----
+
+task client(body: Text, key: Text) -> http.Reply = {
+  let r = http.call(BANK, body: body, headers: keyed(key));
+  if not r.ok() { fail Unreachable; }
+  return r;
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_client_of_its_own(order: Order) = {
+  client(body: "charge {order}", key: "charge-{order}");
+  client(body: "mail {order}", key: "mail-{order}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_customer_is_made_first(order: Order) = {
+  let found = http.call(BANK, method: http.Get);
+  if found.status == 404 {
+    let made = http.call(
+      BANK,
+      body: "customer {order}",
+      headers: Map("Idempotency-Key" -> "customer-{order}"),
+    );
+    if not made.ok() { fail Unreachable; }
+  }
+  http.call(BANK, body: "charge {order}", headers: Map("idempotency-key" -> "charge-{order}"));
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_drawn_key_that_is_kept(order: Order) = {
+  let key = key_of(order);
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> key));
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task a_number_drawn_once(order: Order) = {
+  let nr = number(order);
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "invoice-{nr}"));
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task the_key_of_the_run(order: Order) = {
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "{run.key}"));
+}
+
+@retry(5, on: Unreachable)
+@idempotent(month)
+task a_monthly_round(month: Int) = {
+  for member in months.keys.filter(m => months[m] < month) {
+    let key = "bill-{member}-{month}";
+    let r =
+      http.call(BANK, body: "charge {member} for {month}", headers: Map("Idempotency-Key" -> key));
+    if not r.ok() { fail Unreachable; }
+    renewed(member, month: month);
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task parts_from_where_it_was(order: Order) = {
+  let done = sent.get(order) else 0;
+  for part in done + 1..=3 {
+    let key = "part-{order}-{part}";
+    http.call(
+      BANK,
+      method: http.Put,
+      body: "part {part} of {order}",
+      headers: Map("Idempotency-Key" -> key),
+    );
+    part_is_there(order, part: part);
+  }
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task poll_then_charge_under_a_key(order: Order) = {
+  var is_ready = false;
+  while not is_ready { is_ready = http.call(BANK, method: http.Get).body == "ready"; }
+  http.call(BANK, body: "charge {order}", headers: Map("Idempotency-Key" -> "charge-{order}"));
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task webhooks_with_a_key_each(order: Order) = {
+  for who in hooks.keys {
+    let r =
+      http.call(hooks[who], body: "{who} hears of {order}", headers: keyed("paid-{order}-{who}"));
+    if not r.ok() { fail Unreachable; }
+  }
+}
+
+@idempotent(order)
+task asked_again_under_one_key(order: Order) = {
+  let key = "charge-{order}";
+  let r = http.call(BANK, body: "charge {order}", headers: keyed(key))
+    else http.call(BANK, body: "charge {order}", headers: keyed(key));
+  note(order);
+}
+
+@retry(5)
+@idempotent(order)
+task by_the_id_of_the_item(order: Order) = {
+  for b in bills {
+    http.call(BANK, body: "c {b.amount}", headers: Map("Idempotency-Key" -> "bill-{b.id}"));
+    drop(b.id);
+  }
+}
+
+@retry(5)
+@idempotent(order)
+task by_the_ids(order: Order) = {
+  for id in bills.map(b => b.id) {
+    http.call(BANK, body: "c {id}", headers: Map("Idempotency-Key" -> "bill-{id}"));
+  }
+  for line in http.call(BANK, method: http.Get).body.split(",") {
+    http.call(BANK, body: "c {line}", headers: Map("Idempotency-Key" -> "bill-{line}"));
+  }
+}
+
+@retry(5)
+@idempotent(order)
+task where_the_address_may_change(order: Order) = {
+  let at = hooks[order] else BANK;
+  http.call(at, body: "c {order}");
+}
+
+// Whoever is behind the first `if` has asked nobody in any try.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task one_or_the_other(order: Order) = {
+  if order > 100 {
+    if order in paid {
+      http.call(BANK, body: "large {order}");
+      return;
+    }
+    return;
+  }
+  http.call(BANK, body: "charge {order}");
+}
+
+@idempotent(order)
+task starts_one_that_has_a_key(order: Order) = {
+  charge.start(order, order: order);
+  tell(order);
+}
+
+// Under one key it is asked twice and done once.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_under_the_same_key(order: Order) = {
+  let key = "charge-{order}";
+  let r = http.call(BANK, body: "charge {order}", headers: keyed(key))
+    else http.call(BANK, body: "charge {order}", headers: keyed(key));
+  note(order);
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_under_one_written_the_same(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}", headers: keyed("charge-{order}"))
+    else http.call(BANK, body: "charge {order}", headers: keyed("charge-{order}"));
+  note(order);
+}
+
+// An answer came, and it was no. Under the same key it would be no again.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asked_again_after_a_no(order: Order) = {
+  let r = http.call(BANK, body: "charge {order}", headers: keyed("first-{order}"));
+  if not r.ok() { http.call(BANK, body: "charge {order}", headers: keyed("second-{order}")); }
+}
+
+// For another thing it has another key.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task tells_that_it_was_not_charged(order: Order) = {
+  match try_call(http.call(BANK, body: "charge {order}", headers: keyed("charge-{order}"))) {
+    Ok(_) => { note(order); }
+    Err(_) => { http.call(BANK, body: "look at {order}", headers: keyed("look-{order}")); }
+  }
+}
+
+// ---- what is asked under one number is looked up, and not chosen ----
+
+type Row(price: Int);
+
+state cart: List[Row];
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task looked_up(order: Order, orders: List[Order]) = {
+  http.call(BANK, body: "charge {order}: {amounts[order]} at {price_now}, {now()}, {run.attempt}");
+  let said = http.call(BANK, method: http.Get).body;
+  http.call(BANK, body: "charge {order}: {said}");
+  http.call(BANK, body: "charge {order}: {cart.sum(it.price)}");
+  http.call(BANK, body: "charge {order}: {number(order)} {key_of(order)}");
+  http.call(BANK, body: "charge {orders.first}, {orders.size}, {orders[0]}");
+  let bill = bills.find(it.amount == order) else fail NoBill;
+  http.call(BANK, body: "charge {order}: {bill.amount}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task summed_by_a_loop(order: Order) = {
+  var sum = 0;
+  for nr in due { sum = sum + nr; }
+  http.call(BANK, body: "charge {order}: {sum}");
+}
+
+@retry(5, on: Unreachable)
+task the_first_under_its_name() = {
+  let nr = due.first;
+  http.call(BANK, body: "charge {nr}", headers: Map("Idempotency-Key" -> "charge-{nr}"));
+  settled(nr);
+}
+
+@retry(5)
+@idempotent(order)
+task the_first_under_its_id(order: Order) = {
+  let b = bills.first else fail NoBill;
+  http.call(BANK, body: "c {b.amount}", headers: Map("Idempotency-Key" -> "bill-{b.id}"));
+  drop(b.id);
+}
+
+state until: Map[Order, Time];
+
+rule wait_for(order: Order) = {
+  until[order] = now() + 1h;
+}
+
+// What a guard looks at is no step.
+@guard(order in until and now() < until[order] else TooLate)
+@retry(5, on: Unreachable)
+@idempotent(order)
+task as_long_as_there_is_time(order: Order) = {
+  http.call(BANK, body: "charge {order}");
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task one_key_at_two_addresses(order: Order, to: List[Url]) = {
+  let key = "paid-{order}";
+  http.call(BANK, body: "paid {order}", headers: Map("Idempotency-Key" -> key));
+  for at in to {
+    http.call(at, body: "{at} hears of {order}", headers: Map("Idempotency-Key" -> key));
+  }
+}
+
+task by_the_name_it_is_given(name: Text, key: Text = "charge-{name}") = {
+  http.call(BANK, body: "charge {name}", headers: Map("Idempotency-Key" -> key));
+}
+
+@retry(5, on: Unreachable)
+@idempotent(order)
+task gives_its_name(order: Order) = {
+  by_the_name_it_is_given("{order}");
+}
+
+// Headers that are put together are a map as any other.
+task by_headers_in_a_var(order: Order) = {
+  var given: Map[Text, Text] = Map("content-type" -> "text/plain", "x-trace" -> "");
+  given.remove("x-trace");
+  given["Idempotency-Key"] = "charge-{order}";
+  http.call(BANK, body: "charge {order}", headers: given)
+    else http.call(BANK, body: "charge {order}", headers: given);
+}
+
+// At two machines, for two items, or in one arm each.
+task the_same_text_for_two_that_do_not_meet(
+  order: Order,
+  other: Url,
+  to: List[Order],
+  is_plain: Bool,
+) = {
+  http.call(BANK, body: "charge {order}", headers: keyed("pay-{order}"));
+  http.call(other, body: "tell of {order}", headers: keyed("pay-{order}"));
+  for who in to { http.call(BANK, body: "charge {who}", headers: keyed("part-{who}")); }
+  for who in to.filter(it > 3) {
+    http.call(BANK, body: "charge {who}", headers: keyed("part-{who}"));
+  }
+  if is_plain {
+    http.call(BANK, body: "ship {order}", headers: keyed("then-{order}"));
+  } else {
+    http.call(BANK, body: "wrap {order}", headers: keyed("then-{order}"));
+  }
+}
+
+// It is reached by its place, and named by what it is.
+task a_key_that_names_what_stands_there(order: Order) = {
+  for i in 0..<due.size {
+    http.call(BANK, body: "part {due[i]} of {order}", headers: keyed("pay-{order}-{due[i]}"));
+  }
+}
+
+// Each pass draws its own, or is answered another.
+task a_key_for_each_pass(order: Order) = {
+  for part in 1..=3 {
+    http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> "{random.token()}"));
+  }
+  for part in 1..=3 {
+    let nr = http.call(BANK, method: http.Get, body: "{order}").body;
+    http.call(BANK, body: "part {part}", headers: Map("Idempotency-Key" -> nr));
+  }
+}
+
+// The same items, however they are gone over: an item is itself in whatever order it comes.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task each_in_any_way(order: Order, to: List[Order]) = {
+  for who in seen { client(body: "{who}", key: "a-{order}-{who}"); }
+  for who in seen.list { client(body: "{who}", key: "b-{order}-{who}"); }
+  let all = seen.list;
+  for who in all { client(body: "{who}", key: "c-{order}-{who}"); }
+  for who in seen.list.filter(it > 1) { client(body: "{who}", key: "d-{order}-{who}"); }
+  for who in seen.list.sort() { client(body: "{who}", key: "e-{order}-{who}"); }
+  for who in hooks.keys { client(body: "{who}", key: "f-{order}-{who}"); }
+  for who in hooks.keys.reversed().take(3) { client(body: "{who}", key: "g-{order}-{who}"); }
+  for who in to.filter(it in seen) { client(body: "{who}", key: "h-{order}-{who}"); }
+  for entry in hooks.entries {
+    client(body: "{entry.key} has {entry.value}", key: "i-{order}-{entry.key}");
+  }
+}
+
+state balance: Map[Order, Money[USD]];
+
+rule paid_off(order: Order) = {
+  balance[order] = 0USD;
+}
+
+// The steps write another field of it, or a sum of money, which names nothing.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task by_a_field_that_no_step_writes(order: Order) = {
+  let what = bought[order];
+  http.call(BANK, body: "charge {order}: {what.total}, {what.status}, {balance[order]}");
+  http.call(BANK, body: "{what.lines.size} lines");
+  one_is_sent(order, nr: 1);
+  paid_off(order);
+  http.call(BANK, body: "mail {order}");
+}
+
+// ---- quiet, and not claimed: no text shows that these are wrong (docs/decisions/023) ----
+
+state current: Int = 0;
+
+rule current_is(now_it_is: Int) = {
+  current = now_it_is;
+}
+
+// A number of a state may name something.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task of_a_number_that_names_one(order: Order) = {
+  http.call(BANK, body: "charge {current}");
+}
+
+// A key of its own names what its author says.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task under_a_key_that_names_another(order: Order) = {
+  http.call(BANK, body: "charge {due.first}", headers: Map("Idempotency-Key" -> "charge-{order}"));
+}
+
+// It is written otherwise, so it is for something else.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task asks_a_second_bank(order: Order, second: Url) = {
+  let reply = http.call(BANK, body: "charge {order}");
+  if not reply.ok() { http.call(second, body: "charge {order}"); }
+}
+
+// A total made by hand is no choice, and neither does this look like one.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task of_one_that_a_fold_picks(order: Order) = {
+  http.call(
+    BANK,
+    body: "charge {due.fold(0, (picked, it_is) => if picked == 0 then it_is else picked)}",
+  );
+}
+
+// Another machine is asked where the first one gave no answer, and both may have done it.
+@retry(5, on: Unreachable)
+@idempotent(order)
+task another_bank_in_the_second_try(order: Order, second: Url) = {
+  let bank = if run.attempt > 1 then second else BANK;
+  http.call(bank, body: "charge {order}", headers: keyed("charge-{order}"));
+}

@@ -7,7 +7,6 @@ use crate::literals::{Literal, literals};
 use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::*;
 use spec_lang_types::{Checked, Member, Type, TypeArg, arguments, erase, head, members_of};
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A type by its place in [`Ops::types`].
@@ -193,27 +192,10 @@ impl<'a> Make<'a> {
         if self.types.len() >= TYPES || depth(t) > 4 || rare(t).iter().any(|word| !self.seeds.contains(word)) {
             return None;
         }
-        let word = self.word(t)?;
+        let word = t.text_in(self.p, self.home)?;
         self.types.push(t.clone());
         self.words.push(word);
         TypeNo::try_from(self.types.len() - 1).ok()
-    }
-
-    /// `t` as this module writes it.
-    fn word(&self, t: &Type) -> Option<String> {
-        if t.any(&|t| matches!(t, Type::Func(..) | Type::RangeOf(_) | Type::Param(_) | Type::Never | Type::Error)) {
-            return None;
-        }
-        let written = t.written()?;
-        let unseen = Cell::new(false);
-        let name = |d: DeclRef| {
-            self.p.name_in(self.home, d).unwrap_or_else(|| {
-                unseen.set(true);
-                String::new()
-            })
-        };
-        let text = TyText { p: self.p, name: &name, claim: &str::to_string }.ty(&written);
-        (!unseen.get()).then_some(text)
     }
 
     fn add(&mut self, op: Op) {

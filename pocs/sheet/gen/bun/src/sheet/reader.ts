@@ -98,7 +98,7 @@ export function words(typed: string): readonly Word[] {
     .range(0n, rt.textSize(typed), false)
     .list()
     .map((i: bigint) => rt.takeText(rt.dropText(typed, i), 1n));
-  let found: readonly Word[] = [];
+  const found: Word[] = [];
   let i: bigint = 0n;
   while (i < BigInt(cs.length)) {
     rt.turn();
@@ -108,13 +108,12 @@ export function words(typed: string): readonly Word[] {
       i = i + 1n;
     } else if (c === '"') {
       const size = closing(rt.drop(rest, 1n));
-      found = [...found, Word.make("Quoted", [rt.replace(rt.take(rt.drop(rest, 1n), size).join(""), '""', '"')])];
+      found.push(Word.make("Quoted", [rt.replace(rt.take(rt.drop(rest, 1n), size).join(""), '""', '"')]));
       i = rt.add(rt.add(i, size), 2n);
     } else if (inWord(c)) {
       const word = rt.take(rest, run(rest)).join("");
       const isFigure = c === "." || (rt.textLe("0", c) && rt.textLe(c, "9"));
-      found = [
-        ...found,
+      found.push(
         isFigure
           ? Word.make("Figure", [
               rt.someOrElse(
@@ -123,7 +122,7 @@ export function words(typed: string): readonly Word[] {
               ),
             ])
           : Word.make("Letters", [word]),
-      ];
+      );
       i = rt.add(i, rt.textSize(word));
     } else if (c === "#") {
       const here = rt.dropText(typed, i);
@@ -131,7 +130,7 @@ export function words(typed: string): readonly Word[] {
         rt.find(sheetFormula.allCodes(), (it: sheetFormula.Code) => here.startsWith(sheetFormula.codeText(it))),
         () => rt.fail("Unreadable"),
       );
-      found = [...found, Word.make("Wrong", [code])];
+      found.push(Word.make("Wrong", [code]));
       i = rt.add(i, rt.textSize(sheetFormula.codeText(code)));
     } else {
       const pair = rt.take(rest, 2n).join("");
@@ -139,7 +138,7 @@ export function words(typed: string): readonly Word[] {
       if (!(longMarks().includes(mark) || shortMarks().includes(mark))) {
         rt.fail("Unreadable");
       }
-      found = [...found, Word.make("Mark", [mark])];
+      found.push(Word.make("Mark", [mark]));
       i = rt.add(i, rt.textSize(mark));
     }
   }
@@ -163,6 +162,7 @@ export function operator(ws: readonly Word[], at: bigint): rt.Option<sheetFormul
 
 /** fn joined (sheet/reader.slg:99): signs that bind at least as tightly as `least`, grouped from the left */
 export function joined(ws: readonly Word[], at: bigint, least: bigint): Read {
+  rt.turn();
   let left: Read = hundredths(ws, at);
   let op: rt.Option<sheetFormula.Op> = operator(ws, left.next);
   while (op.kind !== "none") {
@@ -181,6 +181,7 @@ export function joined(ws: readonly Word[], at: bigint, least: bigint): Read {
 
 /** fn hundredths (sheet/reader.slg:114) */
 export function hundredths(ws: readonly Word[], at: bigint): Read {
+  rt.turn();
   let found: Read = signed(ws, at);
   while (marked(ws, found.next, "%")) {
     rt.turn();
@@ -191,6 +192,7 @@ export function hundredths(ws: readonly Word[], at: bigint): Read {
 
 /** fn signed (sheet/reader.slg:122): a minus belongs to what follows it before anything else does; a plus says nothing */
 export function signed(ws: readonly Word[], at: bigint): Read {
+  rt.turn();
   if (marked(ws, at, "+")) {
     return signed(ws, rt.add(at, 1n));
   }
@@ -203,6 +205,7 @@ export function signed(ws: readonly Word[], at: bigint): Read {
 
 /** fn leaf (sheet/reader.slg:130) */
 export function leaf(ws: readonly Word[], at: bigint): Read {
+  rt.turn();
   const subject = rt.get(ws, at);
   if (subject.kind === "Some" && subject.value.kind === "Figure") {
     const n = subject.value.is;
@@ -236,6 +239,7 @@ export function leaf(ws: readonly Word[], at: bigint): Read {
 
 /** fn call (sheet/reader.slg:146) */
 export function call(ws: readonly Word[], at: bigint, word: string): Read {
+  rt.turn();
   const args = listed(ws, rt.add(at, 2n));
   const subject = sheetFormula.funcNamed(word);
   if (subject.kind === "Some") {
@@ -250,15 +254,16 @@ export function call(ws: readonly Word[], at: bigint, word: string): Read {
 
 /** fn listed (sheet/reader.slg:157): what stands between the parentheses of a call, up to and with the one that closes it */
 export function listed(ws: readonly Word[], at: bigint): ReadList {
+  rt.turn();
   if (marked(ws, at, ")")) {
     return ReadList.make([[], rt.add(at, 1n)]);
   }
-  let found: readonly sheetFormula.Expr[] = [];
+  const found: sheetFormula.Expr[] = [];
   let next: bigint = at;
   while (true) {
     rt.turn();
     const arg = joined(ws, next, 1n);
-    found = [...found, arg.expr];
+    found.push(arg.expr);
     next = rt.add(arg.next, 1n);
     if (marked(ws, arg.next, ")")) {
       return ReadList.make([found, next]);

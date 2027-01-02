@@ -103,5 +103,5 @@ fn what_comes_after_the_ten_can_be_asked_for() {
     let (code, tested) = run(&dir, &["test", ".", "--no-cache"]);
     assert!(code == 0 && tested.contains("sampled(100)"), "{tested}");
     let (code, proved) = run(&dir, &["prove"]);
-    assert!(code == 0 && proved.contains("2 claims: 2 proven, 0 refuted, 0 unknown"), "{proved}");
+    assert!(code == 0 && proved.contains("2 claims: 2 proven, which hold for every input"), "{proved}");
 }

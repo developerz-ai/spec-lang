@@ -1,0 +1,9 @@
+// The kind reads a note of its uses, and each has to have it.
+@allows(room)
+note heat(most: Int);
+
+@allows(module)
+kind room {
+  state this: Int = 0;
+  fn most() -> Int = heat.most;
+}

@@ -54,18 +54,21 @@ export function areaText(a: sheetFormula.Corners): string {
 
 /** fn call_text (sheet/writer.slg:45) */
 export function callText(name: string, args: readonly sheetFormula.Expr[]): string {
+  rt.turn();
   const inside = args.map((it: sheetFormula.Expr) => text(it)).join(",");
   return `${name}(${inside})`;
 }
 
 /** fn within (sheet/writer.slg:50): parentheses only where the text would be read as another formula without them */
 export function within(e: sheetFormula.Expr, least: bigint): string {
+  rt.turn();
   rt.check(sheetFormula.Expr, e, "argument `e`");
   return strength(e) < least ? `(${text(e)})` : text(e);
 }
 
 /** fn text (sheet/writer.slg:53) */
 export function text(e: sheetFormula.Expr): string {
+  rt.turn();
   rt.check(sheetFormula.Expr, e, "argument `e`");
   switch (e.kind) {
     case "Amount": {

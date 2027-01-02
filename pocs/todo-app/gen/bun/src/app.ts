@@ -15,6 +15,8 @@ import type * as rt from "./runtime/index.ts";
 
 export const app: rt.App<World> = {
   name: "TodoBun",
+  executable: "todo",
+  variables: "TODO",
   qualified: "apps.bun.TodoBun",
   target: "bun",
   shape: undefined,
@@ -64,4 +66,12 @@ export const app: rt.App<World> = {
     { state: "todo.board.tasks", key: "tasks" },
     { state: "todo.board.next_no", key: "next_no" },
   ],
+  wanted: {
+    "todo.board.add": { title: "Title", priority: "Priority: low, normal, high", tags: "Tag" },
+    "todo.board.list": { all: "Bool: true, false", tag: "Tag" },
+    "todo.board.done": { no: "TaskNo, such as 7" },
+    "todo.board.reopen": { no: "TaskNo, such as 7" },
+    "todo.board.rename": { no: "TaskNo, such as 7", title: "Title" },
+    "todo.board.remove": { no: "TaskNo, such as 7" },
+  },
 };

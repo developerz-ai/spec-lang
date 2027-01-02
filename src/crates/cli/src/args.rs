@@ -103,6 +103,7 @@ impl<'a> Args<'a> {
             verdict_only: d.verdict_only,
             jobs: self.number("--jobs", d.jobs)?.max(1),
             closures_after: d.closures_after,
+            kept: d.kept,
             digests,
         })
     }
@@ -123,7 +124,8 @@ impl<'a> Args<'a> {
     /// project when it says so, as a directory, a path or a `.slg` file, and when there is one word too many without
     /// it. A command that names no project means [`Project::nearest`].
     pub fn project(&self, others: usize) -> Result<(PathBuf, &[&'a str]), String> {
-        let is_project = |word: &str| word.contains('/') || word.ends_with(".slg") || Path::new(word).is_dir();
+        let is_project =
+            |word: &str| word.contains(std::path::is_separator) || word.ends_with(".slg") || Path::new(word).is_dir();
         let (project, rest) = match self.words.split_first() {
             Some((first, rest)) if self.words.len() > others || is_project(first) => (PathBuf::from(first), rest),
             _ => (self.nearest()?, self.words.as_slice()),

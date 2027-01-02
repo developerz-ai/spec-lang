@@ -69,7 +69,11 @@ fn a_lesson_quotes_the_card() {
     let registered = first_cells(CODES);
     let mut seen = BTreeSet::new();
     for code in taught().into_iter().flatten() {
-        assert!(registered.contains(code), "lessons.md teaches {code}, which is no code");
+        // `E-OPEN/retry-step`: of this program of the code alone.
+        let (of, case) = code.split_once('/').map_or((code, None), |(of, _)| (of, Some(code)));
+        assert!(registered.contains(of), "lessons.md teaches {code}, which is no code");
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../golden");
+        assert!(case.is_none_or(|case| golden.join(case).is_dir()), "lessons.md teaches {code}, which is no program");
         assert!(seen.insert(code), "lessons.md teaches {code} twice");
         let l = lesson(code).unwrap_or_else(|| panic!("the section of {code} has no quote or no form"));
         assert!(card.contains(l.card), "{code}: the card does not say: {}", l.card);
@@ -83,7 +87,20 @@ fn a_word_quotes_the_card_and_its_form_uses_it() {
     let all: Vec<&str> = words().collect();
     assert!(all.len() > 60 && all.iter().collect::<BTreeSet<_>>().len() == all.len(), "{all:?}");
     // They name what a form shows and does not say.
-    let names = ["range", "record", "sum", "claim", "property", "lambda", "interpolation", "module", "hole"];
+    let names = [
+        "range",
+        "record",
+        "sum",
+        "claim",
+        "property",
+        "lambda",
+        "interpolation",
+        "module",
+        "hole",
+        "row",
+        "subject",
+        "world",
+    ];
     for w in all {
         let l = word(w).unwrap_or_else(|| panic!("the section of {w} has no quote or no form"));
         assert!(card.contains(l.card), "{w}: the card does not say: {}", l.card);
@@ -91,6 +108,18 @@ fn a_word_quotes_the_card_and_its_form_uses_it() {
         assert!(shown, "{w}: not in its form");
     }
     assert_eq!(word("lwa"), None);
+}
+
+/// By the table of the card, so that a note which is new there is one here too.
+#[test]
+fn every_core_note_of_the_card_is_a_word() {
+    let card = doc("01-language-card.md");
+    let table = card.split_once("\n## Core notes\n").unwrap().1.split_once("\n## ").unwrap().0;
+    let first = table.lines().filter(|l| l.starts_with("| `@")).map(|l| l.split(" | ").next().unwrap());
+    let notes: BTreeSet<&str> = first.flat_map(quoted).filter_map(|note| note.split('(').next()).collect();
+    assert!(notes.len() > 20 && notes.contains("@allows"), "{notes:?}");
+    let without: Vec<&&str> = notes.iter().filter(|note| word(note).is_none()).collect();
+    assert!(without.is_empty(), "words.md has no section for {without:?}");
 }
 
 /// Every form, with the codes it must not get.
@@ -131,7 +160,7 @@ fn the_form_of_a_lesson_is_correct() {
             }
         };
         let mut found = spec_lang_check::lint(&program.prog, &program.typed);
-        found.retain(|d| codes.contains(&d.code));
+        found.retain(|d| codes.iter().any(|code| code.split('/').next() == Some(d.code)));
         let report = spec_lang_testing::run_all(&program, spec_lang_testing::Config::default());
         assert!(!report.checks.is_empty(), "{name}: a form shows that it works by a check");
         found.extend(report.checks.into_iter().filter_map(|c| c.diag));

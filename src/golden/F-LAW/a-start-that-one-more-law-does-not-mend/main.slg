@@ -1,0 +1,24 @@
+// The law that a drawn start lacks is tried: the red one stays red with it, for the start was placed before the world
+// began, whoever it is of. So nobody is offered it.
+type Status = Open | Lapsed;
+type Order(owner: Text[1..=3], placed: Time, status: Status = Open);
+state customers: Set[Text[1..=3]];
+state orders: Map[1..=9, Order];
+
+@edge(Open -> Lapsed, after: 2d)
+flow Life(at: Order.status);
+
+rule join(name: Text[1..=3]) = { customers.insert(name); }
+
+@guard(owner in customers and not no in orders else Refused)
+rule place(owner: Text[1..=3], no: 1..=9) = { orders[no] = Order(owner, placed: now()); }
+
+law none_is_older_than_two_days(t: Trace[place]) =
+  t.states.all(w => w.orders.values.all(o => o.status == Open implies w.at <= o.placed + 2d)); //~ F-LAW
+
+test lapses = {
+  join("ana");
+  place("ana", no: 1);
+  clock.advance(2d);
+  assert orders[1].status == Lapsed;
+}

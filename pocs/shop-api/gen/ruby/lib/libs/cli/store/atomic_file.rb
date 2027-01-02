@@ -8,7 +8,12 @@ module Libs
     module Store
       # Replaces a file so that a reader sees the old bytes or the new, never a part.
       module AtomicFile
-        # Write `<path>.<pid>.tmp` beside it in one write, for nobody to open but its owner, fsync, rename over `<path>`.
+        # From <fcntl.h> of macOS.
+        FULL_FSYNC = 51
+        MAC = RUBY_PLATFORM.include?("darwin")
+
+        # Write `<path>.<pid>.tmp` beside it in one write, for nobody to open but its owner, flush it, rename it over
+        # `<path>`, and flush the folder, so that the new name outlives a power cut too.
         # Raises SystemCallError.
         # On every way out, failure, bug or signal, the store is the old bytes or the new, whole, and the
         # tmp file is gone: an interrupt is deferred until the rename is done, and `ensure` removes the
@@ -17,18 +22,44 @@ module Libs
           @swept ||= sweep(path)
           temporary = "#{path}.#{Process.pid}.tmp"
           renamed = false
+          folder = opened(File.dirname(path))
           Thread.handle_interrupt(Object => :never) do
             # One that a killed process has left could be open to others: this is a new one.
             discard(temporary)
             File.open(temporary, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o600) do |file|
               file.syswrite(bytes) == bytes.bytesize or raise IOError, "short write to #{temporary}"
-              file.fsync
+              flush(file)
             end
             File.rename(temporary, path)
             renamed = true
+            settle(folder) if folder
           ensure
             discard(temporary) unless renamed
+            folder&.close
           end
+        end
+
+        # Until the bytes are on the disk. On macOS `fsync(2)` leaves them in a memory of the disk, and only `F_FULLFSYNC`
+        # asks for more; a file system that does not know that, as a network share, has `fsync` alone.
+        def self.flush(file)
+          MAC ? file.fcntl(FULL_FSYNC) : file.fsync
+        rescue Errno::ENOTSUP
+          file.fsync
+        end
+
+        # Before anything is changed. One that its owner may write and not list cannot be flushed, and takes the store all
+        # the same; whatever else keeps it shut, as when no more files may be open, keeps the store as it is.
+        def self.opened(folder)
+          File.open(folder)
+        rescue Errno::EACCES
+          nil
+        end
+
+        # The store is the new one for everybody by now, so a folder that cannot be flushed is no write that failed.
+        def self.settle(folder)
+          flush(folder)
+        rescue SystemCallError
+          nil
         end
 
         # Removes what processes that were killed while they wrote this store have left beside it: all of the store, for
@@ -61,7 +92,7 @@ module Libs
           nil
         end
 
-        private_class_method :gone?, :discard
+        private_class_method :flush, :opened, :settle, :gone?, :discard
       end
     end
   end

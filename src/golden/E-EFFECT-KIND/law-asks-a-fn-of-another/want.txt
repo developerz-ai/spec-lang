@@ -1,0 +1,8 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-EFFECT-KIND]: a law reads no state, and `seen` does
+    --> <dir>/main.slg:5:21-5:35  in main.their_own
+    |
+  5 |   t.states.all(w => shop.seen(who).all(it.owner == who)); //~ E-EFFECT-KIND
+    |                     ^^^^^^^^^^^^^^
+     = `shop.seen` reads `orders`, which a world has: let it take it, `fn seen(the_orders: Map[Int, Order], who: Text)`, and ask `shop.seen(w.orders, who)` here and `shop.seen(shop.orders, who)` elsewhere

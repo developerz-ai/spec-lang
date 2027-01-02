@@ -1,6 +1,6 @@
 # Golden programs
 
-Programs `spec-lang test` must refuse, warn about or block, edits `spec-lang edit` must refuse, claims `spec-lang prove` must refute, and what they must say. `crates/cli/tests/golden.rs` runs every one with the real binary: `../bin/test cli golden`.
+Programs `spec-lang test` must refuse, warn about or block, edits `spec-lang edit` must refuse, claims `spec-lang prove` must refute, and what they must say. `crates/cli/tests/golden.rs` runs every one with the real binary: `../bin/test cli golden`, and one of them alone with `GOLDEN=E-OPEN/division ../bin/test cli golden`.
 
 ```text
 <CODE>/<name>/main.slg      one program; more .slg files when it needs more modules
@@ -18,7 +18,9 @@ Programs `spec-lang test` must refuse, warn about or block, edits `spec-lang edi
 | One verdict | exit 0 when only warnings and `B-FOREIGN` were reported, else 1; a `W-` case is red under `--deny warnings`. A panic, a signal, a usage error or a hang fails the case, whatever was printed |
 | Every code, both ways | a code of [`codes.md`](../crates/diag/codes.md) without a directory here fails the test, and so does a directory without a code. A code under Reserved has none: whoever reports it first moves its row up and adds the directory. Three have none and get none: two name a defect of the prover, so a program that got one would be a reason to mend it, and `E-UNSUPPORTED` is what a target lacks, which a file `refused` in [`corpus/`](../corpus/README.md) says ([020](../../docs/decisions/020-the-language-of-1-0-is-closed.md)) |
 
-Add a case: write the program with its marks and run the test. For a whole report, `touch want.txt` (or `want.json`) and run with `BLESS=1`, which rewrites the reports that exist and never a mark; then read the diff. Reports are kept without the paths of this machine (`<dir>`, `<repo>`) and without times.
+The case `usual` of a code is what people mostly do to get it: `spec-lang explain <CODE>` and the page of the site begin with it, and the lesson of the code is this program mended, in one or two lines. Without one the shortest case is shown.
+
+Add a case: write the program with its marks and run the test with `GOLDEN=<CODE>/<name>`. For a whole report, `touch want.txt` (or `want.json`) and run with `BLESS=1`, which rewrites the reports that exist and never a mark; then read the diff. Reports are kept without the paths of this machine (`<dir>`, `<repo>`) and without times.
 
 Pin what the toolchain should say. When it says something poor, mark the code and the line, keep no report, and say so to whoever owns the message.
 

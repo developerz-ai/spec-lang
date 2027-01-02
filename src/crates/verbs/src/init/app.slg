@@ -13,6 +13,11 @@ rule join(from: cards.Person, to: cards.Person) = {
   out.line("{to} has {has}");
 }
 
+@why("a cup is one stamp")
+law a_cup_is_one_stamp(t: Trace[buy | join]) =
+  t.steps.all(s => s.event.is(buy(_)) implies
+    s.after.cards.values.sum() == s.before.cards.values.sum() + 1);
+
 test somebody_at_the_counter = {
   buy(cards.Ana);
   buy(cards.Bob);

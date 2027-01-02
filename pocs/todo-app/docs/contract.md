@@ -41,8 +41,8 @@ commands:
    - The first `--` makes every later argument positional.
    - An argument starting with `--` is a flag name (`--priority=high` is the unknown flag `--priority=high`). Not a flag of this command: `error: unknown flag --X`.
    - A switch (`--all`) seen before: `error: --all given twice`.
-   - A value flag takes the **next argument, whatever it is**, as its value. None left: `error: --priority needs a value`. Any value flag other than a `Set` seen before (`Option`, or one with a plain default like `--priority`): `error: --tag given twice`. Value not of the type: `error: --priority: not a Priority`, `error: --tags: not a Tag`. `--tags` repeats; duplicates collapse.
-   - Anything else (`-x`, `-`, `-1` included) is positional. One too many: `error: unexpected argument "X"`. Not of the type: `error: <no>: not a TaskNo`, `error: <title>: not a Title`.
+   - A value flag takes the **next argument, whatever it is**, as its value. None left: `error: --priority needs a value`. Any value flag other than a `Set` seen before (`Option`, or one with a plain default like `--priority`): `error: --tag given twice`. Value not of the type: `error: --tags: not a Tag`, and of a sum without data the words that are right, `error: --priority: not a Priority: low, normal, high`. `--tags` repeats; duplicates collapse.
+   - Anything else (`-x`, `-`, `-1` included) is positional. One too many: `error: unexpected argument "X"`. Not of the type: `error: <no>: not a TaskNo, such as 7`, for a number is told by one that is right, `error: <title>: not a Title`.
 5. After all arguments, the first missing positional: `error: missing <title>`.
 
 Every usage error is one line on standard error, exit 2. `X` is printed as given.

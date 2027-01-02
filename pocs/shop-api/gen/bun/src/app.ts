@@ -25,6 +25,8 @@ import * as shop from "./shop.ts";
 
 export const app: rt.App<World> = {
   name: "ShopBun",
+  executable: "shop",
+  variables: "SHOP",
   qualified: "apps.bun.ShopBun",
   target: "bun",
   shape: "http",
@@ -88,7 +90,22 @@ export const app: rt.App<World> = {
     { state: "shop.payments", key: "payments" },
     { state: "shop.keys", key: "keys" },
   ],
-  hidden: { world: true, calls: { "shop.pay": ["reply"], "shop.place": ["note", "reply"], "shop.remark": ["note"] } },
+  wanted: {
+    "shop.invite": { money: "Money[EUR], such as 2.50EUR" },
+    "shop.supply": { sku: "Sku", name: "Text[1..=80]", price: "Money[EUR], such as 2.50EUR", count: "Int: 1 to 1000" },
+  },
+  hidden: {
+    world: true,
+    calls: {
+      "shop.mine": ["reply"],
+      "shop.order": ["reply"],
+      "shop.pay": ["reply"],
+      "shop.place": ["note", "reply"],
+      "shop.remark": ["note"],
+      "shop.who": ["reply"],
+    },
+  },
+  sentences: { Declined: (d) => shop.declinedCause(d[0] as bigint) },
   answers: {
     errors: {
       Declined: {
@@ -96,6 +113,7 @@ export const app: rt.App<World> = {
         data: [{ name: "missing", type: rt.money(rt.decimal(2), "EUR") }],
         schema:
           '{"type":"object","properties":{"missing":{"type":"string","pattern":"^-?[0-9]+\\\\.[0-9]{2}EUR$"}},"required":["missing"],"additionalProperties":false}',
+        says: true,
       },
       Short: {
         data: [
@@ -192,7 +210,7 @@ export const waits: rt.Waits<World> = {
   tasks: [
     {
       task: "http.call",
-      body: "f631c35e9359d17e",
+      body: "62b16581c263ee65",
       living: (w) =>
         w.httpCallRuns
           .values()
@@ -244,9 +262,9 @@ export const waits: rt.Waits<World> = {
     {
       name: "due_next",
       prop: "dueNext",
-      type: rt.list(rt.time),
+      type: rt.map(rt.text, rt.time),
       set: (w, v) => {
-        w.dueNext = v as readonly bigint[];
+        w.dueNext = v as rt.OrdMap<string, bigint>;
       },
     },
   ],

@@ -5,7 +5,7 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::{Failure, Value};
-use crate::world::{Held, StepPath};
+use crate::world::{Held, StepAt};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{Branch, Expr, Over};
 use spec_lang_syntax::Span;
@@ -109,17 +109,21 @@ impl Interp<'_> {
         limit: Option<i128>,
         ends: impl Fn(&[Stands], i128) -> Stands,
     ) -> Halted<Value> {
-        let path = self.next_step()?;
-        if let Some(gave) = self.done(&path)? {
+        let at = self.next_step()?;
+        if let Some(gave) = self.done(at)? {
             return gave;
         }
         let now = self.world.now;
-        let began = *self.journal()?.began.entry(path.clone()).or_insert(now);
+        let known = self.run_now()?.journal.began.get(&at).copied();
+        let began = known.unwrap_or(now);
+        if known.is_none() {
+            self.journal()?.began.insert(at, now);
+        }
         loop {
             let mut stands = Vec::with_capacity(branches.len());
             let (mut open, mut held) = (Vec::new(), Held::default());
             for (b, branch) in (0..).zip(branches) {
-                stands.push(match self.in_branch(env, &path, b, May::Look, branch)? {
+                stands.push(match self.in_branch(env, at, b, May::Look, branch)? {
                     Branched::Ended(end) => Some(end),
                     Branched::Open => {
                         open.push(b);
@@ -133,7 +137,7 @@ impl Interp<'_> {
             }
             if let Some(end) = ends(&stands, now - began) {
                 let gave = end.map_err(Halt::Fail);
-                self.write_down(path, &gave)?;
+                self.write_down(at, &gave)?;
                 return gave;
             }
             if open.is_empty() {
@@ -144,13 +148,13 @@ impl Interp<'_> {
             let which = self.machine.picks.pick(u32::try_from(open.len()).unwrap_or(u32::MAX));
             let b = open.get(which as usize).copied().ok_or_else(lost)?;
             let branch = branches.get(b as usize).ok_or_else(lost)?;
-            self.in_branch(env, &path, b, May::One, branch)?;
+            self.in_branch(env, at, b, May::One, branch)?;
         }
     }
 
-    fn in_branch(&mut self, env: &Env, path: &StepPath, b: u32, may: May, branch: &Branch) -> Halted<Branched> {
+    fn in_branch(&mut self, env: &Env, at: StepAt, b: u32, may: May, branch: &Branch) -> Halted<Branched> {
         let mut env = env.clone();
-        match self.branch(path, b, may, |it| it.eval(&mut env, &branch.value))?.0 {
+        match self.branch(at, b, may, |it| it.eval(&mut env, &branch.value))?.0 {
             Ok(v) => Ok(Branched::Ended(Ok(v))),
             Err(Halt::Fail(f)) => Ok(Branched::Ended(Err(f))),
             Err(Halt::Paused) => Ok(Branched::Open),

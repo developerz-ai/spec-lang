@@ -4,7 +4,7 @@
 
 use spec_lang_cache::{Cache, Store, run};
 use spec_lang_ident::{Index, Moves};
-use spec_lang_ir::{LibPath, load_sources, load_texts, read_project};
+use spec_lang_ir::{LibFrom, LibPath, load_sources, load_texts, read_project};
 use spec_lang_testing::{Check, Config, Status, checks};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,7 @@ const FEW: Config = Config {
     verdict_only: false,
     jobs: 1,
     closures_after: Some(12),
+    kept: 256 << 20,
     digests: false,
 };
 
@@ -116,7 +117,7 @@ fn a_new_declaration_runs_what_draws_on_its_kind() {
     let todo = Todo::new("new");
     let add = |text: &str| todo.reruns(&[(BOARD, "state next_no", &format!("{text}\nstate next_no"))], FEW);
     assert_eq!(add("fn unused(n: Int) -> Int = n;"), NONE);
-    assert_eq!(named(&add("test one = { assert 1 == 1; }")), ["todo.board.one"]);
+    assert_eq!(named(&add("test one = { assert 1 + 1 == 2; }")), ["todo.board.one"]);
     // Every law draws a world of every state, and holds it against the laws that say what every world is: one of these
     // traces the only rule that writes what it reads. This one lets in what was let in without it.
     let positive = "law positive(t: Trace[add]) = t.states.all(w => w.next_no > 0);";
@@ -148,12 +149,12 @@ law stays(t: Trace[up]) = t.steps.all(it.before.n >= 50 implies it.after.n == it
     let store = Store::On(Cache::at(&fresh("starts-of-another")));
     // The law always lets the first world in, so how many were drawn tells the programs apart nowhere.
     let edits = [
-        ("9", "0", "w.m <= 9 and w.n <= 99"),
-        ("900", "0", "w.m <= 900 and w.n <= 99"),
-        ("900", "7", "w.m <= 900 and w.n <= 99"),
-        ("900", "7", "w.m <= 901 and w.n <= 99"),
-        ("900", "7", "w.n <= 99"),
-        ("3", "1", "w.n <= 99"),
+        ("9", "0", "w.m + w.n <= 108"),
+        ("900", "0", "w.m + w.n <= 999"),
+        ("900", "7", "w.m + w.n <= 999"),
+        ("900", "7", "w.m + w.n <= 1000"),
+        ("900", "7", "w.n + 1 <= 100"),
+        ("3", "1", "w.n + 1 <= 100"),
     ];
     for (most, first, small) in edits {
         let p = checked(most, first, small);
@@ -286,8 +287,8 @@ fn a_renamed_type_is_printed_by_its_new_name() {
 #[test]
 fn another_library_runs_everything() {
     let mut todo = Todo::new("library");
-    let cli = todo.libs.find("cli").unwrap().path("cli");
-    let pretend = Path::new(&cli).join("pretend.slg");
+    let Some(LibFrom::Dir(cli)) = todo.libs.find("cli") else { panic!("it is beside the program") };
+    let pretend = cli.join("pretend.slg");
     let text = std::fs::read_to_string(&pretend).unwrap();
     todo.libs.files.insert(pretend, format!("{text}\n// Another one."));
     assert_eq!(todo.reruns(&[], FEW), todo.all());
@@ -345,6 +346,29 @@ test rings = {{ ring(); assert heard == Set(1, 2); }}
     assert_eq!(ran(&one), (Status::Fail, true));
 }
 
+/// Time moves the records of a state that no check names, and breaks what is claimed of them.
+#[test]
+fn what_time_moves_is_read_by_every_check() {
+    let store = Store::On(Cache::at(&fresh("moves")));
+    let ran = |more: &str| {
+        let text = format!(
+            "type Status = Open | Lapsed;
+type Offer(status: Status = Open);
+@edge(Open -> Lapsed, after: 5s)
+flow Life(at: Offer.status);
+state offers: Map[Int, Offer] = Map(1 -> Offer());
+{more}
+test lapses = {{ clock.advance(5s); offers[1].status -> Lapsed; }}
+"
+        );
+        only(&text, &store)
+    };
+    assert_eq!(ran(""), (Status::Pass, true));
+    assert_eq!(ran("state seen: Set[Int];"), (Status::Pass, false), "time moves nothing of it");
+    let open = "state kept: Map[Int, Offer where self.status == Open] = Map(1 -> Offer());";
+    assert_eq!(ran(open), (Status::Fail, true));
+}
+
 /// A draw leans on the numbers, the texts and the constants a check is written with, wherever they are: an edit of one
 /// draws other values, so what passed says nothing any more.
 #[test]
@@ -359,8 +383,9 @@ fn what_a_draw_leans_on_runs_again() {
         @guard(enough(n) else TooMany)
         rule sit(at: Slot, n: 0..=99) = { seats[at] = n; }
         law seated(t: Trace[sit]) = t.states.all(w => w.seats.values.all(it < 40));
-        test any_slot(s: Slot) = { assert s == s; }
-        test one_more(n: Int) = { assert n == n and spare == spare; }
+        fn same(a: Int, b: Int) -> Bool = a == b;
+        test any_slot(s: Slot) = { assert same(s, b: s); }
+        test one_more(n: Int) = { assert same(n, b: n) and same(spare, b: spare); }
     ";
     let store = Store::On(Cache::at(&fresh("draws")));
     let ran = |edit: Option<(&str, &str)>| {

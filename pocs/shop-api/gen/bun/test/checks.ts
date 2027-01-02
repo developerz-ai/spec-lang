@@ -357,6 +357,7 @@ const starts: Readonly<Record<string, check.Begun<World>>> = {
 export const suite: check.Program<World, WorldValue> = {
   fresh: () => Waiting.world(program.world(pretend()), kernelTable),
   waiting: new Waiting(kernelTable),
+  pretends: (w) => w.fx as unknown as Record<string, check.Pretend>,
   states: program.states,
   value: program.value,
   tests,

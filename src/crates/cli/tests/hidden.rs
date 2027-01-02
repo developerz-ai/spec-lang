@@ -100,6 +100,7 @@ fn verbs(place: &Place, looks: &str, only: &str) {
 
 const INSIDE: &str = include_str!("hidden/inside/main.slg");
 const OUTSIDE: &str = include_str!("hidden/outside/main.slg");
+const BY_DEFAULT: &str = include_str!("hidden/by_default/main.slg");
 
 #[test]
 fn no_verb_says_a_value_with_a_label() {
@@ -122,9 +123,20 @@ fn nor_one_that_went_out_and_came_back() {
     verbs(&place, "store(1); row(1); tell(1); go(1); rows; heard; tasks.dead; vault.kept; vault.last", "row");
 }
 
+#[test]
+fn nor_one_that_a_parameter_has_by_its_default() {
+    let place = Place::new("by-default", BY_DEFAULT);
+    verbs(&place, "held(2); by_hand(1); never(1); twice(1); tick()", "tick");
+    place.hides(&["test", "src", "--find", "t.states.any(s => s.sum > 1)", "--in", "main"], "");
+    place.hides(&["prove", "src", "--all"], "");
+    place.hides(&["lir", "src", "--eval", "--json", "--runs", "10", "--traces", "10"], "");
+}
+
 /// Without their labels the same programs do say them, so the marks above are looked for in the right place.
 #[test]
 fn without_a_label_it_is_said() {
+    let by_default = Place::new("plain-by-default", &BY_DEFAULT.replace("@secret", ""));
+    assert!(marked(&by_default.says(&["test", "src", "--no-mends"], "")));
     for (name, source) in [("inside", INSIDE), ("outside", OUTSIDE)] {
         let plain = source.replace("@secret", "").replace("@pii", "");
         let place = Place::new(&format!("plain-{name}"), &plain);

@@ -80,6 +80,7 @@ fn add(own: &mut Report, copy: Report, over: &str) {
             Some(there) if rank(&there.level) > rank(&c.level) => {
                 (c.level, c.reached) = (there.level.clone(), there.reached);
                 (c.rests, c.leans) = (there.rests.clone(), there.leans.clone());
+                c.untested.clone_from(&there.untested);
                 c.over = Some(over.to_string());
             }
             Some(there) => {
@@ -90,13 +91,14 @@ fn add(own: &mut Report, copy: Report, over: &str) {
                     c.reached = c.reached.min(there.reached);
                     c.rests.extend(there.rests.iter().cloned());
                     c.leans.extend(there.leans.iter().cloned());
+                    c.untested.extend(&there.untested);
                 }
             }
             None => {
                 // Behind a piece that nobody looked into there may be one that was never asked.
                 if let (Some(piece), Level::Proven { .. }) = (copy.not_seen.first(), &c.level) {
                     c.level =
-                        Level::Unknown { why: format!("a piece is not looked into: {}", piece.what), counter: None };
+                        Level::Unknown { why: format!("a piece is not looked into: {}", piece.says()), counter: None };
                     c.over = Some(over.to_string());
                 }
             }
@@ -117,7 +119,8 @@ fn add(own: &mut Report, copy: Report, over: &str) {
     }));
     own.refused.extend(copy.refused.into_iter().map(|r| format!("{r}, {over}")));
     own.took += copy.took;
-    let Audit { runs, undecided, entered, untried, wrong, one_of: _, stopped, hides, branches, refuses } = copy.audit;
+    let Audit { runs, undecided, entered, untried, wrong, one_of: _, stopped, hides, branches, refuses, tried: _ } =
+        copy.audit;
     let all = &mut own.audit;
     (all.runs, all.undecided) = (all.runs + runs, all.undecided + undecided);
     (all.entered, all.untried) = (all.entered + entered, all.untried + untried);

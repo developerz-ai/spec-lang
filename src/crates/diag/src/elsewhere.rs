@@ -32,6 +32,10 @@ const LOOP: &str = "no word leaves a loop or skips a turn: go over less, `for x 
                     in `while c { .. }`, or put the loop in a `fn` and `return`";
 const PART: &str = "a part of a text is `t.drop(from).take(size)`; one letter is a text too";
 const PATTERN: &str = "a pattern is a `Regex`: `const slug: Regex = re\"[a-z0-9-]+\"`, asked with `t.matches(slug)`";
+const SERVED: &str = "an app listens when a rule that it names has `@on(http.post(\"/orders\"))`, or a `fn` among its \
+                      `queries` `@on(http.get(\"/orders\"))`: `spec-lang build` prints it and says how to serve it";
+const HASHED: &str = "nothing here hashes a text or encrypts it for a program: a `fn` with the body `foreign rust \"..\"` calls \
+                      what its target has for that, and a key that nobody guesses is `random.token()`";
 const LISTED: &str = "a list is a `List[T]`";
 
 /// Names that a program written by habit has: of types, of values, of functions that are always there elsewhere.
@@ -165,8 +169,10 @@ const IDEAS: &[Elsewhere] = &[
     ),
     row(&["substring", "substr"], None, "Text.take", PART),
     row(&["cache", "memoize"], None, "@memo", "an answer is kept by `@memo(size: 100)` on a `fn` that reads no state"),
+    row(&["hash", "digest", "sha256", "bcrypt", "encrypt", "password"], None, "foreign", HASHED),
     row(&["currency", "price"], None, "Money", "an amount is `Money[EUR]`: `2.50EUR * 3`"),
     row(&["todo", "TODO", "unimplemented", "pass"], None, "?", "what is not written yet is a hole: `= ?price;`"),
+    row(&["serve", "server", "webserver", "listen", "endpoint", "route", "router"], None, "http.Http", SERVED),
     row(&["main", "entrypoint", "program"], None, "app", "an `app` says which rules make a program"),
     row(
         &["publish", "subscribe", "listener", "observer"],

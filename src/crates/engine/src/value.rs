@@ -6,6 +6,7 @@
 use crate::world::World;
 use spec_lang_ir::num::{Dim, F64, Ratio, Word};
 use spec_lang_ir::{Date, ExprId, FlowId, LambdaId, Name, Regex, RuleId, TyArg, TypeId};
+use spec_lang_world::List;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -33,8 +34,8 @@ pub enum Value {
     Token(Rc<str>),
     Bytes(Rc<[u8]>),
     Regex(Arc<Regex>),
-    List(Rc<Vec<Value>>),
-    Array(Rc<Vec<Value>>),
+    List(List<Value>),
+    Array(List<Value>),
     Set(Rc<BTreeSet<Value>>),
     Map(Rc<BTreeMap<Value, Value>>),
     Tuple(Rc<[Value]>),
@@ -167,6 +168,8 @@ pub struct Tail {
     pub end: i128,
     /// It came to rest: nothing can change any more.
     pub rest: bool,
+    /// Nobody looked any further, for what happened holds too much.
+    pub full: bool,
 }
 
 impl Value {
@@ -187,7 +190,7 @@ impl Value {
     }
 
     pub fn list(v: Vec<Value>) -> Value {
-        Value::List(Rc::new(v))
+        Value::List(v.into())
     }
 
     fn rank(&self) -> u8 {
@@ -284,7 +287,7 @@ impl Ord for Value {
             (Text(a), Text(b)) | (Url(a), Url(b)) | (Token(a), Token(b)) => a.cmp(b),
             (Bytes(a), Bytes(b)) => a.cmp(b),
             (Regex(a), Regex(b)) => a.text.cmp(&b.text),
-            (List(a), List(b)) | (Array(a), Array(b)) => shared(a, b),
+            (List(a), List(b)) | (Array(a), Array(b)) => a.cmp(b),
             (Set(a), Set(b)) => shared(a, b),
             (Map(a), Map(b)) => shared(a, b),
             (Tuple(a), Tuple(b)) => shared(a, b),
@@ -314,7 +317,12 @@ impl PartialOrd for Value {
 
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
+        // What is compared most, each step of a trace with the one before it.
+        match (self, other) {
+            (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            _ => self.cmp(other) == Ordering::Equal,
+        }
     }
 }
 
@@ -340,7 +348,7 @@ mod tests {
     /// Two values of every kind but `Unit`, the smaller first.
     fn pairs() -> Vec<(Value, Value)> {
         let int = Value::Int;
-        let items = |n| Rc::new(vec![int(n)]);
+        let items = |n| [int(n)].into_iter().collect();
         let parts = |n| -> Rc<[Value]> { Rc::new([int(n)]) };
         let t = TypeId(0);
         let world = |n| World::new(vec![int(n)]);

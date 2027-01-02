@@ -8,8 +8,8 @@ use super::say::Mend;
 use super::term::{Fact, Moment, Term};
 use crate::ty::erase;
 use spec_lang_ir::{
-    Args, Callee, DeclRef, EngineOp, EventId, Expr, ExprKind, Field, FnId, Mode, OnType, Param, RuleId, StateId, TyArg,
-    TypeDef,
+    Args, Callee, DeclRef, EngineOp, EventId, Expr, ExprKind, Field, FnId, Mode, NameTarget, OnType, Param, Program,
+    RuleId, StateId, TyArg, TypeDef,
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
@@ -77,10 +77,18 @@ impl Known {
     }
 }
 
+/// By what somebody learns that a call came to nothing.
+const REFUSED: &str = "whether the call is refused";
+
 impl<'p> Walk<'_, 'p> {
-    /// `flow` as a caller can say it.
+    /// `flow` as a caller can say it. That `by` is in `orgs_of(by)` is known here, and not where it is called.
     pub(super) fn exported(&self, flow: Flow) -> Flow {
-        self.stand.facts.closed(flow, 1)
+        let facts = &self.stand.facts;
+        let flow = flow.each(|group, whose| {
+            let set = if let Whose::One(t) = &whose { facts.set_of_theirs(group, t) } else { None };
+            Some(set.map_or(whose.clone(), |set| Whose::In(set.clone())))
+        });
+        facts.closed(flow, 1)
     }
 
     /// `t` of a declaration that is called with `args`, as it is here.
@@ -166,12 +174,32 @@ impl<'p> Walk<'_, 'p> {
             }
             _ => value,
         };
+        // Whether it ends hangs on no row, so it can be asked before one is looked at.
+        let is_apart = matches!(d, DeclRef::Fn(_))
+            && [&stops, &ends].into_iter().chain(&given).all(|flow| flow.rows().next().is_none());
+        let what = if is_apart { format!("whether `{name}` comes to an end") } else { REFUSED.to_string() };
+        let said = self.pass.errors.len();
         // Whatever can fail hangs at least on that it is called.
         if may_stop {
-            self.stop(stops, at, "whether the call is refused");
+            self.stop(stops, at, &what);
         }
         if !known.ends.is_empty() {
-            self.halt(ends, at, "whether the call is refused");
+            self.halt(ends, at, &what);
+        }
+        let unanswered = format!("`{name}` is not known to give an answer each time");
+        if let (true, Some(d)) = (is_apart, self.pass.errors.get_mut(said))
+            && !d.notes.iter().any(|note| note.starts_with(&unanswered))
+        {
+            // Before the rows there is nothing that is named beside them.
+            let how = if is_bound_beside(self.pass.p, at) {
+                String::new()
+            } else {
+                format!(", `let found = {};`", self.pass.p.snippet(at))
+            };
+            d.notes.push(format!(
+                "{unanswered}, and is asked where a row is: that it gave none says that there is one. Ask it before the \
+                 rows{how}"
+            ));
         }
         let mut needs: Vec<(Need, Flow)> = known.needs.iter().map(|(n, f)| (n.clone(), f.clone())).collect();
         // One is said for each call: which one does not hang on where in the text the callee stands.
@@ -457,4 +485,15 @@ impl<'p> Walk<'_, 'p> {
         self.known.writes.add(writes);
         self.written(writes);
     }
+}
+
+/// Whether what stands at `at` uses a name that the function around it binds, `x` of `x => owners(x)`: outside of that
+/// function there is none.
+fn is_bound_beside(p: &Program, at: Span) -> bool {
+    let holds = |outer: Span, inner: Span| outer.file == inner.file && outer.lo <= inner.lo && inner.hi <= outer.hi;
+    let around: Vec<Span> = p.lambdas.iter().map(|l| l.span).filter(|l| holds(*l, at)).collect();
+    p.names_in(at).any(|n| match n.to {
+        NameTarget::Local(bound) => around.iter().any(|l| holds(*l, bound)) && !holds(at, bound),
+        _ => false,
+    })
 }

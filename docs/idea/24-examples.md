@@ -313,7 +313,7 @@ task deliver(post: Id[posts.Post], endpoint: Id[Endpoint]) = {
   let said = match try_call(http.call(
     e.url,
     body: posts.Post[post].title,
-    headers: Map("topic" -> TOPIC, "post" -> "{post}"),
+    headers: Map("topic" -> TOPIC, "post" -> post.text),
     sign: Some(e.secret),
   )) {
     Ok(reply) => if reply.ok() then "ok" else "status {reply.status}";

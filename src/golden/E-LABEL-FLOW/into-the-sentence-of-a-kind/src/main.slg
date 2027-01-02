@@ -1,0 +1,14 @@
+use refusals;
+
+refusal Out(@pii mail: Text);
+
+state let_in: Set[Text];
+
+@guard(mail in let_in else Out(mail))
+@why("only who is known")
+@uses(let_in.read)
+pub rule enter(@pii mail: Text) -> Bool = true;
+
+test nobody_is_let_in = {
+  enter("a@b.c") -> fail Out("a@b.c");
+}

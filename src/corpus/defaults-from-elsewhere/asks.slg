@@ -1,0 +1,19 @@
+// It uses neither `marks` nor a date.
+use shelf;
+
+fn other(x: Int) -> Int = shelf.far(x);
+
+rule go(x: Int) = {
+  shelf.put(x);
+}
+
+task both() -> Int = {
+  let two = all(one: shelf.far(1), other: shelf.far(2, on: 1));
+  return two.one + two.other;
+}
+
+test in_the_file_of_a_caller = {
+  go(3);
+  assert shelf.n == 5 and other(1) == 8;
+  both() -> 11;
+}

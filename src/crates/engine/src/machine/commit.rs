@@ -47,11 +47,16 @@ impl Interp<'_> {
 
     /// One step of a trace: the call and nothing it causes. A task is started.
     pub fn step(&mut self, r: RuleId, args: Vec<Value>) -> Halted<Outcome> {
+        self.begins(|| Event::call(r, args.clone()));
         let args = args.into_iter().map(Some).collect();
-        match self.prog.rule(r).kind {
+        let made = match self.prog.rule(r).kind {
             RuleKind::Rule => self.outcome_of(r, args),
             RuleKind::Task => self.begun(r, args),
+        };
+        if self.machine.unowed {
+            self.machine.kept.begins_not();
         }
+        made
     }
 
     /// A start from outside, with a refusal as an answer.
@@ -73,7 +78,6 @@ impl Interp<'_> {
     }
 
     fn commit(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
-        let given: Vec<Value> = args.iter().map_while(Option::clone).collect();
         let before = self.machine.log.is_some().then(|| self.world.clone());
         let frame = std::mem::replace(&mut self.machine.frame, Frame::Rule(r));
         self.machine.bound = None;
@@ -83,10 +87,7 @@ impl Interp<'_> {
         if self.world.flight.queue.last_commit() == Some(self.world.flight.commits) {
             Rc::make_mut(&mut self.world.flight).commits += 1;
         }
-        if let Some(before) = before {
-            let args = self.machine.bound.take().unwrap_or(given);
-            self.note_step(Event::call(r, args), &result, before);
-        }
+        self.note_call(r, &result, before);
         result
     }
 
@@ -118,13 +119,21 @@ impl Interp<'_> {
         Some(Value::Variant(self.prog.result_type, tag, Rc::new([v])))
     }
 
+    /// The step that a call of `r` was. One whose argument failed is no call, and a default is an argument: then there is
+    /// nothing that it was called with.
+    pub(super) fn note_call(&mut self, r: RuleId, result: &Halted<Value>, before: Option<World>) {
+        if let (Some(before), Some(args)) = (before, self.machine.bound.take()) {
+            self.note_step(Event::call(r, args), result, before);
+        }
+    }
+
     /// Note a commit or a refusal for whoever listens. A run that stopped is neither.
     pub(super) fn note_step(&mut self, event: Event, result: &Halted<Value>, before: World) {
         let Some(reply) = self.reply(result) else { return };
-        let (at, after) = (self.world.now, self.world.clone());
-        self.machine.log.iter_mut().for_each(|log| {
-            let (event, reply, before, after) = (event.clone(), reply.clone(), before.clone(), after.clone());
-            log.push(StepRecord { event, reply, at, before, after });
-        });
+        self.keeps(&event, &reply);
+        let step = StepRecord { event, reply, at: self.world.now, before, after: self.world.clone() };
+        if let Some(log) = &mut self.machine.log {
+            log.push(step);
+        }
     }
 }

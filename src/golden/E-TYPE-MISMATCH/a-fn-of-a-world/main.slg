@@ -1,0 +1,31 @@
+// A world has the states alone. What answers a query answers a law too, once it takes the value.
+type Role = Shopper | Staff;
+type Order(owner: Text, sum: Int);
+state roles: Map[Text, Role];
+state orders: Map[Int, Order];
+
+fn staff(by: Text) -> Bool = by in roles and roles[by] == Staff;
+fn seen(by: Text) -> List[Order] = orders.values.filter(it.owner == by or staff(by));
+fn is_small(o: Order) -> Bool = o.sum < 9;
+fn sums(all: Map[Int, Order]) -> Int = all.values.sum(it.sum);
+
+@access(true)
+fn mine(by: Text) -> List[Order] = seen(by);
+
+rule put(no: Int, by: Text) = {
+  orders[no] = Order(by, sum: 1);
+}
+
+rule look(by: Text) -> List[Order] = seen(by);
+
+law nobody_else(t: Trace[put], who: Text) =
+  t.states.all(w => w.seen(who).all(it.owner == who)); //~ E-TYPE-MISMATCH
+
+law after_a_step(t: Trace[put]) =
+  t.steps.all(s => s.after.sums == s.after.orders.size); //~ E-TYPE-MISMATCH
+
+law each_is_small(t: Trace[put]) =
+  t.states.all(w => w.orders.values.all(o => w.is_small(o))); //~ E-TYPE-MISMATCH
+
+law of_a_rule(t: Trace[put | look], who: Text) =
+  t.states.all(w => w.look(who).all(it.owner == who)); //~ E-TYPE-MISMATCH

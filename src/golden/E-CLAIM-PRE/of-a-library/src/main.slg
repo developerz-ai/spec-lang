@@ -1,0 +1,27 @@
+// What a library stops at is told where the program calls it.
+use house;
+
+fn mine(n: Int) -> Int = house.quarter(n); //~ E-CLAIM-PRE
+
+test of_one = {
+  assert mine(1) == 0;
+}
+
+test too_much = {
+  assert house.small(12) == 12; //~ E-CLAIM
+}
+
+// The first draws are asked as they are written, those behind them by what was made of the body: both say the same place.
+test drawn(n: 1..=999) = {
+  assert house.quarter(n) >= 0; //~ E-CLAIM-PRE
+}
+
+state sum: Int = 0;
+
+// The condition itself breaks on its way: that is no call which nobody makes.
+@pre(house.is_even(by)) //~ E-CLAIM-PRE
+rule add(by: 0..=9) = {
+  sum = sum + by;
+}
+
+law never_less(t: Trace[add]) = t.steps.all(s => s.after.sum >= s.before.sum);

@@ -1,7 +1,8 @@
 //! The runs of a task, by key, and the rules that take one from its start to its end (`README.md`, Tasks).
 
+use super::index::{Awake, Indices};
 use super::kernel::{Clock, Queue, upper};
-use super::make::{At, Cases, Making, Named, Shape, all_of, flat, id32, is_whole_call, named, place, step};
+use super::make::{At, Cases, Making, Named, Shape, flat, id32, is_whole_call, named, place, step};
 use super::steps::{asks_and_races, awaits, is_of_a_run, waits_until};
 use crate::node::*;
 use crate::program::*;
@@ -11,7 +12,7 @@ use spec_lang_ir::{Backoff, FnId, RuleId, StateId, TypeId};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The variants of what a run came to.
-const LIVE: usize = 0;
+pub(super) const LIVE: usize = 0;
 const WELL: usize = 1;
 const FAILED: usize = 2;
 
@@ -29,17 +30,22 @@ pub(super) struct Runs {
     pub(super) name: String,
     pub(super) key: LTy,
     /// Whether the key is the program's (`@idempotent`): then the table keeps how the run ended.
-    keyed: bool,
+    pub(super) keyed: bool,
     /// Whether an attempt can wait for a backoff.
     pub(super) sleeps: bool,
     args: Vec<Named>,
+    /// The record of these that a run keeps.
+    given: Shape,
     pub(super) result: LTy,
     pub(super) run: Shape,
     /// The sites at which it can come to wait for a run.
     pub(super) awaits: BTreeSet<u32>,
     end: Cases,
     started: Cases,
-    table: StateId,
+    pub(super) table: StateId,
+    pub(super) index: Indices,
+    /// The variant of a turn that a run of it is.
+    pub(super) tag: usize,
     pub(super) start: RuleId,
     began: RuleId,
     noted: FnId,
@@ -87,7 +93,7 @@ impl Waited {
 }
 
 /// What the runs of a task are known by.
-fn key_type(task: &Rule) -> LTy {
+pub(super) fn key_type(task: &Rule) -> LTy {
     task.replay.as_ref().map_or(LTy::Int, |r| r.key.ty.clone())
 }
 
@@ -151,6 +157,7 @@ impl Dead {
 /// What every run of a program shares.
 pub(super) struct Shared<'a> {
     pub(super) queue: &'a Queue,
+    pub(super) awake: Option<&'a Awake>,
     pub(super) dead: &'a Dead,
     /// The sum of what a step can give, one variant for each site.
     pub(super) entry: Cases,
@@ -170,7 +177,7 @@ pub(super) fn facts(m: &mut Making<'_>, at: At) -> Option<Shape> {
     asks.then(|| m.record(at, "Facts", fields.to_vec()))
 }
 
-pub(super) fn make(m: &mut Making<'_>, task: RuleId, shared: &Shared<'_>) -> Runs {
+pub(super) fn make(m: &mut Making<'_>, (task, tag): (RuleId, usize), shared: &Shared<'_>) -> Runs {
     let at = m.at(m.lir.rule(task).info.span, "task");
     let d = m.lir.rule(task);
     let name = flat(&d.info);
@@ -195,10 +202,12 @@ pub(super) fn make(m: &mut Making<'_>, task: RuleId, shared: &Shared<'_>) -> Run
         ],
     );
     let journal = LTy::map(LTy::list(LTy::Int), shared.entry.ty());
+    // By their names: a store outlives the program, and the next one may have them in another order.
+    let given = m.record(at, &format!("{}Args", upper(&name)), args.clone());
     let mut fields = vec![
         named("number", LTy::Int),
         named("key", key.clone()),
-        named("args", all_of(args.iter().map(|(_, t)| t.clone()).collect())),
+        named("args", given.ty()),
         named("attempt", LTy::Int),
         named("tries", LTy::Int),
         named("began", LTy::option(LTy::Time)),
@@ -228,12 +237,15 @@ pub(super) fn make(m: &mut Making<'_>, task: RuleId, shared: &Shared<'_>) -> Run
         name,
         key,
         args,
+        given,
         result,
         run,
         awaits,
         end,
         started,
         table,
+        index: Indices::default(),
+        tag,
         start: RuleId(0),
         began: RuleId(0),
         noted: FnId(0),
@@ -246,6 +258,7 @@ pub(super) fn make(m: &mut Making<'_>, task: RuleId, shared: &Shared<'_>) -> Run
         hold: None,
         asks: None,
     };
+    runs.make_index(m, at, shared);
     if asks {
         let key = runs.key_param();
         let text = runs.key_text(at, &key);
@@ -253,14 +266,16 @@ pub(super) fn make(m: &mut Making<'_>, task: RuleId, shared: &Shared<'_>) -> Run
         let until = named("until", LTy::option(LTy::Time));
         let sleep = races.then(|| {
             let key = runs.key_param();
-            let body = at.value(runs.write(at, &key, vec![("sleeps", at.local(&until))]), LTy::Unit);
+            let mut stmts = runs.write(at, &key, vec![("sleeps", at.local(&until))]);
+            stmts.extend(runs.moves(at, &key));
+            let body = at.value(stmts, LTy::Unit);
             m.rule(at, &format!("{}_sleep", runs.name), &[key, until], body)
         });
         runs.asks = Some(Asks { said, sleep });
     }
     runs.start = runs.start_rule(m, at, shared, key_of);
-    runs.began = runs.change(m, at, "began", vec![("began", at.some(shared.queue.clock.now(at)))]);
-    runs.wake = runs.change(m, at, "wake", runs.awakes(at, shared.waited.as_ref()));
+    runs.began = runs.began_rule(m, at, shared);
+    runs.wake = runs.wake_rule(m, at, shared);
     runs.noted = runs.noted_fn(m, at, shared);
     runs.note = runs.note_rule(m, at, shared);
     runs.well = runs.well_rule(m, at, shared);
@@ -278,6 +293,9 @@ pub(super) fn table(r: Runs) -> TaskRuns {
     TaskRuns {
         task: r.task,
         runs: r.table,
+        live: r.index.live,
+        indexed: r.index.indexed,
+        dropped: r.index.dropped,
         start: r.start,
         began: r.began,
         noted: r.noted,
@@ -311,7 +329,7 @@ impl Runs {
         at.state(self.table, &LTy::map(self.key.clone(), self.run.ty()))
     }
 
-    fn one(&self, at: At, key: &Named) -> Expr {
+    pub(super) fn one(&self, at: At, key: &Named) -> Expr {
         at.prim(Prim::MapIndex, vec![self.all(at), at.local(key)], self.run.ty())
     }
 
@@ -329,29 +347,6 @@ impl Runs {
         let run = named("run", self.run.ty());
         let all = at.prim(Prim::MapValues, vec![self.all(at)], LTy::list(self.run.ty()));
         at.for_(&run, all, body(&run, self))
-    }
-
-    /// The runs that live are gone.
-    pub(super) fn forget(&self, at: At) -> Stmt {
-        let all = place(PlaceRoot::State(self.table), Vec::new(), LTy::map(self.key.clone(), self.run.ty()));
-        self.each(at, |run, me| {
-            let field = |f| at.field(&me.run, at.local(run), f);
-            let gone = at.mutate(all, Prim::MapRemove, vec![field("key")]);
-            vec![at.when(me.is(at, field("end"), LIVE), vec![gone])]
-        })
-    }
-
-    /// Adds to `count` how many of them live.
-    pub(super) fn count(&self, at: At, count: &Named) -> Stmt {
-        let to = || place(PlaceRoot::Local(count.0.clone()), Vec::new(), LTy::Int);
-        if !self.keyed {
-            let size = at.prim(Prim::MapSize, vec![self.all(at)], LTy::Int);
-            return at.assign(to(), at.prim(Prim::IntAdd, vec![at.local(count), size], LTy::Int));
-        }
-        self.each(at, |run, me| {
-            let lives = me.is(at, at.field(&me.run, at.local(run), "end"), LIVE);
-            vec![at.when(lives, vec![at.assign(to(), at.add(at.local(count), 1))])]
-        })
     }
 
     /// It has not ended and waits for no backoff, nor for another run.
@@ -372,16 +367,24 @@ impl Runs {
         std::iter::once(("sleeps", at.none(LTy::Time))).chain(waits).collect()
     }
 
-    fn is(&self, at: At, end: Expr, tag: usize) -> Expr {
+    pub(super) fn is(&self, at: At, end: Expr, tag: usize) -> Expr {
         let of = |x| at.bool(x == tag);
         at.choose(end, (LIVE..=FAILED).map(|x| at.arm(&self.end, x, |_| of(x))).collect())
     }
 
-    /// A rule of the key that writes these fields of the run.
-    fn change(&self, m: &mut Making<'_>, at: At, name: &str, fields: Vec<(&str, Expr)>) -> RuleId {
+    /// `rule (key)`: the attempt begins now.
+    fn began_rule(&self, m: &mut Making<'_>, at: At, shared: &Shared<'_>) -> RuleId {
         let key = self.key_param();
-        let body = at.value(self.write(at, &key, fields), LTy::Unit);
-        m.rule(at, &format!("{}_{name}", self.name), &[key], body)
+        let began = self.write(at, &key, vec![("began", at.some(shared.queue.clock.now(at)))]);
+        m.rule(at, &format!("{}_began", self.name), &[key], at.value(began, LTy::Unit))
+    }
+
+    /// `rule (key)`: it sleeps no more, and waits for nobody.
+    fn wake_rule(&self, m: &mut Making<'_>, at: At, shared: &Shared<'_>) -> RuleId {
+        let key = self.key_param();
+        let mut stmts = self.write(at, &key, self.awakes(at, shared.waited.as_ref()));
+        stmts.extend(self.moves(at, &key));
+        m.rule(at, &format!("{}_wake", self.name), &[key], at.value(stmts, LTy::Unit))
     }
 
     pub(super) fn write(&self, at: At, key: &Named, fields: Vec<(&str, Expr)>) -> Vec<Stmt> {
@@ -398,7 +401,7 @@ impl Runs {
         let is_whole = key_of.as_ref().is_some_and(|key| is_whole_call(key, &self.args));
         let [key, known, old] = ["run_key", "known", "old"].map(|n| m.unused(n));
         let (key, bind) = at.let_(&key, key_of.unwrap_or_else(|| q.count(at, "starts")));
-        let args = at.all_of(at.locals(&self.args));
+        let args = at.record(&self.given, at.locals(&self.args));
         let mut stmts = vec![bind];
         let mut attempt = at.int(1);
         if keyed {
@@ -440,6 +443,7 @@ impl Runs {
         run.extend(shared.waited.as_ref().filter(|_| !self.awaits.is_empty()).map(|w| at.nothing(w.list())));
         let run = at.record(&self.run, run);
         stmts.push(at.assign(self.at_key(at, &key, Vec::new(), self.run.ty()), run));
+        stmts.extend(self.moves(at, &key));
         stmts.push(at.assign(q.count_place("starts"), at.add(q.count(at, "starts"), 1)));
         stmts.push(at.ret(at.variant(&self.started, BEGAN, vec![at.local(&key)])));
         let body = at.value(stmts, self.started.ty());
@@ -484,8 +488,9 @@ impl Runs {
         let entry = named("entry", shared.entry.ty());
         let params = [self.key_param(), named("path", LTy::list(LTy::Int)), entry];
         let to = self.in_journal(at, &params[0], &params[1], shared);
-        let body = at.value(vec![at.assign(to, at.local(&params[2]))], LTy::Unit);
-        m.rule(at, &format!("{}_note", self.name), &params, body)
+        let mut stmts = vec![at.assign(to, at.local(&params[2]))];
+        stmts.extend(self.waits_noted(at, shared, &params[0], at.local(&params[2])));
+        m.rule(at, &format!("{}_note", self.name), &params, at.value(stmts, LTy::Unit))
     }
 
     /// `fn (key) -> Facts`.
@@ -515,13 +520,16 @@ impl Runs {
     }
 
     /// The run of `key` with how it ended, or nothing of it where no key of the program names it.
-    fn close(&self, at: At, shared: &Shared<'_>, key: &Named, end: Expr) -> Stmt {
-        if !self.keyed {
+    fn close(&self, at: At, shared: &Shared<'_>, key: &Named, end: Expr) -> Vec<Stmt> {
+        let closed = if self.keyed {
+            let journal = self.empty_journal(at, shared);
+            let changes = vec![("end", end), ("journal", journal), ("sleeps", at.none(LTy::Time))];
+            at.assign(self.at_key(at, key, Vec::new(), self.run.ty()), at.with(&self.run, self.one(at, key), changes))
+        } else {
             let all = place(PlaceRoot::State(self.table), Vec::new(), LTy::map(self.key.clone(), self.run.ty()));
-            return at.mutate(all, Prim::MapRemove, vec![at.local(key)]);
-        }
-        let changes = vec![("end", end), ("journal", self.empty_journal(at, shared)), ("sleeps", at.none(LTy::Time))];
-        at.assign(self.at_key(at, key, Vec::new(), self.run.ty()), at.with(&self.run, self.one(at, key), changes))
+            at.mutate(all, Prim::MapRemove, vec![at.local(key)])
+        };
+        self.drops(at, key).into_iter().chain([closed]).chain(self.moves(at, key)).collect()
     }
 
     /// `rule (key, reply)`: the run ended well.
@@ -529,11 +537,16 @@ impl Runs {
         let params = [self.key_param(), named("reply", self.result.clone())];
         let mut stmts = Vec::new();
         if self.keyed {
-            let (text, bind) = at.let_("text", self.key_text(at, &params[0]));
-            stmts.extend([bind, shared.dead.replace(at, &m.lir.rule(self.task).info.qualified, at.local(&text), None)]);
+            let (run, bind) = at.let_("run", self.one(at, &params[0]));
+            let field = |f| at.field(&self.run, at.local(&run), f);
+            // Its tries are counted anew with each start, its attempts are not: only one that failed before is among the dead.
+            let failed_before = at.prim(Prim::IntGt, vec![field("attempt"), field("tries")], LTy::Bool);
+            let (text, bind_text) = at.let_("text", self.key_text(at, &params[0]));
+            let lives = shared.dead.replace(at, &m.lir.rule(self.task).info.qualified, at.local(&text), None);
+            stmts.extend([bind, at.when(failed_before, vec![bind_text, lives])]);
         }
         let end = at.variant(&self.end, WELL, vec![at.local(&params[1])]);
-        stmts.push(self.close(at, shared, &params[0], end));
+        stmts.extend(self.close(at, shared, &params[0], end));
         m.rule(at, &format!("{}_well", self.name), &params, at.value(stmts, LTy::Unit))
     }
 
@@ -576,7 +589,8 @@ impl Runs {
             ];
             let next = at.with(&self.run, at.local(&run), changes);
             let to = self.at_key(at, key, Vec::new(), self.run.ty());
-            own.push(at.when(again, vec![at.assign(to, next), at.ret(at.bool(false))]));
+            let writes = self.drops(at, key).into_iter().chain([at.assign(to, next)]).chain(self.moves(at, key));
+            own.push(at.when(again, writes.chain([at.ret(at.bool(false))]).collect()));
         }
         own.extend(self.exhausted(at, shared, retry, &clause, field("args")));
         let (text, bind_text) = at.let_("text", self.key_text(at, key));
@@ -592,7 +606,9 @@ impl Runs {
         own.extend([bind_text, shared.dead.replace(at, task, at.local(&text), Some(last))]);
 
         let end = self.close(at, shared, key, at.variant(&self.end, FAILED, Vec::new()));
-        let stmts = vec![bind, at.when(at.not(at.local(direct)), own), end, at.ret(at.bool(true))];
+        let mut stmts = vec![bind, at.when(at.not(at.local(direct)), own)];
+        stmts.extend(end);
+        stmts.push(at.ret(at.bool(true)));
         m.rule(at, &format!("{}_failed", self.name), &params, at.value(stmts, LTy::Bool))
     }
 
@@ -617,11 +633,9 @@ impl Runs {
     fn exhausted(&self, at: At, shared: &Shared<'_>, retry: &[Retry], clause: &Named, args: Expr) -> Vec<Stmt> {
         let Some(first) = retry.iter().find_map(|r| r.exhausted.as_ref()) else { return Vec::new() };
         let leave = |x: &spec_lang_ir::Exhausted| -> Vec<Stmt> {
-            let given: Vec<Named> =
-                (0..).zip(&self.args).map(|(i, (_, t)): (u32, _)| named(&format!("given{i}"), t.clone())).collect();
-            let passed = x.args.iter().flatten().filter_map(|i| given.get(*i as usize)).map(|p| at.local(p)).collect();
-            let call = shared.queue.leave(at, x, passed).into_iter().collect();
-            with_args(at, &given, args.clone(), call)
+            let passed = x.args.iter().flatten().filter_map(|i| self.args.get(*i as usize));
+            let passed = passed.map(|(name, _)| at.field(&self.given, args.clone(), name)).collect();
+            shared.queue.leave(at, x, passed)
         };
         let mut own = retry.iter().enumerate().filter_map(|(i, r)| Some((i, r.exhausted.as_ref()?)));
         // Only a clause that names another rule than the first needs a test.
@@ -633,23 +647,5 @@ impl Runs {
             out = vec![at.s(kind)];
         }
         out
-    }
-}
-
-/// The statements with these locals, from the arguments of a run.
-fn with_args(at: At, names: &[Named], args: Expr, stmts: Vec<Stmt>) -> Vec<Stmt> {
-    match names {
-        [] => stmts,
-        [one] => std::iter::once(at.let_(&one.0, args).1).chain(stmts).collect(),
-        many => {
-            let bind = |(i, (name, ty)): (u32, &Named)| PatStep::Bind {
-                name: name.clone(),
-                path: vec![PathStep::TupleItem(i)],
-                ty: ty.clone(),
-            };
-            let pat = Pat { steps: (0..).zip(many).map(bind).collect() };
-            let arm = Arm { pat, value: at.value(stmts, LTy::Unit) };
-            vec![at.s(StmtKind::Expr(at.choose(args, vec![arm])))]
-        }
     }
 }

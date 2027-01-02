@@ -112,8 +112,14 @@ fn shot<P: Program>(
     game: &mut Session<'_, P>,
     out: Option<&std::path::Path>,
 ) -> Result<u64, Refusal> {
-    let spec =
-        screen::Spec { bin: shape.bin, title: shape.title, width: SHOT.0, height: SHOT.1, hidden: true, fps: None };
+    let spec = screen::Spec {
+        variables: shape.app.variables,
+        title: shape.title,
+        width: SHOT.0,
+        height: SHOT.1,
+        hidden: true,
+        fps: None,
+    };
     let w = screen::open(shape.app, &spec).map_err(window)?;
     let (drawn, picture) = w.capture(SHOT.0, SHOT.1, || game.frame()).map_err(window)?;
     drawn?;
@@ -128,7 +134,7 @@ fn shot<P: Program>(
 /// A window, one tick per frame at the tick rate, until it is closed; then the report.
 fn play<P: Program>(shape: &Shape<P>, invocation: Invocation) -> Result<(), Refusal> {
     let spec = screen::Spec {
-        bin: shape.bin,
+        variables: shape.app.variables,
         title: shape.title,
         width: shape.width,
         height: shape.height,

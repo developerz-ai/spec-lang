@@ -44,6 +44,7 @@ pub mod session;
 pub mod story;
 pub mod test;
 pub mod view;
+mod whole;
 
 pub use project::{Loaded, Overlay, Project, Stage, Stopped};
 pub use reply::{Diagnostics, Reply};

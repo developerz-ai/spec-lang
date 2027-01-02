@@ -5,6 +5,7 @@
 //! around it. One expression says that when what JavaScript evaluates earlier cannot be told apart; else the value,
 //! and the keys when they need it, are held in locals first.
 
+use super::value::its_own;
 use super::{Code, prec};
 use crate::names::camel;
 use crate::plan::changed_claims;
@@ -116,14 +117,23 @@ impl Code<'_, '_, '_> {
 
     /// `root = ...;`, the root's value with `new` at the place.
     fn store(&mut self, p: &Place, keys: &[String], new: New, span: Span) {
+        let is_value = matches!(new, New::Value(_));
         let root = match &p.root {
             PlaceRoot::State(s) => format!("{}.{}", self.world(span), self.out.plan.state(*s)),
             PlaceRoot::Local(n) => self.local(n, span).0,
         };
+        let owns = self.owns(&p.root);
         self.locals.push();
-        let value = self.level(p, &root, 0, &mut keys.iter(), new);
+        let value = match new {
+            New::Changed(op, args) if owns && p.path.is_empty() => self.changed_there(p, &root, op, args),
+            new => self.level(p, &root, 0, &mut keys.iter(), new),
+        };
         self.locals.pop();
-        self.line(format!("{root} = {value};"));
+        match (owns, p.path.is_empty(), is_value) {
+            (true, true, true) => self.line(format!("{root} = {};", its_own(value.clone()))),
+            (true, ..) => self.line(format!("{value};")),
+            (false, ..) => self.line(format!("{root} = {value};")),
+        }
         self.forget(&root);
         // `boolean` is a union, so TypeScript narrows it to the literal put there.
         if matches!(value.as_str(), "true" | "false") {
@@ -154,10 +164,10 @@ impl Code<'_, '_, '_> {
             Some(step @ (PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) | PlaceStep::ArrayIndex(_))) => {
                 let key = keys.next().cloned().unwrap_or_default();
                 let is_map = matches!(step, PlaceStep::MapKey(_));
-                let [set, update] = if matches!(step, PlaceStep::ArrayIndex(_)) {
-                    ["setItem", "changeItem"]
-                } else {
-                    ["setAt", "updateAt"]
+                let [set, update] = match step {
+                    PlaceStep::ArrayIndex(_) => ["setItem", "changeItem"],
+                    _ if depth == 0 && self.owns(&p.root) => ["putAt", "changeAt"],
+                    _ => ["setAt", "updateAt"],
                 };
                 match new {
                     New::Value(v) if depth + 1 == p.path.len() => {
@@ -191,6 +201,29 @@ impl Code<'_, '_, '_> {
             let claim = self.out.claim(*c);
             self.runtime("keep", &[claim, value]).s
         })
+    }
+
+    /// Whether the place is in a list that nobody but the local has.
+    fn owns(&self, root: &PlaceRoot) -> bool {
+        matches!(root, PlaceRoot::Local(n) if self.locals.lookup(n).is_some_and(|l| l.data.owns))
+    }
+
+    /// An operation on all of a list that nobody else has, as a call that changes it. The type of the list asks nothing of
+    /// the whole ([`Grown`](spec_lang_lir::facts::Grown)).
+    fn changed_there(&mut self, p: &Place, list: &str, op: Prim, mut args: Vec<Text>) -> String {
+        if op == Prim::ListRemove {
+            args.insert(0, Text::atom(list));
+            let args: Vec<String> = args.into_iter().map(|a| a.s).collect();
+            return self.runtime("takeOut", &args).s;
+        }
+        let lir = self.out.plan.lir;
+        let facts = &self.out.plan.facts;
+        let item = p.asks().map(|c| changed_claims(lir, c).1);
+        let item = item.and_then(|c| if let DTy::List(x) = c { Some(&**x) } else { None });
+        let item = item.filter(|x| !facts.check_is_trivial(x));
+        let given = args.pop().map_or_else(String::new, |x| x.s);
+        let given = item.into_iter().fold(given, |x, check| self.checked(check, None, x));
+        format!("{list}.push({given})")
     }
 
     /// What an operation makes of the collection `now` reads. The rest of it conformed already, so only the item it

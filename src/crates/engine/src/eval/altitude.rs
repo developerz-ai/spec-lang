@@ -80,7 +80,7 @@ impl Interp<'_> {
         };
         let was = at(Rc::make_mut(&mut self.world.devices)).ok_or_else(|| runtime(span, "no such register"))?;
         let Some(v) = value else { return Ok(was) };
-        Rc::make_mut(&mut self.world.written).push((device, field, v));
+        self.world.written.push((device, field, v));
         Ok(Value::Unit)
     }
 
@@ -117,7 +117,7 @@ impl Interp<'_> {
     /// `s.live(Frame)`: the owned values of a type in a world, ascending.
     pub(super) fn live_values(&mut self, env: &mut Env, world: &Expr, ty: TypeId, span: Span) -> Halted<Value> {
         match self.eval(env, world)? {
-            Value::World(s) => Ok(Value::list(s.world.live.get(&ty).cloned().unwrap_or_default())),
+            Value::World(s) => Ok(Value::List(s.world.live.get(&ty).cloned().unwrap_or_default())),
             other => Err(runtime(span, format!("`live` asks a world, found {}", show(self.prog, &other)))),
         }
     }

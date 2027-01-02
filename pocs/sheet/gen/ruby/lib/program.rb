@@ -1407,6 +1407,7 @@ PROGRAM = Spec::Program.new do |p|
     "pipe.out/PretendOut",
     "pipe.out",
     state: [p.param("sent", -> { Spec::Type.list(Spec::Type::TEXT) }, optional: true, default: -> { [] })],
+    records: [0],
     arms: {
       write: lambda do |sent, text|
         reply =

@@ -157,6 +157,13 @@ impl Solver {
         one
     }
 
+    /// Nobody knows what `t` is, for something else is wrong. One type with [`Type::Error`] it is all the same, and open.
+    pub(crate) fn give_up(&mut self, t: &Type) {
+        if let Type::Var(v) = *self.shallow(t) {
+            self.learn(v, Var::Found(Type::Error));
+        }
+    }
+
     fn forget(&mut self, mark: usize) {
         for (v, before) in self.before.drain(mark..).rev() {
             self.vars[v as usize] = before;
@@ -169,6 +176,11 @@ impl Solver {
 
     fn make_one(&mut self, a: &Type, b: &Type) -> bool {
         match (a, b) {
+            // Beside what is wrong a number is of no type either, so nobody says that it is too much for one.
+            (Type::Error, Type::Var(v)) | (Type::Var(v), Type::Error) if self.literal(*v).is_some() => {
+                self.learn(*v, Var::Found(Type::Error));
+                true
+            }
             (Type::Error, _) | (_, Type::Error) => true,
             (Type::Var(v), Type::Var(w)) if v == w => true,
             (Type::Var(v), other) | (other, Type::Var(v)) => match self.of(*v).cloned() {
@@ -308,5 +320,7 @@ mod tests {
         let mut s = Solver::default();
         assert!(s.unify(&Type::list(Type::Error), &Type::list(Type::Text)));
         assert!(!s.unify(&Type::list(Type::Error), &Type::Text));
+        let number = s.number(Literal::Fraction);
+        assert!(s.unify(&number, &Type::Error) && s.known(&number) == Type::Error);
     }
 }

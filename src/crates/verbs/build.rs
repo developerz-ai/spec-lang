@@ -12,7 +12,8 @@ fn main() -> std::io::Result<()> {
     println!("cargo::rerun-if-changed={}", root.display());
     let mut table = String::from("const GOLDEN: &[Case] = &[\n");
     for code in directories(&root)? {
-        for case in directories(&code)? {
+        // A table of each way to get a code is for the checks: nobody reads that whole.
+        for case in directories(&code)?.into_iter().filter(|x| !x.to_string_lossy().ends_with("-in-each-way")) {
             let mut files = Vec::new();
             walk(&case, &mut files)?;
             writeln!(table, "    Case {{ name: {:?}, files: &[", below(&root, &case)?)

@@ -32,6 +32,7 @@ describe("every command", () => {
     ["src/bin/same itself corpus/f02-sums --shard 2/2", "part 2/2 of 1 programs is empty"],
     ["bun scripts/docs/fences.ts docs/STABILITY.md", "there were no slg fences"],
     ["bun scripts/docs/whole.ts CONTRIBUTING.md", "there were no programs of a README"],
+    ["bun scripts/printed/run.ts ts ruby --only no-such-fault", 'there were no faults with "no-such-fault" in the name'],
   ])("is red when nothing is left to ask: %s", (command, why) => {
     const { exitCode, stderr } = Bun.spawnSync(command.split(" "), { cwd: ROOT });
     expect(stderr.toString()).toContain("nothing asked");

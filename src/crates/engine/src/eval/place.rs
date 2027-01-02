@@ -250,12 +250,12 @@ pub(crate) fn part_mut<'v>(
         at = match (at, k) {
             (Value::Map(m), Key::Index(key)) => Rc::make_mut(m).get_mut(key).ok_or_else(Halt::missing)?,
             (Value::List(xs), Key::Index(Value::Int(i))) => {
-                let i = usize::try_from(*i).ok().filter(|i| *i < xs.len()).ok_or_else(Halt::missing)?;
-                &mut Rc::make_mut(xs)[i]
+                let i = usize::try_from(*i).map_err(|_| Halt::missing())?;
+                xs.get_mut(i).ok_or_else(Halt::missing)?
             }
             (Value::Array(xs), Key::Index(Value::Int(i) | Value::Word(_, i))) => {
-                let i = place_of(*i, xs.len()).ok_or_else(|| outside(*i, xs.len(), span))?;
-                &mut Rc::make_mut(xs)[i]
+                let size = xs.len();
+                place_of(*i, size).and_then(|i| xs.get_mut(i)).ok_or_else(|| outside(*i, size, span))?
             }
             (Value::Record(t, fs), Key::Field(f)) => {
                 let i = field_index(prog, *t, *f).ok_or_else(|| runtime(span, format!("no field `{f}`")))?;
@@ -276,14 +276,14 @@ pub(crate) fn mutated(
 ) -> Halted<()> {
     let place = |i: &i128, end: usize| usize::try_from(*i).ok().filter(|i| *i < end).ok_or_else(Halt::missing);
     match (at, op, args.as_slice()) {
-        (Value::List(xs), MutOp::Push, [x]) => Rc::make_mut(xs).push(x.clone()),
+        (Value::List(xs), MutOp::Push, [x]) => xs.push(x.clone()),
         (Value::List(xs), MutOp::Insert, [Value::Int(i), x]) => {
             let i = place(i, xs.len() + 1)?;
-            Rc::make_mut(xs).insert(i, x.clone());
+            xs.insert(i, x.clone());
         }
         (Value::List(xs), MutOp::Remove, [Value::Int(i)]) => {
             let i = place(i, xs.len())?;
-            Rc::make_mut(xs).remove(i);
+            xs.remove(i);
         }
         (Value::Set(xs), MutOp::Insert, [x]) => {
             Rc::make_mut(xs).insert(x.clone());

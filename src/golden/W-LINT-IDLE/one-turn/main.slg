@@ -1,0 +1,25 @@
+// A loop that its first turn always leaves.
+fn first(xs: List[Int]) -> Int = {
+  for x in xs { return x; } //~ W-LINT-IDLE
+  return 0;
+}
+
+fn down(n: Int) -> Int = {
+  var left = n;
+  while left > 3 { //~ W-LINT-IDLE
+    left = left - 1;
+    if left == 5 { return 5; } else { fail Odd; }
+  }
+  return left;
+}
+
+fn found(xs: List[Int], x: Int) -> Bool = {
+  for y in xs {
+    if y == x { return true; }
+  }
+  return false;
+}
+
+test t = {
+  assert first([4]) == 4 and down(2) == 2 and found([1, 2], x: 2);
+}

@@ -1,0 +1,200 @@
+// Whoever is asked twice under one key does it once. A key that is made in the try is another in the next one.
+use http;
+use jobs;
+use payments;
+
+const SHOP: Url = url"https://shop.example/charges";
+const NAME: Text = "Idempotency-Key";
+const ana: Id[User] = Id(1);
+
+type Order(code: Text, status: Text = "open", at: Time);
+
+state orders: Map[Int, Order];
+state tries: Map[Int, Int];
+state keys: Map[Int, Text];
+state count: Int = 0;
+
+rule new_code() -> Text = "{random.token()}";
+rule drawn(n: Int) -> Order = Order("{random.token()}", at: now());
+
+rule mark(n: Int) = {
+  orders[n].status = "asked";
+}
+
+rule keep(n: Int, key: Text) = {
+  keys[n] = key;
+}
+
+@idempotent(n)
+rule one_more(n: Int) = {
+  tries[n] = (tries[n] else 0) + 1;
+  count = count + 1;
+}
+
+@idempotent(n)
+rule key_of(n: Int) -> Text = "{random.token()}";
+
+fn head(key: Text) -> Map[Text, Text] = Map("x-from" -> "shop", "idempotency-key" -> key);
+fn named(n: Int, part: Text) -> Text = "order-{n}-{part}";
+
+// ---- made in the try ----
+
+@retry(5, on: Unreachable)
+task drawn_in_place(n: Int) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{random.token()}")); //~ E-OPEN
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{now()}"));          //~ E-OPEN
+  let id: Id[User] = Id.fresh();
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{id}"));                //~ E-OPEN
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{run.attempt}"));       //~ E-OPEN
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}-{random.int(1..=9)}")); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task by_another_name(n: Int) = {
+  http.call(SHOP, headers: Map("idempotency-key" -> "{random.token()}"));   //~ E-OPEN
+  http.call(SHOP, headers: Map("X-Idempotency-Key" -> "{random.token()}")); //~ E-OPEN
+  http.call(SHOP, headers: Map(NAME -> "{random.token()}"));                //~ E-OPEN
+  http.call(SHOP, keys: Map("Idempotency-Key" -> random.token()));          //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task on_the_way(n: Int) = {
+  let key = "order-{n}-{random.token()}"; //~ E-OPEN
+  http.call(SHOP, headers: Map("Idempotency-Key" -> key));
+  let all = Map("Idempotency-Key" -> named(n, part: "{now()}")); //~ E-OPEN
+  http.call(SHOP, headers: all);
+  http.call(SHOP, headers: head("{random.token()}")); //~ E-OPEN
+  let code = new_code();
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{code}")); //~ E-OPEN
+  let made = drawn(n);
+  http.call(SHOP, headers: Map("Idempotency-Key" -> made.code)); //~ E-OPEN
+  var more = Map("x-from" -> "shop");
+  more["Idempotency-Key"] = "{random.token()}"; //~ E-OPEN
+  http.call(SHOP, headers: more);
+}
+
+@retry(5, on: Unreachable)
+task as_a_day(n: Int) = {
+  let day = now().div(1d, floor);
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{day}")); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task in_one_way(n: Int, vip: Bool) = {
+  let key = if vip then "{n}" else "{random.token()}"; //~ E-OPEN
+  http.call(SHOP, headers: Map("Idempotency-Key" -> key));
+}
+
+@retry(3)
+task pays(n: Int) = {
+  payments.charge(ana, amount: 5USD, key: "{n}-{random.token()}"); //~ E-OPEN
+}
+
+// ---- made of what a step changes ----
+
+@retry(5, on: Unreachable)
+task after_a_mark(n: Int) = {
+  let status = orders[n].status;
+  mark(n);
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{status}")); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task after_a_count(n: Int) = {
+  let before = count;
+  one_more(n);
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{before}")); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task kept_and_read(n: Int) = {
+  keep(n, key: "{random.token()}");
+  http.call(SHOP, headers: Map("Idempotency-Key" -> keys[n])); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task marked_when_refused(n: Int) = {
+  let reply = http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{orders[n].status}")); //~ E-OPEN
+  if not reply.ok() {
+    mark(n);
+    fail Unreachable;
+  }
+}
+
+// Whoever writes `keys` may write another one: a rule with `@idempotent(n)`, like `key_of`, keeps the first.
+@retry(5, on: Unreachable)
+task kept(n: Int) = {
+  let key = match keys.get(n) { //~ E-OPEN
+    Some(known) => known;
+    none => "{random.token()}";
+  }
+  keep(n, key: key); //~ E-OPEN
+  http.call(SHOP, headers: Map("Idempotency-Key" -> key));
+}
+
+@retry(5, on: Unreachable)
+task of_a_record(n: Int) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> orders[n].code)); //~ E-OPEN
+}
+
+// Whoever starts it again after a failure begins the same run at another time.
+@idempotent(n)
+task by_when_it_was_due(n: Int) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{run.due}")); //~ E-OPEN
+}
+
+// Without a key of its own a second start is another run.
+@retry(5, on: Unreachable)
+task each_run_at_its_time(n: Int) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}-{run.due}"));
+}
+
+// ---- in a task that is called ----
+
+task inner(key: Text) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> key)); //~ E-OPEN
+}
+
+@retry(2)
+task outer(n: Int) = {
+  inner("{n}-{random.token()}");
+}
+
+@retry(2)
+task again_outer(n: Int) = {
+  inner("{random.token()}");
+}
+
+// ---- a key, and no `@retry`: whoever starts it after a failure begins another try ----
+
+@idempotent(n)
+task started_again(n: Int) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{random.token()}")); //~ E-OPEN
+}
+
+// ---- the same in each try ----
+
+@idempotent(n)
+@retry(5, on: Unreachable)
+task right(n: Int, vip: Bool) = {
+  let order = orders[n];
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "order-{n}"));
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{run.key}"), body: "{run.due}");
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{n}"), body: "{now()} {order.code}");
+  http.call(SHOP, headers: Map("Idempotency-Key" -> key_of(n)));
+  http.call(SHOP, headers: head(if vip then "vip-{n}" else "{n}"));
+  http.call(SHOP, headers: Map("x-trace" -> "{random.token()}", "Idempotency-Key" -> "a-{n}"));
+  http.call(SHOP, method: http.Get, headers: Map("Idempotency-Key" -> "{random.token()}"));
+  payments.charge(ana, amount: 5USD, key: "{n}");
+  mark(n);
+}
+
+@assume("each try is a payment of its own")
+@retry(5, on: Unreachable)
+task admitted(n: Int) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{random.token()}"));
+}
+
+task never_again(n: Int) = {
+  http.call(SHOP, headers: Map("Idempotency-Key" -> "{random.token()}"));
+}

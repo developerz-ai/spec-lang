@@ -1,0 +1,9 @@
+fn size(n: Int) -> Int = {
+  let doubled = n + n
+  if doubled > 9 { return 9; } //~ E-PARSE
+  return doubled;
+}
+
+test sizes = {
+  assert size(2) == 4;
+}

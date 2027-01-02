@@ -1,8 +1,9 @@
 // What the gate runs as one: a leg, or the tests of several. One run of nextest fills every core up to its last test,
 // where one run after another waits for the longest test of each and builds in between.
 import { failures } from "./again.ts";
-import { shardOf } from "./inputs.ts";
+import { shardOf, wholeOf } from "./inputs.ts";
 import { type Leg, nextest, type Tests } from "./legs.ts";
+import { counted, keptOf } from "./numbers.ts";
 
 export type Item = { name: string; legs: Leg[]; run: string[] };
 
@@ -12,9 +13,15 @@ const filter = ({ crates, only, but }: Tests): string => {
   return which ? `(${all} & ${which})` : all;
 };
 
-/** A part of a leg is alone, for its machine has nothing else to do. */
-export function together(due: Leg[]): Item[] {
-  const of = due.flatMap((l) => (l.tests && shardOf(l) === undefined ? [{ leg: l, tests: l.tests }] : []));
+/** Whether it is written down how much a leg asks. */
+const isCounted = (leg: Leg): boolean => Object.keys(keptOf(leg.name)).length > 0;
+
+/**
+ * A part of a leg is alone, for its machine has nothing else to do. So is a leg that nobody has written down yet how much it
+ * asks: from a log of several nobody could.
+ */
+export function together(due: Leg[], hasNumbers = isCounted): Item[] {
+  const of = due.flatMap((l) => (l.tests && shardOf(l) === undefined && hasNumbers(l) ? [{ leg: l, tests: l.tests }] : []));
   const alone = (legs: Leg[]): Item[] => legs.map((l) => ({ name: l.name, legs: [l], run: l.run }));
   if (of.length < 2) return alone(due);
   const crates = [...new Set(of.flatMap(({ tests }) => tests.crates))];
@@ -42,9 +49,13 @@ function has({ crates, only, but }: Tests, name: string): boolean {
   return crates.includes(crate as string) && (only === undefined || program === only) && (but === undefined || program !== but);
 }
 
+/** Whether a run of tests came to its end and says how many there were. */
+export const hasEnded = (log: string): boolean => /^\s*Summary \[/m.test(log);
+
 /**
  * Which legs of an item are red, by its log, and what failed in each. A run of tests that did not come to its end, or
- * failed without the name of a test, says nothing for any of them.
+ * failed without the name of a test, says nothing for any of them; nor does one that asked less than there was for those in
+ * which nothing failed: the tests that are missing may be theirs.
  */
 export function redOf({ legs }: Item, log: string): { leg: Leg; failed: string[] }[] {
   const names = failures(log);
@@ -53,5 +64,7 @@ export function redOf({ legs }: Item, log: string): { leg: Leg; failed: string[]
     const failed = names.filter((name) => leg.tests && has(leg.tests, name));
     return failed.length > 0 ? [{ leg, failed }] : [];
   });
-  return red.length > 0 && /^\s*Summary \[/m.test(log) ? red : legs.map((leg) => ({ leg, failed: [] }));
+  if (red.length === 0 || !hasEnded(log)) return legs.map((leg) => ({ leg, failed: [] }));
+  const isShort = counted(legs.map(wholeOf), log).wrong !== undefined;
+  return isShort ? legs.map((leg) => red.find((r) => r.leg === leg) ?? { leg, failed: [] }) : red;
 }

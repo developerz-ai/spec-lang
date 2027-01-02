@@ -1,20 +1,18 @@
 // An app killed before each of its writes in turn: no moment is left to chance (README.md: an app that is killed).
 // `strace` counts the system calls that change something and ends the process as it comes to one of them.
 import { readFileSync, writeFileSync } from "node:fs";
-import { asked, heard, type Kills, Shell, type Spoken, type World, worldOf } from "./kills.ts";
+import { asked, heard, type Kills, Shell, type Spoken, STRACE, type World, worldOf } from "./kills.ts";
 import type { Runs } from "./runs.ts";
 
 /** What changes a file or tells somebody something. `strace` counts the calls of each by itself. */
 const WRITES = ["write", "pwrite64", "writev", "rename", "renameat", "renameat2", "unlink", "unlinkat", "fsync", "fdatasync", "flock"];
 /** More of one than any call makes: an app that never comes to its end is told so. */
-const MOST = 2_000;
+const MOST = 300;
 /** What the first call makes wait is due then, and more than one thing with it. */
 const LATER_MS = 60_000;
 
 const killedAt = (write: string, n: number): string[] => [
-  "strace",
-  "--follow-forks",
-  "--quiet=all",
+  ...STRACE,
   "--output=/dev/null",
   `--trace=${write}`,
   `--inject=${write}:signal=SIGKILL:when=${n}`,

@@ -72,7 +72,7 @@ fn own(name: &str, lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
             "[package]\nname = \"program-{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\nrt = {{ path = \"../rt\" }}\n"
         ),
     );
-    Ok(out.finish()?.into_iter().map(|f| OutFile { path: format!("{name}/{}", f.path), ..f }).collect())
+    Ok(out.finish(lir)?.into_iter().map(|f| OutFile { path: format!("{name}/{}", f.path), ..f }).collect())
 }
 
 pub fn batch(programs: &[(&str, &Lir)]) -> Result<Vec<OutFile>, Vec<Diag>> {

@@ -24,13 +24,23 @@ test whoever_is_refused_knows_what_to_do = {
 | `Taken.code` | `"seats.Taken"`, the module and the name | |
 | `Taken.status` | what `@status` says, 400 to 599 | by where the program raises it: 404 for an `@access`, 409 for a guard and for a `fail` in a body |
 | `Taken.retryable` | whether it has `@retryable` | `false` |
-| `Taken.cause(7, until: ..)` | the text behind the `=` | |
+| `Taken.cause(7, until: ..)` | the text behind the `=`: the sentence of the error | |
 | `Taken.fix(7, until: ..)` | the text of `@fix` | not there |
+
+**Whoever is refused reads the sentence**, in an app printed in any language: at a shell `error: Taken: seat 7 is held until 10min`, from a server as `why` ([`http`](../http/README.md#what-an-answer-is)). `run` and `story` say it too. So it is made of the data of its error and of constants, and of nothing that has a label ([decision 022](../../docs/decisions/022-an-error-says-its-sentence.md)):
+
+| Refused | Code |
+|---|---|
+| a sentence that reads a state or asks a handler | `E-EFFECT-KIND` |
+| a sentence with a `@pii` or `@secret` value in it | `E-LABEL-FLOW` |
+| data with a `@secret` in it: a field, its type, or what that holds | `E-LABEL-FLOW`, where the error is declared |
 
 `errors.status_of(sites)` ([`contract.slg`](contract.slg)) is that default. Everything is ordinary spec-lang, so every backend prints it and no runtime is needed.
 
 ## Limits
 
-- [`http`](../http/README.md) answers with the status, the name and the data, not with `code`, `cause` or `fix`; `cli` prints an error by its name.
+- [`http`](../http/README.md) answers with the status, the name, the data and the sentence, not with `code` or `fix`; `cli` prints the name and the sentence.
+- A sentence that stops, `"{cents.div(among, floor)}"` with nobody there, is left out and nobody is told: only a test that asks for `Taken.cause(..)` finds it.
+- An app takes one error of a name: where two modules have a `Taken` that a call can end with, and one has a sentence, `spec-lang build` refuses it.
 - `@retry` does not read `@retryable`; a program writes `on:`.
 - The code has the name in it, so a rename changes it. Nothing keeps the old one as an alias.

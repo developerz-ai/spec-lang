@@ -336,7 +336,15 @@ fn plain() -> Lir {
     let mut l = lir(vec![func("f", vec![param("x", LTy::Int, DTy::Int)], *one())], vec![rule("r", Vec::new(), *one())]);
     let field = Field { name: "n".into(), ty: LTy::Int, check: DTy::Int, default: None, labels: Vec::new() };
     let def = TypeDef::Record { fields: vec![field] };
-    l.types.push(TypeDecl { info: info("T"), builtin: false, recursive: false, layout: None, view_of: None, def });
+    l.types.push(TypeDecl {
+        info: info("T"),
+        builtin: false,
+        recursive: false,
+        layout: None,
+        view_of: None,
+        sentence: None,
+        def,
+    });
     l.states.push(State {
         info: info("n"),
         ty: LTy::Int,
@@ -376,6 +384,7 @@ fn plain() -> Lir {
         things: Vec::new(),
         ahead: false,
         horizon: None,
+        prompt: false,
         mentions: Mentions::default(),
         body: *one(),
     });
@@ -458,6 +467,7 @@ fn kernel() -> Kernel {
         entry: TypeId(2),
         sites: Vec::new(),
         since: Vec::new(),
+        index: None,
     }
 }
 
@@ -547,7 +557,8 @@ fn an_operation_that_nobody_calls_is_refused_by_its_type() {
     lir.handlers[0].ops.push(op(Some(vec![param("t", LTy::Time, DTy::Time)]), LTy::Unit, 8));
     let state = vec![param("sent", LTy::Bytes, DTy::Bytes)];
     let (name, handler) = ("Off".into(), HandlerId(0));
-    lir.pretends.push(Pretend { name, span: at(9), handler, config: Vec::new(), state, arms: Vec::new() });
+    let (config, records, arms) = (Vec::new(), vec![false; state.len()], Vec::new());
+    lir.pretends.push(Pretend { name, span: at(9), handler, config, state, records, arms });
     for (form, place, decl) in
         [(pending::floats as Form, 7, "lib.h.later"), (pending::times, 8, "lib.h.later"), (pending::bytes, 9, "Off")]
     {

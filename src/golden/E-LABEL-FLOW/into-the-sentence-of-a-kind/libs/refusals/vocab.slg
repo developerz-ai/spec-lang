@@ -1,0 +1,7 @@
+// A kind whose sentence names the data itself, and not by `data`: the label of the field is not on the parameter.
+@allows(module)
+kind refusal(data: List[Field]) {
+  pub type this(data);
+
+  pub fn cause(mail: Text) -> Text = "{mail} is not let in"; //~ E-LABEL-FLOW
+}

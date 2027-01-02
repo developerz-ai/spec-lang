@@ -1,4 +1,5 @@
 // What a request calls is a rule or a `fn` like any other: a test calls it, and asks who somebody is.
+use cli;
 use http;
 
 type Seat = 1..=40;
@@ -56,3 +57,9 @@ test a_seat_is_taken_once_and_given_back_by_its_owner = {
 law nobody_loses_a_seat_to_another(t: Trace[take | leave], no: Seat) =
   t.steps.all(s => no in s.before.seats and no in s.after.seats implies
     s.after.seats[no] == s.before.seats[no]);
+
+@why("the seats of one room, over the web")
+@target(bun)
+@bin("seats")
+@store(file("seats.json"))
+app Seats(rules: [take, leave], queries: [mine, free], callers: [who]);

@@ -678,7 +678,7 @@ void steps_shop_two_customers_are_invited(program::Machine& ctx) {
 
 // test shop.what_is_on_the_shelf (shop.slg:262)
 void given_shop_what_is_on_the_shelf([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_what_is_on_the_shelf(program::Machine& ctx) {
@@ -692,7 +692,7 @@ void steps_shop_what_is_on_the_shelf(program::Machine& ctx) {
 // an order is seen by its owner and by nobody else
 // test shop.an_order_is_its_owners (shop.slg:268)
 void given_shop_an_order_is_its_owners([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_an_order_is_its_owners(program::Machine& ctx, rt::Id by) {
@@ -720,7 +720,7 @@ void steps_shop_an_order_is_its_owners(program::Machine& ctx, rt::Id by) {
 
 // test shop.a_word_for_whoever_packs_it (shop.slg:282)
 void given_shop_a_word_for_whoever_packs_it([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_a_word_for_whoever_packs_it(program::Machine& ctx) {
@@ -744,7 +744,7 @@ void steps_shop_a_word_for_whoever_packs_it(program::Machine& ctx) {
 
 // test shop.orders_are_found_by_how_they_stand (shop.slg:289)
 void given_shop_orders_are_found_by_how_they_stand([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_orders_are_found_by_how_they_stand(program::Machine& ctx) {
@@ -811,7 +811,7 @@ void steps_shop_the_newest_is_last(program::Machine& ctx) {
 // the shelf is cleared once a minute, and an order that ran out in between is over all the same
 // test shop.the_last_second (shop.slg:312)
 void given_shop_the_last_second([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_the_last_second(program::Machine& ctx) {
@@ -838,7 +838,7 @@ void steps_shop_the_last_second(program::Machine& ctx) {
 // whoever has the price to the cent can pay it
 // test shop.the_last_cent (shop.slg:324)
 void given_shop_the_last_cent([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_the_last_cent(program::Machine& ctx) {
@@ -858,7 +858,7 @@ void steps_shop_the_last_cent(program::Machine& ctx) {
 
 // test shop.a_card_that_has_too_little (shop.slg:332)
 void given_shop_a_card_that_has_too_little([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_a_card_that_has_too_little(program::Machine& ctx) {
@@ -882,7 +882,7 @@ void steps_shop_a_card_that_has_too_little(program::Machine& ctx) {
 
 // test shop.the_last_one (shop.slg:342)
 void given_shop_the_last_one([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+  suite.starts_from(ctx, {}, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
 }
 void steps_shop_the_last_one(program::Machine& ctx) {
@@ -935,17 +935,19 @@ void run(const rt::test::Config& config) {
       {"shop", "remark", {"by", "id", "note"}},
       {"http", "secret", {}},
       {"http", "call", {"url", "method", "body", "headers", "bearer", "keys", "sign", "inside"}},
+      {"kernel", "http_call_indexed", {"key"}},
       {"kernel", "http_call_start", {"url", "method", "body", "headers", "bearer", "keys", "sign", "inside"}},
       {"kernel", "http_call_began", {"key"}},
       {"kernel", "http_call_wake", {"key"}},
       {"kernel", "http_call_note", {"key", "path", "entry"}},
       {"kernel", "http_call_well", {"key", "reply"}},
       {"kernel", "http_call_failed", {"key", "error", "shown", "direct"}},
+      {"kernel", "index", {}},
       {"kernel", "shop_order_life_moved", {"at", "from", "to", "via"}},
       {"kernel", "shop_order_life_changed", {"before", "after", "via"}},
       {"kernel", "fired0", {}},
       {"kernel", "set", {"to"}},
-      {"kernel", "take", {"at"}},
+      {"kernel", "take", {"number"}},
       {"kernel", "forget", {}},
   });
   suite.world_lines = []([[maybe_unused]] const World& world) {
@@ -984,14 +986,14 @@ void run(const rt::test::Config& config) {
     }
     return keys;
   };
-  suite.passing = {{false, false, {}},
-                   {false, false, {}},
-                   {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
-                   {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
-                   {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
-                   {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
-                   {true, false, {}, {program::rule::http_call}},
-                   {true, false, {program::rule::shop_expire}, {program::rule::http_call}}};
+  suite.passing = {{false, false, false, {}},
+                   {false, false, false, {}},
+                   {true, false, false, {program::rule::shop_expire}, {program::rule::http_call}},
+                   {true, false, false, {program::rule::shop_expire}, {program::rule::http_call}},
+                   {true, false, false, {program::rule::shop_expire}, {program::rule::http_call}},
+                   {true, false, false, {program::rule::shop_expire}, {program::rule::http_call}},
+                   {true, false, false, {}, {program::rule::http_call}},
+                   {true, false, false, {program::rule::shop_expire}, {program::rule::http_call}}};
   suite.lengths = {0_s, 1_min, 15_min};
   suite.rules[program::rule::shop_Order_add] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
@@ -1144,7 +1146,7 @@ void run(const rt::test::Config& config) {
                                  rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
                                  rt::Exact::of(5_i), rt::Exact::of(9_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
        .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+    suite.starts_from(ctx, {}, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
   }});
   // nobody pays twice: a paid order has one payment, of its sum, and any other has none
   // law shop.an_order_is_paid_once (shop.slg:216)
@@ -1182,7 +1184,7 @@ void run(const rt::test::Config& config) {
                                  rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
                                  rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
        .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+    suite.starts_from(ctx, {}, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
   }});
   // money leaves a card by a payment only
   // law shop.money_is_paid_or_on_a_card (shop.slg:222)
@@ -1216,7 +1218,7 @@ void run(const rt::test::Config& config) {
                                  rt::Exact::of(23_i), rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i),
                                  rt::Exact::of(3_i), rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
        .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+    suite.starts_from(ctx, {}, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
   }});
   // one line for each good, so that whoever packs an order reads one number for it
   // law shop.an_order_names_a_good_once (shop.slg:227)
@@ -1251,7 +1253,7 @@ void run(const rt::test::Config& config) {
                                  rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
                                  rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
        .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+    suite.starts_from(ctx, {}, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
   }});
   // whoever knows the number of an order can do nothing with it: only its owner pays it, gives it up or writes on it
   // law shop.only_its_owner_changes_an_order (shop.slg:232)
@@ -1292,7 +1294,7 @@ void run(const rt::test::Config& config) {
                                  rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
                                  rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
        .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+    suite.starts_from(ctx, {}, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
   }});
   // fifteen minutes are fifteen minutes: no order runs out before, and none holds its goods for a round longer
   // law shop.an_order_waits_its_time (shop.slg:239)
@@ -1327,7 +1329,7 @@ void run(const rt::test::Config& config) {
                                  rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
                                  rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
        .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+    suite.starts_from(ctx, {}, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
   }});
 
   suite.law(0);

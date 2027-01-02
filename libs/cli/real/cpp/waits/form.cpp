@@ -198,7 +198,12 @@ void read(const App& app, Held& held, const Json& json) {
   }
   expect_version(json);
   const Json* kernel = json.get("kernel");
-  if (kernel == nullptr) throw OtherStates{"no state \"kernel\""};
+  // The version that wrote it had nothing that waits: that begins now, as in a new store.
+  if (kernel == nullptr) {
+    app.manifest.set_world(held.machine, decode_world(app.manifest, json));
+    if (!app.manifest.lawful(held.machine)) throw Unfit{};
+    return;
+  }
   if (kernel->kind != Json::Kind::Object) throw Unfit{};
   // Before any state: the other version may have others.
   const auto runs = begun(kernel->get("code"));

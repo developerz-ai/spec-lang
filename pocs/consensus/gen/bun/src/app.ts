@@ -15,6 +15,8 @@ import type * as rt from "./runtime/index.ts";
 
 export const app: rt.App<World> = {
   name: "RaftBun",
+  executable: "raft",
+  variables: "RAFT",
   qualified: "apps.bun.RaftBun",
   target: "bun",
   shape: undefined,
@@ -64,4 +66,10 @@ export const app: rt.App<World> = {
     { state: "raft.node.me", key: "me" },
     { state: "raft.node.here", key: "here" },
   ],
+  wanted: {
+    "raft.node.start": { no: "ServerNo: 1 to 5" },
+    "raft.node.hear": { line: "Text" },
+    "raft.node.ask": { value: "Value: 0 to 9" },
+    "raft.node.change": { who: "ServerNo: 1 to 5" },
+  },
 };

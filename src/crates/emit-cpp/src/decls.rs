@@ -561,7 +561,7 @@ fn print(g: &Gen<'_>, item: Item, used: &BTreeSet<(u32, String)>, all: &mut Reac
             }
             for f in fields(&lir.ty(t).def) {
                 claim_reach(g, &f.check, all);
-                f.default.iter().filter(|d| g.is_apart(d)).for_each(|d| all.expr(lir, d));
+                f.default.iter().filter(|d| g.is_apart(d)).for_each(|d| all.expr(g, d));
             }
             let (mut decl, mut def) = (String::new(), String::new());
             type_decl(g, t, used, &mut decl);
@@ -579,7 +579,7 @@ fn print(g: &Gen<'_>, item: Item, used: &BTreeSet<(u32, String)>, all: &mut Reac
             let printed = if g.const_is_plain(ConstId(i as u32)) {
                 Printed { decl: format!("{from}inline const {ty} {name} = {value};\n\n"), def: String::new() }
             } else {
-                all.expr(lir, &d.value);
+                all.expr(g, &d.value);
                 // Evaluated once, on first use.
                 Printed {
                     decl: format!("{from}const {ty}& {name}();\n\n"),
@@ -616,7 +616,7 @@ fn source_reach(
 ) {
     params.iter().for_each(|p| claim_reach(g, &p.check, all));
     let apart = params.iter().filter_map(|p| p.default.as_ref()).filter(|d| g.is_apart(d));
-    asked(guards).chain(contracts.exprs()).chain(body.expr()).chain(apart).for_each(|e| all.expr(g.lir, e));
+    asked(guards).chain(contracts.exprs()).chain(body.expr()).chain(apart).for_each(|e| all.expr(g, e));
 }
 
 /// The header and the source of one module.
@@ -693,7 +693,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
 fn claim_reach(g: &Gen<'_>, d: &DTy, reach: &mut Reach) {
     match d {
         DTy::Where(b, c) => {
-            reach.expr(g.lir, &g.lir.claim(*c).body);
+            reach.expr(g, &g.lir.claim(*c).body);
             claim_reach(g, b, reach);
         }
         DTy::Named(t) => {

@@ -10,6 +10,11 @@ law who_takes_it_has_it(t: Trace[take]) =
   t.steps.all(s => s.after.taken.entries.all(e =>
     s.event.is(take(e.value.by, _)) implies e.key in s.after.taken)); //~ E-TYPE-MISMATCH
 
+// All that is computed in one pattern is one mistake, with one edit.
+law who_takes_it_has_all_of_it(t: Trace[take]) =
+  t.steps.all(s => s.after.taken.values.all(e =>
+    s.event.is(take(e.by, e.room)) implies s.after.taken[e.room] == e)); //~ E-TYPE-MISMATCH
+
 fn is_next(a: Int, b: Option[Int]) -> Bool = b.is(Some(a + 1)); //~ E-TYPE-MISMATCH
 
 fn is_same(a: Slot, b: Int) -> Bool = b.is(a.by); //~ E-TYPE-MISMATCH
@@ -18,3 +23,8 @@ fn sort(a: Slot, b: Int) -> Int = match b {
   a.by => 1; //~ E-TYPE-MISMATCH
   _ => 0;
 }
+
+// A state may have the name of its module, and is a value like any other.
+state main: Slot = Slot(1, room: 2);
+
+fn is_hers(b: Int) -> Bool = b.is(main.by); //~ E-TYPE-MISMATCH

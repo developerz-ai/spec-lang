@@ -109,17 +109,19 @@ test three_silent_workers_end_it = {
 
 `a_dead_worker_lets_go` is the hardest law to state, and by itself it is false from an allowed start: nothing said that no lease ends years ahead. The engine showed that world, `Running(Id(9), until: 1d)` with a lease of five minutes, and asked for the state law that is missing. `no_lease_is_longer` is that law.
 
-The four mistakes of the [README](README.md#done-when) and one more, planted by hand (seed 0, 200 traces a law):
+The four mistakes of the [README](README.md#done-when) and three more. The gate plants them in the program of [the corpus](../../../src/corpus/p04-task-lifecycle/README.md), one at a time, and is red when a check in the second column is green (seed 0, 200 traces a law):
 
 | Mistake | Red |
 |---|---|
 | `expire` without its timer | `a_silent_worker_loses_it`, `three_silent_workers_end_it`, `a_dead_worker_lets_go` |
 | `now() > until` in `expire` | the same two tests, no law |
-| `claim` of a busy box | `two_waiting`; `one_live_task_per_box` only with 2,000 traces |
-| `claim` with a lease one minute longer | `no_lease_is_longer`, `a_dead_worker_lets_go`, the two tests of the first row |
+| `claim` of a busy box | `two_waiting`, `one_live_task_per_box` |
+| `claim` with a lease one minute longer | `no_lease_is_longer`, in the corpus `lease_is_bounded`, and `a_dead_worker_lets_go` |
 | `finish`, or `beat`, after the lease has run out | `a_late_worker_is_refused`, written for it: no check had noticed |
+| `claim` of a task that has ended | `two_waiting`, `three_silent_workers_end_it`, `ended_holds_nothing` |
+| `expire` frees one lease and stops | in the corpus `expire_frees_the_overdue` |
 
 ## Limits
 
-- What a law says here is sampled, and the row of the busy box shows what that is worth: 200 traces did not find two tasks in one box.
+- What a law says here is sampled. That `one_live_task_per_box` sees a second task in a box was measured, on each of 20 seeds with 200 traces (2026-12-25); of the next mistake nobody knows it.
 - `crash` ends no worker here: a dead one is a worker that no longer calls.

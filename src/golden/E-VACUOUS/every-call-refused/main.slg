@@ -4,7 +4,7 @@
 state total: Int = 0;
 
 @guard(x < 90 else TooMuch)
-@guard(x > 5 and x < 3 else Bad)
+@guard(x * 2 > 10 and x < 3 else Bad)
 rule add(x: 0..=99) = {
   total = total + x;
 }

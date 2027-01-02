@@ -1,6 +1,6 @@
 //! The app's manifest: its notes, parameters and rules as data, with calls from plain data.
 
-use crate::rt::{self, Int, Opt, R};
+use crate::rt::{self, Failure, Int, Opt, R};
 use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
@@ -378,6 +378,38 @@ impl AsData for crate::kernel::HttpCallEnd {
     }
 }
 
+impl AsData for crate::kernel::HttpCallArgs {
+    fn to_data(&self) -> Data {
+        Data::Record(
+            vec![
+                ("url", self.url.to_data()),
+                ("method", self.method.to_data()),
+                ("body", self.body.to_data()),
+                ("headers", self.headers.to_data()),
+                ("bearer", self.bearer.to_data()),
+                ("keys", self.keys.to_data()),
+                ("sign", self.sign.to_data()),
+                ("inside", self.inside.to_data()),
+            ],
+        )
+    }
+    fn from_data(d: &Data) -> Option<Self> {
+        if !matches!(d, Data::Record(_)) {
+            return None;
+        }
+        Some(crate::kernel::HttpCallArgs {
+            url: AsData::from_data(d.field_at(0, "url")?)?,
+            method: AsData::from_data(d.field_at(1, "method")?)?,
+            body: AsData::from_data(d.field_at(2, "body")?)?,
+            headers: AsData::from_data(d.field_at(3, "headers")?)?,
+            bearer: AsData::from_data(d.field_at(4, "bearer")?)?,
+            keys: AsData::from_data(d.field_at(5, "keys")?)?,
+            sign: AsData::from_data(d.field_at(6, "sign")?)?,
+            inside: AsData::from_data(d.field_at(7, "inside")?)?,
+        })
+    }
+}
+
 impl AsData for crate::kernel::HttpCallRun {
     fn to_data(&self) -> Data {
         Data::Record(
@@ -452,6 +484,8 @@ fn data_world(_w: World, d: &Data) -> Option<World> {
 /// The app `apps.rust.ShopRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "ShopRust",
+    executable: "shop",
+    variables: "SHOP",
     qualified: "apps.rust.ShopRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -1004,11 +1038,26 @@ pub static APP: App<Machine> = App {
     hidden: Hidden {
         world: true,
         calls: &[
+            ("shop.mine", &["reply"]),
+            ("shop.order", &["reply"]),
             ("shop.pay", &["reply"]),
             ("shop.place", &["note", "reply"]),
             ("shop.remark", &["note"]),
+            ("shop.who", &["reply"]),
         ],
     },
+    wanted: &[
+        ("shop.invite", &[("money", "Money[EUR], such as 2.50EUR")]),
+        (
+            "shop.supply",
+            &[
+                ("sku", "Sku"),
+                ("name", "Text[1..=80]"),
+                ("price", "Money[EUR], such as 2.50EUR"),
+                ("count", "Int: 1 to 1000"),
+            ],
+        ),
+    ],
     reads: &[
         Read {
             library: "cli",
@@ -1017,10 +1066,22 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: sentence,
     answers: Some(&ANSWERS),
     world_data,
     data_world,
 };
+
+/// What the program has for whoever is refused so.
+fn sentence(f: &Failure) -> Option<String> {
+    let said = match f.name {
+        "Declined" => {
+            crate::shop::declined_cause(f.datum::<crate::units::Eur>(0)?.clone())
+        }
+        _ => return None,
+    };
+    said.ok().filter(|said| !said.is_empty())
+}
 
 impl AsData for crate::kernel::Entry {
     fn to_data(&self) -> Data {
@@ -1072,8 +1133,9 @@ fn data_kernel(m: &mut Machine, d: &Data) -> Option<()> {
         dead: AsData::from_data(d.field("dead")?)?,
         http_call_runs: AsData::from_data(d.field("http_call_runs")?)?,
         due_next: AsData::from_data(d.field("due_next")?)?,
+        awake: BTreeMap::new(),
     };
-    Some(())
+    crate::kernel::index(m).ok()
 }
 
 /// What waits and what falls due, and what the store keeps of it.
@@ -1083,7 +1145,7 @@ pub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {
     tasks: &[
         rt::live::Task {
             qualified: "http.call",
-            body: "f631c35e9359d17e",
+            body: "62b16581c263ee65",
             runs: "http_call_runs",
         },
     ],
@@ -1116,7 +1178,7 @@ pub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {
         State {
             key: "due_next",
             qualified: "kernel.due_next",
-            ty: &TY_LIST_TIME,
+            ty: &TY_MAP_TEXT_TIME,
         },
     ],
     kernel_data,
@@ -1141,6 +1203,7 @@ pub static ANSWERS: Answers = Answers {
             status: Some(402),
             fields: &[("missing", &TY_DECIMAL_2_WITH_UNIT)],
             schema: "{\"type\":\"object\",\"properties\":{\"missing\":{\"type\":\"string\",\"pattern\":\"^-?[0-9]+\\\\.[0-9]{2}EUR$\"}},\"required\":[\"missing\"],\"additionalProperties\":false}",
+            says: true,
             data: |f| Some(vec![f.datum::<crate::units::Eur>(0)?.to_data()]),
         },
         ErrorInfo {
@@ -1148,6 +1211,7 @@ pub static ANSWERS: Answers = Answers {
             status: None,
             fields: &[("sku", &TY_SKU), ("left", &TY_INT)],
             schema: "{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":20},\"left\":{\"type\":\"integer\"}},\"required\":[\"sku\",\"left\"],\"additionalProperties\":false}",
+            says: false,
             data: |f| Some(
                 vec![f.datum::<String>(0)?.to_data(), f.datum::<Int>(1)?.to_data()],
             ),
@@ -1712,10 +1776,7 @@ pub static TY_HTTP_CALL_RUN: Ty = Ty {
         &[
             ("number", &TY_INT),
             ("key", &TY_INT),
-            (
-                "args",
-                &TY_TUPLE_URL_METHOD_TEXT_MAP_TEXT_TEXT_OPTION_TOKEN_MAP_TEXT_TOKEN_OPTION_TEXT_BOOL,
-            ),
+            ("args", &TY_HTTP_CALL_ARGS),
             ("attempt", &TY_INT),
             ("tries", &TY_INT),
             ("began", &TY_OPTION_TIME),
@@ -1728,35 +1789,24 @@ pub static TY_HTTP_CALL_RUN: Ty = Ty {
     admits: |d| rt::data::admits::<crate::kernel::HttpCallRun>(d, |_| true),
 };
 
-/// `(Url, Method, Text, Map[Text, Text], Option[Token], Map[Text, Token], Option[Text], Bool)`.
-pub static TY_TUPLE_URL_METHOD_TEXT_MAP_TEXT_TEXT_OPTION_TOKEN_MAP_TEXT_TOKEN_OPTION_TEXT_BOOL: Ty = Ty {
-    name: "(Url, Method, Text, Map[Text, Text], Option[Token], Map[Text, Token], Option[Text], Bool)",
-    wanted: "(Url, Get | Post | Put | Patch | Delete, Text, Map[Text, Text], Option[Token], Map[Text, Token], Option[Text], Bool)",
-    shape: Shape::Tuple(
+/// `HttpCallArgs`.
+pub static TY_HTTP_CALL_ARGS: Ty = Ty {
+    name: "HttpCallArgs",
+    wanted: "HttpCallArgs",
+    shape: Shape::Record(
         &[
-            &TY_URL,
-            &TY_METHOD,
-            &TY_TEXT,
-            &TY_MAP_TEXT_TEXT,
-            &TY_OPTION_TOKEN,
-            &TY_MAP_TEXT_TOKEN,
-            &TY_OPTION_TEXT,
-            &TY_BOOL,
+            ("url", &TY_URL),
+            ("method", &TY_METHOD),
+            ("body", &TY_TEXT),
+            ("headers", &TY_MAP_TEXT_TEXT),
+            ("bearer", &TY_OPTION_TOKEN),
+            ("keys", &TY_MAP_TEXT_TOKEN),
+            ("sign", &TY_OPTION_TEXT),
+            ("inside", &TY_BOOL),
         ],
     ),
     range: None,
-    admits: |d| rt::data::admits::<
-        (
-            Url,
-            crate::http::Method,
-            String,
-            BTreeMap<String, String>,
-            Opt<Token>,
-            BTreeMap<String, Token>,
-            Opt<String>,
-            bool,
-        ),
-    >(d, |_| true),
+    admits: |d| rt::data::admits::<crate::kernel::HttpCallArgs>(d, |_| true),
 };
 
 /// `Url`.
@@ -1882,11 +1932,11 @@ pub static TY_STATUS_2: Ty = Ty {
     >(d, |v| crate::conform::status(v).unwrap_or(false)),
 };
 
-/// `List[Time]`.
-pub static TY_LIST_TIME: Ty = Ty {
-    name: "List[Time]",
-    wanted: "List[Time]",
-    shape: Shape::List(&TY_TIME),
+/// `Map[Text, Time]`.
+pub static TY_MAP_TEXT_TIME: Ty = Ty {
+    name: "Map[Text, Time]",
+    wanted: "Map[Text, Time]",
+    shape: Shape::Map(&TY_TEXT, &TY_TIME),
     range: None,
-    admits: |d| rt::data::admits::<Vec<Time>>(d, |_| true),
+    admits: |d| rt::data::admits::<BTreeMap<String, Time>>(d, |_| true),
 };

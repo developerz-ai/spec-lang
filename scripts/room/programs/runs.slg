@@ -1,0 +1,25 @@
+// Runs of two tasks start each other under ever new keys, so the world remembers all of them.
+state done: List[Int];
+
+rule note(n: Int) = {
+  done.push(n);
+}
+
+@idempotent(n)
+task down(n: Int) = {
+  note(n);
+  across.start(n + 1);
+}
+
+@idempotent(n)
+task across(n: Int) = {
+  note(n);
+  down.start(n + 1);
+}
+
+@on(every(1h))
+rule serve() = {
+  down.start(0);
+}
+
+law few(t: Trace[serve]) = t.states.all(w => w.done.size < 1000000);

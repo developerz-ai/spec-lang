@@ -1,0 +1,26 @@
+// What a call gives by name is not given again, and what has a default stays with it.
+state rows: List[Int];
+state most: Int = 0;
+
+rule add(n: Int) = {
+  rows.push(n);
+  most = n;
+}
+
+fn some_of(all: List[Int], n: Int, flag: Int = 0) -> Int = all.take(n).size + flag;
+fn some_from(n: Int, all: List[Int]) -> Int = all.drop(n).size;
+
+law by_name(t: Trace[add]) =
+  t.states.all(w => w.some_of(n: 2) <= 2); //~ E-TYPE-MISMATCH
+
+law by_place(t: Trace[add]) =
+  t.states.all(w => w.some_of(2) <= 2); //~ E-TYPE-MISMATCH
+
+law with_all(t: Trace[add]) =
+  t.states.all(w => w.some_of(2, flag: 1) <= 3); //~ E-TYPE-MISMATCH
+
+law behind(t: Trace[add]) =
+  t.states.all(w => w.some_from(n: 2) <= 9); //~ E-TYPE-MISMATCH
+
+law behind_by_place(t: Trace[add]) =
+  t.states.all(w => w.some_from(2) <= 9); //~ E-TYPE-MISMATCH

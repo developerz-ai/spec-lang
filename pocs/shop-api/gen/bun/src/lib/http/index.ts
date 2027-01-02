@@ -11,7 +11,7 @@ export const http = <W extends rt.Machine>(waits: rt.Waits<W>): rt.Library => ({
   main: mainOf(waits as unknown as rt.Waits<rt.Machine>, [
     {
       name: "openapi",
-      usage: "openapi",
+      usage: "openapi  prints what can be asked of it, as an OpenAPI document",
       run: async ({ manifest }) => ({ stdout: document(manifest, routesOf(manifest)), stderr: "", code: 0 }),
     },
     { name: "serve", usage: SERVE, run: serve },

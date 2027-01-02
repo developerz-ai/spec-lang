@@ -1,0 +1,13 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    test     it_ends               example
+        error[E-RUNTIME]: `main.ping` calls `main.pong` calls `main.ping`: the evaluation is nested 30000 deep
+          --> <dir>/main.slg:3:26-3:37  in main.it_ends body.stmt[0]
+          |
+        3 | fn ping(n: Int) -> Int = pong(n + 1); //~ E-RUNTIME
+          |                          ^^^^^^^^^^^
+           = end the recursion by a condition, or bound the number that it begins with
+test    failure  seed 0
+1 check: 0 passed, 1 failed, 0 blocked

@@ -1,0 +1,29 @@
+use cli;
+
+type Customer(name: Text, staff: Bool = false);
+type Order(owner: Id[Customer], what: Text);
+
+state customers: Map[Id[Customer], Customer];
+
+@access(owner -> all, staff -> read)
+state orders: Map[Int, Order];
+
+fn staff(by: Id[Customer]) -> Bool = by in customers and customers[by].staff;
+
+@access(by in customers)
+rule order(by: Id[Customer], no: Int, what: Text) = {
+  orders[no] = Order(by, what: what);
+}
+
+@on(cli("orders"))
+@access(by in customers)
+rule list(by: Id[Customer]) = {
+  for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+}
+
+@given(customers -> Map(Id(1) -> Customer("Ana")))
+test an_order_is_listed = {
+  order(Id(1), no: 1, what: "tea");
+  list(Id(1));
+  assert out.text == "tea\n";
+}

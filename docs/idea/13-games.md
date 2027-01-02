@@ -1,12 +1,12 @@
 # Games
 
-> **Design.** What of it runs: [status](README.md#what-runs). This doc covers deterministic simulation logic: how it would lower onto an in-house C++ sim today and onto anygame later, and what stays hand-written.
+> **Design.** What of it runs: [status](README.md#what-runs). This doc covers deterministic simulation logic: how it would lower onto an existing C++ simulation today and onto [anygame](https://github.com/developerz-ai/anygame-engine) later, and what stays hand-written.
 
 **Rule: the simulation is rules over a tick, the engine is a backend, and determinism is a claim the compiler checks instead of a lint.** Rendering, audio and the hot inner loops stay at machine altitude or in the engine. No feature has been measured here, so this doc claims no ratio.
 
 ## The case in hand
 
-An in-house C++ simulation game, described by generic shape only. Sizes are rounded hard and nobody outside can check them.
+An existing C++ simulation game, described by generic shape only. Sizes are rounded hard and nobody outside can check them.
 
 | Fact | Shape |
 |---|---|
@@ -106,7 +106,7 @@ test same_seed_same_world = {
 
 What the author did not write: the command variant and its wire codec, save and load for two components, the replay entry, the system order, or any registration. Who may extend a station is one `@access` line, checked on every path a command can arrive by.
 
-## Lowering today: the in-house engine
+## Lowering today: an engine that is there
 
 The shapes below are what a game of this kind would need. The game's "framework" is its own conventions, so the backend is specific to that codebase. That is acceptable: a backend is a contract ([`11-backends-and-parity.md`](11-backends-and-parity.md)), not a product.
 

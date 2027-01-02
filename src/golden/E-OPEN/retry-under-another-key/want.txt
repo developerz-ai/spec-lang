@@ -1,0 +1,12 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-OPEN]: each of 5 tries has another key, so whoever is asked does it again: `random.token()` is drawn again
+    --> <dir>/main.slg:15:13-15:45  in main.charge
+     |
+  15 |   let key = "order-{order}-{random.token()}"; //~ E-OPEN
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a rule for this alone with `@idempotent(order)` draws it and returns it: that reply is kept, the same in each try and each start
+     = option: a key of the arguments, the same in each try
+     = option: no key: the app gives the call one that is the same in each try: delete `, headers: Map("Idempotency-Key" -> key)` at 16:46
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `order`
+     = is it right each time? `@assume("why that is right")` on `charge` says so, and every report lists it

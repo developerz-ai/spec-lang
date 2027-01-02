@@ -39,5 +39,5 @@ test given_back = {
   drop(p);
   assert seen == 0;
 }
-@guard(false else Never)
+@guard(seen > 9 else Never)
 rule refuses(p: own Page) = machine { drop(p); }

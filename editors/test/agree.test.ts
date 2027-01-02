@@ -4,7 +4,7 @@ import { expect, it, setDefaultTimeout } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fences, programs, type Source } from "./files.ts";
-import { KEYWORDS } from "./lexer.ts";
+import { KEYWORDS, VALUES } from "./lexer.ts";
 import { type Token, tokenize } from "./textmate.ts";
 import { type Capture, captures, inScratch } from "./tree-sitter.ts";
 
@@ -33,7 +33,7 @@ const KEYWORD = /^(keyword\.(?!other\.(unit|hole))|storage\.modifier|storage\.ty
 
 const QUERY = `
 [(visibility) ${[...KEYWORDS]
-  .filter((k) => k !== "pub")
+  .filter((k) => k !== "pub" && !VALUES.includes(k))
   .map((k) => `"${k}"`)
   .join(" ")}] @keyword
 (declaration kind: (path) @kind)

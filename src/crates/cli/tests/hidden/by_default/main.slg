@@ -1,0 +1,71 @@
+// No parameter here has a label written on it: what each has in a run is that of its default.
+@secret
+type Secret = Text;
+
+state sum: Int = 0;
+
+event rang(no: Int);
+
+fn mark(n: Int) -> Secret = ["zz", "qq{n}", "{7919 * 7919}"].join("");
+
+fn held(no: Int, key: Text = mark(no)) -> Text = key;
+
+@on(every(1h))
+rule tick(no: Int = 1, key: Text = mark(no)) = {
+  sum = sum + no;
+}
+
+@on(rang)
+rule hear(no: Int, key: Text = mark(no)) = {
+  sum = sum + no;
+}
+
+@uses(rang.emit)
+rule ring(no: 1..=3) = {
+  rang.emit(no);
+}
+
+rule by_hand(no: 1..=3, key: Text = mark(no)) = {
+  sum = sum + no;
+}
+
+@pre(key == "")
+rule never(no: Int, key: Text = mark(no)) = {
+  sum = 0;
+}
+
+@post(sum < 2)
+rule twice(no: Int, key: Text = mark(no)) = {
+  sum = sum + 2 * no;
+}
+
+law few(t: Trace[tick]) =
+  t.states.all(w => w.sum < 3);
+
+law heard(t: Trace[ring | hear]) =
+  t.states.all(w => w.sum < 2);
+
+law made(t: Trace[by_hand]) =
+  t.states.all(w => w.sum < 3);
+
+law asked(t: Trace[by_hand], key: Text = mark(3)) =
+  t.states.all(w => w.sum < 3 or key == "");
+
+test goes_by = {
+  ring(1);
+  by_hand(1);
+  clock.advance(1h);
+  assert sum == 5;
+}
+
+test is_held = {
+  assert held(1) == "";
+}
+
+test is_refused = {
+  never(1);
+}
+
+test is_broken = {
+  twice(1);
+}

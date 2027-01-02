@@ -180,6 +180,13 @@ impl Lowerer {
         if e.as_name() == Some("exponential") && self.binding_of(&Cx::new(m, BodyKind::Value), e).is_none() {
             return Ok(Backoff::Exponential);
         }
+        if let AK::Call(callee, _) = &e.kind
+            && callee.as_name() == Some("exponential")
+            && self.binding_of(&Cx::new(m, BodyKind::Value), callee).is_none()
+        {
+            let says = "`exponential` takes no number: it waits 1, 2, 4, 8 s and so on, never more than an hour";
+            return Err(IrError::error("E-NOTE-ARG", e.span, says).with_edit(e.span, "exponential"));
+        }
         self.time_of(m, e, "`backoff:` is a time, as `30s`, or `exponential`").map(Backoff::Fixed)
     }
 

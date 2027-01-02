@@ -1,0 +1,38 @@
+// A write may find nothing at its index, or at a key on the way: then an `else` is taken. One more item, a new key and
+// whatever is done to a set always have a place.
+type Row(cells: List[Int]);
+
+fn put(xs: List[Int], at: Int) -> List[Int] = {
+  var ys = xs;
+  ys[at] = 0;
+  return ys;
+}
+
+fn put_in(m: Map[Int, Row], k: Int) -> Int = {
+  var n = m;
+  n[k].cells.push(1);
+  return n.size;
+}
+
+fn without(xs: List[Int], at: Int) -> List[Int] = {
+  var ys = xs;
+  ys.remove(at);
+  return ys;
+}
+
+fn more(xs: List[Int]) -> Int = {
+  var ys = xs;
+  ys.push(1);
+  var m: Map[Int, Int] = Map();
+  m[1] = 1;
+  m.remove(2);
+  var s: Set[Int] = Set();
+  s.insert(1);
+  return ys.size + m.size + s.size;
+}
+
+test says_both = {
+  assert (put([1], at: 9) else []) == [] and (put([1], at: 0) else []) == [0];
+  assert (put_in(Map(), k: 1) else 0) == 0 and (without([1], at: 9) else []) == [];
+  assert (more([1]) else 0) == 4; //~ W-LINT-DEAD-ELSE
+}

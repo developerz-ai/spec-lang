@@ -14,7 +14,7 @@ What to run
                       changed since the program was green runs first, so that is mostly the one you want while you
                       mend. Before you hand your work in run all: what is not run is not green
   --watch             again at every save, until you stop it: what is not green, what was red first
-  --deny <warnings>   lint warnings fail the run
+  --deny <warnings>   a warning fails the run too, of the lint or that a check asked nothing: the last line says which
 
 How hard to try
   --seed <n>          where the random values come from (0)

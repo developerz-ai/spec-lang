@@ -15,7 +15,7 @@ mod url;
 
 pub(crate) use array::item;
 
-use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime, too_long};
+use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime, too_large, too_long};
 use super::value::Value;
 use crate::node::Expr;
 use crate::prim::Prim;
@@ -287,7 +287,7 @@ impl<'l> Machine<'l> {
             (Prim::RangeList, [V::Range(of)]) if let Some((lo, hi)) = of.whole() => {
                 let far = hi.saturating_sub(lo).saturating_sub((!of.inclusive).into());
                 if far > 10_000_000 {
-                    return Err(runtime(span, "a range of more than ten million numbers"));
+                    return Err(too_large(span, "a range of more than ten million numbers"));
                 }
                 if !self.has_room(far) {
                     return Err(too_long(span));

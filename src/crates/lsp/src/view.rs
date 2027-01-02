@@ -4,7 +4,7 @@ use crate::place::{Lines, Same};
 use crate::state::State;
 use crate::uri;
 use crate::workspace::{Doc, Workspace};
-use spec_lang_ir::Program;
+use spec_lang_ir::{ModuleId, Program};
 use spec_lang_syntax::ast::File;
 use spec_lang_syntax::{FileId, Span};
 use spec_lang_types::Typed;
@@ -27,8 +27,9 @@ pub(crate) struct View<'w> {
     pub(crate) p: &'w Program,
     pub(crate) typed: &'w Typed,
     pub(crate) file: FileId,
-    /// The tree of the file as the program has it.
+    /// The tree of the file as the program has it, and the module that it is.
     pub(crate) tree: &'w File,
+    pub(crate) home: ModuleId,
     pub(crate) lines: Lines<'w>,
     doc: &'w Doc,
     old: &'w str,
@@ -40,10 +41,11 @@ impl<'w> View<'w> {
         let known = state.program.as_ref()?;
         let p = known.program();
         let file = file_at(p, path)?;
-        let tree = p.modules.iter().filter_map(|m| m.ast.as_deref()).find(|tree| tree.span.file == file)?;
+        let trees = p.modules.iter().filter_map(|m| Some((m.id, m.ast.as_deref()?)));
+        let (home, tree) = trees.into_iter().find(|(_, tree)| tree.span.file == file)?;
         let old = p.sources.get(file)?.text.as_str();
         let (same, lines) = (Same::of(old, &doc.text), Lines::of(&doc.text));
-        Some(View { p, typed: known.typed(), file, tree, lines, doc, old, same })
+        Some(View { p, typed: known.typed(), file, tree, home, lines, doc, old, same })
     }
 
     /// Where a span of the file is in the document; `None` where the text has changed since.

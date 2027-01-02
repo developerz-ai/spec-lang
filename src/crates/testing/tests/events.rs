@@ -2,6 +2,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
+use spec_lang_diag::contract::Counterexample as Shown;
 use spec_lang_ir::load_sources;
 use spec_lang_testing::{BrokenTrace, Choice, Config, Counterexample, Judged, Next, Runner, Status, run_all};
 use spec_lang_types::Checked;
@@ -40,12 +41,17 @@ fn holds(trace: &str, body: &str) {
     assert_eq!(j.check.status, Status::Pass, "{body}: {:?}", j.check.diag);
 }
 
+/// The run that breaks a law as calls, with an `assert` where that says what the law asks.
+fn written(c: Shown) -> String {
+    c.test.or(c.calls).unwrap()
+}
+
 /// The smallest trace that breaks it, and how it is shown.
 fn breaks(trace: &str, body: &str) -> (BrokenTrace, String) {
     let j = law(trace, body, 4);
     assert_eq!(j.check.status, Status::Fail, "{body}");
     let Counterexample::Trace(t) = j.found.unwrap().case else { panic!("a law gives a trace") };
-    (t, j.check.diag.unwrap().counterexample.unwrap().test)
+    (t, written(j.check.diag.unwrap().counterexample.unwrap()))
 }
 
 /// `C` a call, `0` the first that waits, `again` the last once more.
@@ -63,7 +69,8 @@ fn shape(t: &BrokenTrace) -> Vec<String> {
 fn a_delivery_may_be_late() {
     let (t, test) = breaks("pay", "t.states.all(w => w.asked.all(it in w.shipped))");
     assert_eq!(shape(&t), ["C"]);
-    assert!(test.contains("// here 1 more wait to run"), "{test}");
+    // A test delivers it before anything else.
+    assert!(test.contains("  pay(") && !test.contains("  assert "), "{test}");
 }
 
 #[test]

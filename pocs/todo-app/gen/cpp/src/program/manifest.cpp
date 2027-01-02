@@ -170,6 +170,8 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
 const rt::meta::App& app() {
   static const rt::meta::App app{
 .name = "TodoCpp",
+.executable = "todo",
+.variables = "TODO",
 .qualified = "apps.cpp.TodoCpp",
 .module = "apps.cpp",
 .target = "cpp",
@@ -224,6 +226,7 @@ return rt::Data{rt::unit};
 .fns = {
 },
 .states = {{"todo.board.tasks", "tasks", &type_map_task_no_task}, {"todo.board.next_no", "next_no", &type_task_no}},
+.wanted = {{"todo.board.add", {{"title", "Title"}, {"priority", "Priority: low, normal, high"}, {"tags", "Tag"}}}, {"todo.board.list", {{"all", "Bool: true, false"}, {"tag", "Tag"}}}, {"todo.board.done", {{"no", "TaskNo, such as 7"}}}, {"todo.board.reopen", {{"no", "TaskNo, such as 7"}}}, {"todo.board.rename", {{"no", "TaskNo, such as 7"}, {"title", "Title"}}}, {"todo.board.remove", {{"no", "TaskNo, such as 7"}}}},
 .world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.tasks), to_data(ctx.world.next_no)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.tasks);

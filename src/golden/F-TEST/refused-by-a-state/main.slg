@@ -1,0 +1,30 @@
+// The guard asks for a state that no step of the test has brought about: that is the mistake, and not what the test expects.
+state is_closed: Bool = false;
+state votes: Map[Text, 0..=5];
+
+@guard(not is_closed else Closed)
+rule vote(who: Text, choice: 0..=5) = {
+  votes[who] = choice;
+}
+
+rule close() = {
+  is_closed = true;
+}
+
+fn is_done() -> Bool = is_closed and votes.size > 0;
+
+@guard(is_done() else StillOpen)
+rule result(choice: 0..=5) -> Int = {
+  return votes.values.filter(it == choice).size;
+}
+
+test counts = {
+  vote("Ana", choice: 1);
+  result(1) -> 1; //~ F-TEST
+}
+
+test no_more = {
+  close();
+  vote("Ana", choice: 1); //~ F-TEST
+  assert votes.size == 1;
+}

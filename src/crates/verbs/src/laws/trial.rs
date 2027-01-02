@@ -14,8 +14,8 @@ use spec_lang_ir::*;
 use spec_lang_mutate::Mutant;
 use spec_lang_syntax::{FileId, Span, format};
 use spec_lang_testing::{
-    Allowance, Came, Check, CheckResult, Config, Counterexample, Evidence, Judged, Runner, Sampler, Status, UNSAID,
-    Uncovered, What, uncovered, undecided,
+    Allowance, Came, Check, CheckResult, Config, Counterexample, Evidence, Judged, Runner, Sampler, Status, Uncovered,
+    What, uncovered, undecided,
 };
 use spec_lang_types::Checked;
 use spec_lang_world::{Rng, seed_for};
@@ -318,9 +318,8 @@ impl Bench<'_> {
                 let of = q.law(with.law);
                 let values = of.params.iter().zip(&args);
                 let run = values.clone().map(|(x, v)| format!("{} = {}", x.name, show_param(q, x, v))).collect();
-                let lets = values.map(|(x, v)| {
-                    format!("  let {} = {};\n", x.name, show_in(q, q.labels_of(&x.labels, &x.ty), v, home))
-                });
+                let lets =
+                    values.map(|(x, v)| format!("  let {} = {};\n", x.name, show_in(q, q.labels_of_param(x), v, home)));
                 let claim = q.snippet(of.body.span);
                 let test =
                     format!("test {name}_may_fail = {{\n{}  assert not ({claim});\n}}", lets.collect::<String>());
@@ -348,22 +347,21 @@ impl Bench<'_> {
     }
 }
 
-/// Where the run starts, its calls, and what the last of them changed. The test to paste is an answer of its own.
+/// Where the run starts, its calls, and what the last of them changed.
 fn lines(c: &Broken) -> Vec<String> {
-    let steps = c.steps();
-    let own = steps.lines().take_while(|line| line.trim() != "as a test:").filter(|line| !line.trim().is_empty());
-    own.map(|line| line.trim().to_string()).collect()
+    c.steps().lines().map(|line| line.trim().to_string()).filter(|line| !line.is_empty()).collect()
 }
 
 /// The test that a counterexample gives, asking that the law does not hold there. A law whose claim has no short form in
 /// a test is false of what the last call left, so the test asks for that.
 fn of_a_run(c: &Broken, home: &str, name: &str) -> Option<String> {
-    let test = c.test.replacen(&format!("test {name}_counterexample"), &format!("test {name}_may_fail"), 1);
+    let test = c.test.as_ref().or(c.calls.as_ref())?;
+    let test = test.replacen(&format!("test {name}_counterexample"), &format!("test {name}_may_fail"), 1);
     if let Some((before, claim)) = test.rsplit_once("  assert ") {
         let claim = claim.trim_end().strip_suffix('}')?.trim_end().strip_suffix(';')?;
         return Some(format!("{before}  assert not ({claim});\n}}"));
     }
-    let (calls, _) = test.rsplit_once(&format!("  {UNSAID}"))?;
+    let calls = test.trim_end().strip_suffix('}')?;
     let left = c.changed.iter().filter_map(|line| {
         let (place, values) = line.strip_prefix(home)?.strip_prefix('.')?.split_once(": ")?;
         let (_, after) = values.split_once(" -> ")?;

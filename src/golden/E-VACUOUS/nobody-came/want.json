@@ -1,7 +1,7 @@
 {
   "verb": "test",
   "ok": true,
-  "program": "g:24c6dbdba235",
+  "program": "g:dae4fa024b3f",
   "result": {
     "stage": "test",
     "settings": {"seed": 0, "runs": 100, "traces": 200, "steps": 40, "denyWarnings": false},

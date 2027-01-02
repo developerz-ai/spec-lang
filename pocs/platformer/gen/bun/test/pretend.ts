@@ -25,6 +25,14 @@ class OutPretend implements OutHandler {
   restore(saved: unknown): void {
     [this.#sent] = saved as [readonly string[]];
   }
+
+  told(): readonly unknown[] {
+    return [];
+  }
+
+  copy(): OutPretend {
+    return new OutPretend();
+  }
 }
 
 /** `screen` of library `game` in the checks. */
@@ -34,6 +42,14 @@ class ScreenPretend implements ScreenHandler {
   }
 
   restore(): void {}
+
+  told(): readonly unknown[] {
+    return [];
+  }
+
+  copy(): ScreenPretend {
+    return new ScreenPretend();
+  }
 }
 
 /** `keys` of library `game` in the checks. */
@@ -43,6 +59,14 @@ class KeysPretend implements KeysHandler {
   }
 
   restore(): void {}
+
+  told(): readonly unknown[] {
+    return [];
+  }
+
+  copy(): KeysPretend {
+    return new KeysPretend();
+  }
 }
 
 /** Fresh handlers: each check starts with none of their state. */

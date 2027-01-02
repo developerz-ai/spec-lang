@@ -53,14 +53,14 @@ module Chess
       first = p.turn == Chess::Board::Side::White ? 1 : 6
       to = Spec::Type.list(Chess::Board::Square).check([], "`to`")
       if !p.board.key?(Spec.int(from + up))
-        to = Spec::Type.list(Chess::Board::Square).check(to + [Spec.int(from + up)], "`to`")
+        to.push(Chess::Board::Square.check(Spec.int(from + up), "`to`"))
         if Chess::Board.rank_of(from) == first && !p.board.key?(Spec.int(from + Spec.int(2 * up)))
-          to = Spec::Type.list(Chess::Board::Square).check(to + [Spec.int(from + Spec.int(2 * up))], "`to`")
+          to.push(Chess::Board::Square.check(Spec.int(from + Spec.int(2 * up)), "`to`"))
         end
       end
       Chess::Board.pawn_takes(from, p.turn).each do |s|
         if p.board.key?(s) && Spec::Maps.at(p.board, s).side != p.turn || Spec::Some.new(s) == p.passed
-          to = Spec::Type.list(Chess::Board::Square).check(to + [s], "`to`")
+          to.push(Chess::Board::Square.check(s, "`to`"))
         end
       end
       to
@@ -126,30 +126,26 @@ module Chess
     # @why the men after a move: the taken one gone, the rook beside a king that castled, an officer where a pawn went through
     def self.moved(p, m)
       piece = Spec::Maps.at(p.board, m.from)
-      b = p.board
-      b = b.except(m.from)
-      b = Spec::Maps.put(
-        b,
-        m.to,
-        begin
-          subject = m.promotion
-          case subject
-          when Spec::NONE
-            piece
-          when Spec::Some
-            kind = subject.value
-            Chess::Board::Piece.new(side: p.turn, kind:)
-          end
+      b = p.board.dup
+      b.delete(m.from)
+      b[m.to] = begin
+        subject = m.promotion
+        case subject
+        when Spec::NONE
+          piece
+        when Spec::Some
+          kind = subject.value
+          Chess::Board::Piece.new(side: p.turn, kind:)
         end
-      )
+      end
       if in_passing(p, m)
-        b = b.except(Spec.int(m.to - Spec.int(8 * Chess::Board.ahead(p.turn))))
+        b.delete(Spec.int(m.to - Spec.int(8 * Chess::Board.ahead(p.turn))))
       end
       if piece.kind == Chess::Board::Kind::King
         Chess::Position.castles.each do |c|
           if c.king == m.from && c.king_to == m.to
-            b = b.except(c.rook)
-            b = Spec::Maps.put(b, c.rook_to, Chess::Board::Piece.new(side: p.turn, kind: Chess::Board::Kind::Rook))
+            b.delete(c.rook)
+            b[c.rook_to] = Chess::Board::Piece.new(side: p.turn, kind: Chess::Board::Kind::Rook)
           end
         end
       end

@@ -135,7 +135,7 @@ rule never() -> Lamp = {
   return lamp;
 }
 
-@guard((false or false) implies lamp.is(Off) else Shut)
+@guard((if true then false else true) implies lamp.is(Off) else Shut)
 rule ever(times: 0..=2) -> Int = {
   for bright in [true, false].take(times) { lamp = On(bright); }
   return times;

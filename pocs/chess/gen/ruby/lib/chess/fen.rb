@@ -153,7 +153,7 @@ module Chess
       if squares.size != 64
         Spec.fail!("NotAPosition")
       end
-      b = Chess::Board::Board.check(Spec::Maps::EMPTY, "`b`")
+      b = (Chess::Board::Board.check(Spec::Maps::EMPTY, "`b`")).dup
       Spec::Ranges.list((0..63)).each do |s|
         subject = Spec::Lists.at(squares, s)
         case subject
@@ -161,13 +161,13 @@ module Chess
 
         when Spec::Some
           piece = subject.value
-          b = Spec::Maps.put(b, Chess::Board::Square.check(s, "a key of `b`"), piece)
+          b[Chess::Board::Square.check(s, "a key of `b`")] = piece
         end
       end
-      rights = Spec::Sets::EMPTY
+      rights = Spec::Sets::EMPTY.dup
       every_right.each do |r|
         if Spec::Lists.at(parts, 2).include?(right_letter(r))
-          rights = Spec::Sets.add(rights, r)
+          rights.insert(r)
         end
       end
       round = number_of(Spec::Lists.at(parts, 5))

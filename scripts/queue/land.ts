@@ -1,26 +1,29 @@
 // Hands a worktree in and waits until it has landed. Usage: bin/land --help
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { makeRoom } from "../lib/disk.ts";
 import { ROOT } from "../lib/files.ts";
 import { goesFirst } from "../lib/memory.ts";
 import { fullShare } from "../lib/share.ts";
 import { home } from "./home.ts";
+import { layOut } from "./layout.ts";
 import { clock, RESERVED_MIN } from "./queue.ts";
 import { take } from "./take.ts";
 
 const HELP = `Usage: bin/land "<message>"      in a worktree that bin/take made
        bin/land -F <file>        the message from a file
        bin/land --undo ..        it means to take back what others landed, or hundreds of files away: refused without
-       bin/land --status         who is being checked and where, who waits, who has a reservation, and what was dropped
+       bin/land --status         who is being checked and where, who waits, who has a reservation, and who was sent back within the hour, why, and what is next
        bin/land --reserve        until this one has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
                                  what would conflict with it; everybody else goes on
        bin/land --release        gives that back
        bin/land --withdraw       takes back what this one handed in, also while it is checked; \`--withdraw <name>\` another's
 
-Hands in the files as they are now, committed or not: go on working in it while this waits. It is merged with what others landed, the tools
+Hands in the files as they are now, committed or not, its programs in their layout: go on working in it while this waits. It is merged with what others landed, the tools
 mend what they can (layouts, printed code), and \`bin/check --landing\` is asked of the result, with up to seven others
 that wait along. When nothing is red that was not red before, the branch of the queue takes it as one commit with this message,
 and the worktree is brought up to date. Else it says what is red or which files conflict, and nothing has changed.
+Once it has landed the worktree is brought up to date, when nothing is built there any more; end that wait, and bin/take does it.
 It waits as long as this command runs: end that, and the landing is dropped, which \`--status\` says until you hand in again or withdraw.
 
 Where the repository says \`git config queue.where github\` that is asked on GitHub's machines, and the files are PUBLIC from
@@ -85,6 +88,9 @@ async function main(): Promise<number> {
       queue.leave();
       process.exit(130);
     });
+  makeRoom();
+  const laid = layOut(ROOT, queue.changed(copy, ROOT));
+  if (laid.length > 0) console.log(`laid out anew before it is handed in: ${laid.join(", ")}`);
   const { landed, says } = await queue.land(
     copy,
     ROOT,
@@ -92,7 +98,7 @@ async function main(): Promise<number> {
     values.undo,
   );
   console.log(says);
-  return landed ? take(ROOT, []) : 1;
+  return landed ? await take(ROOT, []) : 1;
 }
 
 if (import.meta.main) {

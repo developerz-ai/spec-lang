@@ -107,11 +107,12 @@ impl<'a> Gen<'a> {
         found
     }
 
-    /// Whether `e` can be written outside every body: a lambda there may not say `[&]`, whatever it reads.
+    /// Whether `e` can be written outside every body: a lambda there may say neither `[&]` nor `[=]`, whatever it reads.
     fn stands_outside(&self, e: &Expr) -> bool {
         // What it refuses is said where `e` is printed.
         let refused = self.errors.borrow().len();
-        let stands = !Fx::new(self, None, e.span).expr_typed(e).contains("[&]");
+        let text = Fx::new(self, None, e.span).expr_typed(e);
+        let stands = !["[&]", "[="].iter().any(|capture| text.contains(capture));
         self.errors.borrow_mut().truncate(refused);
         stands
     }
@@ -494,6 +495,37 @@ impl<'a> Gen<'a> {
     pub fn first_cpp_default(&self, params: &[Param]) -> usize {
         let stands = |d: &Expr| closed(d) && !self.needs_ctx(d) && self.stands_outside(d);
         params.iter().rposition(|p| !p.default.as_ref().is_some_and(stands)).map_or(0, |i| i + 1)
+    }
+
+    /// How many arguments a call writes: the last are left to the defaults of the C++ function.
+    pub fn written(&self, params: &[Param], args: &[Option<Expr>]) -> usize {
+        let given = args.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
+        if given == params.len() { given } else { given.max(self.first_cpp_default(params)) }
+    }
+
+    /// The defaults whose text stands in that of `e`, for what `e` leaves out. One that stands apart is called there.
+    pub fn written_for(&self, e: &Expr) -> Vec<&'a Expr> {
+        let of_call = |params: &'a [Param], args: &[Option<Expr>]| -> Vec<&'a Expr> {
+            if args.iter().all(Option::is_some) {
+                return Vec::new();
+            }
+            let given = params.iter().zip(args).take(self.written(params, args));
+            given.filter(|(_, a)| a.is_none()).filter_map(|(p, _)| p.default.as_ref()).collect()
+        };
+        let mut all = match &e.kind {
+            ExprKind::CallFn { func, args } => of_call(&self.lir.func(*func).params, args),
+            ExprKind::CallRule { rule, args } => of_call(&self.lir.rule(*rule).params, args),
+            ExprKind::Construct { ty, tag, args } => {
+                let left_out = self.fields(*ty, *tag).iter().zip(args).filter(|(_, a)| a.is_none());
+                left_out
+                    .filter(|(f, _)| self.default_in_struct(f).is_none())
+                    .filter_map(|(f, _)| f.default.as_ref())
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        all.retain(|d| !self.is_apart(d));
+        all
     }
 
     /// A field's default when it stands in the struct. One that makes a value of a type that can hold itself, or a

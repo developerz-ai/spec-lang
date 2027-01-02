@@ -13,6 +13,7 @@ type Shape = Dot(a: Small) | Line(a: Int, b: Int);
 type Two(a: Int, b: Int);
 
 state m: Map[Small, Int];
+state kept: List[Int];
 state box: Pair = Pair(1, b: 2);
 
 fn head(xs: List[Int]) -> Int = xs[0];
@@ -60,6 +61,37 @@ pub rule put_beyond(xs: List[Int]) -> Int = {
 pub rule grow(by: Int, xs: List[Int]) -> Int = {
   box.a = box.a + by;
   return head(xs);
+}
+
+rule empties() -> Int = {
+  kept = [];
+  return 2;
+}
+
+rule takes_all(from: mut List[Int]) -> Int = {
+  from = [];
+  return 2;
+}
+
+@why("what was there, then the item, whoever makes it")
+@uses(kept.write)
+pub rule one_more() -> List[List[Int]] = {
+  kept = [1];
+  kept = kept + [empties()];
+  var all = [kept];
+  let clears = n => {
+    kept = [];
+    return n;
+  };
+  kept = [1];
+  kept = kept + [clears(2)];
+  all = all + [kept];
+  kept = [1];
+  kept = kept + [[2].map(clears).sum()];
+  all = all + [kept];
+  var lent = [1];
+  lent = lent + [takes_all(mut lent)];
+  return all + [lent];
 }
 
 // Every operator that can leave 128 bits, before a refusal and after one.
@@ -223,14 +255,16 @@ test text_refusal_first = {
   assert ("{head([])} {LIMIT + 1}".size else 1) == 1;
 }
 
+fn ends() -> Bool = true;
+
 test unused_let = {
   let x = LIMIT + 1;
-  assert true;
+  assert ends();
 }
 
 test unused_const = {
   let x = BEYOND;
-  assert true;
+  assert ends();
 }
 
 test let_first = {
@@ -239,7 +273,7 @@ test let_first = {
 
 test unused_statement = {
   LIMIT + head([1]);
-  assert true;
+  assert ends();
 }
 
 test compare_first = {
@@ -314,6 +348,10 @@ test a_sum_into_a_field = {
 
 test a_sum_into_a_field_then_a_refusal = {
   grow(1, xs: []) -> fail Missing;
+}
+
+test a_list_before_the_item_that_is_put_behind_it = {
+  one_more() -> [[1, 2], [1, 2], [1, 2], [1, 2]];
 }
 
 test nothing_was_put = {

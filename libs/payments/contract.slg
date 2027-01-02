@@ -1,7 +1,9 @@
+use vocab;
+
 @why("takes the money once for a key, however often it is asked and however often an answer is lost")
 @uses(payments.charge)
 @fails(Unreachable)
-pub task charge(who: Id[User], amount: Money[USD], key: Text) -> Receipt = {
+pub task charge(who: Id[User], amount: Money[USD], @known_by key: Text) -> Receipt = {
   payments.ask(who, amount: amount, key: key);
   return payments.answer(key);
 }

@@ -1,0 +1,4 @@
+@post(result == old(3)) //~ E-NAME-SHADOW
+fn same(old: Int -> Int) -> Int = old(3);
+
+fn called(old: Int -> Int) -> Int = old(3);

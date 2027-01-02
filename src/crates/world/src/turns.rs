@@ -12,13 +12,17 @@ pub const LAST: u32 = 1_000;
 
 /// What is said when there would be more than [`MOST`]. `names`: who keeps it going.
 pub fn endless(names: &BTreeSet<String>) -> String {
+    format!("{}: {MOST} turns followed one call", go_on(names))
+}
+
+/// Who keeps something going, in words.
+pub(crate) fn go_on(names: &BTreeSet<String>) -> String {
     let names: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
-    let what = match names.split_last() {
+    match names.split_last() {
         None => "what waits does not come to an end".to_string(),
         Some((one, [])) => format!("{one} starts again and again"),
         Some((last, others)) => format!("{} and {last} start each other again and again", others.join(", ")),
-    };
-    format!("{what}: {MOST} turns followed one call")
+    }
 }
 
 #[cfg(test)]

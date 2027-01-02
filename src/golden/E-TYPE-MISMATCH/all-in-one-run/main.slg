@@ -1,0 +1,38 @@
+// Whoever wrote this runs it once, and mends all of it: one mistake hides no other that does not follow from it.
+type Voter = Text where self.size > 0;
+
+state owner: Voter; //~ E-TYPE-MISMATCH
+state is_open: Bool; //~ E-TYPE-MISMATCH
+state answers: List[Text];
+state votes: Map[Voter, Int];
+
+@uses(answers.write, owner.write)
+pub rule open(by: Voter, asked: List[Text]) = {
+  owner = by;
+  answers = asked.sorted; //~ E-TYPE-MISMATCH
+}
+
+@guard(choice < answers.len() else NoSuchAnswer) //~ E-TYPE-MISMATCH
+@uses(answers.read, votes[who].write)
+pub rule vote(who: Voter, choice: Int) = {
+  votes[who] = choise; //~ E-NAME-UNKNOWN
+  let all = vots.size; //~ E-NAME-UNKNOWN
+  // Of `all` nothing is known, and nothing is said of it.
+  if all > 3 { fail TooMany; }
+}
+
+pub rule result(choice: Int) -> Int = { //~ E-EFFECT-UNDECLARED
+  return votes.values.count(it == choice); //~ E-TYPE-MISMATCH
+}
+
+// Here `it` is what `filter` hands over, whatever `have` is.
+fn here(all: List[Voter]) -> Int = all.filter(votes.have(it)).size; //~ E-TYPE-MISMATCH
+
+pub rule close(by: Voter) = { //~ E-EFFECT-UNDECLARED
+  answers = [];
+}
+
+test counts = {
+  open("Ana", asked: ["red", "blue"]);
+  assert answers.length() == 2; //~ E-TYPE-MISMATCH
+}

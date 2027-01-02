@@ -75,8 +75,8 @@ test a_refusal_undoes_the_rule = {
 @given(told_its_room)
 test after_a_parent = {
   assert orders == ["ana"];
-  assert post.sent == [];
-  assert room() == 9;
+  assert post.sent == ["ana x1", "ana again x2"];
+  assert room() == 7;
 }
 
 @given(Kept(room: 4), told_its_room)

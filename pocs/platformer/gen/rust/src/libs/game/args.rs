@@ -48,7 +48,7 @@ impl Command {
 }
 
 pub fn help<P: Program>(shape: &Shape<P>) -> String {
-    let mut s = format!("usage: {} <command> [options]\n\ncommands:\n", shape.bin);
+    let mut s = format!("usage: {} <command> [options]\n\ncommands:\n", shape.app.executable);
     for (name, command) in COMMANDS {
         s.push_str(&format!("  {name}"));
         if let Some(p) = shape.level() {

@@ -12,7 +12,7 @@
 
 [`mistakes.ts`](mistakes.ts) holds the mistakes: an operand that is missing, a name that nothing has, a number for a status, a counter that does not move, a rule that does nothing. A test plants each in every project, so one that no longer fits the app is red in the gate.
 
-`bin/loop --programs` asks the same of larger programs, of spec-lang alone: the 69 mistakes in the tables of [sheet](../../pocs/sheet/README.md), [chess](../../pocs/chess/README.md) and [consensus](../../pocs/consensus/README.md), which their own gates plant, each once as it is and once with `--fail-fast`; and, in a module of its own in each program of `pocs/`, a word that nothing has and one that two libraries have. Before each run the results are put back that the green program left, so no run finds what the one before it kept.
+`bin/loop --programs` asks the same of larger programs, of spec-lang alone: the 75 mistakes in the tables of [sheet](../../pocs/sheet/README.md), [chess](../../pocs/chess/README.md) and [consensus](../../pocs/consensus/README.md), which their own gates plant, each once as it is and once with `--fail-fast`; and, in a module of its own in each program of `pocs/`, a word that nothing has and one that two libraries have. Before each run the results are put back that the green program left, so no run finds what the one before it kept.
 
 What is timed runs alone, one side after another, in copies under `tmp/loop`. The first number of a cell is the first line that names the mistake, the second the end of the step that failed. After each mistake the text is put back and the project is run green again, untimed.
 

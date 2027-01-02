@@ -14,8 +14,8 @@ export const HOLDS = "_holds";
  *  one claim, which may be false of the part. */
 export const PART = "_part";
 
-/** What the parts of a program are made with. */
-export type Kit = { r: Rng; x: Exprs; body: Body; decl: (...of: Node[]) => void };
+/** What the parts of a program are made with; `head`: what stands right before `fn` or `rule`. */
+export type Kit = { r: Rng; x: Exprs; body: Body; decl: (...of: Node[]) => void; head: () => Node };
 
 /** What the rest of a program may use of these rows. */
 export type Known = { types: Ty[]; states: Var[]; fns: Fn[]; rules: Fn[] };
@@ -93,7 +93,15 @@ export function tenants(kit: Kit): Known {
     const move = to === undefined ? "" : `${rows}[${id}].${at} = ${to};\n`;
     const [result, block] = over(kit, given, `${rows}[${id}]`, fields);
     const asks = r.one([`@access(${owns}(by, ${id}: ${id}))\n`, `@access(${owns}(by, ${id}: ${id}) else Gone)\n`]);
-    decl(asks, `rule ${name}(by: ${caller}, ${id}: Id[${row}]`, written(given), `) -> ${result.name} = {\n${move}`, inner(block), "\n}");
+    decl(
+      asks,
+      kit.head(),
+      `rule ${name}(by: ${caller}, ${id}: Id[${row}]`,
+      written(given),
+      `) -> ${result.name} = {\n${move}`,
+      inner(block),
+      "\n}",
+    );
     return { name, given, to, result };
   });
   const looks = r.many(1, 2, () => {
@@ -177,6 +185,14 @@ export function tenants(kit: Kit): Known {
   };
 }
 
+/** At times a loop that stands before a guarded write: a run that has no steps left ends in it, and has broken nothing. */
+function ahead({ r, x }: Kit): string {
+  if (!r.chance(0.3)) return "";
+  const [v, i, most] = [x.fresh("v"), x.fresh("m"), r.one([3, 40, 400])];
+  const loop = r.one([`for ${i} in 0..<${most} { ${v} = ${v} + ${i}; }`, `while ${v} < ${most} { ${v} = ${v} + 1; }`]);
+  return `var ${v}: Int = 0;\n${loop}\nif ${v} < 0 { fail Gone; }\n`;
+}
+
 /** The statements of a block without its braces. */
 function inner(block: Node): Node {
   if (!Array.isArray(block)) throw new Error("no block");
@@ -188,6 +204,7 @@ const ABOUT_ALL = (rows: string, count: string): [string, string][] => [
   ["self.size >= 1", `${rows}.size`],
   ["1 in self", `(if 1 in ${rows} then 1 else 0)`],
   [`self.values.any(it.${count} >= 0)`, `${rows}.values.filter(it.${count} >= 0).size`],
+  [`self.values.sum(1 + it.${count} * 0) >= 1`, `${rows}.values.sum(1 + it.${count} * 0)`],
   ["self.size <= 4", `5 - ${rows}.size`],
 ];
 
@@ -249,7 +266,7 @@ function reader({ r, x, decl }: Kit, rows: string, where: string, number: string
     ...(where === "1 in self"
       ? [
           () => {
-            decl(`fn ${name}() -> Int = ${rows}[1].${count};`);
+            decl(`fn ${name}() -> Int = ${rows}[1].${count} + 1;`);
             return plain;
           },
         ]
@@ -289,7 +306,13 @@ function readers(kit: Kit, rows: string, [where, number]: [string, string], coun
       ],
       [1, () => `[1, 2].map(${v} => ${call} + ${v}).sum()`],
     ])();
-    decl(`@access(true)\n${asks.startsWith("f") ? "fn" : "rule"} ${asks}(${by}) -> Int = ${body};`);
+    // What a note asks reads the rows of whoever calls, too.
+    const [notes, gives] = r.weighted<[string, string]>([
+      [6, ["@access(true)", body]],
+      [1, [`@access(${call} >= 1)`, "1"]],
+      [1, [`@access(true)\n@post(${call} >= 1)`, "1"]],
+    ]);
+    decl(`${notes}\n`, kit.head(), `${asks.startsWith("f") ? "fn" : "rule"} ${asks}(${by}) -> Int = ${gives};`);
     asked(name, asks);
     if (params !== undefined) all.fns.push(known(name, params, T.INT, true));
     (asks.startsWith("f") ? all.fns : all.rules).push(known(asks, caller, T.INT, true));
@@ -325,12 +348,12 @@ export function guarded(kit: Kit, met: string): Known {
   const caller: Ty = { k: "sum", name: person, variants: people.map((name) => ({ name, fields: [] })) };
   const around = all === undefined ? undefined : readers(kit, rows, all, count.name, { name: other, of: caller });
   const rule = (name: string, given: T.Field[], ...body: Node[]): void =>
-    decl(`@access(true)\nrule ${name}(by: ${person}, ${id}: 1..=4`, written(given), ")", ...body);
+    decl("@access(true)\n", kit.head(), `rule ${name}(by: ${person}, ${id}: 1..=4`, written(given), ")", ...body);
   const [add, drop, show] = [x.fresh("r"), x.fresh("r"), x.fresh("r")];
-  rule(add, [], ` = {\n${rows}[${id}] = ${row}(by);\n}`);
+  rule(add, [], ` = {\n${ahead(kit)}${rows}[${id}] = ${row}(by);\n}`);
   // The first row stays where the type asks for one.
   rule(drop, [], ` = {\n${all === undefined ? "" : `if ${id} == 1 { fail Gone; }\n`}${rows}.remove(${id});\n}`);
-  rule(show, [{ name: one, ty: caller }], ` = {\n${rows}[${id}].${sees}.insert(${one});\n}`);
+  rule(show, [{ name: one, ty: caller }], ` = {\n${ahead(kit)}${rows}[${id}].${sees}.insert(${one});\n}`);
   const changes = r.many(1, 2, () => {
     const [name, given] = [x.fresh("r"), params(kit, 2)];
     const [result, block] = over(kit, given, `${rows}[${id}]`, fields);
@@ -343,13 +366,13 @@ export function guarded(kit: Kit, met: string): Known {
   const [target, value] = [`${rows}[${id}].${count.name}`, r.int(1, 9)];
   // By itself, or by a rule that names no caller and so writes for whoever calls it.
   const blank = x.fresh("r");
-  if (r.chance(0.5)) decl(`rule ${blank}(${id}: 1..=4) = {\n${target} = ${value};\n}`);
+  if (r.chance(0.5)) decl(`rule ${blank}(${id}: 1..=4) = {\n${ahead(kit)}${target} = ${value};\n}`);
   else decl(`rule ${blank}(${id}: 1..=4) = {\n${target} = ${target} + ${value};\n}`);
   const write = r.one([`${target} = ${value};`, `${blank}(${id});`, `for ${x.fresh("m")} in 0..<2 { ${blank}(${id}); }`]);
-  rule(rare, [a, b], ` = {\nif ${solved} { ${write} }\n}`);
+  rule(rare, [a, b], ` = {\n${ahead(kit)}if ${solved} { ${write} }\n}`);
   const reads = x.fresh("f");
   const f = r.one(fields);
-  decl(`@access(true)\nfn ${reads}(by: ${person}) -> List[${f.ty.name}] = ${rows}.values.map(it.${f.name});`);
+  decl("@access(true)\n", kit.head(), `fn ${reads}(by: ${person}) -> List[${f.ty.name}] = ${rows}.values.map(it.${f.name});`);
 
   const traced = [add, drop, show, rare, ...changes.map((c) => c.name)];
   const change = r.one<{ name: string; given: T.Field[] }>([{ name: rare, given: [a, b] }, ...changes]);

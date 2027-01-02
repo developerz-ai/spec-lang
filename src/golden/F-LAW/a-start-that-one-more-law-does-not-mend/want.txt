@@ -1,0 +1,31 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    law      none_is_older_than_two_days (t: Trace[place])      sampled(4 traces of up to 32 steps, 2 from lawful worlds)
+        failure[F-LAW]: law none_is_older_than_two_days is false after 1 call from a random lawful world
+          --> <dir>/main.slg:17:3-17:94  in main.none_is_older_than_two_days
+           |
+        17 |   t.states.all(w => w.orders.values.all(o => o.status == Open implies w.at <= o.placed + 2d)); //~ F-LAW
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = counterexample, shrunk from 27 calls to 1 call
+               start    main.customers = Set(), main.orders = Map(1 -> Order("g", placed: -1s, status: Open), 4 -> Order("a", placed: 0s, status: Open), 8 -> Order(",", placed: 0s, status: Open))
+               reached  not searched
+               call 1   clock.advance(2d);
+               call 2   // due together at 2d: `Life` of 4 first, then `Life` of 1 and `Life` of 8
+               call 3   // due together at 2d: `Life` of 8 first, then `Life` of 1
+               call 4   // then runs main.Life(4, to: Lapsed);   <- broke here
+               changed  main.orders[4]: Order("a", placed: 0s, status: Open) -> Order("a", placed: 0s, status: Lapsed)
+               no test says this, for calls and an `assert` cannot: the same seed makes it again
+           = option: this start cannot be: say what is always so of `w.orders` in one more law, and no trace starts where it is not; `none_is_older_than_two_days` stays as it is. It has the form `law orders_is_well(t: Trace[orders]) = t.states.all(w => ..);`
+           = option: this start can be: then `none_is_older_than_two_days` or a rule is wrong about it, and that is to be mended
+           = this start is drawn, no call led to it: traces start from any world that the types and laws allow, and nothing in the program says that it cannot be; it begins with `orders = Map()`
+           = `@given(<a test>)` on `none_is_older_than_two_days` would hide this and mend nothing: no trace has a drawn start then, so the law finds less
+           = trace 3 of 200, seed 5708368548216916518 (base seed 0)
+    pass    test     lapses                                             example
+mends
+  main.none_is_older_than_two_days
+    --> <dir>/main.slg:17:3-17:94
+     = no small change mends it: 5 were tried
+test    failure  seed 0; 200 traces of up to 40 calls a law
+2 checks: 1 passed, 1 failed, 0 blocked

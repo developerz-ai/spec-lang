@@ -107,7 +107,10 @@ impl Shared {
         let Some(start) = self.known().start.clone() else { return false };
         it.world.states = (start.states)();
         it.handlers = start.handlers.iter().map(|h| h()).collect();
-        let installed = start.installed.iter().map(|(h, p, config)| (*h, Installed { pretend: *p, config: config() }));
+        let installed = start.installed.iter().map(|(h, p, config)| {
+            let begins = it.handlers.get(h.index()).cloned().unwrap_or_default();
+            (*h, Installed { pretend: *p, config: config(), begins })
+        });
         it.machine.installed = installed.collect();
         it.constants.read.clone_from(&start.read);
         true
@@ -164,8 +167,8 @@ impl Parts {
                 let (amount, dim) = (self.value(amount)?, (**dim).clone());
                 Box::new(move || Value::Qty(Rc::new(amount()), Rc::new(dim.clone())))
             }
-            Value::List(xs) => of(self.values(&**xs)?, |xs| Value::List(Rc::new(xs))),
-            Value::Array(xs) => of(self.values(&**xs)?, |xs| Value::Array(Rc::new(xs))),
+            Value::List(xs) => of(self.values(xs)?, Value::list),
+            Value::Array(xs) => of(self.values(xs)?, |xs| Value::Array(xs.into())),
             Value::Tuple(xs) => of(self.values(&**xs)?, |xs| Value::Tuple(Rc::from(xs))),
             Value::Set(xs) => of(self.values(&**xs)?, |xs| Value::Set(Rc::new(xs.into_iter().collect()))),
             Value::Map(m) => {

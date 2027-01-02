@@ -80,5 +80,7 @@ test it_starts_once_and_not_when_hot = {
   assert seen == Set() and log.limit == 1023;
 }
 
+fn is_a_byte(n: Int) -> Bool = n <= 255;
+
 law presses_stay(t: Trace[button]) =
-  t.states.all(s => s.presses <= 255);
+  t.states.all(s => is_a_byte(s.presses));

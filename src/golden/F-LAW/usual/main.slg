@@ -1,0 +1,20 @@
+// Who holds a seat is counted, and who bought one is not.
+state held: Int = 0;
+state sold: Int = 0;
+
+@guard(held < 3 else Full)
+rule hold() = {
+  held = held + 1;
+}
+
+@guard(held > 0 else NotHeld)
+rule buy() = {
+  held = held - 1;
+  sold = sold + 1;
+}
+
+law fits(t: Trace[hold | buy]) =
+  t.states.all(s => s.held >= 0 and s.held + s.sold <= 3); //~ F-LAW
+
+law never_oversold(t: Trace[hold | buy]) =
+  t.steps.all(s => s.after.sold <= 3); //~ F-LAW

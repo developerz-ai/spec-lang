@@ -274,8 +274,7 @@ impl Forms<'_> {
     /// What the arguments of a call say of what it does.
     fn calls(&mut self, states: &[StateId]) {
         let n = self.names;
-        let writes: BTreeMap<StateId, Vec<RuleId>> =
-            states.iter().map(|s| (*s, laws::writers(n.p, &BTreeSet::from([*s])))).collect();
+        let writes = laws::writers_of_each(n.p, &states.iter().copied().collect());
         for (s, rules) in &writes {
             let mut by_param: BTreeMap<Vec<String>, Vec<RuleId>> = BTreeMap::new();
             for r in rules {

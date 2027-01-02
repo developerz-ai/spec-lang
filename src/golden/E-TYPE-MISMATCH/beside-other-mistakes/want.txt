@@ -1,0 +1,28 @@
+parse   ok       1 file
+check   error    4 errors
+  error[E-TYPE-MISMATCH]: this is not the type of the result
+    --> <dir>/main.slg:6:27-6:30  in main.wrong body
+    |
+  6 | fn wrong(n: Int) -> Int = "a"; //~ E-TYPE-MISMATCH
+    |                           ^^^
+     = expected Int, found Text
+  error[E-VACUOUS]: this holds whatever the values are, so it checks nothing
+    --> <dir>/main.slg:20:10-20:30  in main.nothing
+     |
+  20 |   assert log.size == log.size; //~ E-VACUOUS
+     |          ^^^^^^^^^^^^^^^^^^^^
+     = both sides are one
+  error[E-LABEL-FLOW]: a `@secret` value goes to the state `log`, which is not `@secret`
+    --> <dir>/main.slg:13:3-13:17
+     |
+  13 |   log.push(key); //~ E-LABEL-FLOW
+     |   ^^^^^^^^^^^^^^
+     = option: the state `log` is `@secret` too, and what it holds is shown to nobody: insert `@secret ` at 4:1
+     = the state `key` is `@secret` (<dir>/main.slg:3:7)
+     = `key` reads it (<dir>/main.slg:13:12)
+  error[E-TYPE-MISMATCH]: the constant is not a 0..=3: 7 is not in 0..=3
+    --> <dir>/main.slg:16:20-16:21  in main.few
+     |
+  16 | const few: 0..=3 = 7; //~ E-TYPE-MISMATCH
+     |                    ^
+     = expected 0..=3, found 7

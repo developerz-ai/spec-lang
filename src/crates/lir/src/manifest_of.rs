@@ -8,7 +8,7 @@ use spec_lang_ir::DeclRef;
 use spec_lang_syntax::Span;
 
 /// A note or a trigger as data.
-pub(crate) fn note(n: &ir::NoteUse) -> Result<Note, Diag> {
+pub fn note(n: &ir::NoteUse) -> Result<Note, Diag> {
     Ok(Note { library: n.library.clone(), name: n.name.clone(), args: args(&n.args, n.span)? })
 }
 
@@ -51,6 +51,16 @@ fn literal(e: &ir::Expr) -> Option<NoteValue> {
 }
 
 pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Result<Manifest, Diag> {
+    let roots = a.named().into_iter().filter_map(|d| match d {
+        DeclRef::Rule(r) => Some(Callee::Rule(r)),
+        DeclRef::Fn(f) => Some(Callee::Fn(f)),
+        _ => None,
+    });
+    Ok(Manifest { rules: facts.reached_rules(roots).into_iter().collect(), ..declared(prog, a)? })
+}
+
+/// The manifest as far as the declaration of the app has it: of its rules those that it names. Nothing is lowered for it.
+pub fn declared(prog: &ir::Program, a: &ir::AppDecl) -> Result<Manifest, Diag> {
     let named = |f: &ir::AppField, d: &DeclRef| match d {
         DeclRef::Rule(r) => Ok(Named::Rule(*r)),
         DeclRef::Fn(x) => Ok(Named::Fn(*x)),
@@ -70,11 +80,6 @@ pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Re
         let decls = f.decls.iter().map(|d| named(f, d)).collect::<Result<_, _>>()?;
         params.push(AppParam { name: f.name.clone(), decls });
     }
-    let roots = a.named().into_iter().filter_map(|d| match d {
-        DeclRef::Rule(r) => Some(Callee::Rule(r)),
-        DeclRef::Fn(f) => Some(Callee::Fn(f)),
-        _ => None,
-    });
     Ok(Manifest {
         name: a.info.name.clone(),
         qualified: prog.qualified(&a.info),
@@ -84,6 +89,6 @@ pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Re
         notes: a.notes.iter().map(note).collect::<Result<_, _>>()?,
         params,
         span: a.info.span,
-        rules: facts.reached_rules(roots).into_iter().collect(),
+        rules: a.rules.clone(),
     })
 }

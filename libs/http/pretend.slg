@@ -2,7 +2,7 @@
 
 @why("all is well until a test says otherwise: 200, and nothing in it")
 handler Answers(came: mut List[Call] = [], said: mut List[Reply] = []) = {
-  http.send(request) -> came.push(request);
+  http.send(request) -> came.push(request.call);
   http.refuse(_, _) -> fail Unreachable;
   http.answer(request) -> said.last else Reply(200);
   http.calls -> came;

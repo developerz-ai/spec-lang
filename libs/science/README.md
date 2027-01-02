@@ -59,7 +59,7 @@ The units of a slope are checked where it is used, and a field that does not mov
 - A pendulum let go at 0.1 to 2.5 radians takes the time that the arithmetic-geometric mean gives for it.
 - `sin` and `cos` are the Taylor series in ordinary arithmetic, so every backend gives the same bits. The suite has 14 arguments up to a million radians with the values that exact fractions give, each met within 2e-16. The same algorithm in Python doubles, at 3,000 random arguments up to a million, was off by at most 1.8e-16.
 
-Fourteen planted mistakes, in the slopes, the weights, the order of a kick and a drift, the count of steps, a term and a sign of a wave, are each found.
+Fifteen mistakes, in the slopes, the weights, the order of a kick and a drift, the count of steps, a term and a sign of a wave, stand in [`mistakes/table.json`](mistakes/table.json) with the checks that see each. The gate plants them one at a time, and is red when a check misses one.
 
 ## Limits
 

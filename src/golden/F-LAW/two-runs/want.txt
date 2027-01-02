@@ -15,18 +15,7 @@ lint    ok       0 warnings
                call 1   a: main.take(1, room: 3);
                call 2   a: main.take(4, room: 3) -> fail Taken;
                call 3   b: main.take(4, room: 3);   <- broke here
-               as a test:
-                 // Both hold as the program is, and `isolated` says that one should not.
-                 test isolated_counterexample_a = {
-                   // the trace starts here
-                   take(1, room: 3);
-                   take(4, room: 3) -> fail Taken;
-                 }
-                 
-                 test isolated_counterexample_b = {
-                   // the trace starts here
-                   take(4, room: 3);
-                 }
+               no test says this, for calls and an `assert` cannot: the same seed makes it again
            = at the end, from `a` to `b`: main.taken[3]: 1 -> 4
            = trace 15 of 200, seed 5668581227720182076 (base seed 0)
     pass    test     takes                                                                  example

@@ -1,7 +1,7 @@
 //! The JSON of what the page draws: places in a text, diagnostics, values
 //! and worlds. Offsets are UTF-16 code units, the unit of a browser's strings.
 
-use spec_lang_diag::{Diag, Edit, Saw};
+use spec_lang_diag::{Diag, Edit, Limit, Saw};
 use spec_lang_engine::display::{show, show_as};
 use spec_lang_engine::{Interp, Value};
 use spec_lang_ir::{LabelSet, Program, TypeDef};
@@ -37,6 +37,7 @@ pub fn diagnostic(map: &SourceMap, d: &Diag) -> Object {
         .set("severity", d.severity.as_str())
         .set("code", d.code)
         .set("message", &d.message)
+        .set_opt("limit", d.limit.map(Limit::as_str))
         .set("place", d.span.and_then(|s| place(map, s)))
         .set_opt("decl", d.decl.as_ref())
         .set_opt("at", d.at.as_ref())

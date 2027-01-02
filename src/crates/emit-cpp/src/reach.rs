@@ -1,5 +1,6 @@
 //! Which modules a declaration reaches, for its file's includes, and what the program uses.
 
+use crate::emit::Gen;
 use crate::family::Family;
 use spec_lang_ir::ModuleId;
 use spec_lang_lir::node::*;
@@ -39,8 +40,12 @@ impl Reach {
         }
     }
 
-    pub fn expr(&mut self, lir: &Lir, e: &Expr) {
-        walk::exprs(e, &mut |x| self.node(lir, x));
+    /// What the text of an expression names: a default that is written there counts too.
+    pub fn expr(&mut self, g: &Gen<'_>, e: &Expr) {
+        walk::exprs(e, &mut |x| {
+            self.node(g.lir, x);
+            g.written_for(x).into_iter().for_each(|d| self.expr(g, d));
+        });
     }
 
     /// What one expression names, those inside it left out.

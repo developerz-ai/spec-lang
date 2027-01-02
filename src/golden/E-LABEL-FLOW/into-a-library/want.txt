@@ -1,0 +1,86 @@
+parse   ok       2 files
+check   error    10 errors
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `text` of `post.twice`, which is not `@secret`
+    --> <dir>/src/main.slg:11:24-11:37
+     |
+  11 |   post.send(post.twice(users[no].key)); //~ E-LABEL-FLOW E-LABEL-FLOW
+     |                        ^^^^^^^^^^^^^
+     = the field `key` is `@secret` (<dir>/src/main.slg:4:23)
+     = `users[no].key` reads it (<dir>/src/main.slg:11:24)
+     = in the library a `@secret` value goes to a text, which is not `@secret` (<dir>/libs/post/contract.slg:15:38)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `of` of `post.shown`, which is not `@secret`
+    --> <dir>/src/main.slg:18:39-18:48
+     |
+  18 | fn whole(no: Int) -> Int = post.shown(users[no]).size; //~ E-LABEL-FLOW
+     |                                       ^^^^^^^^^
+     = a part of `users[no]` is `@pii @secret` (<dir>/src/main.slg:18:39)
+     = in the library a `@secret` value goes to a text, which is not `@secret` (<dir>/libs/post/contract.slg:17:36)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `of` of `post.shown`, which is not `@secret`
+    --> <dir>/src/main.slg:22:40-22:53
+     |
+  22 | fn itself(no: Int) -> Int = post.shown(users[no].key).size; //~ E-LABEL-FLOW
+     |                                        ^^^^^^^^^^^^^
+     = the field `key` is `@secret` (<dir>/src/main.slg:4:23)
+     = `users[no].key` reads it (<dir>/src/main.slg:22:40)
+     = in the library a `@secret` value goes to a text, which is not `@secret` (<dir>/libs/post/contract.slg:17:36)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `one` of `post.both`, which is not `@secret`
+    --> <dir>/src/main.slg:34:36-34:45
+     |
+  34 | fn two(no: Int) -> Int = post.both(users[no], all: users.values).size; //~ E-LABEL-FLOW
+     |                                    ^^^^^^^^^
+     = a part of `users[no]` is `@pii @secret` (<dir>/src/main.slg:34:36)
+     = in the library a `@secret` value goes to a text, which is not `@secret` (<dir>/libs/post/contract.slg:17:36)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `all` of `post.many`, which is not `@secret`
+    --> <dir>/src/main.slg:26:41-26:79
+     |
+  26 | fn how_many(no: Int) -> Int = post.many([1, 2].filter(it < users[no].key.size)).size; //~ E-LABEL-FLOW
+     |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = the field `key` is `@secret` (<dir>/src/main.slg:4:23)
+     = `users[no].key` reads it (<dir>/src/main.slg:26:60)
+     = in the library a `@secret` value goes to a text, which is not `@secret` (<dir>/libs/post/contract.slg:19:42)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `text` of `post.send`, which is not `@secret`
+    --> <dir>/src/main.slg:10:13-10:26
+     |
+  10 |   post.send(users[no].key);             //~ E-LABEL-FLOW
+     |             ^^^^^^^^^^^^^
+     = a parameter of `post.send` that is `@secret`: `key`
+     = the field `key` is `@secret` (<dir>/src/main.slg:4:23)
+     = `users[no].key` reads it (<dir>/src/main.slg:10:13)
+     = in the library a `@secret` value goes to a text, which is not `@secret` (<dir>/libs/post/contract.slg:7:9)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `text` of `post.send`, which is not `@secret`
+    --> <dir>/src/main.slg:11:13-11:38
+     |
+  11 |   post.send(post.twice(users[no].key)); //~ E-LABEL-FLOW E-LABEL-FLOW
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+     = a parameter of `post.send` that is `@secret`: `key`
+     = the field `key` is `@secret` (<dir>/src/main.slg:4:23)
+     = `users[no].key` reads it (<dir>/src/main.slg:11:24)
+     = `twice` gets it as `text` (<dir>/libs/post/contract.slg:15:14)
+     = `twice` gives what it made of it (<dir>/src/main.slg:11:13)
+     = in the library a `@secret` value goes to a text, which is not `@secret` (<dir>/libs/post/contract.slg:7:9)
+  error[E-LABEL-FLOW]: a `@pii` value goes to the parameter `all` of `post.count`, which is not `@pii`
+    --> <dir>/src/main.slg:44:14-44:53
+     |
+  44 |   post.count([1, 2].filter(it < users[no].mail.size)); //~ E-LABEL-FLOW
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = the field `mail` is `@pii` (<dir>/src/main.slg:4:42)
+     = `users[no].mail` reads it (<dir>/src/main.slg:44:33)
+     = in the library a `@pii @secret` value goes to the state `knocks`, which is not `@pii @secret` (<dir>/libs/post/contract.slg:32:12)
+  error[E-LABEL-FLOW]: a `@secret` value goes to the parameter `all` of `post.count`, which is not `@secret`
+    --> <dir>/src/main.slg:46:14-46:52
+     |
+  46 |   post.count([1, 2].filter(it < users[no].key.size)); //~ E-LABEL-FLOW
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = the field `key` is `@secret` (<dir>/src/main.slg:4:23)
+     = `users[no].key` reads it (<dir>/src/main.slg:46:33)
+     = in the library a `@pii @secret` value goes to the state `knocks`, which is not `@pii @secret` (<dir>/libs/post/contract.slg:32:12)
+  error[E-LABEL-FLOW]: whether `post.knock` is called tells of a `@secret` value
+    --> <dir>/src/main.slg:54:5-54:17
+     |
+  54 |     post.knock(); //~ E-LABEL-FLOW
+     |     ^^^^^^^^^^^^
+     = the field `key` is `@secret` (<dir>/src/main.slg:4:23)
+     = `users[no].key` reads it (<dir>/src/main.slg:53:6)
+     = `users[no].key == guess` decides what runs (<dir>/src/main.slg:53:6)
+     = whether `post.knock` is called hangs on it (<dir>/src/main.slg:54:5)
+     = in the library a `@pii @secret` value goes to the state `knocks`, which is not `@pii @secret` (<dir>/libs/post/contract.slg:32:12)

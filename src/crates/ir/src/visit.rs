@@ -238,7 +238,7 @@ pub fn walk_blocks<'a>(p: &'a Program, b: &'a Block, f: &mut dyn FnMut(&'a Block
 }
 
 /// The block `x` is, or the one its lambda runs.
-fn block_of<'a>(p: &'a Program, x: &'a Expr) -> Option<&'a Block> {
+pub fn block_of<'a>(p: &'a Program, x: &'a Expr) -> Option<&'a Block> {
     match &x.kind {
         ExprKind::Block(b) => Some(b),
         ExprKind::Lambda(id) => match &p.lambda(*id).body {
@@ -249,7 +249,8 @@ fn block_of<'a>(p: &'a Program, x: &'a Expr) -> Option<&'a Block> {
     }
 }
 
-fn stmts_shallow<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
+/// The statements of a block and of the `if`s, the loops and the `match`es among them, not those under expressions.
+pub fn stmts_shallow<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Stmt)) {
     for s in &b.stmts {
         f(s);
         blocks_in(s).into_iter().for_each(|b| stmts_shallow(b, f));

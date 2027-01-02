@@ -1,0 +1,39 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). 1766448000000 is 2025-12-23
+# 00:00 UTC.
+bin defaults
+store .defaults.json
+app rust DefaultsRust
+app ts DefaultsBun
+app ruby DefaultsRuby
+app cpp DefaultsCpp
+
+# case: who listens cannot begin without its price, and whoever sold it hears nothing of that
+@ 1766448000000
+$ ["sell","7"]
+$ ["list"]
+> sold 1, earned 0, packed 0
+$ ["sell","0"]
+$ ["list"]
+> sold 2, earned 20, packed 4
+
+# case: what waits behind a delivery that was refused runs
+@ 1766448000000
+$ ["both","7","1"]
+$ ["list"]
+> sold 2, earned 5, packed 1
+
+# case: a caller whose own default fails is told
+@ 1766448000000
+$ ["quote","1"]
+> 1 for 5
+$ ["quote","7"]
+! error: Missing
+? 1
+
+# case: a store that somebody left with such a delivery in its queue: the next call finds it refused, and what stands behind it done
+@ 1766448000000
+< {"version":1,"packed":0,"sold":[7,1],"earned":[],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":0,"ids":0,"seed":7,"words":0},"queue":[{"commit":1,"item":{"DefaultsSaleDefaultsEarn":{"item":7}}},{"commit":1,"item":{"DefaultsSaleDefaultsPack":{"item":7}}},{"commit":2,"item":{"DefaultsSaleDefaultsEarn":{"item":1}}},{"commit":2,"item":{"DefaultsSaleDefaultsPack":{"item":1}}}],"dead":[],"defaults_pack_runs":[],"due_next":[]}}
+$ ["sell","0"]
+$ ["list"]
+> sold 3, earned 25, packed 5
+= {"version":1,"packed":5,"sold":[7,1,0],"earned":[5,20],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":11,"starts":2,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"defaults_pack_runs":[],"due_next":[]}}

@@ -1,0 +1,6 @@
+{"ledger":3,"by":"0.1.0","kernel":2,"encode":9,"steps":4000,"runs":100,"seed":0}
+{"claim":"main.asked","kind":"law","static":"stated","hash":"p:c962450f004d","trusts":[]}
+{"claim":"main.few","kind":"law","static":"stated","hash":"p:ed8769dc1bbc","trusts":[]}
+{"claim":"main.heard","kind":"law","static":"stated","hash":"p:9d9b4894c762","trusts":[]}
+{"claim":"main.made","kind":"law","static":"stated","hash":"p:3036a02fefdb","trusts":[]}
+{"claim":"main.twice#post","kind":"post","static":"stated","hash":"p:8e25cb76f358","trusts":[]}

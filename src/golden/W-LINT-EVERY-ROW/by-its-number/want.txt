@@ -1,0 +1,28 @@
+parse   ok       2 files
+check   ok       names, types, notes, effects
+lint    warning  3 warnings
+  warning[W-LINT-UNUSED-PARAM]: `by` is asked for, and nothing asks about it
+    --> <dir>/main.slg:13:16-13:18  in main.again
+     |
+  13 | pub rule again(by: Id[User], no: Int) -> Text = orders[no].what; //~ W-LINT-UNUSED-PARAM W-LINT-EVERY-ROW
+     |                ^^
+     = take it out, or say in a guard or the body what it decides
+  warning[W-LINT-EVERY-ROW]: `again` gives `orders[no]` to whoever says the key, and nothing asks whose it is
+    --> <dir>/main.slg:13:49-13:59  in main.again
+     |
+  13 | pub rule again(by: Id[User], no: Int) -> Text = orders[no].what; //~ W-LINT-UNUSED-PARAM W-LINT-EVERY-ROW
+     |                                                 ^^^^^^^^^^
+     = option: only whoever it is of: replace `true` with `orders[no].owner == by` at 11:9
+     = `@access(owner -> all)` hides rows only in a `fn` with an `@access`: a rule reads them all
+     = ask it first, `@access(orders[no].owner == by)`: for anybody else there is none, `NotFound`; or ask a `fn` that has an `@access`; or name in the `@access` of `orders` who may read them all, and let in only them
+  warning[W-LINT-EVERY-ROW]: `show` gives `orders[no]` to whoever says the key, and nothing asks whose it is
+    --> <dir>/main.slg:16:33-16:43  in main.show
+     |
+  16 | pub fn show(no: Int) -> Order = orders[no]; //~ W-LINT-EVERY-ROW
+     |                                 ^^^^^^^^^^
+     = `@access(owner -> all)` hides rows only in a `fn` with an `@access`: a `fn` without one reads them all
+     = take who calls, a first parameter `by`, and ask it first, `@access(orders[no].owner == by)`: for anybody else there is none, `NotFound`; or ask a `fn` that has an `@access`; or name in the `@access` of `orders` who may read them all, and let in only them
+  main
+    pass    test     somebody_else_has_it       example
+test    ok       seed 0
+1 check: 1 passed, 0 failed, 0 blocked

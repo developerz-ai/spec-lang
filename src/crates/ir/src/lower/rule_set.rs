@@ -87,8 +87,10 @@ impl Lowerer {
     /// The rules that write a state are found when every body is read ([`Lowerer::find_writers`]).
     pub(super) fn trace_set(&self, m: ModuleId, e: &ast::Expr, args: &[ast::Arg]) -> R<TraceSet> {
         let [arg] = args else {
-            let what = "`Trace[...]` takes one rule set: `Trace[a | b]`";
-            return Err(IrError::error("E-TYPE-ARITY", e.span, what));
+            let d = IrError::error("E-TYPE-ARITY", e.span, "`Trace[...]` takes one rule set: `Trace[a | b]`");
+            let ([first, .., last], true) = (args, args.iter().all(|a| a.name.is_none())) else { return Err(d) };
+            let names: Vec<&str> = args.iter().map(|a| self.prog.snippet(a.value.span)).collect();
+            return Err(d.with_edit(first.value.span.to(last.value.span), names.join(" | ")));
         };
         let Members { rules, states } = self.members(m, &arg.value)?;
         Ok(TraceSet { writers: states.into_iter().map(|(s, _)| s).collect(), rules: self.rules_of(&rules)? })
@@ -130,6 +132,7 @@ impl Lowerer {
                 None => {
                     return Err(match a.as_name() {
                         Some(n) => self.unknown_name(&cx, n, a.span),
+                        None if let Some(d) = self.own_module(&cx, a.span) => d,
                         None => IrError::error(
                             "E-TYPE-MISMATCH",
                             a.span,

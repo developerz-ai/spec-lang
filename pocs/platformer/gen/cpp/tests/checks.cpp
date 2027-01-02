@@ -746,6 +746,8 @@ void steps_hop_tests_runs_the_meadow_can_be_won(program::Machine& ctx);
 void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx);
 void given_hop_tests_touches_a_gem_is_taken_once(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx);
+void given_hop_tests_touches_a_gem_gives_no_life(Checks& suite, Machine& ctx);
+void steps_hop_tests_touches_a_gem_gives_no_life(program::Machine& ctx);
 void given_hop_tests_touches_a_gem_is_not_taken_from_below(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_gem_is_not_taken_from_below(program::Machine& ctx);
 void given_hop_tests_touches_a_fall_keeps_the_gems(Checks& suite, Machine& ctx);
@@ -779,6 +781,8 @@ void given_hop_world_above_the_mover(Checks& suite, Machine& ctx);
 void steps_hop_world_above_the_mover(program::Machine& ctx);
 void given_hop_world_at_the_third_gem(Checks& suite, Machine& ctx);
 void steps_hop_world_at_the_third_gem(program::Machine& ctx);
+void given_hop_world_at_the_third_gem_with_one_life(Checks& suite, Machine& ctx);
+void steps_hop_world_at_the_third_gem_with_one_life(program::Machine& ctx);
 void given_hop_world_under_the_first_gem(Checks& suite, Machine& ctx);
 void steps_hop_world_under_the_first_gem(program::Machine& ctx);
 void given_hop_world_falling_on_the_crawler(Checks& suite, Machine& ctx);
@@ -967,7 +971,7 @@ void steps_hop_tests_moves_a_jump_needs_a_fresh_press(program::Machine& ctx) {
 // test hop.tests.moves.a_jump_just_after_the_edge_still_counts (hop/tests/moves.slg:72)
 void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts([[maybe_unused]] Checks& suite,
                                                                    [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 34, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+  suite.starts_from(ctx, {}, 35, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
                     steps_hop_world_past_the_first_ledge);
 }
 void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Machine& ctx) {
@@ -980,7 +984,7 @@ void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Mach
 // five ticks without a floor are forgiven, six are not
 // test hop.tests.moves.a_jump_counts_for_so_long (hop/tests/moves.slg:80)
 void given_hop_tests_moves_a_jump_counts_for_so_long([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 34, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+  suite.starts_from(ctx, {}, 35, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
                     steps_hop_world_past_the_first_ledge);
 }
 rt::Int steps_hop_tests_moves_a_jump_counts_for_so_long(program::Machine& ctx, rt::Int late) {
@@ -995,7 +999,7 @@ rt::Int steps_hop_tests_moves_a_jump_counts_for_so_long(program::Machine& ctx, r
 // the ticks after an edge are for one jump, not for a second one in the air
 // test hop.tests.moves.one_edge_one_jump (hop/tests/moves.slg:89)
 void given_hop_tests_moves_one_edge_one_jump([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 34, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+  suite.starts_from(ctx, {}, 35, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
                     steps_hop_world_past_the_first_ledge);
 }
 void steps_hop_tests_moves_one_edge_one_jump(program::Machine& ctx) {
@@ -1007,7 +1011,7 @@ void steps_hop_tests_moves_one_edge_one_jump(program::Machine& ctx) {
 
 // test hop.tests.moves.a_wall_stops_the_body_flush (hop/tests/moves.slg:98)
 void given_hop_tests_moves_a_wall_stops_the_body_flush([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 35, "hop.world.running_at_the_step", given_hop_world_running_at_the_step,
+  suite.starts_from(ctx, {}, 36, "hop.world.running_at_the_step", given_hop_world_running_at_the_step,
                     steps_hop_world_running_at_the_step);
 }
 void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx) {
@@ -1020,7 +1024,7 @@ void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx) {
 
 // test hop.tests.moves.a_ceiling_stops_a_jump (hop/tests/moves.slg:105)
 void given_hop_tests_moves_a_ceiling_stops_a_jump([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 36, "hop.world.under_a_low_ceiling", given_hop_world_under_a_low_ceiling,
+  suite.starts_from(ctx, {}, 37, "hop.world.under_a_low_ceiling", given_hop_world_under_a_low_ceiling,
                     steps_hop_world_under_a_low_ceiling);
 }
 void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx) {
@@ -1034,7 +1038,7 @@ void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx) {
 
 // test hop.tests.moves.a_rider_moves_with_the_mover (hop/tests/moves.slg:115)
 void given_hop_tests_moves_a_rider_moves_with_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 37, "hop.world.riding_the_mover", given_hop_world_riding_the_mover,
+  suite.starts_from(ctx, {}, 38, "hop.world.riding_the_mover", given_hop_world_riding_the_mover,
                     steps_hop_world_riding_the_mover);
 }
 void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx) {
@@ -1048,7 +1052,7 @@ void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx) {
 // test hop.tests.moves.a_mover_catches_a_falling_body (hop/tests/moves.slg:122)
 void given_hop_tests_moves_a_mover_catches_a_falling_body([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 38, "hop.world.above_the_mover", given_hop_world_above_the_mover,
+  suite.starts_from(ctx, {}, 39, "hop.world.above_the_mover", given_hop_world_above_the_mover,
                     steps_hop_world_above_the_mover);
 }
 void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx) {
@@ -1063,7 +1067,7 @@ void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx)
 // test hop.tests.moves.a_mover_never_catches_from_below (hop/tests/moves.slg:129)
 void given_hop_tests_moves_a_mover_never_catches_from_below([[maybe_unused]] Checks& suite,
                                                             [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 50, "hop.world.under_the_mover", given_hop_world_under_the_mover,
+  suite.starts_from(ctx, {}, 52, "hop.world.under_the_mover", given_hop_world_under_the_mover,
                     steps_hop_world_under_the_mover);
 }
 void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ctx) {
@@ -1075,7 +1079,7 @@ void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ct
 // the fastest fall still stops on a floor
 // test hop.tests.moves.a_fast_fall_lands (hop/tests/moves.slg:137)
 void given_hop_tests_moves_a_fast_fall_lands([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 51, "hop.world.falling_fast_onto_the_floor", given_hop_world_falling_fast_onto_the_floor,
+  suite.starts_from(ctx, {}, 53, "hop.world.falling_fast_onto_the_floor", given_hop_world_falling_fast_onto_the_floor,
                     steps_hop_world_falling_fast_onto_the_floor);
 }
 void steps_hop_tests_moves_a_fast_fall_lands(program::Machine& ctx) {
@@ -1120,7 +1124,7 @@ void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx) {
 
 // test hop.tests.touches.a_gem_is_taken_once (hop/tests/touches.slg:10)
 void given_hop_tests_touches_a_gem_is_taken_once([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 39, "hop.world.at_the_third_gem", given_hop_world_at_the_third_gem,
+  suite.starts_from(ctx, {}, 40, "hop.world.at_the_third_gem", given_hop_world_at_the_third_gem,
                     steps_hop_world_at_the_third_gem);
 }
 void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx) {
@@ -1131,11 +1135,22 @@ void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "1 gem 3\n"s);
 }
 
+// test hop.tests.touches.a_gem_gives_no_life (hop/tests/touches.slg:19)
+void given_hop_tests_touches_a_gem_gives_no_life([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, {}, 41, "hop.world.at_the_third_gem_with_one_life",
+                    given_hop_world_at_the_third_gem_with_one_life, steps_hop_world_at_the_third_gem_with_one_life);
+}
+void steps_hop_tests_touches_a_gem_gives_no_life(program::Machine& ctx) {
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
+  rt::check(ctx.world.taken == rt::Set<rt::Int>{3_i});
+  rt::check(ctx.world.lives == 1_i);
+}
+
 // a gem hangs above the floor: whoever runs under it leaves it there
-// test hop.tests.touches.a_gem_is_not_taken_from_below (hop/tests/touches.slg:19)
+// test hop.tests.touches.a_gem_is_not_taken_from_below (hop/tests/touches.slg:26)
 void given_hop_tests_touches_a_gem_is_not_taken_from_below([[maybe_unused]] Checks& suite,
                                                            [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 40, "hop.world.under_the_first_gem", given_hop_world_under_the_first_gem,
+  suite.starts_from(ctx, {}, 42, "hop.world.under_the_first_gem", given_hop_world_under_the_first_gem,
                     steps_hop_world_under_the_first_gem);
 }
 void steps_hop_tests_touches_a_gem_is_not_taken_from_below(program::Machine& ctx) {
@@ -1144,9 +1159,9 @@ void steps_hop_tests_touches_a_gem_is_not_taken_from_below(program::Machine& ctx
 }
 
 // a life lost keeps the gems taken
-// test hop.tests.touches.a_fall_keeps_the_gems (hop/tests/touches.slg:26)
+// test hop.tests.touches.a_fall_keeps_the_gems (hop/tests/touches.slg:33)
 void given_hop_tests_touches_a_fall_keeps_the_gems([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 48, "hop.world.about_to_fall_out_holding_a_gem",
+  suite.starts_from(ctx, {}, 50, "hop.world.about_to_fall_out_holding_a_gem",
                     given_hop_world_about_to_fall_out_holding_a_gem, steps_hop_world_about_to_fall_out_holding_a_gem);
 }
 void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx) {
@@ -1157,10 +1172,10 @@ void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx) {
 }
 
 // only a falling body stomps; rising into a crawler hurts
-// test hop.tests.touches.rising_into_a_crawler_hurts (hop/tests/touches.slg:35)
+// test hop.tests.touches.rising_into_a_crawler_hurts (hop/tests/touches.slg:42)
 void given_hop_tests_touches_rising_into_a_crawler_hurts([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 49, "hop.world.rising_beside_the_crawler", given_hop_world_rising_beside_the_crawler,
+  suite.starts_from(ctx, {}, 51, "hop.world.rising_beside_the_crawler", given_hop_world_rising_beside_the_crawler,
                     steps_hop_world_rising_beside_the_crawler);
 }
 void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx) {
@@ -1170,10 +1185,10 @@ void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx) 
 }
 
 // falling onto the upper half of a crawler removes it and bounces
-// test hop.tests.touches.a_stomp_removes_the_crawler (hop/tests/touches.slg:43)
+// test hop.tests.touches.a_stomp_removes_the_crawler (hop/tests/touches.slg:50)
 void given_hop_tests_touches_a_stomp_removes_the_crawler([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 41, "hop.world.falling_on_the_crawler", given_hop_world_falling_on_the_crawler,
+  suite.starts_from(ctx, {}, 43, "hop.world.falling_on_the_crawler", given_hop_world_falling_on_the_crawler,
                     steps_hop_world_falling_on_the_crawler);
 }
 void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx) {
@@ -1185,10 +1200,10 @@ void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx) 
 }
 
 // walking into a crawler costs a life and restarts the hero
-// test hop.tests.touches.a_crawler_hurts_from_the_side (hop/tests/touches.slg:53)
+// test hop.tests.touches.a_crawler_hurts_from_the_side (hop/tests/touches.slg:60)
 void given_hop_tests_touches_a_crawler_hurts_from_the_side([[maybe_unused]] Checks& suite,
                                                            [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 42, "hop.world.running_at_the_crawler", given_hop_world_running_at_the_crawler,
+  suite.starts_from(ctx, {}, 44, "hop.world.running_at_the_crawler", given_hop_world_running_at_the_crawler,
                     steps_hop_world_running_at_the_crawler);
 }
 void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx) {
@@ -1199,9 +1214,9 @@ void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx
 }
 
 // two at once cost one life, and beside the flag the hit counts and not the flag
-// test hop.tests.touches.one_tick_costs_one_life (hop/tests/touches.slg:62)
+// test hop.tests.touches.one_tick_costs_one_life (hop/tests/touches.slg:69)
 void given_hop_tests_touches_one_tick_costs_one_life([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 43, "hop.world.between_two_crawlers_at_the_flag",
+  suite.starts_from(ctx, {}, 45, "hop.world.between_two_crawlers_at_the_flag",
                     given_hop_world_between_two_crawlers_at_the_flag, steps_hop_world_between_two_crawlers_at_the_flag);
 }
 void steps_hop_tests_touches_one_tick_costs_one_life(program::Machine& ctx) {
@@ -1211,9 +1226,9 @@ void steps_hop_tests_touches_one_tick_costs_one_life(program::Machine& ctx) {
 }
 
 // the hero is lost below the line, not on it
-// test hop.tests.touches.the_line_itself_is_no_fall (hop/tests/touches.slg:70)
+// test hop.tests.touches.the_line_itself_is_no_fall (hop/tests/touches.slg:77)
 void given_hop_tests_touches_the_line_itself_is_no_fall([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 44, "hop.world.falling_onto_the_line", given_hop_world_falling_onto_the_line,
+  suite.starts_from(ctx, {}, 46, "hop.world.falling_onto_the_line", given_hop_world_falling_onto_the_line,
                     steps_hop_world_falling_onto_the_line);
 }
 void steps_hop_tests_touches_the_line_itself_is_no_fall(program::Machine& ctx) {
@@ -1223,9 +1238,9 @@ void steps_hop_tests_touches_the_line_itself_is_no_fall(program::Machine& ctx) {
   rt::check(ctx.world.lives == 2_i);
 }
 
-// test hop.tests.touches.falling_out_costs_a_life (hop/tests/touches.slg:79)
+// test hop.tests.touches.falling_out_costs_a_life (hop/tests/touches.slg:86)
 void given_hop_tests_touches_falling_out_costs_a_life([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 45, "hop.world.about_to_fall_out", given_hop_world_about_to_fall_out,
+  suite.starts_from(ctx, {}, 47, "hop.world.about_to_fall_out", given_hop_world_about_to_fall_out,
                     steps_hop_world_about_to_fall_out);
 }
 void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx) {
@@ -1234,10 +1249,10 @@ void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx) {
   rt::check(ctx.world.mode == slg_program::hop::model::Mode::Playing);
 }
 
-// test hop.tests.touches.the_last_life_ends_the_game (hop/tests/touches.slg:86)
+// test hop.tests.touches.the_last_life_ends_the_game (hop/tests/touches.slg:93)
 void given_hop_tests_touches_the_last_life_ends_the_game([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 46, "hop.world.about_to_fall_out_for_the_last_time",
+  suite.starts_from(ctx, {}, 48, "hop.world.about_to_fall_out_for_the_last_time",
                     given_hop_world_about_to_fall_out_for_the_last_time,
                     steps_hop_world_about_to_fall_out_for_the_last_time);
 }
@@ -1250,9 +1265,9 @@ void steps_hop_tests_touches_the_last_life_ends_the_game(program::Machine& ctx) 
                                    [&] { return rt::Failure{"Over"}; }));
 }
 
-// test hop.tests.touches.reaching_the_flag_wins (hop/tests/touches.slg:95)
+// test hop.tests.touches.reaching_the_flag_wins (hop/tests/touches.slg:102)
 void given_hop_tests_touches_reaching_the_flag_wins([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 47, "hop.world.beside_the_flag", given_hop_world_beside_the_flag,
+  suite.starts_from(ctx, {}, 49, "hop.world.beside_the_flag", given_hop_world_beside_the_flag,
                     steps_hop_world_beside_the_flag);
 }
 void steps_hop_tests_touches_reaching_the_flag_wins(program::Machine& ctx) {
@@ -1263,7 +1278,7 @@ void steps_hop_tests_touches_reaching_the_flag_wins(program::Machine& ctx) {
                                    [&] { return rt::Failure{"Over"}; }));
 }
 
-// test hop.tests.touches.starting_again_resets_everything (hop/tests/touches.slg:103)
+// test hop.tests.touches.starting_again_resets_everything (hop/tests/touches.slg:110)
 void steps_hop_tests_touches_starting_again_resets_everything(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 1_i);
   for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 5_i, true})) {
@@ -1374,7 +1389,22 @@ void given_hop_world_at_the_third_gem([[maybe_unused]] Checks& suite, [[maybe_un
 }
 void steps_hop_world_at_the_third_gem([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.under_the_first_gem (hop/world.slg:278)
+// test hop.world.at_the_third_gem_with_one_life (hop/world.slg:278)
+void given_hop_world_at_the_third_gem_with_one_life([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
+  rt::claim(valid(value), "this `@given` value of hop.world.stage");
+  ctx.world.stage = std::move(value);
+  rt::Int value_2 = 1_i;
+  rt::claim((value_2 >= 0_i && value_2 <= 3_i), "this `@given` value of hop.world.lives");
+  ctx.world.lives = std::move(value_2);
+  slg_program::hop::model::Player value_3 = rt::checked(slg_program::hop::model::Player{
+      .at = rt::checked(slg_program::hop::geom::Vec3{.x = 4608_i, .y = 0_i, .z = 0_i}), .grounded = true});
+  rt::claim(valid(value_3), "this `@given` value of hop.world.player");
+  ctx.world.player = std::move(value_3);
+}
+void steps_hop_world_at_the_third_gem_with_one_life([[maybe_unused]] program::Machine& ctx) {}
+
+// test hop.world.under_the_first_gem (hop/world.slg:285)
 void given_hop_world_under_the_first_gem([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1386,7 +1416,7 @@ void given_hop_world_under_the_first_gem([[maybe_unused]] Checks& suite, [[maybe
 }
 void steps_hop_world_under_the_first_gem([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.falling_on_the_crawler (hop/world.slg:281)
+// test hop.world.falling_on_the_crawler (hop/world.slg:288)
 void given_hop_world_falling_on_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1410,7 +1440,7 @@ void given_hop_world_falling_on_the_crawler([[maybe_unused]] Checks& suite, [[ma
 }
 void steps_hop_world_falling_on_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.running_at_the_crawler (hop/world.slg:289)
+// test hop.world.running_at_the_crawler (hop/world.slg:296)
 void given_hop_world_running_at_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1435,7 +1465,7 @@ void given_hop_world_running_at_the_crawler([[maybe_unused]] Checks& suite, [[ma
 }
 void steps_hop_world_running_at_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.between_two_crawlers_at_the_flag (hop/world.slg:297)
+// test hop.world.between_two_crawlers_at_the_flag (hop/world.slg:304)
 void given_hop_world_between_two_crawlers_at_the_flag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1465,7 +1495,7 @@ void given_hop_world_between_two_crawlers_at_the_flag([[maybe_unused]] Checks& s
 }
 void steps_hop_world_between_two_crawlers_at_the_flag([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.falling_onto_the_line (hop/world.slg:307)
+// test hop.world.falling_onto_the_line (hop/world.slg:314)
 void given_hop_world_falling_onto_the_line([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1478,7 +1508,7 @@ void given_hop_world_falling_onto_the_line([[maybe_unused]] Checks& suite, [[may
 }
 void steps_hop_world_falling_onto_the_line([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.about_to_fall_out (hop/world.slg:313)
+// test hop.world.about_to_fall_out (hop/world.slg:320)
 void given_hop_world_about_to_fall_out([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1491,7 +1521,7 @@ void given_hop_world_about_to_fall_out([[maybe_unused]] Checks& suite, [[maybe_u
 }
 void steps_hop_world_about_to_fall_out([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.about_to_fall_out_for_the_last_time (hop/world.slg:319)
+// test hop.world.about_to_fall_out_for_the_last_time (hop/world.slg:326)
 void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
@@ -1508,7 +1538,7 @@ void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Checks
 }
 void steps_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.beside_the_flag (hop/world.slg:326)
+// test hop.world.beside_the_flag (hop/world.slg:333)
 void given_hop_world_beside_the_flag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1521,7 +1551,7 @@ void given_hop_world_beside_the_flag([[maybe_unused]] Checks& suite, [[maybe_unu
 void steps_hop_world_beside_the_flag([[maybe_unused]] program::Machine& ctx) {}
 
 // a gem already taken, then a fall
-// test hop.world.about_to_fall_out_holding_a_gem (hop/world.slg:329)
+// test hop.world.about_to_fall_out_holding_a_gem (hop/world.slg:336)
 void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1537,7 +1567,7 @@ void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Checks& su
 void steps_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] program::Machine& ctx) {}
 
 // rising beside a crawler, feet above its middle
-// test hop.world.rising_beside_the_crawler (hop/world.slg:337)
+// test hop.world.rising_beside_the_crawler (hop/world.slg:344)
 void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1562,7 +1592,7 @@ void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Checks& suite, [
 void steps_hop_world_rising_beside_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
 // under the mover, inside its thickness, falling
-// test hop.world.under_the_mover (hop/world.slg:346)
+// test hop.world.under_the_mover (hop/world.slg:353)
 void given_hop_world_under_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1575,7 +1605,7 @@ void given_hop_world_under_the_mover([[maybe_unused]] Checks& suite, [[maybe_unu
 void steps_hop_world_under_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
 // falling as fast as anything falls, onto the first floor
-// test hop.world.falling_fast_onto_the_floor (hop/world.slg:350)
+// test hop.world.falling_fast_onto_the_floor (hop/world.slg:357)
 void given_hop_world_falling_fast_onto_the_floor([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -2811,29 +2841,31 @@ void run(const rt::test::Config& config) {
   suite.test("hop.tests.runs.the_ridge_can_be_won", 21, {}, steps_hop_tests_runs_the_ridge_can_be_won);
   suite.test("hop.tests.touches.a_gem_is_taken_once", 22, given_hop_tests_touches_a_gem_is_taken_once,
              steps_hop_tests_touches_a_gem_is_taken_once);
-  suite.test("hop.tests.touches.a_gem_is_not_taken_from_below", 23,
+  suite.test("hop.tests.touches.a_gem_gives_no_life", 23, given_hop_tests_touches_a_gem_gives_no_life,
+             steps_hop_tests_touches_a_gem_gives_no_life);
+  suite.test("hop.tests.touches.a_gem_is_not_taken_from_below", 24,
              given_hop_tests_touches_a_gem_is_not_taken_from_below,
              steps_hop_tests_touches_a_gem_is_not_taken_from_below);
-  suite.test("hop.tests.touches.a_fall_keeps_the_gems", 24, given_hop_tests_touches_a_fall_keeps_the_gems,
+  suite.test("hop.tests.touches.a_fall_keeps_the_gems", 25, given_hop_tests_touches_a_fall_keeps_the_gems,
              steps_hop_tests_touches_a_fall_keeps_the_gems);
-  suite.test("hop.tests.touches.rising_into_a_crawler_hurts", 25, given_hop_tests_touches_rising_into_a_crawler_hurts,
+  suite.test("hop.tests.touches.rising_into_a_crawler_hurts", 26, given_hop_tests_touches_rising_into_a_crawler_hurts,
              steps_hop_tests_touches_rising_into_a_crawler_hurts);
-  suite.test("hop.tests.touches.a_stomp_removes_the_crawler", 26, given_hop_tests_touches_a_stomp_removes_the_crawler,
+  suite.test("hop.tests.touches.a_stomp_removes_the_crawler", 27, given_hop_tests_touches_a_stomp_removes_the_crawler,
              steps_hop_tests_touches_a_stomp_removes_the_crawler);
-  suite.test("hop.tests.touches.a_crawler_hurts_from_the_side", 27,
+  suite.test("hop.tests.touches.a_crawler_hurts_from_the_side", 28,
              given_hop_tests_touches_a_crawler_hurts_from_the_side,
              steps_hop_tests_touches_a_crawler_hurts_from_the_side);
-  suite.test("hop.tests.touches.one_tick_costs_one_life", 28, given_hop_tests_touches_one_tick_costs_one_life,
+  suite.test("hop.tests.touches.one_tick_costs_one_life", 29, given_hop_tests_touches_one_tick_costs_one_life,
              steps_hop_tests_touches_one_tick_costs_one_life);
-  suite.test("hop.tests.touches.the_line_itself_is_no_fall", 29, given_hop_tests_touches_the_line_itself_is_no_fall,
+  suite.test("hop.tests.touches.the_line_itself_is_no_fall", 30, given_hop_tests_touches_the_line_itself_is_no_fall,
              steps_hop_tests_touches_the_line_itself_is_no_fall);
-  suite.test("hop.tests.touches.falling_out_costs_a_life", 30, given_hop_tests_touches_falling_out_costs_a_life,
+  suite.test("hop.tests.touches.falling_out_costs_a_life", 31, given_hop_tests_touches_falling_out_costs_a_life,
              steps_hop_tests_touches_falling_out_costs_a_life);
-  suite.test("hop.tests.touches.the_last_life_ends_the_game", 31, given_hop_tests_touches_the_last_life_ends_the_game,
+  suite.test("hop.tests.touches.the_last_life_ends_the_game", 32, given_hop_tests_touches_the_last_life_ends_the_game,
              steps_hop_tests_touches_the_last_life_ends_the_game);
-  suite.test("hop.tests.touches.reaching_the_flag_wins", 32, given_hop_tests_touches_reaching_the_flag_wins,
+  suite.test("hop.tests.touches.reaching_the_flag_wins", 33, given_hop_tests_touches_reaching_the_flag_wins,
              steps_hop_tests_touches_reaching_the_flag_wins);
-  suite.test("hop.tests.touches.starting_again_resets_everything", 33, {},
+  suite.test("hop.tests.touches.starting_again_resets_everything", 34, {},
              steps_hop_tests_touches_starting_again_resets_everything);
   suite.law(6);
   suite.law(7);
@@ -2842,35 +2874,37 @@ void run(const rt::test::Config& config) {
   suite.law(10);
   suite.law(11);
   suite.law(12);
-  suite.test("hop.world.past_the_first_ledge", 34, given_hop_world_past_the_first_ledge,
+  suite.test("hop.world.past_the_first_ledge", 35, given_hop_world_past_the_first_ledge,
              steps_hop_world_past_the_first_ledge);
-  suite.test("hop.world.running_at_the_step", 35, given_hop_world_running_at_the_step,
+  suite.test("hop.world.running_at_the_step", 36, given_hop_world_running_at_the_step,
              steps_hop_world_running_at_the_step);
-  suite.test("hop.world.under_a_low_ceiling", 36, given_hop_world_under_a_low_ceiling,
+  suite.test("hop.world.under_a_low_ceiling", 37, given_hop_world_under_a_low_ceiling,
              steps_hop_world_under_a_low_ceiling);
-  suite.test("hop.world.riding_the_mover", 37, given_hop_world_riding_the_mover, steps_hop_world_riding_the_mover);
-  suite.test("hop.world.above_the_mover", 38, given_hop_world_above_the_mover, steps_hop_world_above_the_mover);
-  suite.test("hop.world.at_the_third_gem", 39, given_hop_world_at_the_third_gem, steps_hop_world_at_the_third_gem);
-  suite.test("hop.world.under_the_first_gem", 40, given_hop_world_under_the_first_gem,
+  suite.test("hop.world.riding_the_mover", 38, given_hop_world_riding_the_mover, steps_hop_world_riding_the_mover);
+  suite.test("hop.world.above_the_mover", 39, given_hop_world_above_the_mover, steps_hop_world_above_the_mover);
+  suite.test("hop.world.at_the_third_gem", 40, given_hop_world_at_the_third_gem, steps_hop_world_at_the_third_gem);
+  suite.test("hop.world.at_the_third_gem_with_one_life", 41, given_hop_world_at_the_third_gem_with_one_life,
+             steps_hop_world_at_the_third_gem_with_one_life);
+  suite.test("hop.world.under_the_first_gem", 42, given_hop_world_under_the_first_gem,
              steps_hop_world_under_the_first_gem);
-  suite.test("hop.world.falling_on_the_crawler", 41, given_hop_world_falling_on_the_crawler,
+  suite.test("hop.world.falling_on_the_crawler", 43, given_hop_world_falling_on_the_crawler,
              steps_hop_world_falling_on_the_crawler);
-  suite.test("hop.world.running_at_the_crawler", 42, given_hop_world_running_at_the_crawler,
+  suite.test("hop.world.running_at_the_crawler", 44, given_hop_world_running_at_the_crawler,
              steps_hop_world_running_at_the_crawler);
-  suite.test("hop.world.between_two_crawlers_at_the_flag", 43, given_hop_world_between_two_crawlers_at_the_flag,
+  suite.test("hop.world.between_two_crawlers_at_the_flag", 45, given_hop_world_between_two_crawlers_at_the_flag,
              steps_hop_world_between_two_crawlers_at_the_flag);
-  suite.test("hop.world.falling_onto_the_line", 44, given_hop_world_falling_onto_the_line,
+  suite.test("hop.world.falling_onto_the_line", 46, given_hop_world_falling_onto_the_line,
              steps_hop_world_falling_onto_the_line);
-  suite.test("hop.world.about_to_fall_out", 45, given_hop_world_about_to_fall_out, steps_hop_world_about_to_fall_out);
-  suite.test("hop.world.about_to_fall_out_for_the_last_time", 46, given_hop_world_about_to_fall_out_for_the_last_time,
+  suite.test("hop.world.about_to_fall_out", 47, given_hop_world_about_to_fall_out, steps_hop_world_about_to_fall_out);
+  suite.test("hop.world.about_to_fall_out_for_the_last_time", 48, given_hop_world_about_to_fall_out_for_the_last_time,
              steps_hop_world_about_to_fall_out_for_the_last_time);
-  suite.test("hop.world.beside_the_flag", 47, given_hop_world_beside_the_flag, steps_hop_world_beside_the_flag);
-  suite.test("hop.world.about_to_fall_out_holding_a_gem", 48, given_hop_world_about_to_fall_out_holding_a_gem,
+  suite.test("hop.world.beside_the_flag", 49, given_hop_world_beside_the_flag, steps_hop_world_beside_the_flag);
+  suite.test("hop.world.about_to_fall_out_holding_a_gem", 50, given_hop_world_about_to_fall_out_holding_a_gem,
              steps_hop_world_about_to_fall_out_holding_a_gem);
-  suite.test("hop.world.rising_beside_the_crawler", 49, given_hop_world_rising_beside_the_crawler,
+  suite.test("hop.world.rising_beside_the_crawler", 51, given_hop_world_rising_beside_the_crawler,
              steps_hop_world_rising_beside_the_crawler);
-  suite.test("hop.world.under_the_mover", 50, given_hop_world_under_the_mover, steps_hop_world_under_the_mover);
-  suite.test("hop.world.falling_fast_onto_the_floor", 51, given_hop_world_falling_fast_onto_the_floor,
+  suite.test("hop.world.under_the_mover", 52, given_hop_world_under_the_mover, steps_hop_world_under_the_mover);
+  suite.test("hop.world.falling_fast_onto_the_floor", 53, given_hop_world_falling_fast_onto_the_floor,
              steps_hop_world_falling_fast_onto_the_floor);
 }
 

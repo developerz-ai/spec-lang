@@ -53,6 +53,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
     if json {
         render::reply(built.reply(&loaded));
     } else {
+        emit(&render::own_libraries(&built.stand_ins));
         built.outputs.iter().for_each(|o| emit(&render::output(o)));
         render::complain(&render::diags(&built.errors, &loaded.program.prog.sources));
     }

@@ -1,0 +1,16 @@
+[
+  {
+    "name": "the last asking counts",
+    "file": "contract.slg",
+    "from": "if not refuses and not (a.key in out) {",
+    "to": "if not refuses {",
+    "checks": ["once.the_first_asking_counts"]
+  },
+  {
+    "name": "a refusal is money",
+    "file": "contract.slg",
+    "from": "if not refuses and not (a.key in out) { out[a.key] = a.amount; }",
+    "to": "if not (a.key in out) { out[a.key] = a.amount * 2; }",
+    "checks": ["once.once_whatever_gets_lost"]
+  }
+]

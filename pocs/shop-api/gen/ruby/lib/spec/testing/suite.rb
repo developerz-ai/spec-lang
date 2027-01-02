@@ -196,14 +196,14 @@ module Spec
       # A machine in the world that these items of a `@given` make, those of the test `of` or of a law.
       def begin_at(items, of = nil)
         at = machine
-        install(at, items, [of])
+        own = install(at, items)
         items.each do |item|
           case item
           when Answers then next
           when SetState then set_state(at, item)
           when Put then put_inside(at, item)
           when Does then Spec.on(at, &item.call)
-          else start_from(at, item, parent_world(of, item.test))
+          else start_from(at, item, parent_end(of, item.test), own)
           end
         end
         at
@@ -286,13 +286,13 @@ module Spec
       # A run no `@cases` row judges: nothing expected the refusal that ended its body.
       def run_through(test, args, digest)
         run = run_test(test, digest) { args }
-        return run.machine.world unless run.reply.is_a?(Failure)
+        return run.machine unless run.reply.is_a?(Failure)
 
         raise Ended.new("F-TEST", Spec.said("this step was refused: #{Spec.show(run.reply)}"))
       end
 
-      # The end world of a test without parameters and the digest of its run; run once and remembered, also when it
-      # did not pass.
+      # The machine at the end of a test without parameters and the digest of its run; run once and remembered, also when
+      # it did not pass.
       def end_of(name)
         @ends[name] ||= begin
           digest = Digest.new
@@ -306,16 +306,12 @@ module Spec
         ended
       end
 
-      # The pretends of a `@given`: those of the tests that it names, then its own in their place, each at its start.
-      def install(at, items, met)
-        items.grep(After) do |item|
-          next if met.include?(item.test)
-
-          met << item.test
-          install(at, @tests.fetch(item.test).given, met)
-        end
-        items.grep(Answers) do |item|
-          Spec.on(at) { at.install(@program.pretends.fetch(item.pretend), item.args.call) }
+      # The pretends that a `@given` names, each at its start; the numbers of their handlers.
+      def install(at, items)
+        items.grep(Answers).map do |item|
+          pretend = @program.pretends.fetch(item.pretend)
+          Spec.on(at) { at.install(pretend, item.args.call) }
+          @program.handlers.fetch(pretend.handler).index
         end
       end
 
@@ -334,16 +330,17 @@ module Spec
         at.placed(state_of(item)) if @program.schedule
       end
 
-      def start_from(at, item, ended)
-        if item.over then Spec.on(at) { item.over.call(ended) }
-        elsif @program.schedule then at.go_on(ended)
-        else at.world = ended
+      def start_from(at, item, ended, own)
+        Spec.fail!("Twice") unless at.take_over(ended, machine, own)
+        if item.over then Spec.on(at) { item.over.call(ended.world) }
+        elsif @program.schedule then at.go_on(ended.world)
+        else at.world = ended.world
         end
       rescue Failure
         raise Ended.new("E-WORLD", "`#{item.test}` and an item of the `@given` before it leave different worlds")
       end
 
-      def parent_world(name, parent)
+      def parent_end(name, parent)
         if @running.include?(parent) || parent == name
           raise Ended.new("E-TYPE-MISMATCH", "`@given` tests form a cycle")
         end

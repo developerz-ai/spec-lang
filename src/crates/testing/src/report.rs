@@ -4,10 +4,10 @@ use crate::counterexample::Broke;
 use crate::pending::Pending;
 use crate::plan::Check;
 use crate::premises::{Premise, premises};
-use spec_lang_diag::Diag;
-use spec_lang_engine::watch::{Took, is_out_of_steps};
+use spec_lang_diag::{Diag, Limit};
+use spec_lang_engine::watch::Took;
 use spec_lang_ir::Program;
-use spec_lang_ir::laws::looks_ahead;
+use spec_lang_ir::laws::{is_prompt, looks_ahead};
 use spec_lang_syntax::SourceMap;
 use spec_lang_wire::Json;
 use spec_lang_world::parallel::Tally;
@@ -82,6 +82,8 @@ pub struct Traces {
     /// The steps of the longest: the law was judged on every prefix of each, or on all of it where it asks what comes
     /// after.
     pub steps: u32,
+    /// The most time that passed in one, in nanoseconds. What its start lays in the past counts from there.
+    pub lasted: i128,
     /// Those that started from a random world the types and laws allow; the others from one the rules reached, or all
     /// from the one of `given`.
     pub lawful: u32,
@@ -90,6 +92,8 @@ pub struct Traces {
     pub faults: u32,
     /// The law asks what comes after a trace, and rests on a fair end: nobody calls, nothing goes wrong.
     pub fair: bool,
+    /// It asks by when, and rests on a fair clock too: time passes in its traces only while nothing waits.
+    pub prompt: bool,
     /// What the law's `@given` says, when every trace started there.
     pub given: Option<String>,
     /// The laws that were false of drawn worlds until a trace had none left to start from, by path.
@@ -164,6 +168,7 @@ impl Tally for Traces {
     fn add(&mut self, later: Self) {
         self.judged += later.judged;
         self.steps = self.steps.max(later.steps);
+        self.lasted = self.lasted.max(later.lasted);
         self.lawful += later.lawful;
         self.faults += later.faults;
         self.given = self.given.take().or(later.given);
@@ -188,7 +193,10 @@ impl Evidence {
     pub(crate) fn of(prog: &Program, check: Check, c: &Config, traces: Traces) -> Evidence {
         match (check.of_values(prog), check) {
             (Some(subject), _) if subject.is_drawn(prog) => Evidence::Sampled(c.runs),
-            (None, Check::Law(l)) => Evidence::Traces(Traces { fair: !looks_ahead(prog, l).is_empty(), ..traces }),
+            (None, Check::Law(l)) => {
+                let (fair, prompt) = (!looks_ahead(prog, l).is_empty(), is_prompt(prog, l));
+                Evidence::Traces(Traces { fair, prompt, ..traces })
+            }
             _ => Evidence::Example,
         }
     }
@@ -213,7 +221,12 @@ impl std::fmt::Display for Evidence {
                     0 => String::new(),
                     n => format!(", {n} more with a planned fault"),
                 };
-                let end = format!("{faults}{})", if traces.fair { ", each with a fair end" } else { "" });
+                let fair = match (traces.prompt, traces.fair) {
+                    (true, _) => ", each with a fair clock and a fair end",
+                    (false, true) => ", each with a fair end",
+                    (false, false) => "",
+                };
+                let end = format!("{faults}{fair})");
                 if traces.given.is_some() {
                     return write!(f, "{end}");
                 }
@@ -292,7 +305,7 @@ impl CheckResult {
     /// Whether the run that speaks for it was stopped for want of steps: then it may be right all the same. On many threads
     /// one that nobody waited for can have run out too, which [`crate::Runner::ran_out`] tells and this does not.
     pub fn ran_out(&self) -> bool {
-        self.diag.as_ref().is_some_and(is_out_of_steps)
+        self.diag.as_ref().is_some_and(|d| d.limit == Some(Limit::Steps))
     }
 
     /// The premises that no run met.
@@ -379,8 +392,10 @@ impl Report {
 pub struct Listing {
     width: usize,
     module: String,
-    /// The checks that were not green, by name.
+    /// The checks that were not green, by name, each with what was said of it.
     red: Vec<(String, Diag)>,
+    /// Somebody tries the guesses: [`Listing::since`] says what became of each.
+    keeps_guesses: bool,
 }
 
 impl Listing {
@@ -389,9 +404,15 @@ impl Listing {
         Listing::wide(checks.iter().map(|c| c.label(prog).chars().count() + prog.qualified(prog.info(c.decl())).len()))
     }
 
+    /// For somebody who hears later which of the guesses mends what is red.
+    pub fn keeping_guesses(self, keeps_guesses: bool) -> Listing {
+        Listing { keeps_guesses, ..self }
+    }
+
     /// As wide as the widest of them.
     fn wide(widths: impl Iterator<Item = usize>) -> Listing {
-        Listing { width: widths.max().unwrap_or(0).clamp(20, 90), module: String::new(), red: Vec::new() }
+        let width = widths.max().unwrap_or(0).clamp(20, 90);
+        Listing { width, module: String::new(), red: Vec::new(), keeps_guesses: false }
     }
 
     /// The next check.
@@ -410,13 +431,16 @@ impl Listing {
             c.evidence,
             w = self.width
         ));
-        let Some(d) = &c.diag else { return out };
+        let Some(mut d) = c.diag.clone() else { return out };
+        if self.keeps_guesses {
+            d.take_guess();
+        }
         if let Some((first, _)) = self.red.iter().find(|(_, first)| d.has_the_cause_of(first)) {
             out.push_str(&format!("        {}: as {first}\n", d.code));
         } else {
             out.extend(d.human(map).lines().map(|line| format!("        {line}\n")));
         }
-        self.red.push((c.name.clone(), d.clone()));
+        self.red.push((c.name.clone(), d));
         out
     }
 

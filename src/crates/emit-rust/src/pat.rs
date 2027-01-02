@@ -447,7 +447,7 @@ impl Fx<'_, '_> {
                         ch.links.push(Link::Cond(if is { n.deref() } else { format!("!{}", n.deref()) }));
                         continue;
                     }
-                    let v = self.value(value);
+                    let v = self.told(value);
                     ch.m |= v.m;
                     ch.fail |= v.fail;
                     ch.links.push(Link::Cond(match crate::prim::str_literal(&v.text) {
@@ -561,33 +561,28 @@ impl Fx<'_, '_> {
         known.iter().all(|(_, ty)| ty == first).then(|| first.clone())
     }
 
-    /// The scrutinee as a root node: a local is read in place, anything else is evaluated once into a temporary.
-    fn root(&mut self, value: &Expr, pre: &mut Vec<String>) -> (Node, bool, bool) {
-        let c = self.expr(value);
+    /// The scrutinee as a root node: a local is read in place, anything else is evaluated once into a temporary. Of what
+    /// is `changed` before the last look at it, a part is taken out.
+    fn root(&mut self, value: &Expr, changed: &BTreeSet<String>, pre: &mut Vec<String>) -> (Node, bool, bool) {
+        let c = self.placed(false, |f| f.untyped(value));
         pre.extend(c.pre.iter().cloned());
         let ty = Some(value.ty.clone());
         if c.place && c.simple && !c.m {
             return (Node { refx: c.reference(), base: c.receiver(), ty }, false, c.fail);
         }
         let t = self.tmp();
-        if c.place && !c.copy && !c.m {
+        let stays = !changed.iter().any(|n| uses(&c.text, &ident(n)));
+        if c.place && !c.copy && !c.m && stays {
             pre.push(format!("let {t} = {};", c.reference()));
             return (Node { refx: t.clone(), base: t, ty }, false, c.fail);
         }
-        // Nothing else says of what type an Option or a list is that holds nothing.
-        let holds_nothing = match &value.kind {
-            ExprKind::None => true,
-            ExprKind::List(xs) => xs.is_empty(),
-            _ => false,
-        };
-        let named = if holds_nothing { format!("{t}: {}", self.ty(&value.ty)) } else { t.clone() };
-        pre.push(format!("let {named} = {};", c.taken()));
+        pre.push(format!("let {t} = {};", c.taken()));
         (Node { refx: format!("&{t}"), base: t, ty }, c.m, c.fail)
     }
 
     pub fn is(&mut self, value: &Expr, pat: &Pat) -> Code {
         let mut pre = Vec::new();
-        let (root, m, fail) = self.root(value, &mut pre);
+        let (root, m, fail) = self.root(value, &BTreeSet::new(), &mut pre);
         let mut ch = self.chain(&root, pat, &BTreeSet::new(), &BTreeSet::new(), value.span);
         ch.links = ch.links.iter().map(asked).collect();
         let text = answered(&ch.links);
@@ -620,9 +615,9 @@ impl Fx<'_, '_> {
         let runs = arms.iter().any(|(_, does)| matches!(does, Does::Run(_) | Does::End(_)));
         let ends = arms.iter().any(|(_, does)| matches!(does, Does::End(_)));
         let mut pre = Vec::new();
-        let (root, mut m, mut fail) = self.root(scrutinee, &mut pre);
         // What an arm changes is not what the others look into.
         let changed: BTreeSet<String> = arms.iter().flat_map(|(_, does)| does.changes()).collect();
+        let (root, mut m, mut fail) = self.root(scrutinee, &changed, &mut pre);
         let stays = local_of(scrutinee).is_none_or(|n| !changed.contains(n));
         // Each arm: its chain, then its bindings and value.
         let mut printed = Vec::new();
@@ -707,6 +702,17 @@ impl Fx<'_, '_> {
             && let ([], [text]) = (&links[..], &body[..])
         {
             return Code { pre, text: text.clone(), atomic: stands(text), m, fail, ..Code::default() };
+        }
+        // So are the statements that the function ends with.
+        if let (true, [(links, body)]) = (ends, &printed[..])
+            && links.is_empty()
+        {
+            let text = body.join(" ");
+            // Nobody reads what was asked for its failure alone.
+            if let Some(last) = pre.last_mut().filter(|_| !uses(&text, &root.base)) {
+                *last = last.replacen(&format!("let {} ", root.base), &format!("let _{} ", root.base), 1);
+            }
+            return Code { pre, text, atomic: true, m, fail, ..Code::default() };
         }
         // Nothing to do for any other value.
         if let (true, [(links, body), (rest, _)]) = (alone, &printed[..])

@@ -4,10 +4,10 @@
 #![allow(clippy::panic, clippy::expect_used)]
 
 use spec_lang_emit_ts::PRINTER;
-use spec_lang_ir::{LoadFailure, Program};
+use spec_lang_ir::{LibPath, LoadFailure, Program};
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use spec_lang_types::Checked;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn lower(loaded: Result<Program, LoadFailure>) -> Lir {
     let program = loaded.unwrap_or_else(|f| panic!("{}", f.render()));
@@ -81,9 +81,41 @@ fn an_app_carries_its_libraries_runtimes() {
     for path in ["src/lib/cli/index.ts", "src/lib/game/main.ts", "src/lib/raylib/shim.c", "src/app.ts"] {
         text(&files, path);
     }
-    assert!(files.iter().any(|f| f.path == "src/lib/raylib/build.sh" && f.executable));
+    // Windows has no such files.
+    assert!(files.iter().any(|f| f.path == "src/lib/raylib/build.sh" && f.executable == cfg!(unix)));
     assert!(text(&files, "src/main.ts").contains("rt.start(app, program, [game, cli, raylib]);"));
     assert!(text(&files, "bin/build").contains("--outfile dist/skyhop"));
+}
+
+/// The library `cli` with one more file of a test, in a directory of the test `name`.
+fn with_a_test(name: &str, path: &str) -> LibPath {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).expect("a directory");
+        for entry in std::fs::read_dir(from).expect("a directory").map(|e| e.expect("an entry")) {
+            let into = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy(&entry.path(), &into);
+            } else {
+                std::fs::copy(entry.path(), into).expect("a copy");
+            }
+        }
+    }
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    drop(std::fs::remove_dir_all(&dir));
+    let libs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../libs/cli");
+    copy(&libs, &dir.join("cli"));
+    std::fs::write(dir.join("cli/real").join(path), "").expect("a file");
+    LibPath { dirs: vec![dir], bundled: true, ..LibPath::default() }
+}
+
+/// The shell that runs `bin/check` takes the name of a test for one word, and runs nothing of it.
+#[test]
+fn a_test_of_a_runtime_may_be_called_anything() {
+    let libs = with_a_test("any_name", "ts/with $(a) space.test.ts");
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../pocs/todo-app/src");
+    let files = printed(PRINTER.app(&lower(spec_lang_ir::load_project_with(&project, &libs)), "TodoBun"));
+    let check = text(&files, "bin/check");
+    assert!(check.contains(" 'src/lib/cli/with $(a) space.test.ts'"), "{check}");
 }
 
 #[test]

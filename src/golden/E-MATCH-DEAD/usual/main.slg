@@ -1,0 +1,11 @@
+// `_` takes every seat, so nobody comes to the arm below it.
+type Seat = Open | Held(by: Text);
+
+fn holder(s: Seat) -> Text = match s {
+  _ => "nobody";
+  Held(name) => name; //~ E-MATCH-DEAD
+}
+
+test shows_the_holder = {
+  assert holder(Held("ana")) == "ana";
+}

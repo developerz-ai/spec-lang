@@ -1,0 +1,20 @@
+// A default that no declaration can hold in every language is written where a call leaves it out: that file needs what the
+// default names, though nothing else there does.
+use marks;
+
+state n: Int = 0;
+
+@why("what is left out is worked out by whoever calls")
+@uses(n.write)
+pub rule put(x: Int, y: Int = [1, 2][marks.second] else 7) = {
+  n = x + y;
+}
+
+pub fn far(x: Int, on: Int = [1, 2][date"2026-12-23".day] else 7) -> Int = x + on;
+
+fn near(x: Int) -> Int = far(x);
+
+test in_its_own_file = {
+  put(3);
+  assert n == 5 and near(1) == 8;
+}

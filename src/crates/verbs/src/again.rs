@@ -1,6 +1,7 @@
 //! The same error again: what helps somebody whose last edits all ended with it (docs/idea/07-agent-loop.md, "The same
 //! error again"). Nothing here asks for less than the check does.
 
+use crate::names::around;
 use crate::repair::localised;
 use crate::{Loaded, Project};
 use spec_lang_cache::{Runs, Store};
@@ -50,7 +51,7 @@ pub(crate) fn help(
             let case = Runs::new(&loaded.program, loaded.index(), config, store).case(check);
             steps(&loaded.program, config, check, case.as_ref())
         });
-        if d.fixes.is_empty() {
+        if d.fixes.is_empty() && d.limit.is_none() {
             d.notes.extend(localised(project, loaded, &known, config, store));
         }
     }
@@ -64,8 +65,7 @@ pub(crate) fn help(
 /// The declaration that the first fix changes, as it is with it.
 fn whole(p: &Program, d: &Diag) -> Option<String> {
     let [edit] = &d.fixes.first()?.edits[..] else { return None };
-    let holds = |s: spec_lang_syntax::Span| s.file == edit.span.file && s.lo <= edit.span.lo && edit.span.hi <= s.hi;
-    let at = p.own().map(|d| p.info(d).span).find(|s| holds(*s))?;
+    let at = p.info(*around(p, edit.span).first()?).span;
     let (text, from) = (p.snippet(at), |place: u32| (place - at.lo) as usize);
     Some(format!("{}{}{}", text.get(..from(edit.span.lo))?, edit.text, text.get(from(edit.span.hi)..)?))
 }

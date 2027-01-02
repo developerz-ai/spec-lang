@@ -2,3 +2,4 @@
 *.tsv merge=rows
 refused merge=rows
 pending.rs merge=rows
+llms.txt merge=rows

@@ -1,0 +1,31 @@
+parse   ok       2 files
+check   error    4 errors
+  error[E-EFFECT-KIND]: a fn cannot have the effect `clock.read`, and whoever asks would say it as a parameter: `@on(http.get("/overdue"))` lets the outside call this
+    --> <dir>/main.slg:11:8-11:15  in main.overdue
+     |
+  11 | pub fn overdue() -> List[Int] = loans.entries.filter(it.value.due < now()).map(it.key); //~ E-EFFECT-KIND
+     |        ^^^^^^^
+     = expected a fn: state and what a library's handler reads, found clock.read
+     = a rule on a timer, `@on(every(1min))`, keeps in a state what the time has changed; let the `fn` read that
+  error[E-EFFECT-KIND]: a fn cannot have the effect `random.read`, and whoever asks would say it as a parameter: `@on(http.get("/lucky"))` lets the outside call this
+    --> <dir>/main.slg:15:8-15:13  in main.lucky
+     |
+  15 | pub fn lucky() -> Int = random.int(1..=9); //~ E-EFFECT-KIND
+     |        ^^^^^
+     = expected a fn: state and what a library's handler reads, found random.read
+     = a rule draws it and keeps it in a state; let the `fn` read that
+  error[E-EFFECT-KIND]: a fn cannot have the effect `clock.read`: take the value as a parameter
+    --> <dir>/main.slg:23:4-23:11  in main.is_late
+     |
+  23 | fn is_late(loan: Loan) -> Bool = loan.due < now(); //~ E-EFFECT-KIND
+     |    ^^^^^^^
+     = expected a fn: state and what a library's handler reads, found clock.read
+     = edit: insert `, at: Time` at 23:22
+     = edit: replace `now()` with `at`
+     = edit: insert `, at: now()` at 28:45
+  error[E-EFFECT-KIND]: `@memo` keeps what `kept` gave, and it has the effect `loans.read`
+    --> <dir>/main.slg:19:1-19:16  in main.kept
+     |
+  19 | @memo(size: 10) //~ E-EFFECT-KIND
+     | ^^^^^^^^^^^^^^^
+     = the same arguments give the same, and whoever asks from outside says them: leave `@memo` out

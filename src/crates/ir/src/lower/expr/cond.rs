@@ -102,6 +102,9 @@ impl Lowerer {
             }
             arms.push(Arm { pattern, value: Expr::new(ExprKind::Bool(true), side.span), of: 0, span: side.span });
         }
+        if scrutinee.is_wrong() {
+            return Ok(*scrutinee);
+        }
         let value = Expr::new(ExprKind::Bool(false), span);
         arms.push(Arm { pattern: Pattern::Wild, value, of: 1, span });
         Ok(Expr::new(ExprKind::Match { scrutinee, arms }, span))
@@ -117,9 +120,13 @@ impl Lowerer {
             return self.lower_is_one_of(cx, value, &sides, span);
         }
         let mut binds = Vec::new();
-        cx.asks = Some(span);
+        cx.asks = Some(Vec::new());
         let pattern = self.lower_pattern(cx, &arg.value, &mut binds);
-        cx.asks = None;
+        let computed = cx.asks.take().unwrap_or_default();
+        if let Some(d) = self.computed_in(cx, span, computed) {
+            self.part(pattern.map(|_| ()))?;
+            return Err(d);
+        }
         let pattern = pattern?;
         Ok(Expr::new(ExprKind::Is { value, pattern: Box::new(pattern), binds }, span))
     }

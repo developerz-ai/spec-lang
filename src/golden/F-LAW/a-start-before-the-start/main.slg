@@ -1,0 +1,21 @@
+// A drawn world has votes in a poll that nobody has opened. No rule leads there, and no type says so.
+type Voter = Ana | Bo | Cem;
+state is_open: Bool = false;
+state answers: List[Text];
+state votes: Map[Voter, Int];
+
+@guard(not is_open else AlreadyOpen)
+@guard(asked.size >= 2 else BadAnswers)
+rule open(asked: List[Text]) = {
+  is_open = true;
+  answers = asked;
+}
+
+@guard(is_open else NotOpen)
+@guard(0 <= choice < answers.size else NoSuchAnswer)
+rule vote(who: Voter, choice: Int) = {
+  votes[who] = choice;
+}
+
+law a_vote_names_an_answer(t: Trace[open | vote]) =
+  t.states.all(w => w.votes.values.all(c => 0 <= c < w.answers.size)); //~ F-LAW

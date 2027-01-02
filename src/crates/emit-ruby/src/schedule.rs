@@ -50,6 +50,7 @@ pub(crate) fn entry(g: &Gen<'_>, k: &Kernel) -> R<String> {
         ("due", func(k.due)),
         ("set", rule(k.set)),
         ("forget", rule(k.forget)),
+        ("index", k.index.as_ref().map_or("nil".into(), |i| rule(i.again))),
         ("crash", k.crash.map_or("nil".into(), rule)),
         ("waits", list(waits.collect())),
         ("falls", list(falls.collect())),

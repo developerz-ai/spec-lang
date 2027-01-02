@@ -1,5 +1,6 @@
 // The GitHub side of bin/try: the runs of a workflow, their jobs, and starting one.
-import { ask, gh, POLL_MS } from "../pr/gh.ts";
+import { ask, gh, NoAnswer, POLL_MS } from "../pr/gh.ts";
+import { hear } from "./hear.ts";
 
 export type Run = { id: number; branch: string; sha: string; done: boolean; conclusion: string; url: string };
 export type Job = { id: number; name: string; status: string; conclusion: string | null; since: number; url: string };
@@ -11,20 +12,29 @@ type Answer = { id: number; head_branch: string; head_sha: string; status: strin
 
 /** What another try may mend: GitHub or the way to it, not the question. */
 const PASSING = /HTTP (5\d\d|429)|time(d )?out|connect|reset|EOF|TLS/i;
-/** And of a run whose number GitHub has given itself: it may not find one that began a moment ago. */
-const PASSING_OF_RUN = new RegExp(`HTTP 404|${PASSING.source}`, "i");
 
-/** Reads an answer; a try lasts minutes and asks often, so one request that gets lost does not end it. */
-async function read<T>(path: string, passing = PASSING): Promise<T> {
+/** So old an answer may be for whoever waits for a turn: it is asked once a round, whoever waits. */
+export const A_ROUND = POLL_MS;
+/** And one about the repositories of others. */
+const ELSEWHERE = 4 * POLL_MS;
+
+/**
+ * Asks up to four times; a try lasts minutes and asks often, so one request that gets lost does not end it. `isNamed`: it is about
+ * something that GitHub has named to us itself, as a run by its number. It may not find one that began a moment ago.
+ */
+export async function again<T>(question: () => Promise<T>, isNamed = false): Promise<T> {
   for (let left = 3; ; left--) {
     try {
-      return JSON.parse(await ask("api", path)) as T;
+      return await question();
     } catch (e) {
-      if (left === 0 || !passing.test((e as Error).message)) throw e;
-      await Bun.sleep(POLL_MS);
+      const isYoung = isNamed && e instanceof NoAnswer && e.isMissing;
+      if (left === 0 || !(isYoung || PASSING.test((e as Error).message))) throw e;
+      await Bun.sleep(isYoung ? POLL_MS / 2 : POLL_MS);
     }
   }
 }
+
+const read = <T>(path: string, age = 0, isNamed = false): Promise<T> => again(async () => JSON.parse(await hear(path, age)) as T, isNamed);
 
 const asRun = (r: Answer): Run => ({
   id: r.id,
@@ -36,18 +46,22 @@ const asRun = (r: Answer): Run => ({
 });
 
 /** The newest runs of the workflow, of every branch. */
-export async function runs(workflow: Workflow = "ci.yml"): Promise<Run[]> {
-  return (await read<{ workflow_runs: Answer[] }>(`${at(workflow)}/runs?per_page=50`)).workflow_runs.map(asRun);
+export async function runs(workflow: Workflow = "ci.yml", age = 0): Promise<Run[]> {
+  return (await read<{ workflow_runs: Answer[] }>(`${at(workflow)}/runs?per_page=50`, age)).workflow_runs.map(asRun);
 }
 
-export const runOf = async (id: number): Promise<Run> =>
-  asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`, PASSING_OF_RUN));
+export const runOf = async (id: number): Promise<Run> => asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`, 0, true));
 
-export async function jobs(run: number, repo = "{owner}/{repo}"): Promise<Job[]> {
-  type Raw = { id: number; name: string; status: string; conclusion: string | null; created_at: string; html_url: string };
-  const answer = await read<{ jobs: Raw[] }>(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`, PASSING_OF_RUN);
+type Jobs = { jobs: { id: number; name: string; status: string; conclusion: string | null; created_at: string; html_url: string }[] };
+const jobsAt = (run: number, repo = "{owner}/{repo}"): string => `repos/${repo}/actions/runs/${run}/jobs?per_page=100`;
+
+export async function jobs(run: number, age = 0): Promise<Job[]> {
+  return asJobs(await read<Jobs>(jobsAt(run), age, true));
+}
+
+function asJobs(answer: Jobs): Job[] {
   // GitHub has been seen to call a job `in_progress` for good that had ended with a conclusion, in a run that was over.
-  const status = (j: Raw): string => (j.conclusion === null ? j.status : "completed");
+  const status = (j: Jobs["jobs"][number]): string => (j.conclusion === null ? j.status : "completed");
   return answer.jobs.map((j) => ({ ...j, status: status(j), since: Date.parse(j.created_at), url: j.html_url }));
 }
 
@@ -57,7 +71,7 @@ export const hasWaited = (job: Job, patience: number): boolean => job.status ===
 /** What `path` answers; undefined when this login may not see it, or it is not there. */
 async function visible<T>(path: string): Promise<T | undefined> {
   try {
-    return await read<T>(path);
+    return await read<T>(path, ELSEWHERE);
   } catch (e) {
     if (/HTTP 40[34]/.test((e as Error).message)) return undefined;
     throw e;
@@ -78,8 +92,11 @@ export async function pullWaitsElsewhere(patience: number): Promise<boolean> {
   for (const { full_name: repo } of all.filter((r) => r.full_name !== process.env.GH_REPO && isYounger(r.pushed_at, 2 * HOUR_MS))) {
     type Waiting = { workflow_runs: { id: number; created_at: string }[] };
     const waiting = await visible<Waiting>(`repos/${repo}/actions/runs?status=queued&event=pull_request&per_page=20`);
-    for (const run of waiting?.workflow_runs.filter((r) => isYounger(r.created_at, 24 * HOUR_MS)) ?? [])
-      if ((await jobs(run.id, repo)).some((job) => hasWaited(job, patience))) return true;
+    for (const run of waiting?.workflow_runs.filter((r) => isYounger(r.created_at, 24 * HOUR_MS)) ?? []) {
+      // It may have been deleted since the list of them was made.
+      const its = await visible<Jobs>(jobsAt(run.id, repo));
+      if (its && asJobs(its).some((job) => hasWaited(job, patience))) return true;
+    }
   }
   return false;
 }
@@ -109,7 +126,7 @@ export async function found(workflow: Workflow, sha: string): Promise<Run> {
 
 /** How many files the jobs of a run have uploaded. */
 export async function artifacts(run: number): Promise<number> {
-  return (await read<{ total_count: number }>(`repos/{owner}/{repo}/actions/runs/${run}/artifacts?per_page=1`, PASSING_OF_RUN)).total_count;
+  return (await read<{ total_count: number }>(`repos/{owner}/{repo}/actions/runs/${run}/artifacts?per_page=1`, 0, true)).total_count;
 }
 
 export const cancel = (run: number): string => gh("api", "--method", "POST", `repos/{owner}/{repo}/actions/runs/${run}/cancel`);

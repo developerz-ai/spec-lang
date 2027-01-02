@@ -28,5 +28,8 @@ task to_a_task(v: Int) = { set(v); }
 @retry(3, backoff: 5) //~ E-NOTE-ARG
 task waits(v: Int) = { set(v); }
 
+@retry(3, backoff: exponential(2s)) //~ E-NOTE-ARG
+task waits_longer(v: Int) = { set(v); }
+
 @retry(3, times: 5) //~ E-NOTE-ARG
 task other(v: Int) = { set(v); }

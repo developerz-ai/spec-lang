@@ -1,0 +1,55 @@
+// Tasks that are called as what a printer puts beside the first of them.
+state done: List[Text];
+
+rule put(what: Text) = {
+  done.push(what);
+}
+
+@access(n > 0 else Denied)
+task step(n: Int) = {
+  put("step {n}");
+}
+
+task step_access(n: Int) = {
+  put("access {n}");
+}
+
+task step_given(n: Int) = {
+  put("given {n}");
+}
+
+task step_given2(n: Int) = {
+  put("given2 {n}");
+}
+
+task step_runs(n: Int) = {
+  put("runs {n}");
+}
+
+task step_start(n: Int) = {
+  put("start {n}");
+}
+
+task step_ended(n: Int) = {
+  put("ended {n}");
+}
+
+task step_waits(n: Int) = {
+  put("waits {n}");
+}
+
+test each_task_is_its_own = {
+  step.start(1);
+  step_access.start(2);
+  step_given.start(3);
+  step_given2.start(4);
+  step_runs.start(5);
+  step_start.start(6);
+  step_ended.start(7);
+  step_waits.start(8);
+  step.start(0) -> fail Denied;
+  tasks.drain();
+  assert done.sort() == [
+    "access 2", "ended 7", "given 3", "given2 4", "runs 5", "start 6", "step 1", "waits 8",
+  ];
+}

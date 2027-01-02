@@ -13,9 +13,10 @@ $ ["--help"]
 > 
 > commands:
 >   keep <t>
+>   refuse [--words <text>] [--among <int>]
 >   list
->   openapi
->   serve [--host <address>] [--port <number>]
+>   openapi  prints what can be asked of it, as an OpenAPI document
+>   serve [--host <address>] [--port <number>]  answers requests, at 127.0.0.1:8080 if it is not told where
 = absent
 
 # case: the store of an app in which nothing waits
@@ -28,6 +29,20 @@ $ ["keep","b"]
 $ ["list"]
 > a
 > b
+
+# case: whoever is refused reads why, in an app that stays too
+$ ["refuse","--words","a\nb"]
+! error: Said: nobody says a\nb
+? 1
+$ ["refuse","--among","2"]
+! error: Shared: each has 3
+? 1
+$ ["refuse","--among","0"]
+! error: Shared
+? 1
+$ ["refuse"]
+! error: Silent
+? 1
 
 # case: a store in which something waited is another program's
 < {"version":1,"seats":[],"texts":["a"],"keys":[],"kernel":{"lines":[]}}
@@ -45,3 +60,14 @@ $ ["keep","b"]
 ! error: store .seats.json: unreadable
 ? 3
 = {"version":1,"seats":[[1,1],[1,2]],"texts":[],"keys":[]}
+
+# case: a store that an earlier build left goes on, and the file keeps its form
+@ 1766448000000
+< {"version":1,"seats":[],"texts":["a"],"keys":[["k1",1],["k2",2]]}
+$ ["keep","b"]
+> 2: b
+= {"version":1,"seats":[],"texts":["a","b"],"keys":[["k1",1],["k2",2]]}
+$ ["list"]
+> a
+> b
+= {"version":1,"seats":[],"texts":["a","b"],"keys":[["k1",1],["k2",2]]}

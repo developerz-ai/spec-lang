@@ -1,0 +1,19 @@
+state seats: 0..=3 = 3;
+
+@guard(seats > 0 else Full)
+rule take() = {
+  seats = seats - 1;
+}
+
+@why("two sit together or not at all")
+@uses(seats.write)
+pub rule take_two() = { //~ E-FAIL-UNDECLARED
+  take();
+  take();
+}
+
+test the_last_seat_stays = {
+  take_two();
+  take_two() -> fail Full;
+  assert seats == 1;
+}

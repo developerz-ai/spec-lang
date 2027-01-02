@@ -1,0 +1,596 @@
+// A place in a collection gets a value that reads the same place, or asks how much stands there. What is read is what
+// stood there before the write: each write is made once as it stands, on a local, on what is lent to be changed, and on a
+// state, and once with the value worked out first.
+
+type Few = List[Int] where self.size < 9;
+type Rec(n: Int, xs: List[Int], ps: Map[Int, Int], s: Set[Int], few: Few);
+type Out(rec: Rec, all: List[Map[Int, Int]]);
+
+fn twice(n: Int) -> Int = n * 2;
+
+const MAPS: List[Map[Int, Int]] = [Map(1 -> 5, 2 -> 6), Map()];
+state the_maps: List[Map[Int, Int]] = MAPS;
+
+fn first_maps(was: List[Map[Int, Int]], w: Int) -> List[Map[Int, Int]] = {
+  var x = was;
+  let v1 = x[0][1] + 1;
+  x[0][1] = v1;
+  let v2 = if w > 3 then w else x[0][1];
+  x[0][w] = v2;
+  let v3 = x[0].size + w;
+  x[0].remove(v3);
+  let v4 = [1, 2].map(q => q + x[0][2]).last else 0;
+  x[x.size - 2][2] = v4;
+  return x;
+}
+
+fn local_maps(was: List[Map[Int, Int]], w: Int) -> List[Map[Int, Int]] = {
+  var x = was;
+  x[0][1] = x[0][1] + 1;
+  x[0][w] = if w > 3 then w else x[0][1];
+  x[0].remove(x[0].size + w);
+  x[x.size - 2][2] = [1, 2].map(q => q + x[0][2]).last else 0;
+  return x;
+}
+
+rule lent_maps(x: mut List[Map[Int, Int]], w: Int) = {
+  x[0][1] = x[0][1] + 1;
+  x[0][w] = if w > 3 then w else x[0][1];
+  x[0].remove(x[0].size + w);
+  x[x.size - 2][2] = [1, 2].map(q => q + x[0][2]).last else 0;
+}
+
+rule state_maps(w: Int) = {
+  the_maps[0][1] = the_maps[0][1] + 1;
+  the_maps[0][w] = if w > 3 then w else the_maps[0][1];
+  the_maps[0].remove(the_maps[0].size + w);
+  the_maps[the_maps.size - 2][2] = [1, 2].map(q => q + the_maps[0][2]).last else 0;
+}
+
+const MAPS_BY_KEY: Map[Int, Map[Int, Int]] = Map(1 -> Map(2 -> 7), 3 -> Map());
+state the_maps_by_key: Map[Int, Map[Int, Int]] = MAPS_BY_KEY;
+
+fn first_maps_by_key(was: Map[Int, Map[Int, Int]], w: Int) -> Map[Int, Map[Int, Int]] = {
+  var x = was;
+  let v1 = twice(x[1][2]);
+  x[1][2] = v1;
+  let v2 = "{x[1][2]}{w}".size;
+  x[3][w] = v2;
+  let v3 = [x[1][2], w].max() else 0;
+  x[1].remove(v3);
+  return x;
+}
+
+fn local_maps_by_key(was: Map[Int, Map[Int, Int]], w: Int) -> Map[Int, Map[Int, Int]] = {
+  var x = was;
+  x[1][2] = twice(x[1][2]);
+  x[3][w] = "{x[1][2]}{w}".size;
+  x[1].remove([x[1][2], w].max() else 0);
+  return x;
+}
+
+rule lent_maps_by_key(x: mut Map[Int, Map[Int, Int]], w: Int) = {
+  x[1][2] = twice(x[1][2]);
+  x[3][w] = "{x[1][2]}{w}".size;
+  x[1].remove([x[1][2], w].max() else 0);
+}
+
+rule state_maps_by_key(w: Int) = {
+  the_maps_by_key[1][2] = twice(the_maps_by_key[1][2]);
+  the_maps_by_key[3][w] = "{the_maps_by_key[1][2]}{w}".size;
+  the_maps_by_key[1].remove([the_maps_by_key[1][2], w].max() else 0);
+}
+
+const LISTS: List[List[Int]] = [[1, 2, 3], [4]];
+state the_lists: List[List[Int]] = LISTS;
+
+fn first_lists(was: List[List[Int]], w: Int) -> List[List[Int]] = {
+  var x = was;
+  let v1 = [x[0][1]].find(it > w) else x[0].size;
+  x[0][1] = v1;
+  let v2 = x[0][1] + 1;
+  x[0].push(v2);
+  let v3 = if w > 3 then w else x[0][2];
+  x[1].push(v3);
+  return x;
+}
+
+fn local_lists(was: List[List[Int]], w: Int) -> List[List[Int]] = {
+  var x = was;
+  x[0][1] = [x[0][1]].find(it > w) else x[0].size;
+  x[0].push(x[0][1] + 1);
+  x[1].push(if w > 3 then w else x[0][2]);
+  return x;
+}
+
+rule lent_lists(x: mut List[List[Int]], w: Int) = {
+  x[0][1] = [x[0][1]].find(it > w) else x[0].size;
+  x[0].push(x[0][1] + 1);
+  x[1].push(if w > 3 then w else x[0][2]);
+}
+
+rule state_lists(w: Int) = {
+  the_lists[0][1] = [the_lists[0][1]].find(it > w) else the_lists[0].size;
+  the_lists[0].push(the_lists[0][1] + 1);
+  the_lists[1].push(if w > 3 then w else the_lists[0][2]);
+}
+
+const SETS: List[Set[Int]] = [Set(1, 2, 3), Set(4)];
+state the_sets: List[Set[Int]] = SETS;
+
+fn first_sets(was: List[Set[Int]], w: Int) -> List[Set[Int]] = {
+  var x = was;
+  let v1 = x[0].size + w;
+  x[0].insert(v1);
+  let v2 = [1, 2].map(q => q + (x[0].min() else 0)).last else 0;
+  x[0].remove(v2);
+  return x;
+}
+
+fn local_sets(was: List[Set[Int]], w: Int) -> List[Set[Int]] = {
+  var x = was;
+  x[0].insert(x[0].size + w);
+  x[0].remove([1, 2].map(q => q + (x[0].min() else 0)).last else 0);
+  return x;
+}
+
+rule lent_sets(x: mut List[Set[Int]], w: Int) = {
+  x[0].insert(x[0].size + w);
+  x[0].remove([1, 2].map(q => q + (x[0].min() else 0)).last else 0);
+}
+
+rule state_sets(w: Int) = {
+  the_sets[0].insert(the_sets[0].size + w);
+  the_sets[0].remove([1, 2].map(q => q + (the_sets[0].min() else 0)).last else 0);
+}
+
+const LISTS_BY_KEY: Map[Int, List[Int]] = Map(1 -> [1, 2, 3], 2 -> [4]);
+state the_lists_by_key: Map[Int, List[Int]] = LISTS_BY_KEY;
+
+fn first_lists_by_key(was: Map[Int, List[Int]], w: Int) -> Map[Int, List[Int]] = {
+  var x = was;
+  let v1 = twice(x[1][0]);
+  x[1][0] = v1;
+  let v2 = "{x[2][0]}{w}".size;
+  x[1].push(v2);
+  return x;
+}
+
+fn local_lists_by_key(was: Map[Int, List[Int]], w: Int) -> Map[Int, List[Int]] = {
+  var x = was;
+  x[1][0] = twice(x[1][0]);
+  x[1].push("{x[2][0]}{w}".size);
+  return x;
+}
+
+rule lent_lists_by_key(x: mut Map[Int, List[Int]], w: Int) = {
+  x[1][0] = twice(x[1][0]);
+  x[1].push("{x[2][0]}{w}".size);
+}
+
+rule state_lists_by_key(w: Int) = {
+  the_lists_by_key[1][0] = twice(the_lists_by_key[1][0]);
+  the_lists_by_key[1].push("{the_lists_by_key[2][0]}{w}".size);
+}
+
+const SETS_BY_KEY: Map[Int, Set[Int]] = Map(1 -> Set(1, 2));
+state the_sets_by_key: Map[Int, Set[Int]] = SETS_BY_KEY;
+
+fn first_sets_by_key(was: Map[Int, Set[Int]], w: Int) -> Map[Int, Set[Int]] = {
+  var x = was;
+  let v1 = [(x[1].max() else 0), w].max() else 0;
+  x[1].insert(v1);
+  return x;
+}
+
+fn local_sets_by_key(was: Map[Int, Set[Int]], w: Int) -> Map[Int, Set[Int]] = {
+  var x = was;
+  x[1].insert([(x[1].max() else 0), w].max() else 0);
+  return x;
+}
+
+rule lent_sets_by_key(x: mut Map[Int, Set[Int]], w: Int) = {
+  x[1].insert([(x[1].max() else 0), w].max() else 0);
+}
+
+rule state_sets_by_key(w: Int) = {
+  the_sets_by_key[1].insert([(the_sets_by_key[1].max() else 0), w].max() else 0);
+}
+
+const RECORDS_BY_KEY: Map[Int, Rec] =
+  Map(1 -> Rec(4, xs: [1, 2], ps: Map(1 -> 9), s: Set(3), few: [1]));
+
+state the_records_by_key: Map[Int, Rec] = RECORDS_BY_KEY;
+
+fn first_records_by_key(was: Map[Int, Rec], w: Int) -> Map[Int, Rec] = {
+  var x = was;
+  let v1 = [x[1].n].find(it > w) else x[1].xs.size;
+  x[1].n = v1;
+  let v2 = x[1].n + 1;
+  x[1].xs.push(v2);
+  let v3 = if w > 3 then w else x[1].xs[1];
+  x[1].xs[0] = v3;
+  let v4 = x[1].ps.size + w;
+  x[1].ps[w] = v4;
+  let v5 = [1, 2].map(q => q + x[1].n).last else 0;
+  x[1].s.insert(v5);
+  let v6 = twice(x[1].n);
+  x[1].few.push(v6);
+  return x;
+}
+
+fn local_records_by_key(was: Map[Int, Rec], w: Int) -> Map[Int, Rec] = {
+  var x = was;
+  x[1].n = [x[1].n].find(it > w) else x[1].xs.size;
+  x[1].xs.push(x[1].n + 1);
+  x[1].xs[0] = if w > 3 then w else x[1].xs[1];
+  x[1].ps[w] = x[1].ps.size + w;
+  x[1].s.insert([1, 2].map(q => q + x[1].n).last else 0);
+  x[1].few.push(twice(x[1].n));
+  return x;
+}
+
+rule lent_records_by_key(x: mut Map[Int, Rec], w: Int) = {
+  x[1].n = [x[1].n].find(it > w) else x[1].xs.size;
+  x[1].xs.push(x[1].n + 1);
+  x[1].xs[0] = if w > 3 then w else x[1].xs[1];
+  x[1].ps[w] = x[1].ps.size + w;
+  x[1].s.insert([1, 2].map(q => q + x[1].n).last else 0);
+  x[1].few.push(twice(x[1].n));
+}
+
+rule state_records_by_key(w: Int) = {
+  the_records_by_key[1].n =
+    [the_records_by_key[1].n].find(it > w) else the_records_by_key[1].xs.size;
+  the_records_by_key[1].xs.push(the_records_by_key[1].n + 1);
+  the_records_by_key[1].xs[0] = if w > 3 then w else the_records_by_key[1].xs[1];
+  the_records_by_key[1].ps[w] = the_records_by_key[1].ps.size + w;
+  the_records_by_key[1].s.insert([1, 2].map(q => q + the_records_by_key[1].n).last else 0);
+  the_records_by_key[1].few.push(twice(the_records_by_key[1].n));
+}
+
+const RECORDS: List[Rec] = [Rec(4, xs: [1, 2], ps: Map(1 -> 9), s: Set(3), few: [1])];
+state the_records: List[Rec] = RECORDS;
+
+fn first_records(was: List[Rec], w: Int) -> List[Rec] = {
+  var x = was;
+  let v1 = "{x[0].n}{w}".size;
+  x[0].n = v1;
+  let v2 = [x[0].ps[1], w].max() else 0;
+  x[0].ps[1] = v2;
+  let v3 = [x[0].ps[1]].find(it > w) else x[0].ps.size;
+  x[0].ps.remove(v3);
+  let v4 = x[0].n + 1;
+  x[0].few[0] = v4;
+  return x;
+}
+
+fn local_records(was: List[Rec], w: Int) -> List[Rec] = {
+  var x = was;
+  x[0].n = "{x[0].n}{w}".size;
+  x[0].ps[1] = [x[0].ps[1], w].max() else 0;
+  x[0].ps.remove([x[0].ps[1]].find(it > w) else x[0].ps.size);
+  x[0].few[0] = x[0].n + 1;
+  return x;
+}
+
+rule lent_records(x: mut List[Rec], w: Int) = {
+  x[0].n = "{x[0].n}{w}".size;
+  x[0].ps[1] = [x[0].ps[1], w].max() else 0;
+  x[0].ps.remove([x[0].ps[1]].find(it > w) else x[0].ps.size);
+  x[0].few[0] = x[0].n + 1;
+}
+
+rule state_records(w: Int) = {
+  the_records[0].n = "{the_records[0].n}{w}".size;
+  the_records[0].ps[1] = [the_records[0].ps[1], w].max() else 0;
+  the_records[0].ps.remove([the_records[0].ps[1]].find(it > w) else the_records[0].ps.size);
+  the_records[0].few[0] = the_records[0].n + 1;
+}
+
+const RECORD: Rec = Rec(4, xs: [1, 2], ps: Map(1 -> 9), s: Set(3), few: [1]);
+state the_record: Rec = RECORD;
+
+fn first_record(was: Rec, w: Int) -> Rec = {
+  var x = was;
+  let v1 = if w > 3 then w else x.n;
+  x.n = v1;
+  let v2 = x.xs.size + w;
+  x.xs.push(v2);
+  let v3 = [1, 2].map(q => q + x.xs[0]).last else 0;
+  x.xs[1] = v3;
+  let v4 = twice(x.ps[1]);
+  x.ps[w] = v4;
+  let v5 = "{x.n}{w}".size;
+  x.s.insert(v5);
+  let v6 = [x.n, w].max() else 0;
+  x.s.remove(v6);
+  let v7 = [x.few[0]].find(it > w) else x.few.size;
+  x.few.push(v7);
+  return x;
+}
+
+fn local_record(was: Rec, w: Int) -> Rec = {
+  var x = was;
+  x.n = if w > 3 then w else x.n;
+  x.xs.push(x.xs.size + w);
+  x.xs[1] = [1, 2].map(q => q + x.xs[0]).last else 0;
+  x.ps[w] = twice(x.ps[1]);
+  x.s.insert("{x.n}{w}".size);
+  x.s.remove([x.n, w].max() else 0);
+  x.few.push([x.few[0]].find(it > w) else x.few.size);
+  return x;
+}
+
+rule lent_record(x: mut Rec, w: Int) = {
+  x.n = if w > 3 then w else x.n;
+  x.xs.push(x.xs.size + w);
+  x.xs[1] = [1, 2].map(q => q + x.xs[0]).last else 0;
+  x.ps[w] = twice(x.ps[1]);
+  x.s.insert("{x.n}{w}".size);
+  x.s.remove([x.n, w].max() else 0);
+  x.few.push([x.few[0]].find(it > w) else x.few.size);
+}
+
+rule state_record(w: Int) = {
+  the_record.n = if w > 3 then w else the_record.n;
+  the_record.xs.push(the_record.xs.size + w);
+  the_record.xs[1] = [1, 2].map(q => q + the_record.xs[0]).last else 0;
+  the_record.ps[w] = twice(the_record.ps[1]);
+  the_record.s.insert("{the_record.n}{w}".size);
+  the_record.s.remove([the_record.n, w].max() else 0);
+  the_record.few.push([the_record.few[0]].find(it > w) else the_record.few.size);
+}
+
+const INSIDE: Out =
+  Out(Rec(4, xs: [1, 2], ps: Map(1 -> 9), s: Set(3), few: [1]), all: [Map(1 -> 5)]);
+
+state the_inside: Out = INSIDE;
+
+fn first_inside(was: Out, w: Int) -> Out = {
+  var x = was;
+  let v1 = x.rec.n + 1;
+  x.rec.xs.push(v1);
+  let v2 = if w > 3 then w else x.all[0][1];
+  x.all[0][1] = v2;
+  let v3 = x.rec.ps.size + w;
+  x.rec.ps[1] = v3;
+  return x;
+}
+
+fn local_inside(was: Out, w: Int) -> Out = {
+  var x = was;
+  x.rec.xs.push(x.rec.n + 1);
+  x.all[0][1] = if w > 3 then w else x.all[0][1];
+  x.rec.ps[1] = x.rec.ps.size + w;
+  return x;
+}
+
+rule lent_inside(x: mut Out, w: Int) = {
+  x.rec.xs.push(x.rec.n + 1);
+  x.all[0][1] = if w > 3 then w else x.all[0][1];
+  x.rec.ps[1] = x.rec.ps.size + w;
+}
+
+rule state_inside(w: Int) = {
+  the_inside.rec.xs.push(the_inside.rec.n + 1);
+  the_inside.all[0][1] = if w > 3 then w else the_inside.all[0][1];
+  the_inside.rec.ps[1] = the_inside.rec.ps.size + w;
+}
+
+const MAP: Map[Int, Int] = Map(1 -> 5, 2 -> 6);
+state the_map: Map[Int, Int] = MAP;
+
+fn first_map(was: Map[Int, Int], w: Int) -> Map[Int, Int] = {
+  var x = was;
+  let v1 = [1, 2].map(q => q + x[1]).last else 0;
+  x[1] = v1;
+  let v2 = twice(x[1]);
+  x[w] = v2;
+  let v3 = "{x[1]}{w}".size;
+  x.remove(v3);
+  return x;
+}
+
+fn local_map(was: Map[Int, Int], w: Int) -> Map[Int, Int] = {
+  var x = was;
+  x[1] = [1, 2].map(q => q + x[1]).last else 0;
+  x[w] = twice(x[1]);
+  x.remove("{x[1]}{w}".size);
+  return x;
+}
+
+rule lent_map(x: mut Map[Int, Int], w: Int) = {
+  x[1] = [1, 2].map(q => q + x[1]).last else 0;
+  x[w] = twice(x[1]);
+  x.remove("{x[1]}{w}".size);
+}
+
+rule state_map(w: Int) = {
+  the_map[1] = [1, 2].map(q => q + the_map[1]).last else 0;
+  the_map[w] = twice(the_map[1]);
+  the_map.remove("{the_map[1]}{w}".size);
+}
+
+const LIST: List[Int] = [1, 2, 3];
+state the_list: List[Int] = LIST;
+
+fn first_list(was: List[Int], w: Int) -> List[Int] = {
+  var x = was;
+  let v1 = [x[1], w].max() else 0;
+  x[0] = v1;
+  let v2 = [x[0]].find(it > w) else x.size;
+  x.push(v2);
+  return x;
+}
+
+fn local_list(was: List[Int], w: Int) -> List[Int] = {
+  var x = was;
+  x[0] = [x[1], w].max() else 0;
+  x.push([x[0]].find(it > w) else x.size);
+  return x;
+}
+
+rule lent_list(x: mut List[Int], w: Int) = {
+  x[0] = [x[1], w].max() else 0;
+  x.push([x[0]].find(it > w) else x.size);
+}
+
+rule state_list(w: Int) = {
+  the_list[0] = [the_list[1], w].max() else 0;
+  the_list.push([the_list[0]].find(it > w) else the_list.size);
+}
+
+const SET: Set[Int] = Set(1, 2);
+state the_set: Set[Int] = SET;
+
+fn first_set(was: Set[Int], w: Int) -> Set[Int] = {
+  var x = was;
+  let v1 = (x.max() else 0) + w;
+  x.insert(v1);
+  return x;
+}
+
+fn local_set(was: Set[Int], w: Int) -> Set[Int] = {
+  var x = was;
+  x.insert((x.max() else 0) + w);
+  return x;
+}
+
+rule lent_set(x: mut Set[Int], w: Int) = {
+  x.insert((x.max() else 0) + w);
+}
+
+rule state_set(w: Int) = {
+  the_set.insert((the_set.max() else 0) + w);
+}
+
+test maps_as_they_were(w: 1..=9) = {
+  let want = first_maps(MAPS, w: w);
+  assert local_maps(MAPS, w: w) == want;
+  var y = MAPS;
+  lent_maps(mut y, w: w);
+  assert y == want;
+  state_maps(w);
+  assert the_maps == want;
+}
+
+test maps_by_key_as_they_were(w: 1..=9) = {
+  let want = first_maps_by_key(MAPS_BY_KEY, w: w);
+  assert local_maps_by_key(MAPS_BY_KEY, w: w) == want;
+  var y = MAPS_BY_KEY;
+  lent_maps_by_key(mut y, w: w);
+  assert y == want;
+  state_maps_by_key(w);
+  assert the_maps_by_key == want;
+}
+
+test lists_as_they_were(w: 1..=9) = {
+  let want = first_lists(LISTS, w: w);
+  assert local_lists(LISTS, w: w) == want;
+  var y = LISTS;
+  lent_lists(mut y, w: w);
+  assert y == want;
+  state_lists(w);
+  assert the_lists == want;
+}
+
+test sets_as_they_were(w: 1..=9) = {
+  let want = first_sets(SETS, w: w);
+  assert local_sets(SETS, w: w) == want;
+  var y = SETS;
+  lent_sets(mut y, w: w);
+  assert y == want;
+  state_sets(w);
+  assert the_sets == want;
+}
+
+test lists_by_key_as_they_were(w: 1..=9) = {
+  let want = first_lists_by_key(LISTS_BY_KEY, w: w);
+  assert local_lists_by_key(LISTS_BY_KEY, w: w) == want;
+  var y = LISTS_BY_KEY;
+  lent_lists_by_key(mut y, w: w);
+  assert y == want;
+  state_lists_by_key(w);
+  assert the_lists_by_key == want;
+}
+
+test sets_by_key_as_they_were(w: 1..=9) = {
+  let want = first_sets_by_key(SETS_BY_KEY, w: w);
+  assert local_sets_by_key(SETS_BY_KEY, w: w) == want;
+  var y = SETS_BY_KEY;
+  lent_sets_by_key(mut y, w: w);
+  assert y == want;
+  state_sets_by_key(w);
+  assert the_sets_by_key == want;
+}
+
+test records_by_key_as_they_were(w: 1..=9) = {
+  let want = first_records_by_key(RECORDS_BY_KEY, w: w);
+  assert local_records_by_key(RECORDS_BY_KEY, w: w) == want;
+  var y = RECORDS_BY_KEY;
+  lent_records_by_key(mut y, w: w);
+  assert y == want;
+  state_records_by_key(w);
+  assert the_records_by_key == want;
+}
+
+test records_as_they_were(w: 1..=9) = {
+  let want = first_records(RECORDS, w: w);
+  assert local_records(RECORDS, w: w) == want;
+  var y = RECORDS;
+  lent_records(mut y, w: w);
+  assert y == want;
+  state_records(w);
+  assert the_records == want;
+}
+
+test record_as_they_were(w: 1..=9) = {
+  let want = first_record(RECORD, w: w);
+  assert local_record(RECORD, w: w) == want;
+  var y = RECORD;
+  lent_record(mut y, w: w);
+  assert y == want;
+  state_record(w);
+  assert the_record == want;
+}
+
+test inside_as_they_were(w: 1..=9) = {
+  let want = first_inside(INSIDE, w: w);
+  assert local_inside(INSIDE, w: w) == want;
+  var y = INSIDE;
+  lent_inside(mut y, w: w);
+  assert y == want;
+  state_inside(w);
+  assert the_inside == want;
+}
+
+test map_as_they_were(w: 1..=9) = {
+  let want = first_map(MAP, w: w);
+  assert local_map(MAP, w: w) == want;
+  var y = MAP;
+  lent_map(mut y, w: w);
+  assert y == want;
+  state_map(w);
+  assert the_map == want;
+}
+
+test list_as_they_were(w: 1..=9) = {
+  let want = first_list(LIST, w: w);
+  assert local_list(LIST, w: w) == want;
+  var y = LIST;
+  lent_list(mut y, w: w);
+  assert y == want;
+  state_list(w);
+  assert the_list == want;
+}
+
+test set_as_they_were(w: 1..=9) = {
+  let want = first_set(SET, w: w);
+  assert local_set(SET, w: w) == want;
+  var y = SET;
+  lent_set(mut y, w: w);
+  assert y == want;
+  state_set(w);
+  assert the_set == want;
+}

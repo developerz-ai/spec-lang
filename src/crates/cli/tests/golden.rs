@@ -1,7 +1,7 @@
 //! Refused programs: every case of `src/golden/<CODE>/<name>/` gets exactly
 //! the diagnostics its `//~` marks name, and every registered code but the
 //! reserved ones has a case.
-//! The layout is in `src/golden/README.md`; `BLESS=1` rewrites `want.*`.
+//! The layout is in `src/golden/README.md`; `BLESS=1` rewrites `want.*`, and `GOLDEN=E-OPEN/division` asks those cases alone.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,7 +10,7 @@ mod files;
 #[path = "support/pool.rs"]
 mod pool;
 
-use spec_lang_wire::Json;
+use spec_lang_wire::{Json, shown};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -75,8 +75,12 @@ impl Case {
         if json.green == found.iter().any(fails) || json.green != human.green {
             wrong.push(format!("the exit code says green: {}", json.green));
         }
-        if self.code.starts_with("W-") && self.test(&["--deny", "warnings"])?.green {
-            wrong.push("green under --deny warnings".to_string());
+        if self.code.starts_with("W-") {
+            let denied = self.test(&["--deny", "warnings"])?;
+            let last = denied.report.lines().last().unwrap_or_default();
+            if denied.green || !last.starts_with("red: ") || !last.contains(&self.code) {
+                wrong.push(format!("under --deny warnings it is green: {}, and ends with `{last}`", denied.green));
+            }
         }
         if !wrong.is_empty() {
             wrong.extend(found.iter().map(|d| format!("  {}: {}", d.code, d.message)));
@@ -94,8 +98,8 @@ impl Case {
         for d in found {
             match &d.place {
                 Some((file, line)) => {
-                    let file = Path::new(file).strip_prefix(&self.dir).unwrap_or(Path::new(file));
-                    got.entry((file.display().to_string(), *line)).or_default().push(&d.code);
+                    let file = Path::new(file).strip_prefix(shown(&self.dir)).unwrap_or(Path::new(file));
+                    got.entry((shown(file), *line)).or_default().push(&d.code);
                 }
                 None if d.code == self.code => {}
                 None => wrong.push(format!("{} has no place", d.code)),
@@ -116,7 +120,7 @@ impl Case {
     fn marks(&self) -> BTreeMap<Place, Vec<String>> {
         let mut out = BTreeMap::new();
         for file in files::walk(&self.dir, "slg") {
-            let path = file.strip_prefix(&self.dir).unwrap().display().to_string();
+            let path = shown(file.strip_prefix(&self.dir).unwrap());
             let text = std::fs::read(&file).unwrap();
             for (line, text) in (1..).zip(String::from_utf8_lossy(&text).lines()) {
                 let Some((_, codes)) = text.rsplit_once("//~") else { continue };
@@ -147,9 +151,7 @@ impl Case {
 
     /// A report without this machine's paths and the run's time.
     fn portable(&self, report: &str) -> String {
-        let report = report
-            .replace(&self.dir.display().to_string(), "<dir>")
-            .replace(&files::repo("").display().to_string(), "<repo>");
+        let report = report.replace(&shown(&self.dir), "<dir>").replace(&shown(files::repo("")), "<repo>");
         let lines = report.lines().map(|line| match line.rsplit_once(" in ") {
             Some((counts, _)) if counts.contains(" passed, ") && counts.contains(" blocked") => format!("{counts}\n"),
             _ => format!("{line}\n"),
@@ -233,7 +235,9 @@ fn place(d: &Json) -> Option<Place> {
 #[test]
 fn every_case_reports_exactly_what_it_marks() {
     let bless = std::env::var_os("BLESS").is_some_and(|v| v == "1");
-    let cases = cases();
+    let part = std::env::var("GOLDEN").unwrap_or_default();
+    let cases: Vec<Case> = cases().into_iter().filter(|c| format!("{}/{}", c.code, c.name).contains(&part)).collect();
+    assert!(!cases.is_empty(), "GOLDEN={part}: no case of src/golden/ has that in its name");
     let wrong: Vec<String> = pool::map(&cases, |case| case.check(bless).unwrap_or_else(|e| vec![e]))
         .into_iter()
         .zip(&cases)

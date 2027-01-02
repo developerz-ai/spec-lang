@@ -84,7 +84,9 @@ class Asked {
       const is = was === undefined ? undefined : await said(this.now, question, on);
       if (is === undefined || was === undefined) {
         this.late++;
-        console.log(`${question.args.join(" ")}, ${on} thread(s): no answer in ${RUN_LIMITS.cpu} s of processor time`);
+        console.log(
+          `${question.args.join(" ")}, ${on} thread(s): no answer in ${RUN_LIMITS.cpu} s of processor time and ${RUN_LIMITS.memory} GB of memory`,
+        );
         continue;
       }
       this.replies++;
@@ -199,7 +201,10 @@ async function main(): Promise<number> {
     : [];
   for (const file of parted) console.log(`${file}: not printed the same`);
   const { replies, late } = both;
-  asked(replies, "replies given twice");
+  // How many questions the other parts ask is not known here.
+  if (values.shard === undefined) asked(replies, "replies given twice");
+  else asked(chosen.length, "programs asked twice", named.length);
+  if (replies === 0) throw new Error("nothing asked: there was no reply");
   const differ = both.differ + parted.length;
   const others = `${late === 0 ? "" : `, ${late} without an answer`}${leftOut === 0 ? "" : `, ${leftOut} left out by name`}`;
   console.log(

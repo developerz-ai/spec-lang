@@ -15,7 +15,7 @@ pub(crate) fn args<'v>(
     values: impl Iterator<Item = Option<&'v Value>>,
 ) -> String {
     let one = |(i, (x, v)): (usize, (&Param, Option<&Value>))| {
-        let labels = p.labels_of(&x.labels, &x.ty);
+        let labels = p.labels_of_param(x);
         let v = v.filter(|v| !goes_without_saying(labels, x.default.as_ref(), v))?;
         let v = show_in(p, labels, v, home);
         Some(if i == 0 { v } else { format!("{}: {v}", x.name) })

@@ -27,7 +27,8 @@ parse   error    6 errors
      |       ^
      = edit: replace `struct` with `type` at 9:1
      = edit: replace ` {` with `(` at 9:11
-     = edit: replace this with `);`
+     = edit: delete `;`
+     = edit: replace `}` with `);` at 11:1
      = there is no `struct` here: write `type Order(cups: Int);`
   error[E-PARSE]: expected a name, found `own`
     --> <dir>/main.slg:14:7-14:10

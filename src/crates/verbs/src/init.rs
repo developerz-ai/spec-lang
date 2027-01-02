@@ -5,6 +5,7 @@ use crate::build::Target;
 use crate::{Overlay, Project};
 use spec_lang_ir::{DeclRef, Program};
 use spec_lang_ledger::Lock;
+use spec_lang_wire::shown;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -56,11 +57,11 @@ pub struct Made {
 /// Make `dir` a project. A file that is there already stays as it is, but for a line more in `.gitignore`, so a project
 /// gets what it lacks; a directory with a program gets no example.
 pub fn init(dir: &Path, asked: Asked) -> Result<Made, String> {
-    let failed = |path: &Path, e: io::Error| format!("{}: {e}", path.display());
+    let failed = |path: &Path, e: io::Error| format!("{}: {e}", shown(path));
     std::fs::create_dir_all(dir).map_err(|e| failed(dir, e))?;
     let example = !has_program(dir).map_err(|e| failed(dir, e))?;
     if asked.app.is_some() && !example {
-        return Err(format!("{} has a program, and an app is of its rules: write one", dir.display()));
+        return Err(format!("{} has a program, and an app is of its rules: write one", shown(dir)));
     }
     let app = asked.app.map(|target| (target, bin_of(dir)));
     let mut made = Made { files: Vec::new(), example, app: app.as_ref().map(|(_, bin)| app_of(bin)) };

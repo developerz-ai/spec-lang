@@ -46,6 +46,7 @@ Ask the `ulsp` MCP server before a grep and read loop: `explore` for where somet
 ```bash
 bin/setup                 # are the tools there, and what the scripts need; builds nothing. `--hooks`: a second of lint before each commit
 bin/check                 # the gate: every leg whose inputs changed since it was last green, or since `main`; CI runs the same legs
+bin/check --fix --list    # mends what a tool can, printed code and layouts among it, and asks no leg: after a change of a printer, for one
 bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play, site) or leg; `--list` names them, `--force` reruns green ones
 bin/test engine timer     # one crate's tests, filtered
 bin/watch                 # on every save the legs that read the file, the shortest first; or a command: bin/watch bin/test engine
@@ -54,11 +55,12 @@ bin/programs              # how far each example program of docs/ gets: what is 
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
 bin/loop                  # from a save to the first error, for the same mistake in the to-do app here and written by hand in four languages
-bin/tidy                  # what the project holds on the disk, and frees what nothing reads any more; `--all` all that can be built again
+bin/tidy                  # frees what nothing reads any more, and says where, by itself when the disk gets tight; `--dry-run` also what the project holds, `--all` all that can be built again
 bin/trial --model <cmd>   # a model writes programs from the card alone, checked by tests it never sees (scripts/trials/)
-bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first; `--release` rehearses one
+bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first; `--release` rehearses one, `--status` says what runs there
+bin/try --run "<command>"  # one command there, on linux, macos or windows: its output and exit code here, `--keep` brings files back
 bin/take, bin/land        # a worktree for an agent, and handing it in: Many agents, below
-bin/slot bin/test engine  # a build or a test in line with those of the other agents on this machine
+bin/slot bin/test engine  # a build or a test in line with those of the other agents on this machine; `--status` says whose
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
 ```
@@ -80,7 +82,7 @@ bin/land --withdraw             # in the worktree: takes back what it handed in,
 bin/land --reserve              # others land faster than you can merge: for 15 minutes nobody lands what would conflict with you
 ```
 
-- Every build and test goes through `bin/slot`, one command a call; whole legs go to GitHub with `bin/try`.
+- Every build and test goes through `bin/slot`, one command a call; whole legs go to GitHub with `bin/try`, and a command of your own with `bin/try --run`: nobody changes `legs.ts` or a workflow to run something once.
 - Land whole: a step with its tests and docs, and what was tested together in one landing. Go on working in the worktree while it waits; what you write then stays yours.
 - `git status` and `git diff` in a worktree show what its agent has changed since it last took. Never bring files over from an older one by hand: that takes back what others landed, and is refused. Done with it: `bin/take` there once more, then `git worktree remove .claude/worktrees/ana` refuses while something has not landed; without the first it takes along what was committed there.
 - What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.

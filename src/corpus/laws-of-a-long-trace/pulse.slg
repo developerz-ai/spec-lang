@@ -1,0 +1,29 @@
+// laws-of-a-long-trace pins: a trace that has 2,000 steps gets no further call, and the law is asked of what is there. Here
+// they are a thousand beats and whoever hears them, and the last call may be a hundred beats more. Of two traces it is the
+// first that ends so: the second makes the calls of the first, and up to four of its own.
+
+event beaten(n: Int);
+state beats: Int = 0;
+state heard: Int = 0;
+
+@on(every(1s))
+rule beat() = {
+  beats = beats + 1;
+  beaten.emit(beats);
+}
+
+@on(beaten)
+rule hear(n: Int) = {
+  heard = n;
+}
+
+test a_test_goes_as_far_as_it_is_told = {
+  clock.advance(1h);
+  assert beats == 3600 and heard == 3600;
+}
+
+law it_ends(t: Trace[beat]) =
+  t.steps.all(s => s.at <= 1100s);
+
+law so_do_two(a: Trace[beat], b: Trace[beat]) =
+  a.steps.size < 2200 and b.steps.size < 3000;

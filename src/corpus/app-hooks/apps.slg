@@ -6,22 +6,22 @@ use hooks;
 @target(bun)
 @bin("hooks")
 @store(file(".hooks.json"))
-app HooksBun(rules: [hooks.get, hooks.post, hooks.list]);
+app HooksBun(rules: [hooks.get, hooks.post, hooks.within, hooks.drop, hooks.list]);
 
 @why("hooks as a Ruby program")
 @target(ruby)
 @bin("hooks")
 @store(file(".hooks.json"))
-app HooksRuby(rules: [hooks.get, hooks.post, hooks.list]);
+app HooksRuby(rules: [hooks.get, hooks.post, hooks.within, hooks.drop, hooks.list]);
 
 @why("hooks as a Rust program")
 @target(rust)
 @bin("hooks")
 @store(file(".hooks.json"))
-app HooksRust(rules: [hooks.get, hooks.post, hooks.list]);
+app HooksRust(rules: [hooks.get, hooks.post, hooks.within, hooks.drop, hooks.list]);
 
 @why("hooks as a C++ program")
 @target(cpp)
 @bin("hooks")
 @store(file(".hooks.json"))
-app HooksCpp(rules: [hooks.get, hooks.post, hooks.list]);
+app HooksCpp(rules: [hooks.get, hooks.post, hooks.within, hooks.drop, hooks.list]);

@@ -42,7 +42,7 @@ rule _5(no: Int) -> Int = {
 }
 
 law _8(t: Trace[_5], g: Int, given: Bool) =
-  t.steps.all(it.after.async == it.before.async + it.event.no) and (given or g == g + 0);
+  t.steps.all(s => s.after.async == s.before.async + s.event.no) and (given or g == g + 0);
 
 test read_where_they_stand = {
   put(1, by: 5);
@@ -50,7 +50,7 @@ test read_where_they_stand = {
   put(1, by: 1) -> fail Taken;
   assert it[2] == Row(1, async: 1) and async == 1;
   assert [1, 2].all(no => it[no]._1 == 1);
-  assert [BEGIN, END(4), Middle].map(length(it)) == [0, 4, 1];
+  assert [BEGIN, END(4), Middle].map(x => length(x)) == [0, 4, 1];
   assert numbered(5, _2: 3) == 14 and _7.next(1) == mutex.held(1);
   assert offsetof(SIGTERM) == 6 and offsetof(BUFSIZ(7)) == 7;
   _5(2) -> 3;

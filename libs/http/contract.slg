@@ -1,5 +1,7 @@
 // What a task calls, `http.call`, and what a host is. The suite, tests/, has the laws.
 
+use vocab;
+
 pub type Method = Get | Post | Put | Patch | Delete;
 
 @why("signs what is sent, so that whoever gets it knows who sent it: the secret of Standard Webhooks, 24 to 64 bytes in base64")
@@ -13,8 +15,8 @@ const SECRET: Regex =
 @uses(random.read)
 pub rule secret() -> Secret = "whsec_{random.token()}";
 
-@why("why a request does not leave: it is none that may, or it is for a host that not everybody reaches")
-pub type Refused = Malformed | Inside;
+// Why a request does not leave: it is none that may, or it is for a host that not everybody reaches.
+type Refused = Malformed | Inside;
 
 @why("what a request says beside its address: a text, in headers and signed as they are written here")
 pub type Call(
@@ -31,6 +33,9 @@ pub type Call(
   pub fn verifies(c: Call, @secret with: Secret) -> Bool = c.signed == Some(with);
 }
 
+// A request that `permit` let through, and the only one that leaves. No program can name this type, so none makes one.
+type Permitted(call: Call);
+
 @why("200 is well, 404 is not there, 503 is not now; whoever says it did answer")
 pub type Status = 100..=599;
 
@@ -43,11 +48,11 @@ pub type Reply(status: Status, body: Text = "") {
 @fails(Unreachable)
 pub task call(
   url: Url,
-  method: Method = Post,
+  @only_asks(Get) method: Method = Post,
   body: Text = "",
-  headers: Map[Text, Text] = Map(),
+  @known_by("Idempotency-Key") headers: Map[Text, Text] = Map(),
   @secret bearer: Option[Token] = none,
-  @secret keys: Map[Text, Token] = Map(),
+  @secret @known_by("Idempotency-Key") keys: Map[Text, Token] = Map(),
   @secret sign: Option[Secret] = none,
   inside: Bool = false,
 ) -> Reply = {
@@ -61,27 +66,29 @@ pub task call(
     signed: sign,
     inside: inside,
   );
-  let refused = match try_call(permit(request)) {
-    Ok(_) => none;
-    Err(Unreachable) => Some(Inside);
-    Err(_) => Some(Malformed);
+  match try_call(permit(request)) {
+    Ok(permitted) => {
+      http.send(permitted);
+      return http.answer(permitted);
+    }
+    Err(Unreachable) => { http.refuse(request, why: Inside); }
+    Err(_) => { http.refuse(request, why: Malformed); }
   }
-  match refused {
-    Some(why) => { http.refuse(request, why: why); }
-    none => { http.send(request); }
-  }
-  return http.answer(request);
+  fail Unreachable;
 }
 
-@why("whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be")
+@why("whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be. Every runtime (real/) asks the same once more before a byte leaves")
 @fails(NotSendable, Unreachable)
-fn permit(c: Call) = {
+fn permit(c: Call) -> Permitted = {
   let is_plain = c.url.scheme == "http";
-  let names = c.headers.keys.map(it.lower()) + c.keys.keys.map(it.lower());
+  let given = c.headers.keys + c.keys.keys;
+  let names = given.map(it.lower());
   if not (c.url.scheme == "https" or is_plain)
     or "{c.url}".split("/")[2].contains("@")
     or c.method == Get and c.body != ""
-    or names.any(not it.matches(HEADER) or it in OWN)
+    // As they are given: in small letters the sign of the kelvin is a `k`.
+    or given.any(not it.matches(HEADER))
+    or names.any(it in OWN)
     or names.distinct().size < names.size
     or c.headers.keys.any(it.lower() in ["authorization", "cookie"])
     or c.headers.values.any(not it.matches(VALUE))
@@ -90,6 +97,7 @@ fn permit(c: Call) = {
     fail NotSendable;
   }
   if not c.inside and not is_public(c.url.host) { fail Unreachable; }
+  return Permitted(c);
 }
 
 const HEADER: Regex = re"[A-Za-z0-9!#$%&'*+.^_`|~-]+";

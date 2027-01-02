@@ -5,7 +5,7 @@ import * as rt from "../../src/runtime/index.ts";
 import type { Runner, Runs, Traced } from "./checks.ts";
 import { Close } from "./close.ts";
 import type { End } from "./ends.ts";
-import { made, randomEvent, type Start, startOf } from "./laws.ts";
+import { LONG, made, randomEvent, type Start, startOf } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
 
 /** How often the second run goes its own way, at most. */
@@ -168,7 +168,7 @@ export function pairs<W extends rt.Machine, V>(sides: Sides<W, V>) {
     const choices: (readonly [Choice, number])[] = [];
     const close = Close.draw(rng, law, index);
     const one = ended(first, () => {
-      for (let i = 0; i < r.config.steps; i++) {
+      for (let i = 0; i < r.config.steps && first.steps.length < LONG; i++) {
         const next = first.drawn(rng, law, close);
         if (next === undefined) break;
         const choice = { next, order: rng.state() };

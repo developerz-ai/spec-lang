@@ -42,6 +42,7 @@ pub fn test_file(plan: &Plan<'_>, m: ModuleId) -> Option<Result<Printed, Vec<Dia
                 contracts: Contracts::default(),
                 kept: None,
                 caller: Caller::Test,
+                recurses: false,
                 commit: Commit::ReadOnly,
                 result: &t.result,
                 result_check: t.result_check.as_ref(),
@@ -125,6 +126,7 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
             out.file.line("pairs: pairs(plain),");
         }
     }
+    out.file.line("pretends: (w) => w.fx as unknown as Record<string, check.Pretend>,");
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
     out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
     if !begun.is_empty() {
@@ -364,7 +366,7 @@ impl Out<'_, '_> {
                     let args: Vec<String> = world.into_iter().chain(code.args(args)).collect();
                     format!("answered(w, {{ {handler}: new {class}({}) }})", args.join(", "))
                 });
-                format!("{{ answers: {answers} }}")
+                format!("{{ handler: {}, answers: {answers} }}", string_literal(handler))
             }
             Given::Join { test, takes, call } => {
                 let plan = self.plan;

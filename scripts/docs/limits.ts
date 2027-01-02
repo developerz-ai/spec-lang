@@ -9,7 +9,7 @@ import { headings } from "../lib/markdown.ts";
 // Decision records end with "Revisit when" / "Not claimed"; a POC's program.md is a program, not prose.
 const EXEMPT = /(^|\/)(README|CLAUDE|AGENTS|SKILL|NOTES|program)\.md$|^docs\/decisions\/|^\.claude\/|\/\.claude\/|^\.github\//;
 // Known exceptions, older than this gate. A ratchet: the list may only shrink; a fixed doc must leave it.
-const KNOWN = new Set(["docs/idea/01-language-card.md", "docs/idea/27-authorization.md"]);
+const KNOWN = new Set(["docs/idea/27-authorization.md"]);
 const RULED = /^(docs|pocs)\//;
 
 const lastIsLimits = (f: string) =>

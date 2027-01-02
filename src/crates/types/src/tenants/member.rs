@@ -219,7 +219,10 @@ impl<'p> Walk<'_, 'p> {
             let own = self.stand.facts.whose(t);
             flow = flow.each(|g, w| (g != rows.group || w != own).then_some(w));
             if rows.whose == Whose::Any {
-                rows.whose = inside.outside(Whose::One(t.clone()), since);
+                rows.whose = match inside.set_of_theirs(rows.group, t) {
+                    Some(set) => Whose::In(set.clone()),
+                    None => inside.outside(Whose::One(t.clone()), since),
+                };
             }
             rows.why.mend = rows.why.mend.as_ref().map(|m| Rc::new(m.asked(p, self.pass.p)));
         }

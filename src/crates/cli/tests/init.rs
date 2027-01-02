@@ -29,6 +29,13 @@ fn commands(guide: &str) -> Vec<Vec<String>> {
     lines.map(|line| line.split_whitespace().skip(1).map(str::to_string).collect()).collect()
 }
 
+#[test]
+fn the_way_into_a_folder_with_a_space_in_its_name_can_be_copied() {
+    let (code, said) = run(&empty("spaced"), &["init", "my game"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("\n  cd 'my game'\n"), "{said}");
+}
+
 /// The program is green without a warning, and each command of the guide does something on it.
 #[test]
 fn a_new_project_is_green_and_its_guide_is_true() {
@@ -43,6 +50,7 @@ fn a_new_project_is_green_and_its_guide_is_true() {
     let game = dir.join("game");
     let (code, report) = run(&game, &["test", "--no-cache", "--deny", "warnings"]);
     assert_eq!(code, 0, "{report}");
+    assert!(report.lines().last().unwrap().starts_with("2 checks: 2 passed, 0 failed"), "{report}");
     assert_eq!(run(&game, &["fmt", "--check", "."]).0, 0);
     let mut commands = commands(&read(&game, "AGENTS.md"));
     // After it the others would speak of another name.
@@ -57,19 +65,28 @@ fn a_new_project_is_green_and_its_guide_is_true() {
     assert!(read(&game, "cards.slg").contains("rule merge("));
 }
 
-/// What `init` tells to try: only the law sees that the guard is gone.
+/// What `init` tells to try, whatever is drawn: the first run is green and has nothing to say against the laws, and only the
+/// law sees that the guard is gone.
 #[test]
 fn a_planted_mistake_is_found_by_the_law_alone() {
     let dir = empty("mistake");
-    let (_, said) = run(&dir, &["init"]);
+    let (_, said) = run(&dir, &["init", "--app", "cli"]);
     let guard = said.split('`').find(|quoted| quoted.starts_with("@guard")).unwrap();
     let text = read(&dir, "cards.slg");
     assert_eq!(text.matches(guard).count(), 1, "{guard}");
+    let seeds: Vec<String> = (0..10).map(|seed: u8| seed.to_string()).collect();
+    for seed in &seeds {
+        let (code, report) = run(&dir, &["test", "--no-cache", "--seed", seed]);
+        assert_eq!(code, 0, "seed {seed}: {report}");
+        assert!(report.lines().last().unwrap().starts_with("4 checks: 4 passed, 0 failed"), "seed {seed}: {report}");
+    }
     std::fs::write(dir.join("cards.slg"), text.replace(&format!("{guard}\n"), "")).unwrap();
-    let (code, report) = run(&dir, &["test", "--no-cache"]);
-    assert_eq!(code, 1, "{report}");
-    assert!(report.contains("pass    test") && report.contains("FAIL    law"), "{report}");
-    assert!(report.contains("2 checks: 1 passed, 1 failed"), "{report}");
+    for seed in &seeds {
+        let (code, report) = run(&dir, &["test", "--no-cache", "--no-mends", "--seed", seed]);
+        assert_eq!(code, 1, "seed {seed}: {report}");
+        assert!(report.contains("pass    test") && report.contains("FAIL    law"), "seed {seed}: {report}");
+        assert!(report.contains("4 checks: 3 passed, 1 failed"), "seed {seed}: {report}");
+    }
 }
 
 /// In each language, called after its directory.
@@ -83,11 +100,12 @@ fn an_app_is_checked_and_printed() {
         assert!(read(&shop, "app.slg").contains(&format!("@target({target})\n@bin(\"my-shop\")")));
         let (code, report) = run(&shop, &["test", "--no-cache", "--deny", "warnings"]);
         assert_eq!(code, 0, "{report}");
+        assert!(report.lines().last().unwrap().starts_with("4 checks: 4 passed, 0 failed"), "{report}");
         assert_eq!(run(&shop, &["fmt", "--check", "."]).0, 0);
         let (code, report) = run(&shop, &["build"]);
         assert_eq!(code, 0, "{report}");
         assert!(shop.join("out/MyShop/bin/build").is_file(), "{report}");
-        assert!(report.contains("start it: ./out/MyShop/bin/build && ./out/MyShop/"), "{report}");
+        assert!(report.contains(": ./out/MyShop/bin/build && ./out/MyShop/"), "{report}");
         assert!(!report.contains("forgets"), "{report}");
     }
 }
@@ -105,6 +123,20 @@ fn a_machine_without_clang_format_is_told_how_to_get_it() {
         let line = said.lines().find(|line| line.contains("clang-format")).unwrap_or_default();
         assert!(line.contains("not found") && line.contains("`uv tool install clang-format`"), "{command}: {said}");
     }
+}
+
+/// The first thing that somebody asks who has just installed it, in whatever folder: nothing is wrong there.
+#[test]
+fn doctor_finds_no_errors_where_there_is_no_program() {
+    let dir = empty("doctor-alone");
+    let (code, said) = run(&dir, &["doctor"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.ends_with("\nThere is no program here: `spec-lang init` begins one\n"), "{said}");
+    assert!(!said.contains("error"), "{said}");
+    std::fs::write(dir.join("cards.slg"), "fn mine() -> Int = yours;\n").unwrap();
+    let (code, said) = run(&dir, &["doctor"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("The program here has errors") && said.contains("E-NAME-UNKNOWN"), "{said}");
 }
 
 /// Given again it adds what the project lacks, and takes nothing back.

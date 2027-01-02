@@ -97,7 +97,12 @@ pub fn load<P: Program>(app: &App<P>, waits: &Waits<P>, held: &mut Held<P>, byte
     }
     let document = json::parse(bytes).map_err(|_| StoreError::Unreadable)?;
     let entries = store::entries(&document)?;
-    let kernel = json::member(entries, "kernel").ok_or(StoreError::NoState("kernel"))?;
+    let Some(kernel) = json::member(entries, "kernel") else {
+        // The version that wrote it had nothing that waits: that begins now, as in a new store.
+        let world = store::load(app, held.m.world().clone(), bytes)?;
+        held.m.set_world(world);
+        return Ok(());
+    };
     let kernel = kernel.members().ok_or(StoreError::Unreadable)?;
     // Before any state: the other version may have others.
     let begun = begun(json::member(kernel, "code"))?;

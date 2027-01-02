@@ -8,7 +8,14 @@ require_relative "libs/cli"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("TodoRuby")
+  MANIFEST = PROGRAM.apps.fetch("TodoRuby").with(executable: "todo", variables: "TODO", wanted: {
+  "todo.board.add" => {"title" => "Title", "priority" => "Priority: low, normal, high", "tags" => "Tag"},
+  "todo.board.list" => {"all" => "Bool: true, false", "tag" => "Tag"},
+  "todo.board.done" => {"no" => "TaskNo, such as 7"},
+  "todo.board.reopen" => {"no" => "TaskNo, such as 7"},
+  "todo.board.rename" => {"no" => "TaskNo, such as 7", "title" => "Title"},
+  "todo.board.remove" => {"no" => "TaskNo, such as 7"}
+})
   LIBRARIES = [Libs::Cli].freeze
 
   # Runs one command line; gives the exit code.

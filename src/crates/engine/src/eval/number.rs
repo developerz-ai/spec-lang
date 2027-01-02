@@ -336,6 +336,6 @@ impl Interp<'_> {
             return Err(Diag::error("E-CLAIM", e.span, what).into());
         };
         let v = self.eval(env, x)?;
-        Ok(Value::Array(Rc::new(vec![v; n])))
+        Ok(Value::Array(vec![v; n].into()))
     }
 }

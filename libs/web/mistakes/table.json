@@ -1,0 +1,69 @@
+[
+  {
+    "name": "a new row is written twice, each under an id of its own",
+    "file": "vocab.slg",
+    "from": "    this[id] = this(id, data);\n",
+    "to": "    this[id] = this(id, data);\n    let again = Id.fresh();\n    this[again] = this(again, data);\n",
+    "checks": [
+      "ledger.Line.a_new_row_is_one_more",
+      "pages.Lamp.a_new_row_is_one_more",
+      "rows.Note.a_new_row_is_one_more",
+      "rows.Letter.a_new_row_is_one_more",
+      "rows.one_more_as_it_was_given"
+    ]
+  },
+  {
+    "name": "a row says another id than the one it stands under",
+    "file": "vocab.slg",
+    "from": "    this[id] = this(id, data);",
+    "to": "    this[id] = this(Id.fresh(), data);",
+    "checks": [
+      "ledger.Line.a_row_has_the_id_it_stands_under",
+      "pages.Lamp.a_row_has_the_id_it_stands_under",
+      "rows.Note.a_row_has_the_id_it_stands_under",
+      "rows.Letter.a_row_has_the_id_it_stands_under"
+    ]
+  },
+  {
+    "name": "a line that is written again takes the first one out",
+    "file": "tests/ledger.slg",
+    "from": "@uses(Line[Id.fresh()].write, random.read)\nrule write(book: 1..=3, text: Text) -> Id[Line] =\n  Line.add(book, no: (Line.values.filter(it.book == book).map(it.no).max() else 0) + 1, text: text);",
+    "to": "@uses(Line.write, random.read)\nrule write(book: 1..=3, text: Text) -> Id[Line] = {\n  for l in Line.values.filter(it.book == book) { Line.remove(l.id); }\n  return Line.add(book, no: 1, text: text);\n}",
+    "checks": ["ledger.Line.a_row_stays_as_it_is"]
+  },
+  {
+    "name": "the next line of a book has the number of its last",
+    "file": "tests/ledger.slg",
+    "from": ".max() else 0) + 1,",
+    "to": ".max() else 1),",
+    "checks": ["ledger.Line.unique_book_no"]
+  },
+  {
+    "name": "only the first part of a column is asked",
+    "file": "contract.slg",
+    "from": "Column(parts) => parts.flat_map(p => acts(p));",
+    "to": "Column(parts) => parts.take(1).flat_map(p => acts(p));",
+    "checks": ["pages.a_column_is_its_parts", "pages.each_that_can_be_pressed_is_there", "pages.what_is_read_offers_nothing"]
+  },
+  {
+    "name": "what can be ticked cannot be pressed",
+    "file": "contract.slg",
+    "from": "Check(_, _, press) => [press];",
+    "to": "Check(_, _, _) => [];",
+    "checks": ["pages.each_that_can_be_pressed_is_there"]
+  },
+  {
+    "name": "one is left out between two pieces",
+    "file": "contract.slg",
+    "from": "pieces(all.drop(of), of: of)",
+    "to": "pieces(all.drop(of + 1), of: of)",
+    "checks": ["pages.all_of_it_and_nothing_twice"]
+  },
+  {
+    "name": "a piece has one more than it may",
+    "file": "contract.slg",
+    "from": "[all.take(of)]",
+    "to": "[all.take(of + 1)]",
+    "checks": ["pages.none_is_longer_and_only_the_last_is_shorter", "pages.all_of_it_and_nothing_twice"]
+  }
+]

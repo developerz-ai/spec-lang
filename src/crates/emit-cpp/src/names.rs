@@ -211,6 +211,8 @@ pub struct PretendNames {
     pub class: String,
     pub told: Vec<String>,
     pub state: Vec<String>,
+    /// Of each record among these, by its number, what it began with.
+    pub first: Vec<(usize, String)>,
 }
 
 /// What `program::Machine` has beside the handlers.
@@ -225,6 +227,7 @@ const MACHINE: &[&str] = &[
     "push",
     "put",
     "remove_at",
+    "take_over",
     "use",
     "world",
 ];
@@ -406,14 +409,22 @@ fn handlers(lir: &Lir) -> Vec<HandlerNames> {
             let answers = lir.answers(HandlerId(i as u32));
             let theirs: Vec<String> = answers.iter().map(|p| classes.take(&ident(&p.name))).collect();
             let mut members = Unique::new("");
-            theirs.iter().map(String::as_str).chain([class.as_str(), "clone"]).for_each(|n| members.reserve(n));
+            theirs
+                .iter()
+                .map(String::as_str)
+                .chain([class.as_str(), "clone", "goes_on", "same"])
+                .for_each(|n| members.reserve(n));
             let ops = h.ops.iter().map(|o| members.take(&ident(&o.name))).collect();
             let of = |(p, class): (&&Pretend, String)| {
                 let mut members = members.clone();
+                ["next", "other", "that"].into_iter().for_each(|n| members.reserve(n));
                 let state = p.state.iter().map(|s| members.take(&ident(&s.name))).collect();
+                let records = p.state.iter().zip(&p.records).enumerate().filter(|(_, (_, is_record))| **is_record);
+                let first =
+                    records.map(|(i, (s, _))| (i, members.take(&format!("{}_at_first", ident(&s.name))))).collect();
                 // A parameter of the constructor has the name itself.
                 let told = p.config.iter().map(|c| members.take(&format!("{}_", ident(&c.name)))).collect();
-                PretendNames { class, told, state }
+                PretendNames { class, told, state, first }
             };
             let pretends = answers.iter().zip(theirs).map(of).collect();
             HandlerNames { class, field: fields.take(&ident(&h.name)), ops, pretends }

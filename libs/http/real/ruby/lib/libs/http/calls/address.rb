@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
-# The Ruby runtime of the `http` library (libs/http/real/ruby): whether everybody reaches an address.
+# The Ruby runtime of the `http` library (libs/http/real/ruby): whether everybody reaches an address, and a host as it is
+# written.
 # The same in every app that uses `http`; change the library, not this file.
 
 require "ipaddr"
 
 module Libs
   module Http
-    # The tables are those of libs/http/contract.slg, whose `is_public` asks the same of a host as it is written.
+    # The tables are those of libs/http/contract.slg.
     module Address
       nets = ->(written) { written.map { |net| IPAddr.new(net) }.freeze }
 
@@ -33,6 +34,24 @@ module Libs
         return KEPT_4.none? { |net| net.include?(ip) } if ip.ipv4?
 
         GIVEN_6.any? { |net| net.include?(ip) } && KEPT_6.none? { |net| net.include?(ip) }
+      end
+
+      # The names that nobody can register, and what networks and their resolvers call themselves.
+      KEPT_NAMES = %w[
+        alt arpa invalid local localhost onion test internal corp home mail intranet lan private localdomain svc consul
+      ].freeze
+      # Letters, digits and `-` between them, 63 at most; at least two of these, and the last one without a digit.
+      NAME = /\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63})\z/
+
+      # Whether a host is an address and no name: a `Url` writes four numbers for one of IPv4, and no name has a colon.
+      def self.written?(host) = host.match?(/\A(?:\d+\.){3}\d+\z|:/)
+
+      # `is_public` of the contract, of a host as a `Url` writes it: in small letters, an address in one way, and no `xn--`.
+      def self.public_host?(host)
+        return public?(host.delete_prefix("[").delete_suffix("]")) if written?(host)
+
+        last = host[NAME, 1]
+        !last.nil? && host.size <= 253 && !KEPT_NAMES.include?(last)
       end
     end
   end

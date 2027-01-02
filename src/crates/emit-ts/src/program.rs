@@ -123,7 +123,11 @@ impl Out<'_, '_> {
         if lir.kernel.is_some() {
             let (fires, calls_out) = (rules(&l.fires), rules(&l.calls_out));
             let calls_out = if calls_out.is_empty() { calls_out } else { format!(", callsOut: [{calls_out}]") };
-            all.push(format!("waits: {{ fires: [{fires}], timed: {}, crash: {}{calls_out} }}", l.timed, l.crash));
+            let prompt = if l.prompt { ", prompt: true" } else { "" };
+            all.push(format!(
+                "waits: {{ fires: [{fires}], timed: {}{prompt}, crash: {}{calls_out} }}",
+                l.timed, l.crash
+            ));
         }
         if l.ahead {
             let horizon = l.horizon.map(|d| format!("horizon: {}", int_literal(d, &LTy::Time)));

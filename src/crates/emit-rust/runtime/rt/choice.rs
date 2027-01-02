@@ -18,6 +18,8 @@ const SETTLED: u32 = 100;
 pub struct Passing {
     /// Time passes.
     pub timed: bool,
+    /// But only while nothing waits: the law says by when something comes.
+    pub prompt: bool,
     /// The process may stop.
     pub crash: bool,
     /// The timers that fire, by the numbers of their rules.
@@ -169,7 +171,7 @@ pub fn chosen<P: Passes>(
     let kinds = [
         (4, !callable(m, &rules).is_empty(), Kind::Call),
         (4, ready > 0, Kind::Ready),
-        (2, passing.timed, Kind::Advance),
+        (2, passing.timed && !(passing.prompt && ready > 0), Kind::Advance),
         (1, again > 0, Kind::Again),
         (1, passing.crash, Kind::Crash),
     ];

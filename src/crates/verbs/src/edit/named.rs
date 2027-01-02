@@ -1,12 +1,12 @@
 //! What a request calls or places anew: done first, so that every text of the request is for the program with the new
 //! names, and every target is found by its old one.
 
-use super::Files;
 use super::refused::{Refused, error, texts};
 use super::relocate::relocate;
 use super::rename::{Named, bound, rename, strayed};
 use super::request::{Change, Request};
 use super::tree::{At, Found, Tree};
+use super::{Files, Proposal};
 use crate::{Loaded, Overlay, Project, Stopped};
 use spec_lang_diag::Diag;
 use spec_lang_ident::Moves;
@@ -26,18 +26,21 @@ pub(super) struct Called {
     pub(super) follow: BTreeSet<String>,
 }
 
-/// The texts of the project when `what`, which is or stands in declaration `name` of `before`, is called `to`.
+/// The project when `what` is called `to`, which `before` declares at `place`: a file, and a byte of it.
 pub(crate) fn give(
     project: &Project,
     unwritten: &Overlay,
     before: &Loaded,
     what: Named,
-    name: &str,
+    place: Option<(PathBuf, u32)>,
     to: &str,
-) -> Result<Overlay, Refused> {
+) -> Result<Proposal, Refused> {
     let mut called = Called::new(unwritten, Tree::of(&project.texts(unwritten)));
-    called.give(project, before, what, name, to)?;
-    Ok(called.edits)
+    let name = place.and_then(|(path, at)| called.tree.around(&path, at)).unwrap_or_default();
+    called.names.push(name.clone());
+    called.give(project, before, what, &name, to)?;
+    let Called { edits, names, follow, .. } = called;
+    Ok(Proposal { edits, targets: names.into_iter().collect(), reworded: BTreeSet::new(), follow })
 }
 
 pub(super) fn called(project: &Project, unwritten: &Overlay, tree: Tree, request: &Request) -> Result<Called, Refused> {
@@ -54,6 +57,48 @@ pub(super) fn called(project: &Project, unwritten: &Overlay, tree: Tree, request
         }
     }
     Ok(called)
+}
+
+/// What each target is called now goes into the lock file, and nothing else changes: another tool gave the new names.
+pub(super) fn noted(
+    project: &Project,
+    unwritten: &Overlay,
+    tree: &Tree,
+    request: &Request,
+) -> Result<Proposal, Box<Diag>> {
+    let mut moves =
+        Moves::new(project.lock(unwritten).map_err(|why| Diag::load(format!("{}: {why}", Lock::FILE)))?.moves);
+    let mut targets = BTreeSet::new();
+    for e in &request.edits {
+        let fail = |why: String| Err(Box::new(error(&e.target, why)));
+        let Change::Renamed { to } = &e.change else {
+            return fail("`renamed` changes the lock file alone: ask for this by itself".into());
+        };
+        if tree.decls().iter().any(|(_, name)| *name == e.target) {
+            return fail(format!("`{}` is in the program: `rename` gives it another name", e.target));
+        }
+        if !e.target.contains('.') {
+            return fail("what is gone is found by its whole name, `shop.refund`".into());
+        }
+        let now = match tree.find(to) {
+            Ok(Found::Decl(at)) => tree.name(&at),
+            Ok(Found::Module(_)) => return fail(format!("`{to}` is a module, and a declaration has another name")),
+            Err(others) => return Err(Box::new(tree.unknown(to, &others))),
+        };
+        let first = moves.id_of(&now);
+        if first != now {
+            return fail(format!("`{now}` was `{first}` first, says {}", Lock::FILE));
+        }
+        moves.moved(&e.target, &now);
+        targets.insert(now);
+    }
+    let mut edits = unwritten.clone();
+    edits.insert(PathBuf::from(Lock::FILE), Some(lock_of(&moves).to_string()));
+    Ok(Proposal { edits, targets, reworded: BTreeSet::new(), follow: BTreeSet::new() })
+}
+
+fn lock_of(moves: &Moves) -> Lock {
+    Lock { moves: moves.iter().map(|(name, id)| (name.to_string(), id.to_string())).collect() }
 }
 
 /// A program without which no name can be followed.
@@ -157,8 +202,7 @@ impl Called {
             }
         }
         if new.iter().any(|(from, to)| from != to) {
-            let moves = moves.iter().map(|(name, id)| (name.to_string(), id.to_string())).collect();
-            edits.insert(PathBuf::from(Lock::FILE), Some(Lock { moves }.to_string()));
+            edits.insert(PathBuf::from(Lock::FILE), Some(lock_of(&moves).to_string()));
         }
         Ok(edits)
     }

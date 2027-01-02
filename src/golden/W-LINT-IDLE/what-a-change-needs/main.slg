@@ -1,0 +1,37 @@
+// A change of a part asks what is there: nothing is taken out of an empty list. What is put at its end asks nothing.
+fn taken_out(b: Bool) -> Int = {
+  var xs = [1];
+  xs.remove(0); //~ W-LINT-IDLE
+  if b { return 0; }
+  xs = [2];
+  return xs.size;
+}
+
+fn another_in_its_place(b: Bool) -> Int = {
+  var xs = [1];
+  xs[0] = 5; //~ W-LINT-IDLE
+  if b { return 0; }
+  xs = [2];
+  return xs.size;
+}
+
+fn one_more(b: Bool) -> Int = {
+  var xs = [1]; //~ W-LINT-IDLE
+  xs.push(3);   //~ W-LINT-IDLE
+  if b { return 0; }
+  xs = [2];
+  return xs.size;
+}
+
+// It has an entry for each, whatever was put there before.
+fn cleared(xs: List[Bool], at: Int) -> Bool = {
+  var ys = xs;
+  let one = ys[at];
+  for i in 0..<ys.size { ys[i] = false; } //~ W-LINT-IDLE
+  return one;
+}
+
+test each_has_one = {
+  assert taken_out(false) == 1 and another_in_its_place(false) == 1 and one_more(false) == 1;
+  assert cleared([true], at: 0);
+}

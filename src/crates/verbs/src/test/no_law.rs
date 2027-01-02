@@ -2,9 +2,10 @@
 //! nothing else says so.
 
 use super::Suite;
+use super::reads::Reads;
 use spec_lang_cache::Tested;
 use spec_lang_ir::laws::without_a_law;
-use spec_lang_ir::{RuleId, StateId};
+use spec_lang_ir::{DeclRef, RuleId, StateId};
 use std::collections::BTreeSet;
 
 /// More names than so many are counted.
@@ -29,14 +30,40 @@ impl Suite {
 
     /// The same as a line for a person, `None` where there is no such rule.
     pub fn without_a_law(&self, tested: &Tested) -> Option<String> {
-        let state = *self.no_law(tested).first()?.1.first()?;
-        let state = &self.loaded.program.prog.state(state).info.name;
-        let rules = self.rules_without_a_law(tested);
-        let all = names(rules.iter().map(|name| format!("`{name}`")), NAMED)?;
+        let p = &self.loaded.program.prog;
+        let rules = self.no_law(tested);
+        let all = names(rules.iter().map(|(r, _)| format!("`{}`", p.qualified(&p.rule(*r).info))), NAMED)?;
+        let states = self.traced(rules.into_iter().take(NAMED).map(|(_, writes)| writes).collect());
+        let states: Vec<&str> = states.iter().map(|s| p.state(*s).info.name.as_str()).collect();
+        let written = states.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" or ");
         Some(format!(
-            "no law runs {all}: only a test can turn red for it. A law over `Trace[{state}]` runs every rule that \
-             writes `{state}`"
+            "no law runs {all}: only a test can turn red for it. A law over `Trace[{}]` runs every rule that writes \
+             {written}",
+            states.join(" | ")
         ))
+    }
+
+    /// Few states, so that each of these rules, of which it says what they write, writes one: one that a law asks about
+    /// already, where it writes such a one.
+    fn traced(&self, mut writes: Vec<BTreeSet<StateId>>) -> BTreeSet<StateId> {
+        let program = &self.loaded.program;
+        let reads = Reads::of(program);
+        let laws = reads.own.iter().filter_map(|d| if let DeclRef::Law(l) = d { Some(*l) } else { None });
+        let asked: BTreeSet<StateId> = laws.flat_map(|l| reads.by(l)).collect();
+        for of in &mut writes {
+            if !of.is_disjoint(&asked) {
+                of.retain(|s| asked.contains(s));
+            }
+        }
+        let mut out = BTreeSet::new();
+        loop {
+            let all: BTreeSet<StateId> = writes.iter().flatten().copied().collect();
+            let rules = |s: &StateId| writes.iter().filter(|of| of.contains(s)).count();
+            // The first of those that most rules write.
+            let Some(most) = all.into_iter().rev().max_by_key(rules) else { return out };
+            out.insert(most);
+            writes.retain(|of| !of.contains(&most));
+        }
     }
 }
 

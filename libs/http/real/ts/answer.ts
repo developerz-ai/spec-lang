@@ -35,15 +35,26 @@ const OWN: Readonly<Record<string, readonly [number, string]>> = {
 };
 
 /** What the program says of its errors, by name. */
-export type Errors = rt.Answers["errors"];
+type Errors = rt.Answers["errors"];
+
+/** What whoever is refused can be told. */
+export interface Told {
+  readonly errors: Errors;
+  readonly sentence: (error: rt.FailureValue) => string | undefined;
+}
+
+export const toldOf = <W>(app: rt.App<W>): Told => ({
+  errors: answersOf(app).errors,
+  sentence: (error) => rt.sentenceOf(app, error),
+});
 
 /** What the compiler says of an app for whoever asks from outside. */
 export function answersOf<W>({ answers }: rt.App<W>): rt.Answers {
   return answers ?? rt.stop("E-RUNTIME", "the app was not printed for a library that answers");
 }
 
-export function replied(reply: rt.Reply, result: rt.Type, errors: Errors): Answer {
-  if (reply.kind === "Err") return refused(reply.error, errors);
+export function replied(reply: rt.Reply, result: rt.Type, told: Told): Answer {
+  if (reply.kind === "Err") return refused(reply.error, told);
   if (isUnit(result)) return { status: 204 };
   return { status: 200, body: encode(result, reply.value, "whole") };
 }
@@ -58,12 +69,17 @@ export function statusOf(name: string, errors: Errors): readonly [number, string
   return own === undefined ? (OWN[name] ?? [409, name]) : [own, name];
 }
 
-function refused({ name, data }: rt.FailureValue, errors: Errors): Answer {
+function refused(error: rt.FailureValue, { errors, sentence }: Told): Answer {
+  const { name, data } = error;
   const [status, said] = statusOf(name, errors);
   const fields = said === name ? (errors[name]?.data ?? []) : [];
   const members = fields.map((f, i) => `${quote(f.name)}:${encode(f.type, data[i], "whole")}`);
-  const headers = status === 503 ? AGAIN : {};
-  return wrong(status, said, members.length === 0 ? {} : { data: `{${members.join(",")}}` }, headers);
+  const why = sentence(error);
+  const more = {
+    ...(members.length === 0 ? {} : { data: `{${members.join(",")}}` }),
+    ...(why === undefined ? {} : { why: quote(why) }),
+  };
+  return wrong(status, said, more, status === 503 ? AGAIN : {});
 }
 
 /** The store took nothing, so nothing was done. */

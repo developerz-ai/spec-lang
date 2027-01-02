@@ -1,0 +1,8 @@
+// What is told is the note that nobody knows, and not that the kind misses the one it reads.
+use house;
+
+@heta(most: 20) //~ E-NOTE-UNKNOWN
+room kitchen;
+
+@heat(most: 18)
+room hall;

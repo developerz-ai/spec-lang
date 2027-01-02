@@ -1,0 +1,22 @@
+// A `for` takes one name. The parts of an entry get theirs in the body, by the edit.
+state used: Map[Int, Time];
+
+rule forget(now: Time) = {
+  for Entry(door, since) in used.entries { //~ E-PARSE
+    if now - since > 3d { used.remove(door); }
+  }
+}
+
+rule clear() = {
+  for (door, _) in used.entries { used.remove(door); } //~ E-PARSE
+}
+
+type Seat(row: Int, no: Int);
+
+fn rows(seats: List[Seat]) -> Int = {
+  var sum = 0;
+  for Seat(row, no) in seats { sum = sum + row; } //~ E-PARSE
+  return sum;
+}
+
+fn is_free(door: Int) -> Bool = door not in used; //~ E-PARSE

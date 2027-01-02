@@ -83,13 +83,13 @@ export function run(w: World, input: string, words: readonly string[]): null {
   return rt.atomic(w, () => {
     book.open(w, csv.read(input));
     const asTyped = words.length > 0 && rt.last(words) === typedWord;
-    let answers: readonly string[] = [];
+    const answers: string[] = [];
     for (const word of asTyped ? rt.take(words, BigInt(words.length) - 1n) : words) {
       const subject = command(word);
       switch (subject.kind) {
         case "Ask": {
           const formula = subject.formula;
-          answers = [...answers, `${book.asked(w, formula)}\n`];
+          answers.push(`${book.asked(w, formula)}\n`);
           break;
         }
         case "Put": {

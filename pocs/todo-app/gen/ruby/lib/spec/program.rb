@@ -88,7 +88,7 @@ module Spec
   # it.
   #
   # Of a program with a Schedule also: `fires`, the timers that fire in its trace; `timed`, whether time passes there;
-  # `crash`, whether it names a crash; `caused`, what a step of it can be of; `calls_out`, the rules it names that lead to
+  # `prompt`, whether only while nothing waits; `crash`, whether it names a crash; `caused`, what a step of it can be of; `calls_out`, the rules it names that lead to
   # a call to the outside.
   #
   # `things`: what its rules are about, by the types of their parameters that key a state (Thing).
@@ -96,11 +96,11 @@ module Spec
   # `ahead`: it asks what comes after the last step of its trace, no further than `horizon` when that is there.
   Law = Data.define(
     :name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body, :beside, :fires, :timed,
-    :crash, :caused, :calls_out, :ahead, :horizon, :things
+    :prompt, :crash, :caused, :calls_out, :ahead, :horizon, :things
   ) do
     def initialize(
-      beside: nil, fires: [], timed: false, crash: false, caused: [], calls_out: [], ahead: false, horizon: nil,
-      things: [], **
+      beside: nil, fires: [], timed: false, prompt: false, crash: false, caused: [], calls_out: [], ahead: false,
+      horizon: nil, things: [], **
     ) = super
   end
 
@@ -108,11 +108,11 @@ module Spec
   Thing = Data.define(:states, :params)
 
   # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.
-  # `device` names the registers of a device that can be read.
+  # `device` names the registers of a device that can be read. One that `follows` from others is in no store.
   class State
     attr_reader :name, :member, :labels, :device
 
-    def initialize(name, member, type, init, hidden: false, ledger: false, device: nil, labels: 0)
+    def initialize(name, member, type, init, hidden: false, follows: false, ledger: false, device: nil, labels: 0)
       @name = name
       @ledger = ledger
       @device = device
@@ -121,9 +121,12 @@ module Spec
       @type_of = type
       @init = init
       @hidden = hidden
+      @follows = follows
     end
 
     def hidden? = @hidden
+
+    def follows? = @follows
 
     # It holds the values of a type that somebody owns. A law asks for them, and the program says nothing of them.
     def ledger? = @ledger
@@ -146,7 +149,8 @@ module Spec
 
   # What answers for a handler in tests. `config` is what it is told, `state` what it keeps, both Params with their
   # defaults; an arm takes the one, the other and an operation's arguments, and gives [reply, state].
-  Pretend = Data.define(:name, :handler, :config, :state, :arms) do
+  # `records`: the numbers of the states that only the test reads; they begin anew where a test starts from another.
+  Pretend = Data.define(:name, :handler, :config, :state, :records, :arms) do
     # What it was told, and its starting state.
     def start(args)
       told = bound(config, args, [])
@@ -176,9 +180,12 @@ module Spec
   Hidden = Data.define(:world, :calls)
 
   # One `app`: what a library's runtime reads. `stored` names the states it stores between its runs, each with its key
-  # in a store.
-  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules, :stored, :hidden) do
-    def initialize(hidden: Hidden.new(world: false, calls: {}), **) = super
+  # in a store. Of the one that `lib/app.rb` runs, `executable` is the file that somebody starts, "book-shelf", and
+  # `variables` what the names of its environment variables begin with, "BOOK_SHELF". `wanted` has of a rule that somebody
+  # calls by words, by its name, what is said of a wrong one for a parameter: "Price, such as 2.50EUR".
+  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules, :stored, :hidden,
+                    :executable, :variables, :wanted) do
+    def initialize(hidden: Hidden.new(world: false, calls: {}), executable: nil, variables: nil, wanted: {}, **) = super
 
     def note(name) = notes.find { |note| note.name == name }
   end
@@ -215,8 +222,8 @@ module Spec
     end
 
     # `handler` is the key of what it answers for, `arms` is name => lambda.
-    def pretend(name, handler, config: [], state: [], arms: {})
-      @pretends[name] = Pretend.new(name:, handler:, config:, state:, arms:)
+    def pretend(name, handler, config: [], state: [], records: [], arms: {})
+      @pretends[name] = Pretend.new(name:, handler:, config:, state:, records:, arms:)
     end
 
     def app(name, **) = @apps[name] = App.new(name:, **)
@@ -255,7 +262,7 @@ module Spec
       @initial_pretends ||= begin
         own = handlers.values.map { |handler| pretends[handler.pretend] }
         told, states = own.map { |pretend| pretend ? pretend.start([]) : [[], []] }.transpose
-        [own.zip(told || []).freeze, (states || []).freeze]
+        [own.zip(told || [], states || []).freeze, (states || []).freeze]
       end
     end
 

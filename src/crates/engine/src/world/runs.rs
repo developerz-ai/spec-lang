@@ -100,7 +100,7 @@ impl Runs {
 
     /// Who called `key`, and is told now.
     pub fn callers(&mut self, key: &RunKey) -> Vec<RunKey> {
-        let of_key = self.calls.from(|(called, _)| called < key).take_while(|((called, _), ())| called == key);
+        let of_key = self.calls.beginning(|(called, _)| called < key).take_while(|((called, _), ())| called == key);
         let callers: Vec<RunKey> = of_key.map(|((_, caller), ())| caller.clone()).collect();
         for caller in &callers {
             self.calls.remove(&(key.clone(), caller.clone()));

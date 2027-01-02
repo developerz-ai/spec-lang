@@ -387,7 +387,7 @@ describe("a worker", () => {
     const answers: Answer[] = [];
     const receive = serve((a) => answers.push(a));
     await receive({ boot: await wasm() });
-    await receive(job(1, 1, "test a = { assert 1 == 1; }", { do: "run", unit: 0, traces: 0 }));
+    await receive(job(1, 1, "test a = { assert 1 + 1 == 2; }", { do: "run", unit: 0, traces: 0 }));
     await receive(job(2, 2, "test a = { assert 1 == 2; }", { do: "run", unit: 0, traces: 0 }));
     const statuses = answers.map((a) => ("answer" in a ? (a.answer as Ran).checks[0]?.status : a.stopped));
     expect(statuses).toEqual(["pass", "fail"]);

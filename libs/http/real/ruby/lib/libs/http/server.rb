@@ -11,7 +11,7 @@ module Libs
   module Http
     # `<bin> serve`: a thread for each connection, and one, the process's own, for the world.
     class Server
-      USAGE = "serve [--host <address>] [--port <number>]"
+      USAGE = "serve [--host <address>] [--port <number>]  answers requests, at 127.0.0.1:8080 if it is not told where"
       HOST = "127.0.0.1"
       PORT = "8080"
       # libs/http/README.md, Limits of a request.
@@ -40,16 +40,16 @@ module Libs
           %w[INT TERM].each { |name| Signal.trap(name) { (@closing ||= Wire.now) && @desk.wake } }
           @shell.bell.also { @desk.wake }
           @shell.sender.stay { @closing }
-          return Cli::OK if @closing
-
           # What is due comes first, and a store that nobody can read is told before anybody asks.
-          left = @desk.turn
+          left = @desk.first { @closing }
+          return Cli::OK if left.nil?
+
           listener = begin
             TCPServer.new(host, port)
           rescue SystemCallError, SocketError => e
             return @shell.refuse("cannot listen on #{host}:#{port}: #{code(e)}", Cli::REFUSED)
           end
-          say("listening on http://#{host.include?(":") ? "[#{host}]" : host}:#{listener.local_address.ip_port}\n")
+          say("listening on http://#{host.include?(":") ? "[#{host}]" : host}:#{listener.local_address.ip_port}")
           accepting = Thread.new { accept(listener) }
           turns(left, listener, accepting)
           Cli::OK
@@ -206,7 +206,7 @@ module Libs
           return Answers.wrong(415, "UnsupportedMediaType", { "why" => why })
         end
 
-        @desk.ask(Asking.new(@routes, @errors, one, asked, head, query, body))
+        @desk.ask(Asking.new(@routes, @errors, @shell.sentences, one, asked, head, query, body))
       end
 
       def allow(methods) = ["OPTIONS", *methods, *("HEAD" if methods.include?("GET"))].uniq.sort.join(", ")

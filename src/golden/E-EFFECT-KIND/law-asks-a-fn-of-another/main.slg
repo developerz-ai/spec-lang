@@ -1,0 +1,5 @@
+// The state is of the other module, and outside of a law it goes by that.
+use shop;
+
+law their_own(t: Trace[shop.put], who: Text) =
+  t.states.all(w => shop.seen(who).all(it.owner == who)); //~ E-EFFECT-KIND

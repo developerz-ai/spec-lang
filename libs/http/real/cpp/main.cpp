@@ -19,7 +19,9 @@ cli::Output openapi(const cli::waits::App& app, const std::vector<std::string_vi
 }  // namespace
 
 int main(const rt::meta::App& manifest, const rt::meta::Waits& waits, int argc, char** argv) {
-  const std::vector<cli::waits::Own> own{{"openapi", "openapi", openapi}, {"serve", std::string{kServe}, serve}};
+  const std::vector<cli::waits::Own> own{
+      {"openapi", "openapi  prints what can be asked of it, as an OpenAPI document", openapi},
+      {"serve", std::string{kServe}, serve}};
   const int code = cli::waits::main_of(manifest, waits, own, argc, argv);
   // The threads of its connections still have a hand on what an ordinary end destroys. Nothing here is buffered.
   std::_Exit(code);

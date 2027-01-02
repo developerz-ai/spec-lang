@@ -22,13 +22,9 @@ lint    ok       0 warnings
                    remove(52);
                    assert tasks.size == before_tasks.size - 1;
                  }
-           = option: this start cannot be: say so with one more law, and no trace starts there; `removed_is_gone` stays as it is: insert this at 11:93:
-               @why("each entry of tasks is kept under its own no")
-               law tasks_under_their_no(t: Trace[tasks]) =
-                 t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k));
+           = option: this start cannot be: say what is always so of `w.tasks` in one more law, and no trace starts where it is not; `removed_is_gone` stays as it is. It has the form `law tasks_is_well(t: Trace[tasks]) = t.states.all(w => ..);`
            = option: this start can be: then `removed_is_gone` or a rule is wrong about it, and that is to be mended
            = this start is drawn, no call led to it: traces start from any world that the types and laws allow, and nothing in the program says that `tasks = Map(52 -> Task(1, name: ""))` cannot be; it begins with `tasks = Map()`
-           = `tasks_under_their_no` is false of this start and held of all 119 worlds that 40 traces from the beginning came to (sampled, not proven)
            = `@given(<a test>)` on `removed_is_gone` would hide this and mend nothing: no trace has a drawn start then, so the law finds less
            = trace 1 of 200, seed 391624255481388103 (base seed 0)
     pass    test     adds                                    example
@@ -39,5 +35,6 @@ mends
          @why("each entry of tasks is kept under its own no")
          law tasks_under_their_no(t: Trace[tasks]) =
            t.states.all(w => w.tasks.keys.all(k => w.tasks[k].no == k)); (strengthens; 2 checks green)
+     = one more law: `tasks_under_their_no`, false of this start, and held of all 119 worlds that 40 traces from the beginning came to (sampled, not proven)
 test    failure  seed 0; 200 traces of up to 40 calls a law
 2 checks: 1 passed, 1 failed, 0 blocked

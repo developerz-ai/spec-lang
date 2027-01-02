@@ -56,8 +56,15 @@ test another_than_the_parents = {
   assert bin.kept == [7];
 }
 
+// How much is in it decides whether more goes in, so it is no record of the test alone, and goes on.
 @given(named_arguments)
-test the_parents_begins_again = {
+test the_parents_goes_on = {
+  assert bin.kept == [2, 2];
+  twice(2) -> fail Full;
+}
+
+@given(named_arguments, Small(extra: 1, most: 3))
+test one_of_its_own_begins_anew = {
   assert bin.kept == [];
   twice(2);
   assert bin.kept == [3, 3];

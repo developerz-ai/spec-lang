@@ -1,6 +1,6 @@
 parse   ok       2 files
 check   error    1 error
-  error[E-ACCESS-MISSING]: `@on(http.get(<expression>))` lets the outside call this, and no `@access` says who may
+  error[E-ACCESS-MISSING]: `@on(http.get("/admin"))` lets the outside call this, and no `@access` says who may
     --> <dir>/main.slg:15:8-15:16  in main.is_admin
      |
   15 | pub fn is_admin(by: Id[User]) -> Bool = by in admins; //~ E-ACCESS-MISSING

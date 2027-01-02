@@ -1,0 +1,25 @@
+// Two listeners start each other for ever. Nothing grows but the trace.
+event ping(n: Int);
+event pong(n: Int);
+state heard: Int = 0;
+
+rule other() = {
+  heard = heard + 1;
+}
+
+@on(ping)
+rule there(n: Int) = {
+  pong.emit(n + 1);
+}
+
+@on(pong)
+rule back(n: Int) = {
+  ping.emit(n + 1);
+}
+
+@on(every(1h))
+rule serve() = {
+  ping.emit(0);
+}
+
+law few(t: Trace[serve | other]) = t.states.all(w => w.heard < 1000);

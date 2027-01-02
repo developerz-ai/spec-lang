@@ -1,0 +1,52 @@
+[
+  {
+    "name": "nobody takes a task back",
+    "about": "expire has no timer",
+    "file": "tasks.slg",
+    "from": "@on(every(1s))\nrule expire",
+    "to": "rule expire",
+    "checks": ["tasks.a_silent_worker_loses_it", "tasks.three_silent_workers_end_it", "tasks.a_dead_worker_lets_go"]
+  },
+  {
+    "name": "a lease that ends now is not over",
+    "file": "tasks.slg",
+    "from": "l.is(Running(_, until)) and at >= until",
+    "to": "l.is(Running(_, until)) and at > until",
+    "checks": ["tasks.a_silent_worker_loses_it", "tasks.three_silent_workers_end_it"]
+  },
+  {
+    "name": "a busy box takes a second task",
+    "file": "tasks.slg",
+    "from": "@guard(not busy(box) else Busy)\n",
+    "to": "",
+    "checks": ["tasks.two_waiting", "tasks.one_live_task_per_box"]
+  },
+  {
+    "name": "a lease is one minute longer",
+    "file": "tasks.slg",
+    "from": "tries + 1;\n  tasks[id].life = Running(box, until: now() + LEASE);",
+    "to": "tries + 1;\n  tasks[id].life = Running(box, until: now() + LEASE + 1min);",
+    "checks": ["tasks.lease_is_bounded", "tasks.a_dead_worker_lets_go"]
+  },
+  {
+    "name": "a late worker goes on and finishes",
+    "file": "tasks.slg",
+    "from": "l.is(Running(box, until)) and at < until",
+    "to": "l.is(Running(box, _))",
+    "checks": ["tasks.a_late_worker_is_refused"]
+  },
+  {
+    "name": "a task that has ended is claimed again",
+    "file": "tasks.slg",
+    "from": "@guard(tasks[id].life == Queued else NotQueued)\n",
+    "to": "",
+    "checks": ["tasks.two_waiting", "tasks.three_silent_workers_end_it", "tasks.ended_holds_nothing"]
+  },
+  {
+    "name": "one lease a second is freed, and no more",
+    "file": "tasks.slg",
+    "from": "      tasks[e.key].life = if e.value.tries < 3 then Queued else Failed;",
+    "to": "      tasks[e.key].life = if e.value.tries < 3 then Queued else Failed;\n      return;",
+    "checks": ["tasks.expire_frees_the_overdue"]
+  }
+]

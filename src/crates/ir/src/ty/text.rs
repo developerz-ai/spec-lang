@@ -4,6 +4,7 @@ use super::{Brand, Level, RangeTy, Scale, Size, SizeOp, Ty, TyArg};
 use crate::ids::DeclRef;
 use crate::num::{Dim, DimAtom, Ratio, Rounding, time_text};
 use crate::program::Program;
+use std::collections::BTreeMap;
 
 /// Writes types; the reader chooses how a declaration is called and how a claim is quoted.
 pub struct TyText<'a> {
@@ -70,9 +71,17 @@ impl TyText<'_> {
                 _ => format!("({}) -> {}", self.tys(params), self.ty(result)),
             },
             Ty::Trace(set) => {
-                let rules = set.rules.iter().map(|r| (self.name)(DeclRef::Rule(*r)));
-                let writers = set.writers.iter().map(|s| (self.name)(DeclRef::State(*s)));
-                format!("Trace[{}]", rules.chain(writers).collect::<Vec<_>>().join(" | "))
+                let rules = set.rules.iter().map(|r| DeclRef::Rule(*r));
+                let all: Vec<_> = rules.chain(set.writers.iter().map(|s| DeclRef::State(*s))).collect();
+                let names: Vec<_> = all.iter().map(|d| (self.name)(*d)).collect();
+                let mut uses: BTreeMap<&str, usize> = BTreeMap::new();
+                names.iter().for_each(|name| *uses.entry(name).or_default() += 1);
+                // Two modules may call a rule alike, as an app does with those that it calls.
+                let one = |(d, name): (&DeclRef, &String)| match uses.get(name.as_str()) {
+                    Some(1) => name.clone(),
+                    _ => self.p.qualified(self.p.info(*d)),
+                };
+                format!("Trace[{}]", all.iter().zip(&names).map(one).collect::<Vec<_>>().join(" | "))
             }
             Ty::Replicated(x, level) => {
                 let level = match level {

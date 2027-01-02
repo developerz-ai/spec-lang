@@ -8,6 +8,8 @@ The words of a program on a chip without an operating system. `use embedded;` gi
 
 A test calls the rule itself, so nothing here needs a pretend. Time is the core's: `now()`, and `every(10ms)` for a timer.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - No runtime: a program with this library is checked and tested, its tests print in every language, and a build of an app that names it is refused.

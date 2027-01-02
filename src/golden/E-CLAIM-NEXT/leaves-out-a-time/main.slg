@@ -1,0 +1,29 @@
+// On Tuesdays and on Thursdays at nine, but whoever asks before a Tuesday is told of the Thursday. Time began on a Thursday,
+// and here on a Monday: seven days from there are a week.
+@allows(on) note twice_a_week() = next_open;
+@allows(on) note each_week() = next_week;
+
+fn week(at: Time) -> Time = at.div(7d, floor) * 7d;
+
+fn next_open(after: Time) -> Time = { //~ E-CLAIM-NEXT
+  let monday = week(after);
+  if after - monday < 1d { return monday + 3d + 9h; }
+  if after - monday < 1d + 9h { return monday + 1d + 9h; }
+  if after - monday < 3d + 9h { return monday + 3d + 9h; }
+  return monday + 8d + 9h;
+}
+
+fn next_week(after: Time) -> Time = week(after) + 7d;
+
+state opened: Int = 0;
+
+@on(twice_a_week)
+rule open() = { opened = opened + 1; }
+
+@on(each_week)
+rule count() = { opened = opened + 100; }
+
+test two_weeks = {
+  clock.advance(14d);
+  assert opened == 204;
+}

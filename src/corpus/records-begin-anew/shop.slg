@@ -1,0 +1,161 @@
+// What a handler has only written down for the test begins anew where a test starts from another, so a test reads what it
+// has said itself. What it holds or was told goes on. Which is which stands in the pretend, not in a name.
+
+@uses(door.write, door.read)
+handler door {
+  @uses(door.write)
+  rule says(text: Text);
+
+  @uses(door.write)
+  rule counts(n: Int);
+
+  @uses(door.write)
+  rule marks(n: Int);
+
+  @uses(door.read)
+  fn is_shut -> Bool;
+
+  test shut(why: Text);
+  test lines -> List[Text];
+  test counted -> List[Int];
+  test marked -> Set[Int];
+  test uncount();
+}
+
+// `lines` and `marked` are records: only a test reads them, and none changes them. `whys` decides what the program is
+// told. `counted` can be changed by a test: what that said of it goes on, so all of it does.
+handler Door(
+  first: Text = "open",
+  lines: mut List[Text] = [first],
+  counted: mut List[Int] = [],
+  marked: mut Set[Int] = Set(),
+  whys: mut List[Text] = [],
+) = {
+  door.says(text) -> lines.push(text);
+  door.counts(n) -> counted.push(n);
+  door.marks(n) -> marked.insert(n);
+  door.is_shut -> whys.size > 0;
+  door.shut(why) -> whys.push(why);
+  door.lines -> lines;
+  door.counted -> counted;
+  door.marked -> marked;
+  door.uncount() -> counted.remove(0);
+}
+
+state inside: Set[Int];
+
+@guard(not door.is_shut else Shut)
+rule enter(n: Int) = {
+  inside.insert(n);
+  door.says("hello {n}");
+  door.counts(n);
+  door.marks(n);
+}
+
+rule whisper(n: Int) = {
+  door.says("psst {n}");
+}
+
+// It changes no state of the program.
+rule tally(n: Int) = {
+  door.counts(n);
+}
+
+test one_came = {
+  enter(1);
+  assert door.lines == ["open", "hello 1"] and door.counted == [1] and door.marked == Set(1);
+}
+
+@given(one_came)
+test the_next_reads_its_own = {
+  assert inside == Set(1);
+  assert door.lines == ["open"] and door.marked == Set() and door.counted == [1];
+  enter(2);
+  assert door.lines == ["open", "hello 2"] and door.marked == Set(2) and door.counted == [1, 2];
+}
+
+@given(the_next_reads_its_own)
+test and_the_one_after_that = {
+  assert door.lines == ["open"] and door.counted == [1, 2];
+}
+
+test shut_for_good = {
+  door.shut("a holiday");
+}
+
+@given(one_came, shut_for_good, Door(first: "again"))
+test one_that_it_names_begins_anew = {
+  assert door.lines == ["again"] and door.counted == [];
+  enter(2);
+}
+
+@given(shut_for_good)
+test what_it_was_told_goes_on = {
+  enter(1) -> fail Shut;
+}
+
+@given(Door(first: "hi"))
+test begins_with_what_it_is_told = {
+  whisper(1);
+  assert door.lines == ["hi", "psst 1"];
+}
+
+@given(begins_with_what_it_is_told)
+test and_again = {
+  assert door.lines == ["hi"];
+  whisper(2);
+}
+
+@given(and_again)
+test and_in_the_one_after_that = {
+  assert door.lines == ["hi"];
+}
+
+test somebody_whispers = {
+  whisper(1);
+}
+
+test somebody_else_whispers = {
+  whisper(2);
+}
+
+// Both have said something, and nothing that the two say is left.
+@given(somebody_whispers, one_came, somebody_else_whispers)
+test two_that_speak_agree = {
+  assert door.lines == ["open"] and door.counted == [1];
+}
+
+test one_is_uncounted = {
+  enter(1);
+  enter(2);
+  door.uncount();
+}
+
+@given(one_is_uncounted)
+test what_a_test_took_away_stays_away = {
+  assert door.counted == [2];
+}
+
+test one_is_counted = {
+  tally(1);
+}
+
+test one_is_counted_too = {
+  tally(1);
+}
+
+test two_are_counted = {
+  tally(1);
+  tally(2);
+}
+
+@given(one_is_counted, one_is_counted_too)
+test two_that_count_alike_agree = {
+  assert inside == Set() and door.counted == [1];
+}
+
+// False: the count is no record, for a test may change it, and the two counted differently. In all else they are alike.
+@given(one_is_counted, two_are_counted)
+test two_that_count_differ = {
+  assert inside == Set();
+}

@@ -31,6 +31,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::ast::Tail;
 use spec_lang_syntax::{FileId, SourceMap, Span, ast, format};
+use spec_lang_wire::shown;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use step::{Act, Spot, Step};
@@ -38,6 +39,7 @@ use text::Text;
 use tree::{At, File, Found, Tree};
 
 pub(crate) use named::give;
+pub(crate) use outcome::accepted;
 pub use outcome::{Accepted, Came, Changed, Changes, Edited, Made, Others, Rerun, accept, edit};
 pub(crate) use refused::written;
 pub use refused::{Current, Refused};
@@ -68,6 +70,9 @@ pub fn propose(project: &Project, unwritten: &Overlay, request: &Request) -> Res
     if let Some(why) = nothing_with(request) {
         return Err(why);
     }
+    if request.edits.iter().any(|e| matches!(e.change, Change::Renamed { .. })) {
+        return named::noted(project, unwritten, &tree, request).map_err(|why| refused(vec![*why]));
+    }
     let called = named::called(project, unwritten, tree, request)?;
     let mut maker = Maker { tree: called.tree, request, targets: BTreeSet::new(), reworded: BTreeSet::new() };
     let (mut steps, mut files) = (Vec::new(), BTreeMap::new());
@@ -97,7 +102,7 @@ fn rewritten(project: &Project, unwritten: &Overlay, tree: &Tree, request: &Requ
     let mut edits = unwritten.clone();
     for (path, Rewrite { from, to }) in &request.rewrites {
         if project.as_it_is(unwritten, path) != *from {
-            let why = format!("{} is not what it was when this was offered: ask again", path.display());
+            let why = format!("{} is not what it was when this was offered: ask again", shown(path));
             return Err(Refused::new(vec![Diag::new(Severity::Error, "E-STALE", why)], SourceMap::new()));
         }
         // A text that does not parse stays as it is.
@@ -278,7 +283,8 @@ impl Maker<'_> {
             Change::Replace { at: Some(_), .. }
             | Change::Move { .. }
             | Change::Shift { .. }
-            | Change::Rename { .. } => {
+            | Change::Rename { .. }
+            | Change::Renamed { .. } => {
                 return Err(fail(format!("`{}` is a module: this edit is of a declaration", f.module)));
             }
             Change::Create { .. } => {}
@@ -446,7 +452,7 @@ impl Maker<'_> {
                 add(m, part(i), Act::Remove);
                 add(m, part(j), if matches!(place, Place::Before(_)) { Act::Before(text) } else { Act::After(text) });
             }
-            Change::Move { .. } | Change::Rename { .. } | Change::Create { .. } => {}
+            Change::Move { .. } | Change::Rename { .. } | Change::Renamed { .. } | Change::Create { .. } => {}
         }
         Ok(())
     }

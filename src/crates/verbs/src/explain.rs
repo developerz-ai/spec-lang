@@ -19,6 +19,9 @@ use std::path::{Path, PathBuf};
 /// The file of a case that `spec-lang prove` is run on, with its flags.
 const FLAGS: &str = "prove";
 
+/// The case that shows what people mostly do to get a code. Without one it is the shortest.
+const USUAL: &str = "usual";
+
 /// A program of `src/golden/`, by its path from there: `E-OPEN/division`.
 struct Case {
     name: &'static str,
@@ -53,6 +56,8 @@ pub struct Page {
     pub topic: String,
     pub says: String,
     pub programs: Vec<Shown>,
+    /// What gets a code besides, each in a few words.
+    pub also: Vec<String>,
     pub more: Vec<String>,
 }
 
@@ -120,7 +125,9 @@ fn of_topic(topic: &str, shelf: &Shelf, libs: &LibPath) -> Option<Page> {
             page.programs.push(members);
             page
         });
-        match shelf.find(topic).first() {
+        // `http.secret` is a call, and no other `@secret`.
+        let is_like = |w: &&library::Word| w.is_a_note() || !topic.starts_with('@');
+        match shelf.find(topic).into_iter().find(is_like) {
             Some(word) if word.is_of_core() => {
                 page.and(format!("how it is declared: `spec-lang explain {}`", word.full()))
             }
@@ -154,7 +161,7 @@ fn of_another_language(topic: &str, shelf: &Shelf, libs: &LibPath) -> Option<Pag
 
 impl Page {
     fn new(topic: &str, says: impl Into<String>) -> Page {
-        Page { topic: topic.to_string(), says: says.into(), programs: Vec::new(), more: Vec::new() }
+        Page { topic: topic.to_string(), says: says.into(), programs: Vec::new(), also: Vec::new(), more: Vec::new() }
     }
 
     fn shows(mut self, title: impl Into<String>, source: &str, answer: Option<String>) -> Page {
@@ -175,6 +182,7 @@ impl Page {
             .set("topic", &self.topic)
             .set("says", &self.says)
             .set("programs", self.programs.iter().map(shown).collect::<Json>())
+            .set("also", &self.also)
             .set("more", &self.more)
     }
 }
@@ -241,7 +249,10 @@ pub fn lesson_file(topic: &str) -> Option<(&'static str, &'static str)> {
 /// A row of the registry.
 struct Row {
     code: &'static str,
+    /// What people mostly meet it by, in a sentence.
     means: &'static str,
+    /// What gets it besides.
+    also: Vec<&'static str>,
     /// Whether the toolchain has it, and no design alone.
     raised: bool,
 }
@@ -251,7 +262,8 @@ fn rows() -> impl Iterator<Item = Row> {
     CODES.lines().filter_map(move |line| {
         raised &= line != "## Reserved";
         let (code, rest) = line.strip_prefix("| `")?.split_once("` | ")?;
-        Some(Row { code, means: rest.split(" | ").next().unwrap_or(rest), raised })
+        let mut parts = rest.split(" | ").next().unwrap_or(rest).split("<br>");
+        Some(Row { code, means: parts.next().unwrap_or_default(), also: parts.collect(), raised })
     })
 }
 
@@ -263,12 +275,14 @@ fn codes() -> Page {
 fn of_code(row: &Row, wanted: Option<&str>) -> Result<Page, String> {
     let code = row.code;
     let mut page = Page::new(code, row.means);
+    page.also = row.also.iter().map(|part| part.to_string()).collect();
     if !row.raised {
         return Ok(page.and("the design has this code; this toolchain reports it nowhere yet"));
     }
     let mut cases: Vec<&Case> = GOLDEN.iter().filter(|c| c.name.split('/').next() == Some(code)).collect();
-    cases.sort_by_key(|c| (c.files.len(), c.files.iter().map(|(_, text)| text.len()).sum::<usize>()));
     let called = |c: &Case| c.name.split('/').nth(1).unwrap_or("");
+    let size = |c: &Case| c.files.iter().map(|(_, text)| text.len()).sum::<usize>();
+    cases.sort_by_key(|c| (called(c) != USUAL, c.files.len(), size(c)));
     let names: Vec<&str> = cases.iter().map(|c| called(c)).collect();
     let case = match wanted {
         None => cases.first(),
@@ -286,8 +300,9 @@ fn of_code(row: &Row, wanted: Option<&str>) -> Result<Page, String> {
         }
         None => page.and("no program is known that gets it: it would show a defect of this toolchain"),
     };
-    if let Some(lesson) = lesson(code) {
+    if let Some(lesson) = case.and_then(|case| lesson(case.name)).or_else(|| lesson(code)) {
         page = page.shows("right", lesson.form, None).and(format!("card: {}", unescaped(lesson.card)));
+        page = lesson.besides().fold(page, Page::and);
     }
     let others: Vec<&str> = names.into_iter().filter(|n| case.is_none_or(|c| called(c) != *n)).collect();
     if let Some(first) = others.first() {

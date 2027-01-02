@@ -5,7 +5,7 @@ use super::draw::{Draw, Mentions, sights};
 use super::program::{Body, Given, Program, What};
 use super::rng::{Rng, seed_for};
 use super::{Halt, R, Show, Why, budget, digest, settle};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// Counts and the base seed, as `spec-lang test` takes them.
@@ -167,16 +167,9 @@ struct Runner<P: Program> {
     open: Vec<usize>,
 }
 
-/// The pretends that a `@given` leaves: those of the tests it names, then its own in their place. `met`: the tests whose
-/// pretends are there.
-fn install<P: Program>(m: &mut P, given: &[Given<P>], met: &mut BTreeSet<usize>) -> R<()> {
-    for parent in given.iter().filter_map(|g| if let Given::Test(t) | Given::Join(t, _) = g { Some(*t) } else { None })
-    {
-        if met.insert(parent) {
-            install(m, P::tests()[parent].given, met)?;
-        }
-    }
-    given.iter().try_for_each(|g| if let Given::Answer(begin) = g { begin(m) } else { Ok(()) })
+fn differ<P: Program>(test: usize) -> Note {
+    let name = P::tests()[test].name;
+    Note::new("E-WORLD", format!("`{name}` and an item of the `@given` before it leave different worlds"))
 }
 
 impl<P: Program> Runner<P> {
@@ -198,25 +191,36 @@ impl<P: Program> Runner<P> {
     fn start_of(&mut self, of: Option<usize>, given: &[Given<P>]) -> Result<P, Note> {
         let mut m = self.start.machine()?;
         m.prepare(self.cfg.seed, None);
-        install(&mut m, given, &mut of.into_iter().collect()).map_err(|h| Note::of(&h))?;
+        let mut own = Vec::new();
+        for g in given {
+            let Given::Answer(handler, begin) = g else { continue };
+            begin(&mut m).map_err(|h| Note::of(&h))?;
+            own.push(*handler);
+        }
         for g in given {
             match g {
-                Given::Answer(_) => {}
+                Given::Answer(..) => {}
                 Given::State(set) => set(&mut m).map_err(|h| Note::of(&h))?,
-                Given::Test(parent) => m.go_on(&*self.parent(of, *parent)?),
+                Given::Test(parent) => {
+                    let end = self.parent(of, *parent)?;
+                    self.take_over(&mut m, &end, &own, *parent)?;
+                    m.go_on(&*end);
+                }
                 Given::Join(parent, put) => {
                     let end = self.parent(of, *parent)?;
-                    let differ = |_| {
-                        let name = P::tests()[*parent].name;
-                        let what = format!("`{name}` and an item of the `@given` before it leave different worlds");
-                        Note::new("E-WORLD", what)
-                    };
-                    settle(put(&mut m, &end)).map_err(|h| Note::of(&h))?.map_err(differ)?;
+                    self.take_over(&mut m, &end, &own, *parent)?;
+                    settle(put(&mut m, &end)).map_err(|h| Note::of(&h))?.map_err(|_| differ::<P>(*parent))?;
                 }
             }
         }
         budget::refill();
         Ok(m)
+    }
+
+    /// What the handlers were told in the test `of` goes on in `m`, but for those of the numbers `own`.
+    fn take_over(&self, m: &mut P, end: &P, own: &[usize], of: usize) -> Result<(), Note> {
+        let began = self.start.0.as_ref().map_err(Note::of)?;
+        if m.take_over(end, began, own) { Ok(()) } else { Err(differ::<P>(of)) }
     }
 
     /// The end of `parent`, which the test `of`, or a law, starts from.

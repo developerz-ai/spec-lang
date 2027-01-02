@@ -5,7 +5,7 @@
 import { Blocked } from "./failure.ts";
 import type { Came } from "./live.ts";
 import { type Field, lazy, type Type } from "./types.ts";
-import type { Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world.ts";
+import type { FailureValue, Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world.ts";
 
 /** A state, with how to set it on a live world. */
 export interface StateInfo<W> extends Field {
@@ -49,6 +49,8 @@ export interface LawInfo<W> {
   readonly waits?: {
     readonly fires: readonly RuleInfo<W>[];
     readonly timed: boolean;
+    /** Time passes only while nothing waits: it says by when something comes. */
+    readonly prompt?: boolean;
     readonly crash: boolean;
     /** Of what it traces, what leads to a call to the outside: it is asked of traces with planned faults too. */
     readonly callsOut?: readonly RuleInfo<W>[];
@@ -117,6 +119,10 @@ export type Named<W> =
 /** An `app`: its notes and parameters, as written; what its libraries' runtimes do with them is theirs. */
 export interface App<W> {
   readonly name: string;
+  /** The file that somebody starts: `book-shelf`. */
+  readonly executable: string;
+  /** What the names of its environment variables begin with: `BOOK_SHELF`. */
+  readonly variables: string;
   readonly qualified: string;
   readonly target: string | undefined;
   /** The library whose app shape it has. */
@@ -129,8 +135,27 @@ export interface App<W> {
   /** The states it stores between its runs, in declared order: each by its name in the program, and its key in a store. */
   readonly stored: readonly { readonly state: string; readonly key: string }[];
   readonly hidden?: Hidden;
+  /**
+   * Of a rule that somebody calls by words, by its id: what is said of a wrong one for a parameter, and of the right ones,
+   * `Price, such as 2.50EUR`.
+   */
+  readonly wanted?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly sentences?: Sentences;
   /** For a library that answers whoever asks from outside. */
   readonly answers?: Answers;
+}
+
+/** What the program has for whoever is refused, by the name of the error: made of its data alone. */
+export type Sentences = Readonly<Record<string, (data: readonly unknown[]) => string>>;
+
+/** The sentence of a refusal; none where the program has nothing to say. */
+export function sentenceOf<W>({ sentences }: App<W>, { name, data }: FailureValue): string | undefined {
+  try {
+    return sentences?.[name]?.(data) || undefined;
+  } catch {
+    // The call was refused for a reason of its own. That is told, whatever is wrong with the words for it.
+    return undefined;
+  }
 }
 
 /** What somebody outside can be told of an app. Each schema is a JSON Schema, written, of what a store writes. */
@@ -149,6 +174,8 @@ export interface ErrorInfo {
   /** What `fail` gives it, in order, and the schema of an object with that. */
   readonly data: readonly { readonly name: string; readonly type: Type }[];
   readonly schema: string;
+  /** It has a sentence. */
+  readonly says?: true;
 }
 
 /** A rule or a `fn` for whoever may call it. */
@@ -164,7 +191,7 @@ export interface Asked {
 export interface Hidden {
   /** A state that it stores. */
   readonly world: boolean;
-  /** Of a rule, by its id: the parameters, and `reply` for what it gives. */
+  /** Of a rule or a `fn`, by its id: the parameters, and `reply` for what it gives. */
   readonly calls: Readonly<Record<string, readonly string[]>>;
 }
 

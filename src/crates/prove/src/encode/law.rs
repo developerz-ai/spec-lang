@@ -16,6 +16,9 @@ use spec_lang_lir::{LTy, Law, Prim, StateRole};
 use spec_lang_proof::{Fault, TermId};
 use std::rc::Rc;
 
+/// What is not known of a law with a piece that may be stopped and is not followed: `Encoder::first_hidden`.
+pub(crate) const HIDES: &str = "a law that calls what may be stopped, and does not show it";
+
 /// A call as a trace shows it.
 #[derive(Debug)]
 pub(crate) struct Event {
@@ -244,6 +247,7 @@ impl<'l> Encoder<'l> {
     fn answer_of(&mut self, law: &'l Law, others: &[TermId], f: &'l Expr, of: Option<Sv<'l>>) -> R<(TermId, TermId)> {
         let (path, own, handled) = (std::mem::take(&mut self.path), self.own, self.handled);
         let (calls, hidden) = (self.calls.len(), self.hidden);
+        self.first_hidden = None;
         let asked = self.asked.replace(Vec::new());
         let named = |(p, &v): (&'l spec_lang_lir::Param, &TermId)| Local {
             name: Rc::from(p.name.as_str()),
@@ -264,7 +268,7 @@ impl<'l> Encoder<'l> {
         let mut all = std::mem::replace(&mut self.asked, asked).unwrap_or_default();
         all.push(fl.live);
         if self.hidden != hidden {
-            return lost(law.info.span, "a law that calls what may be stopped, and does not show it");
+            return lost(law.info.span, HIDES);
         }
         let answers = self.terms.and(&all)?;
         Ok((answers, self.terms.and(&[answers, value?])?))

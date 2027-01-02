@@ -3,8 +3,10 @@
 // same bytes as in every language.
 #include "lib/http/calls/client.hpp"
 
+#include <arpa/inet.h>
 #include <curl/curl.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
 
@@ -46,9 +48,10 @@ std::string bare(std::string_view host) {
   return std::string{host};
 }
 
-// A `Url` writes four numbers and nothing else for an IPv4 address, and no name has a colon.
-bool is_address(std::string_view host) {
-  return host.contains(':') || host.find_first_not_of("0123456789.") == std::string_view::npos;
+// A `Url` writes four numbers for an IPv4 address, and no name has a colon.
+bool is_address(const std::string& host) {
+  in_addr four{};
+  return host.contains(':') || ::inet_pton(AF_INET, host.c_str(), &four) == 1;
 }
 
 // ---- a proxy ----

@@ -116,3 +116,20 @@ fn a_fix_ends_the_search_soon() {
     assert_eq!(fixes, ["`+` for `-` in m.after"]);
     assert!(cost.dropped < 30 && cost.untried > 60, "{cost:?}");
 }
+
+/// A run that a limit has ended comes to it with nearly every edit too: nobody waits for as many of them.
+#[test]
+fn nothing_is_tried_where_a_limit_ended_the_run() {
+    let dir = Scratch::new("search-limit").unwrap();
+    let program =
+        "fn down(n: Int) -> Int = if n == 0 then 0 else down(n + 1) + 1;\ntest ends = { assert down(1) == 1; }\n";
+    std::fs::write(dir.join("m.slg"), program).unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
+    let mut runner = Runner::allowed(&loaded.program, Config::default(), ALLOWED);
+    let mut results = vec![runner.check(checks(&loaded.program.prog)[0]).check];
+    let before = results[0].diag.clone().unwrap();
+    assert!(before.limit.is_some(), "{before:?}");
+    repair(&project, &loaded, &mut results, Among::All, Config::default(), &Store::Off, &|| false);
+    assert_eq!(results[0].diag, Some(before));
+}

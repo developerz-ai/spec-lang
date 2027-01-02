@@ -2,14 +2,12 @@
 //! a declaration, `"/orders/{id}"`, and tells it the caller. Here is what such an app cannot have. The words that stand for
 //! the caller, `by`, and for a parameter of a path, `{id}`, are the language's; which triggers are which, the library's.
 
+use crate::doors::CALLER;
 use crate::library::Runtime;
 use crate::model::{AppModel, Callable, ParamShape, Shape, TypeIndex};
 use spec_lang_diag::Diag;
 use spec_lang_lir::manifest::{Manifest, Note, NoteValue};
 use std::collections::BTreeMap;
-
-/// The parameter that nobody who asks can say.
-const CALLER: &str = "by";
 
 pub(crate) fn refused(runtime: &Runtime, app: &Manifest, model: &AppModel) -> Vec<Diag> {
     if runtime.get("paths").is_none() {
@@ -127,15 +125,10 @@ impl Paths<'_> {
         out
     }
 
-    /// Whoever takes a caller is told by something that says who it is, and by nothing else.
+    /// Whoever takes a caller is told by something that says who it is ([`crate::doors`]), and by nothing else.
     fn of_caller(&self, c: &Callable) -> Option<Diag> {
         let by = c.params.iter().find(|p| p.name == CALLER)?;
-        let mut callers = self.named.iter().filter(|f| f.triggers.iter().any(|n| self.is("callers", n))).peekable();
-        if callers.peek().is_none() {
-            let what = format!("a `{CALLER}`, and the app names nothing that says who it is");
-            let known: Vec<String> = self.runtime.list("callers").map(|n| format!("`@on({n}(..))`")).collect();
-            return Some(refuse(c, what).with_note(format!("a `fn` with {} does", known.join(" or "))));
-        }
+        let mut callers = self.named.iter().filter(|f| f.triggers.iter().any(|n| self.is("callers", n)));
         let of = |t: TypeIndex| if let Shape::Option(of) = self.shape(t) { *of } else { t };
         let other = callers.find(|f| of(f.result) != of(by.ty))?;
         let (asked, given) = (&self.model.types[of(by.ty)].shown, &self.model.types[of(other.result)].shown);

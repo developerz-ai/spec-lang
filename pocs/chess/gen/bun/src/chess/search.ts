@@ -94,6 +94,7 @@ export function eager(p: chessPosition.Position, choices: readonly moves.Move[])
 
 /** fn quiet_value (chess/search.slg:68): weighs only when nobody is about to take something: a queen that is taken next move is not a queen up */
 export function quietValue(p: chessPosition.Position, low: bigint, high: bigint): bigint {
+  rt.turn();
   let most: bigint = rt.maxInt(low, weigh(p));
   const takes = eager(
     p,
@@ -110,6 +111,7 @@ export function quietValue(p: chessPosition.Position, low: bigint, high: bigint)
 
 /** fn value (chess/search.slg:80): what the side to move can force, between what it already has elsewhere (`low`) and what the other side would never allow (`high`) */
 export function value(p: chessPosition.Position, depth: bigint, low: bigint, high: bigint): bigint {
+  rt.turn();
   if (depth === 0n) {
     return quietValue(p, low, high);
   }

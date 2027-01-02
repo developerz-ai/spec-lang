@@ -5,7 +5,7 @@ use super::tree::{At, File, Found, Tree};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ident::{Handle, Hash, Space};
 use spec_lang_syntax::{Diagnostic, SourceFile, SourceMap};
-use spec_lang_wire::{Object, sha256};
+use spec_lang_wire::{Object, sha256, shown};
 
 #[derive(Debug)]
 pub struct Refused {
@@ -80,6 +80,6 @@ pub(crate) fn unread(files: &[File]) -> impl Iterator<Item = String> {
     files.iter().filter_map(|f| {
         let e = f.errors.first()?;
         let (line, _) = SourceFile::new("", f.text.as_str(), 1).line_col(e.span.lo);
-        Some(format!("{}:{line} {e}, so a declaration there may be missing", f.path.display()))
+        Some(format!("{}:{line} {e}, so a declaration there may be missing", shown(&f.path)))
     })
 }

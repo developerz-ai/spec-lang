@@ -1,7 +1,7 @@
 // A lock among the processes of a machine: a file that names who has it. It is no lock of the system's, which a child
 // inherits and holds on to: a process that was killed has nothing any more, whatever it started.
 import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 
 /** Since when a process runs, where the system says so: a number is given again, after a restart above all. */
 function started(pid: number): string {
@@ -27,11 +27,23 @@ export function alive(name: string): boolean {
   return nameOf(pid) === name;
 }
 
-function holder(path: string): string | undefined {
+/** Who has the lock at `path`, as `nameOf` says it. */
+export function holder(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8") || undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** What a process runs, for whoever reads it: the script and what it was told, as far as the system says. */
+export function commandOf(pid: number): string {
+  try {
+    const [program = "", ...args] = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
+    const at = args.findIndex((a) => /^\S+\.ts$/.test(a));
+    return (at < 0 ? [basename(program), ...args] : [basename(args[at] as string), ...args.slice(at + 1)]).join(" ").slice(0, 100);
+  } catch {
+    return "";
   }
 }
 

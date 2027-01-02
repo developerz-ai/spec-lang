@@ -1,0 +1,6 @@
+# Written by a green run (bin/check --fix). To ask less than nine tenths of a number, take its line out.
+57 documents for a section Limits
+7632 files for anything private
+23 pages of llms.txt
+1136 relative links
+708 slg blocks

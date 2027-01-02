@@ -29,7 +29,13 @@ impl Lowerer {
                     "a pretend uses nothing: it stands for its own library's handlers",
                 )),
             };
-            done.unwrap_or_else(|e| self.err(e));
+            if let Err(e) = done {
+                // It may be what was to bring a kind that nobody knows.
+                let is_brought = |x: &IrError| x.code == "E-KIND-UNKNOWN" && x.edits.is_empty();
+                let is_here = |x: &IrError| x.span.is_some_and(|at| at.file == u.span.file);
+                self.errors.retain(|x| !(is_brought(x) && is_here(x)));
+                self.err(e);
+            }
         }
     }
 
@@ -68,6 +74,11 @@ impl Lowerer {
         all.filter(|w| self.prog.info(*w).name == name).collect()
     }
 
+    /// Whether the file of `m` has a declaration of this name.
+    fn is_written_in(&self, m: ModuleId, name: &str) -> bool {
+        self.prog.module(m).ast.as_ref().is_some_and(|file| file.decls.iter().any(|d| d.name.name == name))
+    }
+
     fn use_names(&mut self, m: ModuleId, u: &ast::Use) -> Result<(), IrError> {
         let dotted = u.path.dotted();
         // A library's contract is a module too: `use raylib;` binds it and the library.
@@ -100,6 +111,8 @@ impl Lowerer {
                     let what = format!("`{name}` is a {one} and a {two} of {module}: `use {module};` has both");
                     return Err(IrError::error("E-NAME-AMBIG", u.span, what));
                 }
+                // Its kind is unknown, which is told.
+                (_, []) if !self.errors.is_empty() && self.is_written_in(target, &name) => return Ok(()),
                 (_, []) => {
                     let what = format!("module {} declares no {name}", self.prog.module(target).name);
                     return Err(IrError::error("E-NAME-UNKNOWN", u.span, what));

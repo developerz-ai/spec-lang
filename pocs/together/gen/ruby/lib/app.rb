@@ -8,7 +8,12 @@ require_relative "libs/cli"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("TogetherRuby")
+  MANIFEST = PROGRAM.apps.fetch("TogetherRuby").with(executable: "together", variables: "TOGETHER", wanted: {
+  "together.terminal.open" => {"site" => "Site, such as 7"},
+  "together.terminal.edit" => {"at" => "Count, such as 7", "cut" => "Count, such as 7", "add" => "Text"},
+  "together.terminal.hear" => {"lines" => "Text"},
+  "together.terminal.play" => {"told" => "Text"}
+})
   LIBRARIES = [Libs::Cli].freeze
 
   # Runs one command line; gives the exit code.

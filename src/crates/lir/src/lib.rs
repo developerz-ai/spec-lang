@@ -43,6 +43,7 @@ pub mod walk;
 pub use expand::expand;
 pub use lower::lower;
 pub use manifest::{KindUse, Manifest};
+pub use manifest_of::{declared, note};
 pub use prim::Prim;
 pub use program::*;
 pub use spec_lang_world::{Automaton, Fitting};

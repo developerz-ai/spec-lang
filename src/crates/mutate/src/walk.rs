@@ -69,7 +69,7 @@ fn args<'a>(args: &'a [Arg], see: &mut dyn FnMut(Node<'a>)) {
 pub(crate) fn expr<'a>(e: &'a Expr, see: &mut dyn FnMut(Node<'a>)) {
     see(Node::Expr(e));
     match &e.kind {
-        ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Text(_) | ExprKind::Hole(_) => {}
+        ExprKind::Name(_) | ExprKind::Num(_) | ExprKind::Bool(_) | ExprKind::Text(_) | ExprKind::Hole(_) => {}
         ExprKind::Group { args: items, .. } | ExprKind::List(items) => args(items, see),
         ExprKind::Field(of, _) | ExprKind::Unary(_, of) | ExprKind::Sup(of, _) => expr(of, see),
         ExprKind::Call(callee, given) => {

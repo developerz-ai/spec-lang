@@ -39,7 +39,7 @@ pub fn member(e: &Expr<'_>, place: Place<'_>) -> Doc {
                 Expr::Call { args, .. } => !args.is_empty() || starts_with_chain(object),
                 _ => starts_with_chain(object),
             };
-            let value = matches!(place, Place::Value | Place::Assigned { .. });
+            let value = matches!(place, Place::Value | Place::Default | Place::Assigned { .. });
             let stays = whole || (value && after_call) || (!nested && matches!(**object, Expr::Atom(Atom::Name, _)));
             let field = seq([".".into(), Doc::from(*name)]);
             let field = if stays { field } else { group(indent(seq([line(Line::Soft), field]))) };

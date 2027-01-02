@@ -14,7 +14,7 @@ app cpp ParcelsCpp
 < {"version":1,"at_home":false,"parcels":[],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[],"due_next":[]}}
 $ ["send","ana"]
 > 0 is on its way
-= {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["dea2930a2be731e3",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+= {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["211fe7156687f7f5",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 @ 1766448003000
 $ ["list"]
 > 0 for ana: Open, tries 2
@@ -25,55 +25,55 @@ $ ["list"]
 > 0 for ana: Handed, tries 3
 > somebody is at home
 > 0: to ana, try 3
-= {"version":1,"at_home":true,"parcels":[{"to":"ana","tries":3,"status":"Handed"}],"kernel":{"code":{},"lines":[],"now":"1766448004000000000","counters":{"commits":9,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":3,"tries":3,"began":"1766448004000000000","sleeps":null,"journal":[],"end":{"Well":{"reply":null}}}],"due_next":[]}}
+= {"version":1,"at_home":true,"parcels":[{"to":"ana","tries":3,"status":"Handed"}],"kernel":{"code":{},"lines":[],"now":"1766448004000000000","counters":{"commits":9,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":3,"tries":3,"began":"1766448004000000000","sleeps":null,"journal":[],"end":{"Well":{"reply":null}}}],"due_next":[]}}
 
 # case: every try has its time though nothing ran then, and after the last one the parcel goes back
 @ 1766448900000
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["dea2930a2be731e3",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["211fe7156687f7f5",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 > 0 for ana: Returned, tries 4
 > nobody is at home
 > 0: back from ana
-= {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":4,"status":"Returned"}],"kernel":{"code":{},"lines":[],"now":"1766448900000000000","counters":{"commits":8,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[{"task":"parcels.bring","key":"0","attempt":4,"error":"NobodyHome","at":"1766448006000000000"}],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":4,"tries":4,"began":"1766448006000000000","sleeps":null,"journal":[],"end":"Failed"}],"due_next":[]}}
+= {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":4,"status":"Returned"}],"kernel":{"code":{},"lines":[],"now":"1766448900000000000","counters":{"commits":8,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[{"task":"parcels.bring","key":"0","attempt":4,"error":"NobodyHome","at":"1766448006000000000"}],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":4,"tries":4,"began":"1766448006000000000","sleeps":null,"journal":[],"end":"Failed"}],"due_next":[]}}
 
 # case: a run that another version of the task began is left to that version
 @ 1766448000000
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 ! error: store .parcels.json: run 0 of "parcels.bring" was begun by another version of this program, which can finish it
 ? 3
 $ ["serve"]
 ! error: store .parcels.json: run 0 of "parcels.bring" was begun by another version of this program, which can finish it
 ? 3
-= {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+= {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 
 # case: a run that ended needs no version
 @ 1766448900000
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":4,"status":"Returned"}],"kernel":{"code":{},"lines":[],"now":"1766448900000000000","counters":{"commits":8,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[{"task":"parcels.bring","key":"0","attempt":4,"error":"NobodyHome","at":"1766448006000000000"}],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":4,"tries":4,"began":"1766448006000000000","sleeps":null,"journal":[],"end":"Failed"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":4,"status":"Returned"}],"kernel":{"code":{},"lines":[],"now":"1766448900000000000","counters":{"commits":8,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[{"task":"parcels.bring","key":"0","attempt":4,"error":"NobodyHome","at":"1766448006000000000"}],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":4,"tries":4,"began":"1766448006000000000","sleeps":null,"journal":[],"end":"Failed"}],"due_next":[]}}
 $ ["list"]
 > 0 for ana: Returned, tries 4
 > nobody is at home
 
 # case: a run that lives, and no hash of its task
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 ! error: store .parcels.json: unreadable
 ? 3
 
 # case: a run's number is an Int as any other, and nothing of a journal is in a file
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef",9007199254740993]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef",9007199254740993]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 ! error: store .parcels.json: unreadable
 ? 3
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef"]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef"]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 ! error: store .parcels.json: unreadable
 ? 3
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":[1,0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":[1,0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 ! error: store .parcels.json: unreadable
 ? 3
-< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["dea2930a2be731e3",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[{}],"end":"Live"}],"due_next":[]}}
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["211fe7156687f7f5",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":{"no":0},"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[{}],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 ! error: store .parcels.json: unreadable
 ? 3

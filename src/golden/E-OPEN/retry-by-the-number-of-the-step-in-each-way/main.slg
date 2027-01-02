@@ -1,0 +1,314 @@
+// A call without a key of its own is known by its number among the steps of the try. Where the next try does another
+// number of steps before it, it asks under the key of something else.
+use http;
+use jobs;
+
+const SHOP: Url = url"https://shop.example/charges";
+const BOOK: Url = url"https://shop.example/customers";
+
+type Order(vip: Bool = false, status: Text = "open");
+
+@why("how much is there")
+@uses(store.read)
+handler store {
+  @uses(store.read)
+  fn has(n: Int) -> Bool;
+}
+
+state orders: Map[Int, Order];
+state asked: Set[Int];
+state open: Set[Int];
+state paid: Set[Int];
+state greeted: Set[Int];
+
+rule mark(n: Int) = {
+  asked.insert(n);
+}
+
+rule greet(n: Int) = {
+  greeted.insert(n);
+}
+
+rule note(n: Int) = {
+  open.remove(n);
+  paid.insert(n);
+}
+
+rule close(n: Int) = {
+  orders[n].status = "closed";
+}
+
+rule look(n: Int) -> Bool = n in asked;
+
+rule not_early(n: Int) = {
+  if now() < 5min { fail Early; }
+  greeted.insert(n);
+}
+
+@guard(n > 0 else Unknown)
+rule may_pay(n: Int) = {
+  greeted.insert(n);
+}
+
+// ---- a step that only some tries do ----
+
+@retry(5, on: Unreachable)
+task marks_once(n: Int) = {
+  if not (n in asked) { mark(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task asks_first(n: Int) = {
+  if not look(n) { mark(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task customer_then_charge(n: Int) = {
+  let found = http.call(BOOK, method: http.Get) else fail Unreachable;
+  if found.status == 404 { http.call(BOOK, body: "{n}"); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task makes_or_changes(n: Int) = {
+  let found = http.call(BOOK, method: http.Get);
+  match found.status {
+    404 => { http.call(BOOK, body: "{n}"); }                   //~ E-OPEN
+    _ => { http.call(BOOK, method: http.Patch, body: "{n}"); } //~ E-OPEN
+  }
+}
+
+@retry(5, on: Unreachable)
+task by_the_try(n: Int) = {
+  if run.attempt > 1 { greet(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task by_the_clock(n: Int) = {
+  if now() > 5min { greet(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task by_what_is_there(n: Int) = {
+  if store.has(n) { greet(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task or_else(n: Int) = {
+  match try_call(http.call(BOOK, body: "{n}")) {
+    Ok(_) => {}
+    Err(_) => { greet(n); }
+  }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task when_the_other_does_not_answer(n: Int) = {
+  let reply = http.call(BOOK, body: "{n}") else http.call(SHOP, body: "{n}"); //~ E-OPEN
+  http.call(SHOP, body: reply.body);                                          //~ E-OPEN
+}
+
+@retry(5)
+task when_the_step_refuses(n: Int) = {
+  match try_call(not_early(n)) {
+    Ok(_) => {}
+    Err(_) => { mark(n); }
+  }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task and_then(n: Int) = {
+  if not (n in asked) and look(n) { return; }
+  mark(n); //~ E-OPEN
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task by_what_a_rule_may_change(n: Int) = {
+  if orders[n].vip { greet(n + 1); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+// What marks it is done last. But whoever else calls `greet` is not asked.
+@retry(5, on: Unreachable)
+task marks_at_the_end(n: Int) = {
+  if not (n in greeted) { mark(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+  greet(n);
+}
+
+// What somebody else hands over may have a key in it, or none.
+@retry(5, on: Unreachable)
+task with_a_head(n: Int, head: Map[Text, Text]) = {
+  if not (n in asked) { mark(n); }
+  http.call(SHOP, headers: head); //~ E-OPEN
+}
+
+// ---- which pass of a loop it is ----
+
+@retry(5, on: Unreachable)
+task each_open() = {
+  for n in open {
+    http.call(SHOP, body: "{n}"); //~ E-OPEN
+    note(n);
+  }
+}
+
+@retry(5, on: Unreachable)
+task each_that_is_left(day: Int) = {
+  for n in open.filter(it > day) {
+    http.call(SHOP, body: "{n}"); //~ E-OPEN
+    note(n);
+  }
+}
+
+@retry(5, on: Unreachable)
+task each_by_its_place() = {
+  let some = open.size;
+  for i in 0..<some {
+    http.call(SHOP, body: "{i}"); //~ E-OPEN
+    note(i);
+  }
+}
+
+@retry(5, on: Unreachable)
+task each_that_was_answered(n: Int) = {
+  let reply = http.call(BOOK, body: "{n}");
+  for part in reply.body.split(",") { greet(part.size); }
+  http.call(SHOP); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task while_some_are_open() = {
+  while open.size > 0 {
+    let n = open.min();
+    http.call(SHOP, body: "{n}"); //~ E-OPEN
+    note(n);
+  }
+}
+
+@retry(5, on: Unreachable)
+task behind_the_loop() = {
+  for n in open { note(n); }
+  http.call(SHOP); //~ E-OPEN
+}
+
+@retry(5, on: Unreachable)
+task each_with_a_step(ns: List[Int]) = {
+  for n in ns {
+    let reply = http.call(SHOP, body: "{n}"); //~ E-OPEN
+    if reply.ok() { note(n); }
+  }
+}
+
+// ---- in a task that is called ----
+
+task inner(n: Int) = {
+  if not (n in asked) { mark(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(2)
+task outer(n: Int) = {
+  inner(n);
+}
+
+// It has tries and no key, so each call of it is another run.
+@retry(2, on: Unreachable)
+task with_tries(n: Int) = {
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+@retry(2)
+task calls_it(n: Int) = {
+  with_tries(n);
+}
+
+// ---- a key, and no `@retry` ----
+
+@idempotent(n)
+task started_again(n: Int) = {
+  if not (n in asked) { mark(n); }
+  http.call(SHOP, body: "{n}"); //~ E-OPEN
+}
+
+// ---- the same number in each try ----
+
+@idempotent(n)
+@retry(5, on: Unreachable)
+task right(n: Int, vip: Bool, ns: List[Int]) = {
+  if n in paid { return; }
+  may_pay(n);
+  if vip { greet(n); }
+  let day = if vip then now() else 0s;
+  let reply = http.call(SHOP, body: "{n} {day} {now()}") else fail Unreachable;
+  for m in ns { http.call(SHOP, body: "{m}"); }
+  if not reply.ok() { fail Unreachable; }
+  close(n);
+  note(n);
+}
+
+// A question is a step too, and each try asks it.
+@retry(5, on: Unreachable)
+task when_it_is_there(n: Int) = {
+  if not store.has(n) { return; }
+  http.call(SHOP, body: "{n}");
+}
+
+@retry(5, on: Unreachable)
+task with_a_key(n: Int) = {
+  if not (n in asked) { mark(n); }
+  http.call(SHOP, body: "{n}", headers: Map("Idempotency-Key" -> "charge-{n}"));
+}
+
+@retry(5, on: Unreachable)
+task each_with_a_key() = {
+  for n in open {
+    http.call(SHOP, body: "{n}", headers: Map("Idempotency-Key" -> "charge-{n}"));
+    note(n);
+  }
+}
+
+@retry(5, on: Unreachable)
+task only_asks(n: Int) = {
+  if not (n in asked) { mark(n); }
+  http.call(BOOK, method: http.Get);
+}
+
+// What ends the try is no step more: whoever comes behind it has done the same.
+@retry(5, on: Unreachable)
+task ends_early(n: Int) = {
+  let reply = http.call(BOOK, body: "{n}") else fail Unreachable;
+  if not reply.ok() {
+    greet(n);
+    fail Unreachable;
+  }
+  if reply.status == 202 {
+    greet(n);
+    return;
+  }
+  http.call(SHOP, body: "{n}");
+}
+
+@retry(5, on: Unreachable)
+task a_few_times(n: Int) = {
+  var i = 0;
+  while i < 3 {
+    let reply = http.call(SHOP, body: "{n} {i}");
+    if reply.ok() { return; }
+    i = i + 1;
+  }
+}
+
+// The branches of a block have numbers of their own.
+@retry(5, on: Unreachable)
+task beside_others(n: Int) = {
+  race(http.call(BOOK, body: "{n}"), timeout(2s)) else fail Unreachable;
+  http.call(SHOP, body: "{n}");
+}

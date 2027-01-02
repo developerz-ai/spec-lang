@@ -16,6 +16,9 @@ const WORLDS = 200;
 /** With how many sets of its other parameters a law is asked. */
 const SETS = 8;
 
+/** A trace that has so many steps gets no further choice. */
+export const LONG = 2000;
+
 /** The law is false of a trace. */
 class LawFalse extends CheckFailed {}
 
@@ -328,7 +331,7 @@ export function fromGiven<W extends rt.Machine, V>(
   const saved = built.save();
   const begin = () => {
     const w = r.fresh();
-    r.install(w, given);
+    r.takeOver(w, built);
     w.restore(saved);
     return w;
   };
@@ -375,7 +378,7 @@ function traceFrom<W extends rt.Machine, V>(
   const steps: rt.Step<V>[] = [];
   const most = stepsOf(r, rng, law);
   const close = Close.draw(rng, law, index);
-  for (let i = most; i > 0; i--) {
+  for (let i = most; i > 0 && steps.length < LONG; i--) {
     const before = states.at(-1) as V;
     const event = randomEvent(r, w, rng, law, close?.rules ?? law.traced, close);
     if (event === undefined) break;

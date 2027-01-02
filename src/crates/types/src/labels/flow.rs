@@ -14,13 +14,21 @@ struct One {
     has: bool,
     /// The parameters it is made from: it has the label when one of them has.
     params: u64,
+    /// The parameters of which all is looked at, and only the caller knows their type: it has the label when something in
+    /// one has.
+    whole: u64,
     /// How it got the label, in [`Steps`].
     path: Option<usize>,
 }
 
 impl One {
     fn join(self, other: One) -> One {
-        One { has: self.has || other.has, params: self.params | other.params, path: self.path.or(other.path) }
+        One {
+            has: self.has || other.has,
+            params: self.params | other.params,
+            whole: self.whole | other.whole,
+            path: self.path.or(other.path),
+        }
     }
 }
 
@@ -29,25 +37,28 @@ impl One {
 pub(super) struct Flow {
     pii: One,
     secret: One,
+    /// The labels of what is in the value, for a body to which its type is a letter: `@pii`, `@secret`.
+    held: (One, One),
 }
 
 impl Flow {
     pub(super) const NONE: Flow = {
-        let one = One { has: false, params: 0, path: None };
-        Flow { pii: one, secret: one }
+        let one = One { has: false, params: 0, whole: 0, path: None };
+        Flow { pii: one, secret: one, held: (one, one) }
     };
 
     /// What has these labels, for the reason `path`.
     pub(super) fn of(set: LabelSet, path: usize) -> Flow {
-        let one = |has: bool| One { has, params: 0, path: has.then_some(path) };
-        Flow { pii: one(set.pii), secret: one(set.secret) }
+        let one = |has: bool| One { has, path: has.then_some(path), ..One::default() };
+        Flow { pii: one(set.pii), secret: one(set.secret), ..Flow::NONE }
     }
 
     /// The value of the parameter at `i`.
     pub(super) fn param(i: usize) -> Flow {
         // The last ones of a very long list are taken for one.
         let bit = u32::try_from(i).unwrap_or(u32::MAX).min(UNDER - 1);
-        Flow::bit(bit)
+        let inside = One { whole: 1 << bit, ..One::default() };
+        Flow { held: (inside, inside), ..Flow::bit(bit) }
     }
 
     /// The condition the call stands under.
@@ -56,34 +67,49 @@ impl Flow {
     }
 
     fn bit(bit: u32) -> Flow {
-        let one = One { has: false, params: 1 << bit, path: None };
-        Flow { pii: one, secret: one }
+        let one = One { params: 1 << bit, ..One::default() };
+        Flow { pii: one, secret: one, ..Flow::NONE }
+    }
+
+    /// The labels of what is in this value, where its type is only a letter here.
+    pub(super) fn inside(self) -> Flow {
+        Flow { pii: self.held.0, secret: self.held.1, ..self }
+    }
+
+    /// This value where it is known what is in it: `inside` has the labels of that.
+    #[must_use]
+    pub(super) fn holding(self, inside: Flow) -> Flow {
+        Flow { held: (inside.pii, inside.secret), ..self }
     }
 
     #[must_use]
     pub(super) fn join(self, other: Flow) -> Flow {
-        Flow { pii: self.pii.join(other.pii), secret: self.secret.join(other.secret) }
+        let held = (self.held.0.join(other.held.0), self.held.1.join(other.held.1));
+        Flow { pii: self.pii.join(other.pii), secret: self.secret.join(other.secret), held }
     }
 
     /// What of it a place that has the labels `known` does not say already.
     #[must_use]
     pub(super) fn without(self, known: LabelSet) -> Flow {
         let one = |x: One, known: bool| if known { One::default() } else { x };
-        Flow { pii: one(self.pii, known.pii), secret: one(self.secret, known.secret) }
+        Flow { pii: one(self.pii, known.pii), secret: one(self.secret, known.secret), ..self }
     }
 
     /// This value of a body where the body is called: each parameter is what the caller gives for it, `under` what the
     /// call stands under.
     #[must_use]
     pub(super) fn called(self, args: &[Flow], under: Flow) -> Flow {
-        let one = |x: One, of: fn(&Flow) -> One| {
-            let start = One { has: x.has, params: 0, path: x.path };
-            let from = |bit: Flow| x.params & bit.pii.params != 0;
-            let given = args.iter().enumerate().filter(|(i, _)| from(Flow::param(*i))).map(|(_, a)| of(a));
-            let under = from(Flow::under()).then(|| of(&under));
-            given.chain(under).fold(start, One::join)
+        let one = |x: One, of: fn(&Flow) -> One, held: fn(&Flow) -> One| {
+            let start = One { has: x.has, path: x.path, ..One::default() };
+            let from = |bits: u64, i: usize| bits & Flow::param(i).pii.params != 0;
+            let given = args.iter().enumerate().filter(|(i, _)| from(x.params, *i)).map(|(_, a)| of(a));
+            let inside = args.iter().enumerate().filter(|(i, _)| from(x.whole, *i)).map(|(_, a)| held(a));
+            let under = (x.params & Flow::under().pii.params != 0).then(|| of(&under));
+            given.chain(inside).chain(under).fold(start, One::join)
         };
-        Flow { pii: one(self.pii, |f| f.pii), secret: one(self.secret, |f| f.secret) }
+        let pii = |x: One| one(x, |f| f.pii, |f| f.held.0);
+        let secret = |x: One| one(x, |f| f.secret, |f| f.held.1);
+        Flow { pii: pii(self.pii), secret: secret(self.secret), held: (pii(self.held.0), secret(self.held.1)) }
     }
 
     /// The labels it has where nothing is known of a caller.
@@ -98,7 +124,16 @@ impl Flow {
             Some(before) if x.has => One { path: Some(steps.add(Some(before), at, &how)), ..x },
             _ => x,
         };
-        Flow { pii: one(self.pii), secret: one(self.secret) }
+        let held = (one(self.held.0), one(self.held.1));
+        Flow { pii: one(self.pii), secret: one(self.secret), held }
+    }
+
+    /// Whether it is made of the parameter at `i` itself, and whether of what is in that. `None` is the condition that the
+    /// call stands under.
+    pub(super) fn looks_at(self, i: Option<usize>) -> (bool, bool) {
+        let bits = i.map_or(Flow::under(), Flow::param).pii.params;
+        let any = |of: fn(One) -> u64| (of(self.pii) | of(self.secret)) & bits != 0;
+        (any(|x| x.params), any(|x| x.whole))
     }
 
     /// How it got `label`.
@@ -110,8 +145,9 @@ impl Flow {
 /// Whether two are alike but for how they came about.
 impl PartialEq for Flow {
     fn eq(&self, other: &Flow) -> bool {
-        let same = |a: One, b: One| (a.has, a.params) == (b.has, b.params);
-        same(self.pii, other.pii) && same(self.secret, other.secret)
+        let same = |a: One, b: One| (a.has, a.params, a.whole) == (b.has, b.params, b.whole);
+        let held = same(self.held.0, other.held.0) && same(self.held.1, other.held.1);
+        same(self.pii, other.pii) && same(self.secret, other.secret) && held
     }
 }
 
@@ -133,6 +169,16 @@ mod tests {
     #[test]
     fn a_place_says_its_own_label_of_what_a_parameter_brings_too() {
         assert_eq!(Flow::param(0).without(SECRET).called(&[Flow::of(SECRET, 0)], Flow::NONE).set(), LabelSet::NONE);
+    }
+
+    #[test]
+    fn a_body_that_looks_at_all_of_a_parameter_has_the_labels_of_what_is_in_it() {
+        let person = Flow::NONE.holding(Flow::of(SECRET, 0));
+        assert_eq!(Flow::param(0).called(&[person], Flow::NONE).set(), LabelSet::NONE, "it is handed on as it is");
+        let shown = Flow::param(0).join(Flow::param(0).inside());
+        assert_eq!(shown.called(&[person], Flow::NONE).set(), SECRET);
+        // Through a body that knows no more of the type itself.
+        assert_eq!(shown.called(&[Flow::param(0)], Flow::NONE).called(&[person], Flow::NONE).set(), SECRET);
     }
 
     #[test]

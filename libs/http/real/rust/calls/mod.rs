@@ -26,7 +26,8 @@ struct Lost(&'static str);
 pub fn call(name: &str, key: &Key, args: Vec<Data>) -> Option<Data> {
     let began = Instant::now();
     let mut args = args.into_iter();
-    let call = Call::of(args.next()?)?;
+    let request = args.next()?;
+    let call = Call::of(if name == "http.refuse" { request } else { permitted(request)? })?;
     let done = match (name, args.next()) {
         // It is over at once and nothing leaves by it, so whoever is killed before `http.answer` has asked nobody.
         ("http.send", _) => Ok(Data::Unit),
@@ -37,6 +38,12 @@ pub fn call(name: &str, key: &Key, args: Vec<Data>) -> Option<Data> {
         }),
     };
     done.map_err(|Lost(why)| tell(&call, key, why, began.elapsed())).ok()
+}
+
+/// The call that a `Permitted` has.
+fn permitted(data: Data) -> Option<Data> {
+    let Data::Record(parts) = data else { return None };
+    parts.into_iter().next().map(|(_, call)| call)
 }
 
 /// What contract.slg says of a `Call`, in its order there.
@@ -75,13 +82,47 @@ impl Call {
         })
     }
 
+    /// What `permit` of `libs/http/contract.slg` asks of all but the host, once more where a request leaves: whoever comes
+    /// here by another way writes no header line of their own and sends no secret in the clear.
+    /// `scripts/strangers/requests.ts` asks both the same.
+    fn may_leave(&self) -> bool {
+        let to = Address::of(&self.url);
+        let is_plain = to.scheme == "http";
+        let mut names: Vec<_> =
+            self.headers.iter().chain(&self.keys).map(|(name, _)| name.to_ascii_lowercase()).collect();
+        let is_name = |name: &String| {
+            let is_sign = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+.^_`|~-".contains(&b);
+            !name.is_empty() && name.bytes().all(is_sign) && !OWN.contains(&name.as_str())
+        };
+        let is_open = |(name, value): &(String, String)| {
+            !SECRET.iter().any(|secret| name.eq_ignore_ascii_case(secret)) && is_value(value)
+        };
+        let mut tokens = self.keys.iter().map(|(_, token)| token).chain(&self.bearer).peekable();
+        let is_shut = !is_plain || self.is_inside || tokens.peek().is_none();
+        let are_names = names.iter().all(is_name);
+        let given = names.len();
+        names.sort_unstable();
+        names.dedup();
+        (is_plain || to.scheme == "https")
+            && !to.all.contains('@')
+            && (self.method != "GET" || self.body.is_empty())
+            && are_names
+            && names.len() == given
+            && self.headers.iter().all(is_open)
+            && tokens.all(|token| is_sendable(token))
+            && is_shut
+    }
+
     /// What leaves, or why it may not.
     fn request(&self, id: &str) -> Result<Request, Lost> {
-        let tokens = self.keys.iter().map(|(_, token)| token).chain(&self.bearer);
-        if !tokens.into_iter().all(|token| is_sendable(token)) {
+        if !self.may_leave() {
             return Err(Lost("request"));
         }
         let to = Address::of(&self.url);
+        // Before a name is looked up, and before a proxy is asked, who looks it up itself.
+        if !self.is_inside && !address::is_public_host(to.host) {
+            return Err(Lost("inside"));
+        }
         let is_secure = to.scheme == "https";
         let own: Vec<_> = self.headers.iter().chain(&self.keys).cloned().collect();
         let mut headers = self.said(id, &own).ok_or(Lost("request"))?;
@@ -145,6 +186,31 @@ fn pairs(data: Data) -> Option<Vec<(String, String)>> {
     entries.into_iter().map(|(key, value)| Some((words(key)?, words(value)?))).collect()
 }
 
+/// What stands here, or says who asks, or would change where the request ends: no name that a program gives.
+const OWN: [&str; 13] = [
+    "host",
+    "connection",
+    "content-length",
+    "transfer-encoding",
+    "accept-encoding",
+    "expect",
+    "te",
+    "trailer",
+    "upgrade",
+    "proxy-authorization",
+    "webhook-id",
+    "webhook-timestamp",
+    "webhook-signature",
+];
+
+/// These carry a secret, so they come from `bearer` and `keys`.
+const SECRET: [&str; 2] = ["authorization", "cookie"];
+
+/// What a value may have: nothing, or printable ASCII with tabs and spaces inside it.
+fn is_value(value: &str) -> bool {
+    value.trim_matches([' ', '\t']) == value && value.bytes().all(|b| b == b'\t' || (b' '..=b'~').contains(&b))
+}
+
 /// What a token may have in a header: printable ASCII, and no space at an end, which nobody would read.
 fn is_sendable(token: &str) -> bool {
     !token.is_empty() && token.trim_matches(' ') == token && token.bytes().all(|b| (b' '..=b'~').contains(&b))
@@ -153,6 +219,8 @@ fn is_sendable(token: &str) -> bool {
 /// The parts of an address, which a `Url` writes in one way.
 struct Address<'a> {
     scheme: &'a str,
+    /// What stands between the scheme and the path, a name and a password too.
+    all: &'a str,
     /// The host and the port.
     at: &'a str,
     host: &'a str,
@@ -165,14 +233,14 @@ impl Address<'_> {
     fn of(url: &str) -> Address<'_> {
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
         let rest = rest.split('#').next().unwrap_or_default();
-        let (at, target) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+        let (all, target) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
         // One with a name and a password in it does not leave, but the line that says so has its host.
-        let at = at.rsplit('@').next().unwrap_or_default();
+        let at = all.rsplit('@').next().unwrap_or_default();
         let (host, port) = match at.rsplit_once(':') {
             Some((host, port)) if !at.ends_with(']') => (host, port.parse().ok()),
             _ => (at, None),
         };
-        Address { scheme, at, host, port, target }
+        Address { scheme, all, at, host, port, target }
     }
 }
 

@@ -8,6 +8,8 @@
 //! | `body` `pattern` | one body: what each expression is made of, and under which conditions |
 //! | `place` | what holds a value: a field, a state, a parameter, a text, and which labels it says |
 //! | `flow` | the labels of one value, and the steps it took |
+//! | `error` | what an error tells whoever is refused: its data and its sentence |
+//! | `handed` | what goes too far in a library, told at the argument that brought it there |
 //!
 //! A result knows from which parameters it is made, so two calls of a `fn` do not share their labels. A parameter has the
 //! labels of every argument the program gives it, written or not: that is what a body is judged and shown by.
@@ -18,7 +20,9 @@
 
 mod body;
 mod decl;
+mod error;
 mod flow;
+mod handed;
 mod pattern;
 mod place;
 
@@ -27,10 +31,11 @@ use crate::steps::Steps;
 use crate::ty::Type;
 use body::Walk;
 use flow::Flow;
+use handed::{Handed, Inner, Leak};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
-    ConstId, DeclRef, EngineOp, FlowDecl, FnId, HandlerId, LabelSet, LawId, Param, PretendId, Program, RuleId, StateId,
-    TestId, Ty, TypeDef, TypeId,
+    ConstId, DeclRef, EngineOp, FlowDecl, FnId, HandlerId, Label, LabelSet, LawId, Param, PretendId, Program, RuleId,
+    StateId, TestId, Ty, TypeDef, TypeId,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
@@ -82,6 +87,8 @@ pub(crate) fn labels(p: &Program, typed: &Typed) -> (Labels, Vec<Diag>) {
     }
     pass.last = true;
     pass.read_all();
+    pass.read_errors();
+    pass.blame_arguments();
     (pass.out, pass.errors)
 }
 
@@ -97,6 +104,8 @@ struct Pass<'p> {
     applied: Flow,
     /// What a run that failed leaves in `tasks.dead`: its key, and the data of its error.
     dead: Flow,
+    /// The types that a `fail` or a guard refuses with, and where the first one does.
+    raised: BTreeMap<TypeId, Span>,
     /// What the keys of runs are made of. `run.key` may be that of any: a task that a task calls asks of the same run.
     keys: Flow,
     /// What a record or a sum holds, its fields' fields too.
@@ -107,6 +116,10 @@ struct Pass<'p> {
     last: bool,
     out: Labels,
     errors: Vec<Diag>,
+    /// What the program gives to libraries, and what went too far in one.
+    handed: Vec<Handed<'p>>,
+    inner: Vec<Inner>,
+    leaks: Vec<Leak>,
 }
 
 /// What is known of a `fn` or a rule.
@@ -141,6 +154,7 @@ impl<'p> Pass<'p> {
             consts: vec![Flow::NONE; p.consts.len()],
             applied: Flow::NONE,
             dead: Flow::NONE,
+            raised: BTreeMap::new(),
             keys: Flow::NONE,
             whole: BTreeMap::new(),
             steps: Steps::default(),
@@ -148,6 +162,9 @@ impl<'p> Pass<'p> {
             last: false,
             out: Labels::default(),
             errors: Vec::new(),
+            handed: Vec::new(),
+            inner: Vec::new(),
+            leaks: Vec::new(),
         };
         pass.fns = p.fns.iter().map(|f| pass.given(&f.params)).collect();
         pass.rules = p.rules.iter().map(|r| pass.given(&r.params)).collect();
@@ -247,22 +264,91 @@ impl<'p> Pass<'p> {
         }
     }
 
-    /// All that a value of type `t` holds: whoever prints or compares it reads every field.
+    /// The labels of all that is in a value of type `t`, however deep: whoever prints or compares it reads every part. There
+    /// is no arm for the rest: what is in a new type somebody has to say here.
     fn whole(&mut self, t: &Type) -> LabelSet {
-        // An `Id[Run]` says which run, and has nothing of it.
-        if let Type::Id(_) = t {
-            return LabelSet::NONE;
-        }
-        let inside = t.inside().into_iter().fold(LabelSet::NONE, |out, x| out.join(self.whole(x)));
         let own = match t {
+            // One value and no part, which has the labels of where it came from.
+            Type::Unit
+            | Type::Bool
+            | Type::Text
+            | Type::Bytes
+            | Type::Time
+            | Type::Regex
+            | Type::Url
+            | Type::Date
+            | Type::Token
+            | Type::Data
+            | Type::Int(_)
+            | Type::Word(_)
+            | Type::Decimal(..)
+            | Type::Float(_)
+            | Type::Brand(_)
+            | Type::Size(_)
+            | Type::Never
+            | Type::Error => LabelSet::NONE,
+            // An `Id[Run]` says which run, and has nothing of it.
+            Type::Id(_) => return LabelSet::NONE,
+            // The caller knows: `Flow::inside`.
+            Type::Param(_) => LabelSet::NONE,
+            // Their items.
+            Type::Option(_)
+            | Type::List(_)
+            | Type::Set(_)
+            | Type::Map(..)
+            | Type::Tuple(_)
+            | Type::Group(_)
+            | Type::RangeOf(_)
+            | Type::Func(..)
+            | Type::Atomic(_)
+            | Type::Array(..) => LabelSet::NONE,
             Type::Named(id, _) => self.whole_type(*id),
-            Type::Event(rules) => rules.iter().fold(LabelSet::NONE, |out, r| {
-                let params = &self.p.rule(*r).params;
-                params.iter().fold(out, |out, x| out.join(self.p.labels_of(&x.labels, &x.ty)))
-            }),
-            _ => LabelSet::NONE,
+            // Which error it is nobody knows before it is asked: it may be any that something is refused with.
+            Type::Failure | Type::Result(_) => self.any_error(),
+            Type::Event(rules) => self.given_to(rules),
+            Type::Reply(rules) => self.given_by(rules),
+            Type::Step(rules) | Type::Trace(rules) => {
+                self.given_to(rules).join(self.given_by(rules)).join(self.any_state())
+            }
+            Type::World(_) => self.any_state(),
+            // Nobody knows.
+            Type::Var(_) => LabelSet { pii: true, secret: true },
         };
-        inside.join(own)
+        t.inside().into_iter().fold(own, |out, x| out.join(self.whole(x)))
+    }
+
+    /// The labels of all that is in a place which holds a `ty` and has these on it.
+    fn whole_place(&mut self, on: &[Label], ty: &Ty) -> LabelSet {
+        let mut named = Vec::new();
+        spec_lang_ir::visit::named_types(ty, &mut named);
+        named.into_iter().fold(self.p.labels_of(on, ty), |out, t| out.join(self.whole_type(t)))
+    }
+
+    fn any_error(&mut self) -> LabelSet {
+        let errors: Vec<TypeId> = self.raised.keys().copied().collect();
+        errors.into_iter().fold(LabelSet::NONE, |out, t| out.join(self.whole_type(t)))
+    }
+
+    fn any_state(&mut self) -> LabelSet {
+        let p = self.p;
+        p.states.iter().fold(LabelSet::NONE, |out, s| out.join(self.whole_place(&s.info.labels, &s.ty)))
+    }
+
+    fn given_to(&mut self, rules: &[RuleId]) -> LabelSet {
+        let p = self.p;
+        let params = rules.iter().flat_map(|r| &p.rule(*r).params);
+        params.fold(LabelSet::NONE, |out, x| out.join(self.whole_place(&x.labels, &x.ty)))
+    }
+
+    fn given_by(&mut self, rules: &[RuleId]) -> LabelSet {
+        let (p, typed) = (self.p, self.typed);
+        rules.iter().fold(self.any_error(), |out, r| {
+            let known = &self.rules[r.index()];
+            let out = out.join(known.result.called(&known.params, Flow::NONE).set());
+            let inferred = typed.results.get(&DeclRef::Rule(*r)).map(|t| self.whole(t)).unwrap_or_default();
+            let written = p.rule(*r).result.as_ref().map(|ty| self.whole_place(&[], ty)).unwrap_or_default();
+            out.join(inferred).join(written)
+        })
     }
 
     fn whole_type(&mut self, t: TypeId) -> LabelSet {

@@ -4,9 +4,11 @@
 //! the other program has a place for all of it; a field that is new takes its default, and one that is gone may be left
 //! out only where it holds its default. To compare two values, each is cut down to what both programs have a place for.
 
-use super::pair::{Pairs, Part, Which, fields, matched};
+use super::ask::params_of;
+use super::pair::{Pairs, Part, Which, fields, matched, params};
 use spec_lang_engine::{Failure, Interp, RangeValue, Value, World};
 use spec_lang_ir::*;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -24,6 +26,8 @@ const GONE: u32 = 1 << 31;
 pub(super) struct Shapes<'p> {
     pairs: &'p Pairs<'p>,
     of: [BTreeMap<TypeId, Shape>; 2],
+    /// While [`Shapes::leaving_out`] runs.
+    leaves_out: Cell<bool>,
 }
 
 /// A type of one program in the other. A record has one variant.
@@ -76,7 +80,16 @@ impl<'p> Shapes<'p> {
             of[0].insert(a, Shape { to: b, variants: there });
             of[1].insert(b, Shape { to: a, variants: back });
         }
-        Shapes { pairs, of }
+        Shapes { pairs, of, leaves_out: Cell::new(false) }
+    }
+
+    /// What `carry` gives, where a state or a field that the other program does not know is left out: it stands there as
+    /// if nobody had thought of it.
+    pub(super) fn leaving_out<T>(&self, carry: impl FnOnce() -> T) -> T {
+        let before = self.leaves_out.replace(true);
+        let out = carry();
+        self.leaves_out.set(before);
+        out
     }
 
     /// The value the other program has for `v`.
@@ -138,7 +151,7 @@ impl<'p> Shapes<'p> {
         for ((i, v), initial) in (0..).zip(&w.states).zip(&at_first[from.i()].states) {
             match self.pairs.state(from, StateId(i)).and_then(|there| states.get_mut(there.index())) {
                 Some(slot) => *slot = self.carry(from, v)?,
-                None if v == initial => {}
+                None if v == initial || self.leaves_out.get() => {}
                 None => {
                     let name = &self.pairs.program(from).state(StateId(i)).info.name;
                     return Err(Lost(format!("there is no state `{name}`")));
@@ -181,7 +194,8 @@ impl<'p> Shapes<'p> {
 
     fn fields(&self, from: Which, t: TypeId, parts: &Parts, xs: &[Value]) -> Carried<Vec<Value>> {
         let of = &self.pairs.program(from).ty(t).info.name;
-        if let Some((_, name, _)) = parts.left.iter().find(|(i, _, default)| xs.get(*i) != default.as_ref()) {
+        let is_set = |(i, _, default): &&(usize, String, Option<Value>)| xs.get(*i) != default.as_ref();
+        if let Some((_, name, _)) = parts.left.iter().find(is_set).filter(|_| !self.leaves_out.get()) {
             return Err(Lost(format!("there is no `{name}` in `{of}`")));
         }
         let each = parts.fields.iter().map(|f| match f {
@@ -240,7 +254,7 @@ pub(super) fn said(what: &str, old: &[Part<'_>], new: &[Part<'_>]) -> Vec<String
 }
 
 /// What has another type among parts of which `same` are the same.
-pub(super) fn retyped(what: &str, old: &[Part<'_>], new: &[Part<'_>], same: &[(usize, usize)]) -> Vec<String> {
+fn retyped(what: &str, old: &[Part<'_>], new: &[Part<'_>], same: &[(usize, usize)]) -> Vec<String> {
     let differ = same.iter().filter(|(i, j)| old[*i].ty != new[*j].ty);
     differ.map(|(i, j)| format!("{what} `{}` is {}, it was {}", new[*j].name, new[*j].ty, old[*i].ty)).collect()
 }
@@ -273,6 +287,42 @@ fn variants(pairs: &Pairs<'_>, old: TypeId, new: TypeId) -> Vec<(usize, usize)> 
     }
 }
 
+/// What in a declaration of both is taken to have another name now: what an edit calls it there, `by` or `Held.by`, and
+/// that name. The variants first, for a field is one of a variant with its name now.
+pub(crate) fn recalled(pairs: &Pairs<'_>, [a, b]: [DeclRef; 2]) -> Vec<(String, String)> {
+    let [p, q] = pairs.programs;
+    let of = |old: &[Part<'_>], new: &[Part<'_>], outer: &str| -> Vec<(String, String)> {
+        let same = matched(old, new).into_iter().map(|(i, j)| (old[i].name, new[j].name));
+        same.filter(|(then, now)| then != now).map(|(then, now)| (format!("{outer}{then}"), now.into())).collect()
+    };
+    let (DeclRef::Type(old), DeclRef::Type(new)) = (a, b) else {
+        let (x, y) = (bound_by(p, a), bound_by(q, b));
+        return of(&params(p, &x), &params(q, &y), "");
+    };
+    match (&p.ty(old).def, &q.ty(new).def) {
+        (TypeDef::Record(x), TypeDef::Record(y)) => of(&fields(p, x), &fields(q, y), ""),
+        (TypeDef::Sum(x), TypeDef::Sum(y)) => {
+            let same = variants(pairs, old, new);
+            let renamed = same.iter().filter(|(i, j)| x[*i].name != y[*j].name);
+            let mut out: Vec<_> = renamed.map(|(i, j)| (x[*i].name.to_string(), y[*j].name.to_string())).collect();
+            for (i, j) in same {
+                out.extend(of(&fields(p, &x[i].fields), &fields(q, &y[j].fields), &format!("{}.", y[j].name)));
+            }
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Every parameter, also the trace of a law.
+fn bound_by(p: &Program, d: DeclRef) -> Vec<&Param> {
+    match d {
+        DeclRef::Law(l) => p.law(l).params.iter().collect(),
+        DeclRef::Test(t) => p.test(t).params.iter().collect(),
+        d => params_of(p, d).into_iter().flatten().collect(),
+    }
+}
+
 /// `same` are places here and there; `here` is of the program `from`.
 fn parts(
     tag: usize,
@@ -297,8 +347,8 @@ fn parts(
 fn inside(v: &Value, of: &mut dyn FnMut(&Value) -> Carried<Value>) -> Carried<Value> {
     let mut all = |xs: &[Value]| xs.iter().map(&mut *of).collect::<Carried<Vec<Value>>>();
     Ok(match v {
-        Value::List(xs) => Value::List(Rc::new(all(xs)?)),
-        Value::Array(xs) => Value::Array(Rc::new(all(xs)?)),
+        Value::List(xs) => Value::List(xs.iter().map(of).collect::<Carried<_>>()?),
+        Value::Array(xs) => Value::Array(xs.iter().map(of).collect::<Carried<_>>()?),
         Value::Tuple(xs) => Value::Tuple(Rc::from(all(xs)?)),
         Value::Set(xs) => Value::Set(Rc::new(xs.iter().map(of).collect::<Carried<_>>()?)),
         Value::Map(m) => Value::Map(Rc::new(m.iter().map(|(k, x)| Ok((of(k)?, of(x)?))).collect::<Carried<_>>()?)),

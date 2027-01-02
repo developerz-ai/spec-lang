@@ -1,0 +1,7 @@
+state sent: Map[Text, Int];
+
+@why("one more of somebody, who is said to be who they are")
+@uses(sent.write)
+pub rule send(by: Text) = {
+  sent[by] = (sent[by] else 0) + 1;
+}

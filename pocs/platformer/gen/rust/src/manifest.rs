@@ -449,6 +449,8 @@ fn data_world(_w: World, d: &Data) -> Option<World> {
 /// The app `apps.rust.SkyhopRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "SkyhopRust",
+    executable: "skyhop",
+    variables: "SKYHOP",
     qualified: "apps.rust.SkyhopRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -1110,6 +1112,7 @@ pub static APP: App<Machine> = App {
         },
     ],
     hidden: Hidden { world: false, calls: &[] },
+    wanted: &[],
     reads: &[
         Read {
             library: "cli",
@@ -1118,6 +1121,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: |_| None,
     answers: None,
     world_data,
     data_world,

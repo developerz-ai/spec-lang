@@ -331,6 +331,7 @@ const mentions: Readonly<Record<string, check.Mentions<World>>> = {
 /** The program as the checks run it: pretend handlers, fresh for every check. */
 export const suite: check.Program<World, WorldValue> = {
   fresh: () => program.world(pretend()),
+  pretends: (w) => w.fx as unknown as Record<string, check.Pretend>,
   states: program.states,
   value: program.value,
   tests,

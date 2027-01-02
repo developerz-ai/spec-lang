@@ -1,0 +1,9 @@
+[
+  {
+    "name": "the second line says that it cleared and does not",
+    "file": "tests/lines.slg",
+    "from": "  presses = 0;\n  last = 7;",
+    "to": "  last = 7;",
+    "checks": ["lines.the_last_line_cleared_or_counted"]
+  }
+]

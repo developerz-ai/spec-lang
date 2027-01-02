@@ -16,15 +16,19 @@ rule book(from: Date, nights_booked: Int) = {
   }
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn same[T](a: T, b: T) -> Bool = a == b;
+
 test days(a: Date, b: Date, n: Int) = {
   assert a - b == -(b - a);
-  assert a != date"2024-02-29" or n != 2026 or a == a;
+  assert a != date"2024-02-29" or n != 2026 or same(a, b: a);
 }
 
 test one_that_is_near(day: Date, stay: Stay) = {
   assert day < opened or day >= opened;
-  assert stay == stay;
+  assert same(stay, b: stay);
 }
 
 law of_what_is_booked(t: Trace[book], day: Date, n: Int) =
-  t.states.all(w => w.stays == w.stays and w.nights == w.nights) or day == date"2100-02-28" + n;
+  t.states.all(w => same(w.stays, b: w.stays) and same(w.nights, b: w.nights))
+  or day == date"2100-02-28" + n;

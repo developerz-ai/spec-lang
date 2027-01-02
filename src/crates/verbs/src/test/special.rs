@@ -25,7 +25,8 @@ pub fn special(
     let said: BTreeMap<&str, Status> = tested.report.checks.iter().map(|c| (c.name.as_str(), c.status)).collect();
     let all = all(loaded);
     // What the index knows already needs no program loaded; `judge` asks the rest.
-    let is_asked = |s: &Special| reaching(loaded, &all, s.without.decl).iter().all(|c| said.contains_key(&*c.name(p)));
+    let left_out: Vec<Check> = all.iter().copied().filter(|c| !said.contains_key(&*c.name(p))).collect();
+    let is_asked = |s: &Special| left_out.is_empty() || reaching(loaded, &left_out, s.without.decl).is_empty();
     let found: Vec<Special> = specials(p).into_iter().filter(is_asked).collect();
     if found.is_empty() {
         return Vec::new();

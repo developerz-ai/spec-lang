@@ -65,7 +65,7 @@ struct Game {
 };
 
 Window window_of(const rt::meta::App& app, const rt::meta::Callable& tick) {
-  Window window{960, 540, bin_of(app), 60};
+  Window window{960, 540, app.executable, 60};
   if (const rt::meta::Note* note = app.note("game", "window")) {
     if (const auto* width = note->arg("width")) window.width = static_cast<int>(width->number.to_long());
     if (const auto* height = note->arg("height")) window.height = static_cast<int>(height->number.to_long());
@@ -243,8 +243,7 @@ int finish(const Outcome& outcome) {
 
 // `<BIN>_ASSETS` names the folder of assets; else `assets` in the working directory.
 std::string assets_dir(const rt::meta::App& app) {
-  std::string variable = bin_of(app) + "_ASSETS";
-  for (char& c : variable) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  const std::string variable = app.variables + "_ASSETS";
   const char* configured = std::getenv(variable.c_str());
   return configured != nullptr && *configured != '\0' ? configured : "assets";
 }

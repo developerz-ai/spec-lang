@@ -77,13 +77,17 @@ pub fn absent_or_zero(m: Map[Text, Int], k: Text) -> Bool = not (k in m) or m[k]
 @cases((0, 5) -> true, (2, 5) -> false, (2, 4) -> true)
 pub fn divides(d: Int, n: Int) -> Bool = d != 0 implies n mod d == 0;
 
+fn decided(empty: List[Int]) -> List[Bool] = [
+  false and empty.first == 1,
+  true or empty.first == 1,
+  1 > 2 and 1 mod 0 == 0,
+  1 < 2 or 1 mod 0 == 0,
+  3 <= 2 <= 1 mod 0,
+];
+
 test the_right_side_is_not_evaluated_when_decided = {
   let empty: List[Int] = [];
-  assert not (false and empty.first == 1);
-  assert true or empty.first == 1;
-  assert not (1 > 2 and 1 mod 0 == 0);
-  assert 1 < 2 or 1 mod 0 == 0;
-  assert not (3 <= 2 <= 1 mod 0);
+  assert decided(empty) == [false, true, false, true, false];
   assert (if true then 1 else empty.first) == 1;
   assert (if false then empty.first else 2) == 2;
   for xs in [empty, [1]] { assert xs.size > 0 implies xs.first == 1; }
@@ -125,4 +129,20 @@ test chains_mean_both(a: -5..=5, b: -5..=5, c: -5..=5) = {
   assert between(a, x: b, hi: c) == (b in a..=c);
   assert sign(a) * a == a.abs();
   assert bigger(a, b: b) == a.max(b);
+}
+
+type Held(on: Bool, all: List[Bool]);
+
+fn held(a: Int) -> Held = {
+  var h = Held(false, all: [false, false]);
+  h.on = not (not (a < 1));
+  h.all[0] = not (not (a < 1 or a > 5));
+  h.all[1] = not (a < 1 and a > -5);
+  return h;
+}
+
+test not_twice_is_what_was_asked = {
+  assert held(0) == Held(true, all: [true, false]);
+  assert held(3) == Held(false, all: [false, true]);
+  assert held(9).all == [true, true];
 }

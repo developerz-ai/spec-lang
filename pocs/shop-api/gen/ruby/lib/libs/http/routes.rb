@@ -18,7 +18,8 @@ module Libs
 
     # What answers one method of one path. `path` is as the program has it, `/orders/{id}`, and `parts` what stands between
     # its slashes; `params` are all but the caller, `by`, and `result` is the declared type of what it gives.
-    Route = Data.define(:method, :path, :parts, :asks, :params, :by, :result) do
+    # `hides_caller`: `by` has a label, so no line of the log says who asks.
+    Route = Data.define(:method, :path, :parts, :asks, :params, :by, :result, :hides_caller) do
       # A question changes nothing.
       def reads? = asks.writes.empty?
     end
@@ -40,6 +41,7 @@ module Libs
       # `calls` is what the compiler says of each that is asked for: `gives`, its result.
       def initialize(program, app, calls)
         @calls = calls
+        @hidden = app.hidden.calls
         named = ->(param, of) { app.params.fetch(param, []).map { |name| of.fetch(name) } }
         asked = named.call("rules", program.rules) + named.call("queries", program.fns)
         @all = asked.flat_map { |asks| own(asks).filter_map { |note| route(asks, note) } }
@@ -76,7 +78,8 @@ module Libs
         end
         callers, params = params.partition { |param| param.info.name == "by" }
         Route.new(method:, path:, parts:, asks:, params:, by: callers.first&.info,
-                  result: @calls.fetch(asks.name)[:gives].call)
+                  result: @calls.fetch(asks.name)[:gives].call,
+                  hides_caller: @hidden.fetch(asks.name, []).include?("by"))
       end
 
       def name(part) = part[/\A\{(.*)\}\z/, 1]

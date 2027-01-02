@@ -31,6 +31,7 @@ state notes: Map[Int, Note];
 
 fn same[T](x: T) -> T = x;
 fn boxed[T](x: T) -> Box[T] = Box(x);
+fn shown[T](x: T) -> Text = "{x}";
 fn first[T](xs: List[T], or_else: T) -> T = xs.first else or_else;
 
 @memo(size: 100)
@@ -60,6 +61,12 @@ rule plain(no: Int) -> Text = people[no].mail;
 
 @on(cli("generic"))
 rule generic(no: Int) -> Text = same(people[no].mail);
+
+@on(cli("generic-text"))
+rule generic_text(no: Int) -> Text = shown(people[no]);
+
+@on(cli("generic-name"))
+rule generic_name(no: Int) -> Text = shown(people[no].name);
 
 @on(cli("generic-list"))
 rule generic_list(no: Int) -> Text = first([people[no].mail], or_else: "");
@@ -190,9 +197,10 @@ test each_way_gives_what_it_was_given(@pii mail: Mail) = {
 @bin("labels")
 @store(file(".labels.json"))
 app LabelsRust(rules: [
-  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
-  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
-  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+  add, alias, plain, generic, generic_text, generic_name, generic_list, generic_type, argument,
+  argument_made, generic_open, remembered, member, function, lent, sum_type, matched, condition,
+  together, note, view, decoded, encoded, open_card, refused, handled, too_long, missing, keep,
+  kept, kept_twice,
 ]);
 
 @why("the ways as a Bun program")
@@ -200,9 +208,10 @@ app LabelsRust(rules: [
 @bin("labels")
 @store(file(".labels.json"))
 app LabelsBun(rules: [
-  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
-  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
-  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+  add, alias, plain, generic, generic_text, generic_name, generic_list, generic_type, argument,
+  argument_made, generic_open, remembered, member, function, lent, sum_type, matched, condition,
+  together, note, view, decoded, encoded, open_card, refused, handled, too_long, missing, keep,
+  kept, kept_twice,
 ]);
 
 @why("the ways as a Ruby program")
@@ -210,9 +219,10 @@ app LabelsBun(rules: [
 @bin("labels")
 @store(file(".labels.json"))
 app LabelsRuby(rules: [
-  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
-  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
-  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+  add, alias, plain, generic, generic_text, generic_name, generic_list, generic_type, argument,
+  argument_made, generic_open, remembered, member, function, lent, sum_type, matched, condition,
+  together, note, view, decoded, encoded, open_card, refused, handled, too_long, missing, keep,
+  kept, kept_twice,
 ]);
 
 @why("the ways as one static binary")
@@ -220,7 +230,8 @@ app LabelsRuby(rules: [
 @bin("labels")
 @store(file(".labels.json"))
 app LabelsCpp(rules: [
-  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
-  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
-  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+  add, alias, plain, generic, generic_text, generic_name, generic_list, generic_type, argument,
+  argument_made, generic_open, remembered, member, function, lent, sum_type, matched, condition,
+  together, note, view, decoded, encoded, open_card, refused, handled, too_long, missing, keep,
+  kept, kept_twice,
 ]);

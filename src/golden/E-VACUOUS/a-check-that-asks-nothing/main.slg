@@ -1,0 +1,53 @@
+// A check whose condition is so whatever the values are is green for a program that is wrong, too.
+type Stock(left: 0..=99, names: List[Text]);
+state stock: Stock = Stock(9, names: []);
+state sold: Int = 0;
+const LEAST = 1;
+const MOST = 5;
+
+@guard(n <= stock.left else Missing)
+rule sell(n: 1..=5) -> Int = {
+  stock.left = stock.left - n;
+  sold = sold + n;
+  return sold;
+}
+
+@post(result == result) //~ E-VACUOUS
+fn half(n: Int) -> Int = n.div(2, floor);
+
+law never_less_than_none(t: Trace[sell]) =
+  t.states.all(it.stock.left >= 0); //~ E-VACUOUS
+
+law counted(t: Trace[sell]) =
+  t.states.all(s => s.stock.names.size >= 0); //~ E-VACUOUS
+
+law of_nobody(n: 1..=5) =
+  n > 5 implies half(n) == 0; //~ E-VACUOUS
+
+law of_everybody(n: 1..=5) =
+  n < 6 implies half(n) < n; //~ E-VACUOUS
+
+test one = {
+  let sales = 3;
+  sell(sales) -> 3;
+  assert sales == sales;          //~ E-VACUOUS
+  assert 1 < 2;                   //~ E-VACUOUS
+  assert sold == 3 and sold == 3; //~ E-VACUOUS
+}
+
+// These ask something: a constant that somebody may edit, a call that runs, a place that may not be there, a draw.
+law fits(n: 0..=9) =
+  LEAST <= MOST;
+
+@pre(t == "a  b" or t == "a b")
+fn letters(t: Text) -> Int = t.size;
+
+law ran(n: 0..=9) =
+  half(n) == half(n);
+
+law was_there(t: Trace[sell], k: 0..=3) =
+  t.states.all(s => s.stock.names.size > k implies s.stock.names[k] == s.stock.names[k]);
+
+test two = {
+  assert half(9) == 4 and LEAST == 1;
+}

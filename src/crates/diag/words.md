@@ -119,6 +119,8 @@ test one_and_no_more = {
 
 > may this caller call at all: a Bool over `by` and the parameters, default `NotFound`
 
+- on a `state` of rows it says who may do what with a row, `@access(owner -> all, admin -> read)`. That hides rows in a `fn` with an `@access`, and in a rule none: `spec-lang explain row`
+
 ```slg
 state owner: Int = 1;
 state name: Text = "";
@@ -132,6 +134,112 @@ test a_stranger_learns_nothing = {
   rename(2, to: "x") -> fail NotFound;
   rename(1, to: "y");
   assert name == "y";
+}
+```
+
+## `row` `owner` `admin` `subject`
+
+> On a `state` of rows, or an entity: `@access(owner -> all, admin -> read)`; a row the caller may not write is `Missing`, one they may not read is in no answer of a `fn` with `@access`; a `rule` reads every row
+
+- before `->` stands who: a field of the row, which is the caller's then, or a `fn` over `by`, or over `by` and the row. `owner` and `admin` are names of this program and no words of the language
+- behind it stands what: `read`, `create`, `update`, `remove`, `write` for the last three, `all`, or several, `(read, remove)`
+- it hides rows in a `fn` with an `@access`, and in what that calls. A rule that gives rows to its caller asks such a `fn`, or says itself which, `notes.values.filter(it.owner == by)`: of one that does neither `spec-lang test` says W-LINT-EVERY-ROW
+- who may call is another question: each rule and `fn` that somebody outside can call has an `@access` of its own
+
+```slg
+type Note(owner: Int, text: Text);
+
+state admins: Set[Int] = Set(9);
+
+@access(owner -> all, admin -> read)
+state notes: Map[Int, Note];
+
+fn admin(by: Int) -> Bool = by in admins;
+
+@access(true)
+rule write(by: Int, id: Int, text: Text) = {
+  notes[id] = Note(by, text);
+}
+
+@access(true)
+fn texts(by: Int) -> List[Text] = notes.values.map(it.text);
+
+// A rule: it counts the rows of everybody.
+@access(true)
+rule count(by: Int) -> Int = notes.size;
+
+test each_sees_their_own = {
+  write(1, id: 1, text: "milk");
+  write(2, id: 2, text: "bread");
+  write(2, id: 1, text: "salt") -> fail Missing;
+  assert texts(1) == ["milk"] and texts(2) == ["bread"];
+  assert texts(9) == ["milk", "bread"];
+  count(1) -> 2;
+}
+```
+
+## `@pii` `@secret`
+
+> labels on a type, state, field or parameter: a value keeps them, and goes only where they are written
+
+- whoever calls a rule gets its reply as it is, a `@secret` in it too: that is how a key reaches the one it is for
+- a label does not hide a value on the disk: the store is a file of its owner alone (mode 0600), in clear
+
+```slg
+type Guest(name: Text, @pii mail: Text);
+
+state guests: List[Guest];
+
+@secret
+state code: Text = "k7";
+
+// Whoever is refused learns that the code was wrong, and nothing else of it.
+@guard(given == code else WrongCode)
+rule come(guest: Guest, @secret given: Text) = {
+  guests.push(guest);
+}
+
+test only_with_the_code = {
+  come(Guest("Ana", mail: "ana@example.org"), given: "k7");
+  come(Guest("Bo", mail: "bo@example.org"), given: "k8") -> fail WrongCode;
+  assert guests.map(it.name) == ["Ana"];
+}
+```
+
+## `@tenant`
+
+> on a record: each is of whoever its field `x` names, and what is made of it goes to them alone
+
+- one fact of a private row that is for all, as that a door is in use, is a `state` of its own
+
+```slg
+type Person(name: Text);
+type Door = 1..=3;
+
+@tenant(to)
+type Parcel(to: Id[Person], note: Text);
+
+state parcels: Map[Door, Parcel];
+// Whose parcel a door holds is private. That it is in use is for all, so it is a fact of its own.
+state used: Set[Door];
+
+@guard(not door in used else DoorInUse)
+rule put(to: Id[Person], door: Door, note: Text) = {
+  parcels[door] = Parcel(to, note);
+  used.insert(door);
+}
+
+fn mine(by: Id[Person]) -> List[Parcel] = parcels.values.filter(it.to == by);
+
+fn free() -> List[Door] = (1..=3).filter(not it in used);
+
+test each_sees_their_own = {
+  let ana = Id.fresh();
+  let bo = Id.fresh();
+  put(ana, door: 1, note: "books");
+  put(bo, door: 1, note: "shoes") -> fail DoorInUse;
+  assert mine(ana).map(it.note) == ["books"] and mine(bo) == [];
+  assert free() == [2, 3];
 }
 ```
 
@@ -246,27 +354,46 @@ test is_one_of_them(a: Int, b: Int) = {
 
 ## `@given`
 
-> starting world of a test or a law; a test name starts from its end state
+> starting world of a test or a law; a test name starts where that test ended. What a handler was told or holds goes on; what it has only written down for the test, as `out.text` and `http.calls`, begins empty
 
+- a handler that the `@given` names, `@given(refused, Answers())`, begins anew: what the other test told it is gone
 - before a law it is for a world that calls hardly come to. All traces start there, so nothing is found that begins elsewhere: a start that cannot be is better ruled out by one more law, `t.states.all(w => ..)`
 
 ```slg
+use cli;
+use http;
+
 state stamps: 0..=10 = 0;
 
-rule buy() = {
+rule stamp() = {
   stamps = stamps + 1;
+  out.line("{stamps}");
+}
+
+@assume("to ask twice does no harm")
+task buy() = {
+  let reply = http.call(url"https://bank.example/pay") else fail Lost;
+  if not reply.ok() { fail Refused; }
+  stamp();
 }
 
 @given(stamps -> 8)
 test nine = {
   buy();
-  assert stamps == 9;
+  assert stamps == 9 and out.text == "9\n";
 }
 
 @given(nine)
-test ten = {
-  buy();
-  assert stamps == 10;
+test refused = {
+  assert stamps == 9 and out.text == "";
+  http.reply(402);
+  buy() -> fail Refused;
+}
+
+@given(refused)
+test refused_still = {
+  assert http.calls == [];
+  buy() -> fail Refused;
 }
 ```
 
@@ -278,6 +405,7 @@ test ten = {
 - a trace starts where the program begins, after some calls, or in any drawn world that the types allow and no law of the form `t.states.all(w => ..)` says cannot be; `@given(<a test>)` before a law starts them all where that test ends, and what goes wrong from any other start is not found
 - time passes in a trace where it traces the rule of a timer, or a rule in it reads the clock: by a length that the program writes, a little less or more, or any up to twice the longest. A timer that is not in the `Trace[..]` never goes off there
 - of a step `s`: `s.event` is the call, `s.reply` is `Ok(value)` or `Err(error)`, `s.before` and `s.after` are the worlds around it, `s.at` is its time; a world `w` has `w.at`
+- a law reads no state: a `fn` that it asks takes the value, `seen(w.orders, who)`: `spec-lang explain world`
 - `after: 30min` in `@edge(Open -> Late, after: 30min)` is how long a value may stay as it is: `spec-lang explain @edge`
 
 ```slg
@@ -310,6 +438,38 @@ test two = {
 @given(two)
 law two_stay(t: Trace[up]) =
   t.states.all(w => w.n >= 2);
+```
+
+## `world`
+
+> A trace starts from `@given`, or from any world its types, flows and laws allow
+
+- a world `w` of `t.states`, and `s.before` and `s.after` of a step, has the states, `w.orders`, and its time, `w.at`. It has no `fn`, and nothing that was printed or sent: a test reads that, `out.text`
+- a law reads no state, so it cannot call a `fn` that does: neither `w.seen(who)` nor `seen(who)`. A `fn` over the value is asked by both, by the law with `w.orders` and by everybody else with `orders`
+- what a rule answered is in a step: `s.event.is(look(who)) and s.reply.is(Ok(found)) implies ..`
+
+```slg
+type Order(owner: Text, sum: Int);
+
+state orders: Map[Int, Order];
+
+// It takes the orders and reads none, so that a law can ask it too.
+fn seen(all: Map[Int, Order], who: Text) -> List[Order] = all.values.filter(it.owner == who);
+
+rule put(by: Text, no: Int, sum: Int) = {
+  orders[no] = Order(by, sum);
+}
+
+fn mine(by: Text) -> List[Order] = seen(orders, who: by);
+
+law nobody_sees_more(t: Trace[put], who: Text) =
+  t.states.all(w => seen(w.orders, who).all(it.owner == who));
+
+test each_sees_their_own = {
+  put("ana", no: 1, sum: 5);
+  put("bo", no: 2, sum: 7);
+  assert mine("ana").map(it.sum) == [5];
+}
 ```
 
 ## `match` `=>` `_` `is`
@@ -425,6 +585,30 @@ test opens_and_closes = {
   close(7);
   widen(7) -> fail Missing;
   assert rooms == Map();
+}
+```
+
+## `Entry`
+
+> a `Map` goes over its values
+
+- its parts are `e.key` and `e.value`. A small function takes it apart too, `Entry(k, v) => ..`, and a `for` does not
+- no program makes one or writes its type: what `m.entries` gives is a list of them
+
+```slg
+state stock: Map[Text, Int] = Map("tea" -> 3, "milk" -> 0);
+
+fn gone() -> List[Text] = stock.entries.filter(Entry(_, n) => n == 0).map(e => e.key);
+
+rule count_all() -> Int = {
+  var sum = 0;
+  for e in stock.entries { sum = sum + e.value; }
+  return sum;
+}
+
+test milk_is_gone = {
+  assert gone() == ["milk"];
+  count_all() -> 3;
 }
 ```
 
@@ -605,7 +789,30 @@ test nobody_is_there = {
 }
 ```
 
-## `@why` `pub` `@uses`
+## `@why`
+
+> the reason; tracked to laws and tests, never itself "proven"
+
+- a `pub` rule without one is told so, `W-LINT-WHY`
+
+```slg
+state seats: Int = 2;
+
+@why("a seat is sold once")
+@guard(seats > 0 else SoldOut)
+@uses(seats.write)
+pub rule sell() = {
+  seats = seats - 1;
+}
+
+test the_last_seat_is_the_last = {
+  sell();
+  sell();
+  sell() -> fail SoldOut;
+}
+```
+
+## `pub` `@uses`
 
 > effects; inferred when private, written when `pub`
 
@@ -627,6 +834,8 @@ test counts = {
 ## `Id`
 
 > `Id.fresh()`, `random.token()`, `random.int(1..=6)`: effects, seeded and replayable in tests
+
+- `"{who}"` is the id as a program writes it, `Id(7)`. Whoever outside is told an id gets the number alone, `"{who.text}"`, `7`
 
 ```slg
 type User(name: Text);
@@ -652,6 +861,8 @@ test a_room_knows_its_guest = {
   let ana = join("Ana");
   take(ana, room: Id(7));
   assert users[guests[Id(7)]].name == "Ana";
+  let bob: Id[User] = Id(7);
+  assert "{bob}" == "Id(7)" and "{bob.text}" == "7";
 }
 ```
 
@@ -675,7 +886,7 @@ test says_how_many = {
 }
 ```
 
-## `app` `@on` `@target`
+## `app` `@target`
 
 > Only an `app` names targets and handlers and says which target a place is.
 
@@ -698,6 +909,46 @@ app Visits(rules: [visit]);
 test says_how_many = {
   visit();
   assert out.text == "1 so far\n";
+}
+```
+
+## `@on`
+
+> what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger
+
+- a `fn` answers what only asks, `@on(http.get("/seats"))`. The page of a library lists its triggers: `spec-lang explain http`
+
+```slg
+use cli;
+
+event sold(cups: Int);
+
+state today: Int = 0;
+state ever: Int = 0;
+
+// A command of a shell calls it, in an app that names it.
+@on(cli("sell"))
+rule sell(cups: Int) = {
+  today = today + cups;
+  sold.emit(cups);
+}
+
+// The event does, with what it tells.
+@on(sold)
+rule count(cups: Int) = {
+  ever = ever + cups;
+}
+
+// The clock does.
+@on(every(24h))
+rule close() = {
+  today = 0;
+}
+
+test a_day = {
+  sell(2);
+  clock.advance(24h);
+  assert today == 0 and ever == 2;
 }
 ```
 
@@ -766,6 +1017,33 @@ test a_seed_is_one_story = {
 }
 ```
 
+## `Token`
+
+> effects, seeded and replayable in tests
+
+- `Token("k7")` is the one with that text, for a test or for what somebody sends
+
+```slg
+type Link(to: Text);
+
+@secret
+state links: Map[Token, Link];
+
+rule share(to: Text) -> Token = {
+  let key = random.token();
+  links[key] = Link(to);
+  return key;
+}
+
+rule follow(key: Token) -> Text = links[key].to;
+
+test a_key_opens_one_link = {
+  let key = share("photos");
+  follow(key) -> "photos";
+  follow(random.token()) -> fail Missing;
+}
+```
+
 ## `@idempotent`
 
 > same key and payload replays the first reply; same key, different payload is `fail KeyReused`
@@ -809,9 +1087,12 @@ test each_step_commits = {
 }
 ```
 
-## `@retry` `backoff` `exhausted`
+## `@retry` `backoff` `exponential` `exhausted`
 
 > delivery policy, `@retry` of a `task` alone; `exhausted` runs when the last try fails
+
+- `backoff: exponential` waits 1, 2, 4, 8 s and so on, each time twice as long and never more than an hour. It takes no number: `exponential(2s)` is no form. `backoff: 5s` waits 5 s each time
+- each try does all steps again. What the text shows to be unsafe then is `E-OPEN`: a rule that would add, emit or start once more, and a call of another machine that may go out under another key, or ask for something else under the same one. Where money moves give it a key of its own, `"shop-charge-{order}"`: whether it names the right thing is your word. `spec-lang explain E-OPEN/retry-under-another-key`
 
 ```slg
 state given_up: Bool = false;
@@ -824,17 +1105,40 @@ rule give_up() = {
   given_up = true;
 }
 
-@retry(3, backoff: 5s, exhausted: give_up)
+@retry(3, backoff: exponential, exhausted: give_up)
 task visit() = {
   knock();
 }
 
 test the_third_try_is_the_last = {
   visit.start();
-  clock.advance(9s);
+  clock.advance(1s + 1s);
   assert not given_up;
   clock.advance(1s);
   assert given_up;
+}
+```
+
+## `@assume`
+
+> on a `task`: its steps may be done twice, for a reason nobody proves; always listed in reports
+
+```slg
+state sent: Int = 0;
+
+rule send() = {
+  sent = sent + 1;
+}
+
+@assume("whoever reads a greeting twice does not mind")
+@retry(3, on: Missing)
+task greet() = {
+  send();
+}
+
+test greets = {
+  greet();
+  assert sent == 1;
 }
 ```
 
@@ -859,6 +1163,18 @@ test in_time = {
   walk();
   assert steps == 2;
 }
+```
+
+## `@alloc`
+
+> time and memory budgets
+
+- `none` is all it takes: a body that makes a text, a list or a map is `E-BUDGET`, here or in what it calls
+
+```slg
+@alloc(none)
+@cases(3 -> 7, 100 -> 201)
+fn slot(n: 0..=1000) -> Int = n * 2 + 1;
 ```
 
 ## `race` `timeout`
@@ -887,7 +1203,7 @@ test all_waits_for_each_and_race_for_one = {
 
 ## `eventually` `within`
 
-> Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so
+> Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so. Where a law says `within`, time passes only while nothing waits
 
 ```slg
 state is_lit: Bool = false;
@@ -1074,6 +1390,26 @@ rule mark(i: 0..<64) = {
 test only_what_was_marked = {
   mark(3);
   assert seen.has(3) and not seen.has(4);
+}
+```
+
+## `@mmio` `layout`
+
+> every access kept, in order
+
+```slg
+@mmio(0x4000_0000)
+layout Lamp(on: u8, level: u8);
+
+// A register is no place: each access is one, in this order, and none is left out.
+rule shine(level: u8) = machine {
+  Lamp.level.write(level);
+  Lamp.on.write(1);
+}
+
+test shines = {
+  shine(9);
+  assert Lamp.writes == [("level", 9), ("on", 1)];
 }
 ```
 

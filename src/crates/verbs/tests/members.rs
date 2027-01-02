@@ -58,7 +58,7 @@ fn what_nothing_fits_gets_no_edit() {
     let (edits, options, says) = offered("fn f(xs: List[Int]) -> Text = xs.some(x => x > 0);");
     assert_eq!((edits.len(), options.len()), (0, 0));
     assert_eq!(says, "no member of it fits here with these arguments");
-    let counted = "@cases([1, -2, 3] -> 2)\nfn f(xs: List[Int]) -> Int = xs.count(x => x > 0);";
+    let counted = "@cases([1, -2, 3] -> 2)\nfn f(xs: List[Int]) -> Int = xs.tally(x => x > 0);";
     let (edits, options, says) = offered(counted);
     assert_eq!((edits.len(), options.len()), (0, 0));
     assert!(says.ends_with("and with each the case or test that reaches this fails"), "{says}");
@@ -90,8 +90,11 @@ fn the_parentheses_come_and_go_with_the_member() {
 /// Another mistake hides whether a member is right: then the spelling alone counts, as in `Project::check`.
 #[test]
 fn a_second_mistake_leaves_the_spelling() {
-    let (edits, _, says) = offered("fn f(xs: List[Int]) -> Int = xs.length().foo;");
+    let text = "fn f(xs: List[Int]) -> Int = xs.length().foo;";
+    let (edits, _, says) = offered(text);
     assert_eq!((edits, says.as_str()), (vec!["size".to_string()], "did you mean `size`?"));
+    let at = mistake(text).edits[0].span;
+    assert_eq!(&text[at.lo as usize..at.hi as usize], "length()", "it is read without parentheses");
 }
 
 /// A member with which a run has no end is one that fails.

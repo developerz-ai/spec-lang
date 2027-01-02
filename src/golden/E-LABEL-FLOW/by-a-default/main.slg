@@ -1,0 +1,66 @@
+// A command, a request, the clock and an event leave a parameter out, and no line of the program shows that call: what
+// the default has goes out as if somebody had given it.
+use cli;
+use http;
+
+@secret
+type Pin = Text;
+
+const key: Pin = "7351";
+
+@pii
+state mails: Map[Int, Text];
+
+event sold(n: Int);
+
+fn mail_of(n: Int) -> Text = mails[n] else "";
+
+fn shown(n: Int, pin: Text = key) -> Text = pin;
+
+@on(cli("say"))
+@uses(out.write)
+pub rule say(text: Text = key) = {
+  out.line(text); //~ E-LABEL-FLOW
+}
+
+@on(http.get("/pin"))
+@access(true)
+pub fn pin_page(n: Int = 1, pin: Text = shown(n)) -> Text = "{n}: {pin}"; //~ E-LABEL-FLOW
+
+@on(every(1h))
+@uses(mails.read, out.write)
+rule remind(n: Int = 1, to: Text = mail_of(n)) = {
+  out.line(to); //~ E-LABEL-FLOW
+}
+
+@on(sold)
+@uses(mails.read, out.write)
+rule thank(n: Int, to: Text = mail_of(n)) = {
+  let line = "thanks to {to}";
+  out.line(line); //~ E-LABEL-FLOW
+}
+
+// Nobody here knows what the other language does with it.
+fn sent(n: Int, pin: Text = key) -> Int = foreign rust "sent"; //~ E-LABEL-FLOW
+
+@uses(sold.emit)
+rule sell(n: Int) = {
+  sold.emit(n);
+}
+
+// It stays here, and whoever calls learns whether it was the right one.
+@on(cli("open"))
+@uses(out.write)
+@guard(pin == right else Wrong)
+pub rule open(pin: Text, right: Text = key) = {
+  out.line("open");
+}
+
+type Wrong();
+
+test sells = {
+  sell(1);
+  say("a");
+  open("7351");
+  assert shown(1, pin: "a") == pin_page(1, pin: "b");
+}

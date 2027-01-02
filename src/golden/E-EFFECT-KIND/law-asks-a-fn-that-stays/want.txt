@@ -1,0 +1,26 @@
+parse   ok       1 file
+check   error    3 errors
+  error[E-EFFECT-KIND]: a law reads no state, and `seen` does
+    --> <dir>/main.slg:19:21-19:30  in main.their_own
+     |
+  19 |   t.states.all(w => seen(who).all(it.owner == who or who in w.crew)); //~ E-EFFECT-KIND
+     |                     ^^^^^^^^^
+     = edit: replace `by in crew` with `staff_of(crew, by)` at 8:29
+     = edit: insert `fn staff_of(the_crew: Set[Int], by: Int) -> Bool = by in the_crew;` at 8:40
+     = edit: replace `notes.values.filter(it.owner == by or staff(by))` with `seen_of(crew, notes, by)` at 9:34
+     = edit: insert `fn seen_of(the_crew: Set[Int], the_notes: Map[Int, Note], by: Int) -> List[Note] = the_notes.values.filter(it.owner == by or staff_of(the_crew, by));` at 9:83
+     = edit: replace `seen(` with `seen_of(w.crew, w.notes, `
+     = `seen` reads `crew` and `notes`, which a world has: ask `seen_of(w.crew, w.notes, who)` here, of a `fn` over the value, `fn seen_of(the_crew: Set[Int], the_notes: Map[Int, Note], by: Int)`, which `seen` asks too
+  error[E-EFFECT-KIND]: a law reads no state, and `texts` does
+    --> <dir>/main.slg:22:21-22:31  in main.few
+     |
+  22 |   t.states.all(w => texts(who).size <= w.notes.size); //~ E-EFFECT-KIND
+     |                     ^^^^^^^^^^
+     = `texts` reads `notes`, which a world has: ask `texts_of(w.notes, who)` here, of a `fn` over the value, `fn texts_of(the_notes: Map[Int, Note], by: Int)`. It sees every row there: an `@access` hides none from a law
+  error[E-EFFECT-KIND]: a law reads no state, and `may` does
+    --> <dir>/main.slg:29:21-29:29  in main.always_may
+     |
+  29 |   t.states.all(w => may(who)); //~ E-EFFECT-KIND
+     |                     ^^^^^^^^
+     = edit: replace `may(` with `small(w.notes, `
+     = `may` reads `notes`, which a world has, and asks `small` of the value: ask `small(w.notes, who)` here

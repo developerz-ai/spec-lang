@@ -15,8 +15,8 @@ $ ["--help"]
 > commands:
 >   ask <ms>
 >   list
->   openapi
->   serve [--host <address>] [--port <number>]
+>   openapi  prints what can be asked of it, as an OpenAPI document
+>   serve [--host <address>] [--port <number>]  answers requests, at 127.0.0.1:8080 if it is not told where
 $ ["serve","--port","no"]
 ! error: --port: not a port
 ? 2
@@ -43,3 +43,12 @@ $ ["list"]
 > 2 asked
 > rang 1
 > rang 2
+
+# case: a store that an earlier build left goes on: what fell due is done, and the file keeps its form
+@ 1766448001000
+< {"version":1,"asked":1,"items":[{"number":1,"words":"left1! right1! 13"}],"fresh":[1],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"serves_bring_runs":[],"http_call_runs":[],"due_next":[["serves.ring every(1s)","1766448001000000000"]]}}
+$ ["list"]
+> left1! right1! 13
+> 1 asked
+> rang 1
+= {"version":1,"asked":1,"items":[{"number":1,"words":"left1! right1! 13"}],"fresh":[],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448001000000000","counters":{"commits":5,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"serves_bring_runs":[],"http_call_runs":[],"due_next":[["serves.ring every(1s)","1766448002000000000"]]}}

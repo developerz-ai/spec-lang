@@ -2,11 +2,13 @@
 //! without a word.
 
 use spec_lang_diag::Diag;
+use spec_lang_engine::machine::answering::Answering;
 use spec_lang_engine::world::FlowPlace;
-use spec_lang_engine::{Key, Value, World};
-use spec_lang_ir::{DeviceId, ModuleId, Program, StateId};
+use spec_lang_engine::{Interp, Key, Value, World};
+use spec_lang_ir::{DeviceId, HandlerId, ModuleId, Program, StateId};
 use spec_lang_syntax::Span;
-use std::collections::BTreeMap;
+use spec_lang_world::List;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// What the items so far have settled.
@@ -24,9 +26,25 @@ pub(crate) struct Stated {
     registers: Vec<(DeviceId, Vec<Key>, Span)>,
     /// The last that set the clock.
     clock: Option<Span>,
+    /// The handlers whose pretend the `@given` names itself: no test says anything of these.
+    own: BTreeSet<HandlerId>,
+    /// Each other handler that one of them told or asked something, with the last that did.
+    told: BTreeMap<HandlerId, Span>,
+    /// The last that said what is to go wrong.
+    faults: Option<Span>,
+}
+
+/// Where another test ended.
+pub(crate) struct End {
+    pub(crate) world: World,
+    pub(crate) handlers: Answering,
 }
 
 impl Stated {
+    pub(crate) fn with(own: BTreeSet<HandlerId>) -> Self {
+        Stated { own, ..Stated::default() }
+    }
+
     /// `state -> value`: it stands on top of a test before it.
     pub(crate) fn place(&mut self, prog: &Program, state: StateId, at: Span) {
         self.last = Some(at);
@@ -55,9 +73,21 @@ impl Stated {
         Ok(())
     }
 
-    /// A call of a test's operation: `clock.at(5s)`.
-    pub(crate) fn did(&mut self, sets_the_clock: bool, at: Span) {
+    /// A call of a test's operation, `clock.at(5s)`, `http.reply(503)`: what the handlers were told `before` and `after` it.
+    pub(crate) fn did(
+        &mut self,
+        prog: &Program,
+        before: &Answering,
+        after: &Answering,
+        sets_the_clock: bool,
+        at: Span,
+    ) {
         self.last = Some(at);
+        let changed = handlers(prog).filter(|h| after.differs(before, *h));
+        self.told.extend(changed.map(|h| (h, at)));
+        if after.faults != before.faults {
+            self.faults = Some(at);
+        }
         if sets_the_clock {
             self.clock = Some(at);
         }
@@ -68,12 +98,14 @@ impl Stated {
     /// the clock, they have to agree.
     pub(crate) fn test(
         &mut self,
-        prog: &Program,
-        world: &mut World,
-        end: World,
-        began: &World,
+        it: &mut Interp<'_>,
+        End { world: end, handlers }: End,
+        began: &Interp<'_>,
         at: Span,
     ) -> Result<(), Diag> {
+        let prog = it.prog;
+        self.take_over(it, &handlers, &began.answering(), at)?;
+        let (world, began) = (&mut it.world, &began.world);
         let mut gives: BTreeMap<ModuleId, Vec<usize>> = BTreeMap::new();
         for (i, s) in prog.states.iter().enumerate() {
             gives.entry(s.info.module).or_default().push(i);
@@ -108,7 +140,7 @@ impl Stated {
                     return Err(twice(prog, &what, *first, at));
                 }
                 Rc::make_mut(&mut world.devices)[d.index()].clone_from(registers);
-                Rc::make_mut(&mut world.written).extend(writes);
+                world.written.extend(writes);
             }
             let flight = Rc::make_mut(&mut world.flight);
             // Its records have their variants since then.
@@ -133,7 +165,7 @@ impl Stated {
             for (ty, theirs) in end.live.iter() {
                 let ours = live.entry(*ty).or_default();
                 for v in theirs {
-                    let times = |xs: &[Value]| xs.iter().filter(|x| *x == v).count();
+                    let times = |xs: &List<Value>| xs.iter().filter(|x| *x == v).count();
                     if times(ours) < times(theirs) {
                         ours.insert(ours.partition_point(|x| x <= v), v.clone());
                     }
@@ -161,6 +193,39 @@ impl Stated {
         self.devices.extend(devices.into_iter().map(|d| (d, at)));
         Ok(())
     }
+
+    /// What the handlers were told there goes on, but for those whose pretend this `@given` names.
+    fn take_over(&mut self, it: &mut Interp<'_>, end: &Answering, began: &Answering, at: Span) -> Result<(), Diag> {
+        let (prog, stands) = (it.prog, it.answering());
+        for h in handlers(prog).filter(|h| !self.own.contains(h) && end.differs(began, *h)) {
+            if let Some(first) = self.told.get(&h).filter(|_| stands.differs(began, h) && end.differs(&stands, h)) {
+                let name = &prog.handler(h).info.name;
+                let is_another = end.installs_another(&stands, h);
+                let what = if is_another {
+                    format!("run another pretend for `{name}`")
+                } else {
+                    format!("leave the handler `{name}` different")
+                };
+                return Err(twice(prog, &what, *first, at)
+                    .with_note("name the pretend that runs here in this `@given`: it begins anew then"));
+            }
+            it.takes_over(end, h);
+            self.told.insert(h, at);
+        }
+        if end.faults != began.faults {
+            if let Some(first) = self.faults.filter(|_| stands.faults != began.faults && end.faults != stands.faults) {
+                return Err(twice(prog, "let other calls go wrong", first, at));
+            }
+            it.machine.faults = end.faults;
+            self.faults = Some(at);
+        }
+        Ok(())
+    }
+}
+
+/// The handlers of the program.
+fn handlers(prog: &Program) -> impl Iterator<Item = HandlerId> {
+    (0..).map(HandlerId).take(prog.handlers.len())
 }
 
 /// Two items do `what`, and nothing says which is meant.

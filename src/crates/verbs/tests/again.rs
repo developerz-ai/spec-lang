@@ -56,6 +56,15 @@ fn each_time_more_is_said() {
     assert_eq!(said.iter().map(asks).collect::<Vec<_>>(), [false, false, false, true]);
 }
 
+/// Of a member it is the member, which goes in the place of what the edit named, and not its type.
+#[test]
+fn a_member_is_shown_without_its_type() {
+    let program = "type Shop() {\n  fn price(n: Int) -> Int = n;\n  fn free(n: Int) -> Int = n - n;\n}\ntest ten = { assert Shop.price(10) == 90; }\n";
+    let wrong = ["n * 8", "n * 10"].map(|body| format!("fn price(n: Int) -> Int = {body};"));
+    let said = after("member", program, "m.Shop.price", &wrong.each_ref().map(String::as_str));
+    assert_eq!(text(&said[1], "whole"), Some("fn price(n: Int) -> Int = n * 9;"), "{}", said[1]);
+}
+
 /// No edit of a known kind mends it. The third time says where the wrong value is made.
 #[test]
 fn where_a_wrong_value_is_made() {

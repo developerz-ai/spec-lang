@@ -1,7 +1,7 @@
 //! `@idempotent` on a rule: one that keeps the first reply under a key, around one that has everything else
 //! (`README.md`, A call of a rule).
 
-use super::make::{Making, Named, all_of, flat, id32, is_whole_call, named, place};
+use super::make::{Making, Named, flat, id32, is_whole_call, named, place};
 use crate::node::*;
 use crate::program::*;
 use crate::{LTy, Prim};
@@ -30,12 +30,13 @@ fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) -> Option<StateId> {
     let name = flat(&d.info);
     let params: Vec<Named> = d.params.iter().map(|p| (p.name.clone(), p.ty.clone())).collect();
     let result = d.result.clone();
-    let args_ty = all_of(params.iter().map(|(_, t)| t.clone()).collect());
+    // By their names: a store outlives the program, and the next one may have them in another order.
+    let args_shape = m.record(at, &format!("{}Args", super::kernel::upper(&name)), params.clone());
 
     let shape = m.record(
         at,
         &format!("{}Reply", super::kernel::upper(&name)),
-        vec![named("args", args_ty), named("reply", result.clone())],
+        vec![named("args", args_shape.ty()), named("reply", result.clone())],
     );
     let table = LTy::map(key_of.ty.clone(), shape.ty());
     let replies = m.state(at, &format!("{name}_replies"), table.clone(), None);
@@ -51,7 +52,7 @@ fn one(m: &mut Making<'_>, id: RuleId, key_of: Expr) -> Option<StateId> {
     f.first_of = Some(id);
     std::mem::swap(&mut f.body, &mut d.body);
 
-    let args = at.all_of(at.locals(&params));
+    let args = at.record(&args_shape, at.locals(&params));
     let is_whole = is_whole_call(&key_of, &params);
     let (key, bind_key) = at.let_(&key, key_of);
     let all = at.state(replies, &table);

@@ -68,7 +68,7 @@ impl<'l> Encoder<'l> {
                     let before = self.terms.and(&[hit, there])?;
                     let equal = self.choose(
                         fl,
-                        before,
+                        (before, None),
                         |s, fl| {
                             fl.locals.extend(bound.iter().cloned());
                             let x = s.value(fl, value)?;

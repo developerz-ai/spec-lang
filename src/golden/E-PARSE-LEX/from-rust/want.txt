@@ -4,7 +4,7 @@ parse   error    4 errors
     |
   1 | #[derive(Debug)] //~ E-PARSE-LEX
     | ^
-     = edit: delete this
+     = edit: delete `#[derive(Debug)]`
      = a type says nothing of this: its values compare, order and print as they are
   error[E-PARSE-LEX]: unexpected character '`'
     --> <dir>/main.slg:4:32-4:33

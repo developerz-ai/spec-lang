@@ -84,6 +84,17 @@ pub(crate) struct Missing {
 /// What is wrong with `arms` against a value of type `of`. `is_name` says which names mean something where they stand: an
 /// arm to write binds none of them, for it would compare.
 pub(crate) fn faults(p: &Program, of: Column<'_>, arms: &[&Pattern], is_name: &dyn Fn(&str) -> bool) -> Vec<Fault> {
+    let is_unknown = match &of {
+        Column::Written(t) => p.holds_unknown(t),
+        Column::Found(t) => t.any(&|t| match t {
+            Type::Error => true,
+            Type::Named(id, _) => p.holds_unknown(&Ty::Named(*id, Vec::new())),
+            _ => false,
+        }),
+    };
+    if is_unknown {
+        return Vec::new();
+    }
     let rows = arms.iter().map(|a| vec![pat(p, a)]).collect();
     let mut test = Test { p, left: MOST };
     test.faults(rows, &[of], is_name).unwrap_or_else(|| vec![Fault::GivenUp])

@@ -85,14 +85,16 @@ fn a_reserved_word_is_no_name_wherever_it_stands() {
             format!("fn f() = g({word}: 1);"),
             format!("fn f() = a.{word};"),
             format!("fn f() = ?{word};"),
-            format!("fn f() = {word};"),
             format!("fn f() = {{ let {word} = 1; }}"),
             format!("fn f() = {{ for {word} in xs {{ }} }}"),
-            format!("fn f() = match y {{ a => 1; {word} => 2; }}"),
             format!("@{word} fn f() = 1;"),
             format!("use {word};"),
         ] {
             bad(&src);
+        }
+        for src in [format!("fn f() = {word};"), format!("fn f() = match y {{ a => 1; {word} => 2; }}")] {
+            // These two are values too.
+            if ["true", "false"].contains(&word) { _ = ok(&src) } else { bad(&src) }
         }
         ok(&format!("fn {word}_({word}x: Int) = {{ let {word}2 = a.x{word}; }}"));
     }
@@ -312,6 +314,43 @@ fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
             "fn f() = { match a { B => { return 1; } } }",
         ),
         ("fn f() -> T = { a.b }", "a body gives its value with `return`", "fn f() -> T = { return a.b; }"),
+        (
+            "rule f() = { for (k, v) in m.entries { a(k, v); } }",
+            "a `for` takes one name, and no pattern",
+            "rule f() = { for e in m.entries { let k = e.key; let v = e.value; a(k, v); } }",
+        ),
+        (
+            "rule f() = { for Entry(k, _) in a.m.entries { a(\"{k}\"); } }",
+            "has `e.key` and `e.value`",
+            "rule f() = { for e in a.m.entries { let k = e.key; a(\"{k}\"); } }",
+        ),
+        (
+            "rule f() = { for k, v in m.entries { a(v, by: e); } }",
+            "a `for` takes one name, and no pattern",
+            "rule f() = { for entry in m.entries { let v = entry.value; a(v, by: e); } }",
+        ),
+        (
+            "rule f() = { for (k, _) in m.entries { a(\"{e} {k}\"); } }",
+            "a `for` takes one name, and no pattern",
+            "rule f() = { for entry in m.entries { let k = entry.key; a(\"{e} {k}\"); } }",
+        ),
+        // A comment stays.
+        (
+            "struct Cup {\n  size: Int, // cl\n  milk: Bool; // or none\n}",
+            "there is no `struct` here",
+            "type Cup(\n  size: Int, // cl\n  milk: Bool // or none\n);",
+        ),
+        (
+            "enum Size { Small, Large // the last\n}",
+            "write `type Size = Small | Large;`",
+            "type Size = Small | Large // the last\n;",
+        ),
+        ("#[derive(Debug)] // why\ntype A = Int;", "a type says nothing of this", " // why\ntype A = Int;"),
+        ("fn f() = x is Some(_) // why\n  and b;", "`x.is(Some(n))`", "fn f() = x.is(Some(_)) // why\n  and b;"),
+        ("fn f() = xs.filter(x => x.a(1) not in b);", "`not x in xs`", "fn f() = xs.filter(x => not x.a(1) in b);"),
+        ("fn f() = { if a and b not in c { d(); } }", "`not x in xs`", "fn f() = { if a and not b in c { d(); } }"),
+        ("fn f() = m.get(k) is Some(v) and v > 1;", "`x.is(Some(n))`", "fn f() = m.get(k).is(Some(v)) and v > 1;"),
+        ("fn f() = { if not a is Some(n) { b(); } }", "`x.is(Some(n))`", "fn f() = { if not a.is(Some(n)) { b(); } }"),
         ("fn f() = { for (let a of b) { c(); } }", "it is `for x in xs { .. }`", "fn f() = { for a in b { c(); } }"),
         ("fn f() = match a { B -> 1; }", "an arm is `pattern => value;`", "fn f() = match a { B => 1; }"),
         (
@@ -360,6 +399,17 @@ fn a_form_that_is_not_certain_comes_without_an_edit() {
         ("fn f() = xs[:-1];", "`xs.drop(1).take(2)`"),
         ("fn f() = if a { b(); c } else { d };", "`if c then a else b`"),
         ("rule f() = { for (k, v) in m { a(); } }", "`e.key` and `e.value`"),
+        ("rule f() = { for Seat(row, no) in seats { a(row); } }", "a `for` takes one name, and no pattern"),
+        ("rule f() = { for Seat(row, no) in m.entries { a(row); } }", "a `for` takes one name, and no pattern"),
+        ("type M(entries: List[(A, B)]); rule f(m: M) = { for (a, b) in m.entries { c(a); } }", "takes one name"),
+        ("fn f() = a + 1 not in b;", "`not x in xs`"),
+        ("fn f() = a + b is Some(n);", "`(a + b).is(Some(n))`"),
+        // The edit would take a comment away.
+        ("rule f() = { for (k, // why\n  v) in m.entries { a(v); } }", "`e.key` and `e.value`"),
+        ("fn f() = x is // why\n  Some(_);", "`x.is(Some(n))`"),
+        ("fn f() = x not // why\n  in xs;", "`not x in xs`"),
+        ("fn f() = { assert a, // why\n  \"b\"; }", "an `assert` carries no text"),
+        ("fn f() = xs[1 // why\n  :3];", "`xs.drop(1).take(2)`"),
         ("fn f() = p.0;", "a `match` takes a pair apart"),
         ("fn f() = match n { x if x > 1 => 1; }", "an arm has no condition"),
         ("fn f() = n as u8;", "by a member, `n.float`"),

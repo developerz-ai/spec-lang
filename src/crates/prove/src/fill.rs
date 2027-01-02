@@ -40,7 +40,7 @@ impl<'l> Filler<'_, '_, 'l> {
             (Part::Data(con, parts), ..) => self.data((*con, parts), ty, check, drawn),
             (Part::Map(keys), LTy::Map(kt, vt), DTy::Map(kc, vc)) => {
                 let mut out = match drawn {
-                    Some(Value::Map(m)) => (**m).clone(),
+                    Some(Value::Map(m)) => m.clone(),
                     _ => Default::default(),
                 };
                 for (key, value) in keys {
@@ -54,7 +54,7 @@ impl<'l> Filler<'_, '_, 'l> {
                         None => _ = out.remove(&key),
                     }
                 }
-                Some(Value::Map(Rc::new(out)))
+                Some(Value::Map(out))
             }
             (Part::Map(keys), LTy::Set(t), DTy::Set(c)) => {
                 let mut out = match drawn {

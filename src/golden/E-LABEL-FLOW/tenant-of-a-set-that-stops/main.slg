@@ -1,0 +1,35 @@
+// What says whose rows the caller may have is asked of each row here. Where it gives no answer the call is refused, so
+// that it was refused says that there is a row. Asked before the rows it says nothing of them.
+type Crew(all: Set[Text]);
+state crews: Map[Text, Crew];
+
+fn owners(by: Text) -> Set[Text] = crews[by].all;
+
+@tenant(owner, of: owners)
+type Order(owner: Text, paid: Bool = false);
+
+state orders: Map[Int, Order];
+
+fn seen(by: Text) -> List[Order] = orders.values.filter(it.owner in owners(by)); //~ E-LABEL-FLOW
+
+// Before the rows there is no `me`, so nothing is said to stand there.
+fn seen_as(by: Text) -> List[Order] =
+  orders.values.filter(o => [by].any(me => o.owner in owners(me))); //~ E-LABEL-FLOW
+
+fn all_of_them(by: Text) -> List[Order] = orders.values; //~ E-LABEL-FLOW
+
+fn seen_before(by: Text) -> List[Order] = {
+  let found = owners(by);
+  return orders.values.filter(it.owner in found);
+}
+
+// The same of any `fn`, and the name it is asked with is there beside a row alone.
+@tenant(who)
+type Note(who: Text);
+
+state notes: Map[Int, Note];
+
+fn is_known(by: Text) -> Bool = crews[by].all.size > 0;
+
+fn noted_as(by: Text) -> List[Note] =
+  notes.values.filter(n => [by].any(me => is_known(me) and n.who == me)); //~ E-LABEL-FLOW

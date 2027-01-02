@@ -44,7 +44,7 @@ void the_command_line() {
   expect(invocation != nullptr && invocation->command == lib::game::Command::Shot && invocation->at == rt::Int{7} &&
              invocation->out == "a.png",
          "shot with its flags");
-  expect(lib::game::help_text(app).starts_with("usage: " + lib::game::bin_of(app) + " <command> [options]\n"),
+  expect(lib::game::help_text(app).starts_with("usage: " + app.executable + " <command> [options]\n"),
          "the help names the executable");
 }
 

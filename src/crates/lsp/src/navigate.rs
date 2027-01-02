@@ -1,5 +1,6 @@
 //! What a word means: its declaration, its uses, what is said of it, and another name for it.
 
+use crate::act::to_write;
 use crate::colour::written;
 use crate::place;
 use crate::state::State;
@@ -8,7 +9,7 @@ use crate::workspace::Workspace;
 use spec_lang_ir::{DeclRef, NameTarget, Program};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::Span;
-use spec_lang_verbs::names::{Named, at, declared, rename, type_at, type_of_local, uses};
+use spec_lang_verbs::names::{Named, Slot, around, at, declared, rename, type_at, type_of_local, uses};
 use spec_lang_verbs::story::Story;
 use spec_lang_verbs::view::card;
 use spec_lang_wire::{Json, Object};
@@ -45,9 +46,8 @@ pub(crate) fn hover_type(w: &Workspace, uri: &str, offset: u32) -> Option<Json> 
 /// What is said of a place in a red check that means nothing by itself, its `law` or a sign: how it came to be red.
 pub(crate) fn hover_story(w: &Workspace, uri: &str, offset: u32) -> Option<Json> {
     let here = w.here(uri, offset)?;
-    let holds = |s: Span| s.file == here.file && s.lo <= here.offset && here.offset <= s.hi;
-    let d = here.p.own().find(|d| holds(here.p.info(*d).span))?;
-    let told = stories(here.state, &here.p.qualified(here.p.info(d)))?;
+    let around = around(here.p, Span::new(here.file, here.offset, here.offset));
+    let told = around.into_iter().find_map(|d| stories(here.state, &here.p.qualified(here.p.info(d))))?;
     Some(Object::new().set("contents", Object::new().set("kind", "markdown").set("value", told)).into())
 }
 
@@ -116,9 +116,12 @@ impl Word<'_> {
                 Some(ty) => format!("{}\n\n{}", fenced(&format!("{}: {ty}", p.snippet(bound))), fenced(line(p, bound))),
                 None => fenced(line(p, bound)),
             },
-            Named::Param(_, bound) | Named::Field(_, bound) => {
-                let holder = p.own().find(|d| holds(p.info(*d).span, bound)).map(|d| p.qualified(p.info(d)));
-                format!("{}\n\nOf `{}`.", fenced(line(p, bound)), holder.unwrap_or_default())
+            Named::Param(slot, bound) | Named::Field(slot, bound) => {
+                let of = match slot {
+                    Slot::Param(d, _) => d,
+                    Slot::Field(t, _) | Slot::VariantField(t, ..) => DeclRef::Type(t),
+                };
+                format!("{}\n\nOf `{}`.", fenced(line(p, bound)), p.qualified(p.info(of)))
             }
         }
     }
@@ -158,10 +161,7 @@ impl Word<'_> {
         let loaded = project
             .load(unwritten)
             .map_err(|_| "the program does not load, so nobody knows every place that means it: mend that first")?;
-        let texts = rename(project, unwritten, &loaded, self.what, to).map_err(|refused| {
-            let errors: Vec<&str> = refused.errors.iter().map(|d| d.message.as_str()).collect();
-            errors.join("\n")
-        })?;
+        let texts = to_write(rename(project, unwritten, &loaded, self.what, to, w.store()))?.edits;
         let mut changes: BTreeMap<String, Vec<Object>> = BTreeMap::new();
         let mut places = Places::of(w, p);
         for now in uses(p, self.what)?.into_iter().filter_map(|s| places.now(s)) {
@@ -175,10 +175,6 @@ impl Word<'_> {
         let changes: Object = changes.into_iter().map(|(uri, edits)| (uri, Json::from(edits))).collect();
         Ok(Object::new().set("changes", changes).into())
     }
-}
-
-fn holds(outer: Span, inner: Span) -> bool {
-    outer.file == inner.file && outer.lo <= inner.lo && inner.hi <= outer.hi
 }
 
 /// The line a span starts in.

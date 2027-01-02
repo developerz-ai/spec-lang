@@ -63,7 +63,8 @@ impl Lowerer {
     /// The conditions of `@post`: `result` is what the call gives.
     pub(crate) fn post_of(&mut self, cx: &mut Cx, notes: &[ast::Note]) -> R<Vec<Contract>> {
         let Some(all) = clauses(notes, "post").map(|c| c.span).reduce(|a, b| a.to(b)) else { return Ok(Vec::new()) };
-        if cx.is_local("result", all) {
+        // Also one of a use of a kind, where the `@post` stands in its template: the two would be one name behind this stage.
+        if cx.locals.iter().any(|l| l.name == "result") {
             let what = "`result` in a `@post` is what the call gives, and a parameter has that name";
             return Err(IrError::error("E-NAME-SHADOW", all, what).with_note("rename the parameter"));
         }
@@ -81,9 +82,10 @@ impl Lowerer {
         let mut out = Vec::new();
         for clause in clauses(notes, name) {
             let mark = cx.mark();
-            let cond = self.lower_condition(cx, clause);
+            let cond =
+                self.placed(|e| e.with_at(format!("{name}[{}]", out.len())), |lw| lw.lower_condition(cx, clause));
             cx.pop_to(mark);
-            let cond = cond.map_err(|e| e.with_at(format!("{name}[{}]", out.len())))?;
+            let cond = cond?;
             out.push(Contract { cond, span: clause.span });
         }
         Ok(out)

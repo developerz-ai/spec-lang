@@ -27,9 +27,9 @@ async function release(name: string, script = "echo spec-lang 9.9.9"): Promise<s
   return dir;
 }
 
-async function install(from: string) {
+async function install(from: string, more: Record<string, string> = {}) {
   const into = `${from}-bin`;
-  const env = { ...process.env, SPEC_LANG_FROM: `file://${from}`, SPEC_LANG_DIR: into };
+  const env = { ...process.env, SPEC_LANG_FROM: `file://${from}`, SPEC_LANG_DIR: into, ...more };
   const out = await Bun.$`sh ${join(from, "install.sh")}`.env(env).quiet().nothrow();
   return { code: out.exitCode, said: out.stdout.toString(), why: out.stderr.toString(), bin: join(into, "spec-lang") };
 }
@@ -68,6 +68,24 @@ test("a file without a sum, one that is not there and one that does not run are 
     expect([code, existsSync(bin)]).toEqual([1, false]);
     expect(why).toContain(says);
   }
+});
+
+test("a file that was built from the tag of another version is not the one that was asked for", async () => {
+  const from = await release("attested");
+  // What it is asked of a file that was built from v9.9.9.
+  const gh = join(work, "gh");
+  mkdirSync(gh);
+  writeFileSync(
+    join(gh, "gh"),
+    `#!/bin/sh\ncase "$*" in *--signer-workflow*release.yml*) ;; *) exit 1 ;; esac\ncase "$*" in *--source-ref*) ;; *) exit 0 ;; esac\ncase "$*" in *"--source-ref refs/tags/v9.9.9"*) ;; *) exit 1 ;; esac\n`,
+    { mode: 0o755 },
+  );
+  const asks = (version: string) =>
+    install(from, { PATH: `${gh}:${process.env.PATH}`, SPEC_LANG_ATTESTED: "1", SPEC_LANG_VERSION: version });
+  const { code, why, bin } = await asks("9.9.8");
+  expect([code, existsSync(bin)]).toEqual([1, false]);
+  expect(why).toContain(`nobody can say that ${file} was built by the release workflow of developerz-ai/spec-lang from the tag of 9.9.8`);
+  for (const version of ["9.9.9", "v9.9.9", ""]) expect([version, (await asks(version)).code]).toEqual([version, 0]);
 });
 
 test("a download that broke off runs nothing", () => {

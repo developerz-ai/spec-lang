@@ -198,7 +198,7 @@ pub fn params(params: &[Param<'_>]) -> Doc {
 fn param(p: &Param<'_>) -> Doc {
     let modifier = if p.readonly { "readonly ".into() } else { nil() };
     let name = group(seq([modifier, Doc::from(p.name), annotation(p.ty.as_ref())]));
-    let default = p.default.as_ref().map(|e| seq([" = ".into(), expr(e, Place::Value)]));
+    let default = p.default.as_ref().map(|e| seq([" = ".into(), expr(e, Place::Default)]));
     seq([name, default.unwrap_or_else(nil)])
 }
 

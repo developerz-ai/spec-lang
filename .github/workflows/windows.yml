@@ -1,0 +1,42 @@
+# The toolchain's own tests on Windows, where docs/STABILITY.md promises `spec-lang` itself: every week, and with the rehearsal of a
+# release (release.yml). Without the four that print a language: their tests run what is printed, which is not promised
+# there. The gate of a change has Linux alone.
+name: windows
+
+on:
+  schedule:
+    - cron: "41 4 * * 6"
+  workflow_dispatch:
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: the tests of the toolchain, on Windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install # the version rust-toolchain.toml pins
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: nextest@0.9.152
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv tool install --quiet clang-format==22.1.8 # C++ is printed with it
+      - run: >
+          cargo nextest run --workspace --no-fail-fast --failure-output final --status-level fail --final-status-level fail
+          --exclude spec-lang-emit-rust --exclude spec-lang-emit-ts --exclude spec-lang-emit-ruby --exclude spec-lang-emit-cpp
+        working-directory: src
+        env:
+          CARGO_INCREMENTAL: "0"

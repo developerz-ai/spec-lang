@@ -1,0 +1,48 @@
+parse   ok       2 files
+check   error    5 errors
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `close` may change `orders` in between
+    --> <dir>/main.slg:36:73-36:97  in main.under_the_code_of_the_order
+     |
+  36 |   http.call(BANK, body: "charge {n}", headers: Map("Idempotency-Key" -> "order-{orders[n].code}")); //~ E-OPEN
+     |                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a rule with `@idempotent(n)` reads `orders` and returns it: that reply is kept, the same in each try and each start
+     = option: a key of the arguments, the same in each try
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `n`
+     = is it right each time? `@assume("why that is right")` on `under_the_code_of_the_order` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `paid` may change `bills` in between
+    --> <dir>/main.slg:46:41-46:57  in main.under_the_number_of_the_bill
+     |
+  46 |       headers: Map("Idempotency-Key" -> "bill-{bill.nr}"), //~ E-OPEN
+     |                                         ^^^^^^^^^^^^^^^^
+     = option: a loop over the ids, and a key that names each by its id, and the month too where the same one comes again each month
+     = option: a task for each item in place of `under_the_number_of_the_bill`: a rule starts it, and gives it what names the item
+     = `bills` stands at <dir>/main.slg:42:15
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, the run, which no argument of `under_the_number_of_the_bill` names without `@idempotent(..)`, the item and not its place
+     = is it right each time? `@assume("why that is right")` on `under_the_number_of_the_bill` says so, and every report lists it
+  error[E-OPEN]: the next try may have another key, so whoever is asked may do it again: `random.token()` is drawn again
+    --> <dir>/main.slg:56:13-56:48  in main.under_a_key_that_is_kept_by_hand
+     |
+  56 |   let key = keys.get(n) else "{random.token()}"; //~ E-OPEN
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a rule for this alone with `@idempotent(n)` draws it and returns it: that reply is kept, the same in each try and each start
+     = option: a key of the arguments, the same in each try
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `n`
+     = is it right each time? `@assume("why that is right")` on `under_a_key_that_is_kept_by_hand` says so, and every report lists it
+  error[E-OPEN]: `@retry` does `keep` again, and the second time `key` is another: `keep` may change `keys` in between
+    --> <dir>/main.slg:57:3-57:20  in main.under_a_key_that_is_kept_by_hand
+     |
+  57 |   keep(n, key: key);                             //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^
+     = option: once for all tries: in the place of this step one rule with `@idempotent(n)` reads `keys`, writes what follows and returns that
+     = option: once for each try
+     = is it right each time? `@assume("why that is right")` on `under_a_key_that_is_kept_by_hand` says so, and every report lists it
+  error[E-OPEN]: the next try may ask under another key, so it may be done twice or not at all: the app sends the number of the step as the key, and `greet(n)` is not done in each try
+    --> <dir>/main.slg:66:3-66:38  in main.behind_a_step_for_some
+     |
+  66 |   http.call(BANK, body: "charge {n}"); //~ E-OPEN
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: a rule with `@idempotent(n)` reads `orders` and returns it: that reply is kept, the same in each try and each start
+     = option: a key of its own, made of the arguments
+     = `close` may change `orders` in between (<dir>/main.slg:65:6)
+     = a key of your own has to name all that makes this call another than any other, and nobody checks that: your app, the call, `n`
+     = is it right each time? `@assume("why that is right")` on `behind_a_step_for_some` says so, and every report lists it

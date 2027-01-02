@@ -15,6 +15,15 @@ impl Hash {
         parts.into_iter().for_each(|p| h.part(p));
         Hash(h.finish())
     }
+
+    /// Whether `text` is this hash as it is written.
+    pub fn is_written(&self, text: &str) -> bool {
+        text.len() == 64 && text.as_bytes().as_chunks().0.iter().zip(self.0).all(|(two, b)| *two == digits(b))
+    }
+}
+
+fn digits(b: u8) -> [u8; 2] {
+    [b >> 4, b & 15].map(|digit| b"0123456789abcdef"[usize::from(digit)])
 }
 
 /// The parts of a hash to come, as [`Hash::of`] takes them, in one text.
@@ -52,7 +61,7 @@ impl fmt::Display for Hash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut text = [0; 64];
         for (two, b) in text.as_chunks_mut().0.iter_mut().zip(self.0) {
-            *two = [b >> 4, b & 15].map(|digit| b"0123456789abcdef"[usize::from(digit)]);
+            *two = digits(b);
         }
         f.write_str(std::str::from_utf8(&text).map_err(|_| fmt::Error)?)
     }

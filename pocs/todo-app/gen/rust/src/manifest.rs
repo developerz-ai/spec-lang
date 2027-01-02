@@ -137,6 +137,8 @@ fn data_world(_w: World, d: &Data) -> Option<World> {
 /// The app `apps.rust.TodoRust`: what its libraries' runtimes read.
 pub static APP: App<Machine> = App {
     name: "TodoRust",
+    executable: "todo",
+    variables: "TODO",
     qualified: "apps.rust.TodoRust",
     module: "apps.rust",
     target: Some("rust"),
@@ -437,6 +439,21 @@ pub static APP: App<Machine> = App {
         },
     ],
     hidden: Hidden { world: false, calls: &[] },
+    wanted: &[
+        (
+            "todo.board.add",
+            &[
+                ("title", "Title"),
+                ("priority", "Priority: low, normal, high"),
+                ("tags", "Tag"),
+            ],
+        ),
+        ("todo.board.list", &[("all", "Bool: true, false"), ("tag", "Tag")]),
+        ("todo.board.done", &[("no", "TaskNo, such as 7")]),
+        ("todo.board.reopen", &[("no", "TaskNo, such as 7")]),
+        ("todo.board.rename", &[("no", "TaskNo, such as 7"), ("title", "Title")]),
+        ("todo.board.remove", &[("no", "TaskNo, such as 7")]),
+    ],
     reads: &[
         Read {
             library: "cli",
@@ -445,6 +462,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    sentence: |_| None,
     answers: None,
     world_data,
     data_world,

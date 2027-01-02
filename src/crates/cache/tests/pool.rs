@@ -21,6 +21,7 @@ const FEW: Config = Config {
     verdict_only: false,
     jobs: 2,
     closures_after: Some(12),
+    kept: 256 << 20,
     digests: true,
 };
 

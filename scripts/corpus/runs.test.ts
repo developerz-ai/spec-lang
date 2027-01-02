@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "./pool.ts";
-import { parseRuns, playAll } from "./runs.ts";
+import { holdsForm, parseRuns, playAll } from "./runs.ts";
 
 const HEAD = "bin shop\nstore .shop.json\napp ts ShopTs\n";
 const parse = (text: string) => parseRuns(HEAD + text, ["ts"]);
@@ -50,6 +50,24 @@ describe("runs.txt", () => {
   });
 });
 
+describe("the form of a store", () => {
+  const holds = (text: string, part?: string) => holdsForm(parse(`# case: one\n${text}`).cases, part);
+
+  it("is held where a call makes another of one that was there", () => {
+    expect(holds('< {"a":1}\n$ ["add"]\n= {"a":2}\n')).toBe(true);
+    // Nothing was there, nothing is asked, or nothing was written.
+    for (const text of ['$ ["add"]\n= {"a":2}\n', '< {"a":1}\n$ ["add"]\n', '< {"a":1}\n$ ["list"]\n= {"a":1}\n', "< {}\n= absent\n"])
+      expect(holds(text)).toBe(false);
+    // In another case.
+    expect(holds('< {"a":1}\n# case: two\n$ ["add"]\n= {"a":2}\n')).toBe(false);
+  });
+
+  it("is held of a part when both stores have it", () => {
+    expect(holds('< {"a":1,"kernel":{}}\n= {"a":2,"kernel":{}}\n', '"kernel":{')).toBe(true);
+    expect(holds('< {"a":1}\n= {"a":2,"kernel":{}}\n', '"kernel":{')).toBe(false);
+  });
+});
+
 describe("a case", () => {
   /** An app that keeps its last arguments. */
   const keeps = async (args: string[], cwd: string, env: Record<string, string>) => {
@@ -62,6 +80,17 @@ describe("a case", () => {
     expect(await playAll(parse(right), keeps)).toEqual([]);
   });
 
+  it("is wrong when it leaves a `kernel` that no case holds the form of", async () => {
+    const waits = async (args: string[], cwd: string) => {
+      writeFileSync(join(cwd, ".shop.json"), `{"a":${args[0]},"kernel":{}}\n`, { mode: 0o600 });
+      return { code: 0, out: "", err: "", cost: { wall: 0, cpu: 0 } };
+    };
+    const [wrong] = await playAll(parse('# case: one\n$ ["2"]\n'), waits);
+    expect(wrong).toContain("the store has a `kernel`");
+    const held = '# case: one\n< {"a":1,"kernel":{}}\n$ ["2"]\n= {"a":2,"kernel":{}}\n';
+    expect(await playAll(parse(held), waits)).toEqual([]);
+  });
+
   it("is right about a stop when its code is, whatever the message", async () => {
     const stops = async () => ({ code: 1, out: "", err: "error: E-CLAIM: no such day\n", cost: { wall: 0, cpu: 0 } });
     expect(await playAll(parse('# case: stop\n$ ["a"]\n~ E-CLAIM\n? 1\n'), stops)).toEqual([]);
@@ -71,7 +100,11 @@ describe("a case", () => {
 
   it("is right about the log when each call adds its lines", async () => {
     const logs = (mode: number) => async (args: string[], cwd: string, env: Record<string, string>) => {
-      if (env.SHOP_LOG !== undefined) appendFileSync(join(cwd, env.SHOP_LOG), `{"rule":"${args[0]}"}\n`, { mode });
+      if (env.SHOP_LOG !== undefined) {
+        appendFileSync(join(cwd, env.SHOP_LOG), `{"rule":"${args[0]}"}\n`);
+        // Said outright: a mode that is given at the making has the umask of whoever runs this taken off.
+        chmodSync(join(cwd, env.SHOP_LOG), mode);
+      }
       return { code: 0, out: "", err: "", cost: { wall: 0, cpu: 0 } };
     };
     const calls = '$ ["a"]\n& SHOP_LOG=calls\n$ ["b"]\n+ {"rule":"b"}\n$ ["c"]\n';

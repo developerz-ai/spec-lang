@@ -32,7 +32,7 @@ pub rule add(no: Int, title: Title) = {
   let known = tasks.keys;
   var seen = known.size;
   seen = seen + 1;
-  tasks[no] = task;
+  if seen > 0 { tasks[no] = task; }
 }
 
 rule finish(no: Int, who: Text) = {
@@ -182,6 +182,7 @@ fn the_uses_of_a_word_are_marked_and_which_of_them_write() {
         format!("{}:6-{}:10 write", add + 3, add + 3),
         format!("{}:2-{}:6 write", add + 4, add + 4),
         format!("{}:9-{}:13 read", add + 4, add + 4),
+        format!("{}:5-{}:9 read", add + 5, add + 5),
     ];
     assert_eq!(marks("var se|en"), want);
     let tasks = marks("state ta|sks");
@@ -280,6 +281,41 @@ fn a_hint_says_what_the_line_leaves_out() {
         format!("{}:12 who:", test + 2),
     ];
     assert_eq!(hints(test, test + 6), names);
+}
+
+/// What a hint writes is right where it stands: a type is called as this module calls it, and no `let` writes one that
+/// has no name here, that is a function or that belongs to the language.
+#[test]
+fn a_hint_writes_what_can_stand_there() {
+    let shop = "pub type Item(n: Int);\npub fn one() -> Item = Item(1);\n";
+    let body = "fn all(f: Text -> Text, m: Map[Int, Text]) -> Int = {
+  let i = one();
+  let more = [i];
+  let g = f;
+  let r = 1..=3;
+  let e = m.entries;
+  return more.size + e.size + g(\"\").size + i.n;
+}
+";
+    let hints = |uses: &str| {
+        let program = format!("{uses}{body}");
+        let mut e = Editor::open_on("hint-writes", &[("a.slg", &program), ("shop.slg", shop)]);
+        e.open("a.slg");
+        let all_of_it = r#""range":{"start":{"line":0,"character":0},"end":{"line":12,"character":0}}"#;
+        let params = format!(r#"{{"textDocument":{{"uri":"{}"}},{all_of_it}}}"#, e.uri("a.slg"));
+        let found = e.ask("textDocument/inlayHint", &params).unwrap();
+        let writes = |h: &Json| h.get("textEdits").map(|e| text(e, "0/newText").to_string());
+        all(&found).iter().map(|h| (text(h, "label").to_string(), writes(h))).collect::<Vec<_>>()
+    };
+    let as_shown = |label: &str, writes: Option<&str>| (label.to_string(), writes.map(str::to_string));
+    let rest =
+        [as_shown(": Text -> Text", None), as_shown(": Range[Int]", None), as_shown(": List[Entry[Int, Text]]", None)];
+    let of = |item: Option<&str>, items: Option<&str>| {
+        [&[as_shown(": Item", item), as_shown(": List[Item]", items)][..], &rest].concat()
+    };
+    assert_eq!(hints("use shop.one;\n"), of(None, None));
+    assert_eq!(hints("use shop.one;\nuse shop;\n"), of(Some(": shop.Item"), Some(": List[shop.Item]")));
+    assert_eq!(hints("use shop.one;\nuse shop.Item;\n"), of(Some(": Item"), Some(": List[Item]")));
 }
 
 #[test]

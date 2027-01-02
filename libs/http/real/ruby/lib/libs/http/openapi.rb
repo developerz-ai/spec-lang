@@ -22,7 +22,7 @@ module Libs
           [path, object(own.map { |route| [route.method.downcase, operation(route)] })]
         end
         components = object([["schemas", @answers[:schemas]], ["securitySchemes", (security if @routes.callers.any?)]])
-        info = object([["title", quote(Cli.bin(@app))], ["version", quote("1")]])
+        info = object([["title", quote(@app.executable)], ["version", quote("1")]])
         "#{object([["openapi", quote("3.1.0")], ["info", info], ["paths", object(paths)], ["components", components]])}\n"
       end
 
@@ -113,9 +113,12 @@ module Libs
       def refusal(name)
         said = @answers[:errors][name]
         has_data = said && said[:data].any?
-        text = (object([["type", quote("string")]]) if name == "BadRequest")
+        text = object([["type", quote("string")]])
+        is_bad = name == "BadRequest"
+        # A sentence that stops is left out, so nobody is promised one.
+        says = is_bad || said&.fetch(:says, false)
         properties = object([["error", object([["const", quote(name)]])], ["data", (said[:schema] if has_data)],
-                             ["parameter", text], ["why", text]])
+                             ["parameter", (text if is_bad)], ["why", (text if says)]])
         required = array(["error", *("data" if has_data)].map { |member| quote(member) })
         object([["type", quote("object")], ["properties", properties], ["required", required]])
       end

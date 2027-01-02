@@ -1,6 +1,6 @@
 # Language card
 
-> **Design.** What of it runs: [status](README.md#what-runs). Every `slg` block in this repo parses with [the grammar](25-grammar.md); the programs in these docs are not run.
+> **Design.** What of it runs: [status](README.md#what-runs). Every `slg` block in this repo parses with [the grammar](25-grammar.md), and [the gate checks and tests](README.md#what-runs) those of these docs.
 
 The whole language on one page: what a model is given before it writes spec-lang. Everything else in `docs/idea/` explains why. Where another doc disagrees with this one, this one wins.
 
@@ -61,11 +61,11 @@ Callers never change when the body does.
 | `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x/{id}")`, whose `id` is a parameter, `irq(5)`. What a timer is given reads no state and no clock: its rule asks whether it is time. A `fn` or `query` answers what only asks: `http.get("/x")` |
 | `@within(limit)` `@alloc(none)` | time and memory budgets; `@within(0.5ms, per: 10_000)`: so many calls together |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
-| `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts from its end state |
+| `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts where that test ended. What a handler was told or holds goes on; what it has only written down for the test, as `out.text` and `http.calls`, begins empty. A handler named here begins anew |
 | `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy, `@retry` of a `task` alone; `exhausted` runs when the last try fails |
 | `@pii` `@secret` | labels on a type, state, field or parameter: a value keeps them, and goes only where they are written |
 | `@tenant(x)` | on a record: each is of whoever its field `x` names, and what is made of it goes to them alone. It filters nothing: a reply to `by` that may have a row of somebody else is an error, and the filter is the edit. Theirs is `x == by`, or the one field of that type in the caller's row, or `x in f(by)` with `of: f` |
-| `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On a `state` of rows, or an entity: `@access(owner -> all, admin -> read)`; a row the caller may not write is `Missing`, one they may not read is in no answer of a `fn` with `@access`. Absent where someone can call in: **denied**. What it reads is not in `@uses`. Whether the call is legal now is a `@guard` |
+| `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On a `state` of rows, or an entity: `@access(owner -> all, admin -> read)`; a row the caller may not write is `Missing`, one they may not read is in no answer of a `fn` with `@access`; a `rule` reads every row. Absent where someone can call in: **denied**. What it reads is not in `@uses`. Whether the call is legal now is a `@guard` |
 | `@edge(A -> B, via: rule, by: who, after: t)` | one legal move of a `flow`; any other fails `IllegalMove`; a self-move restarts `after`; `by` names a subject `fn` and adds to `@access` |
 | `@assume("reason")` | on a `task`: its steps may be done twice, for a reason nobody proves; always listed in reports |
 | `@target(x)` | choose a backend |
@@ -77,7 +77,7 @@ Callers never change when the body does.
 type Currency = USD | EUR;                                 // sum
 type Key(user: Id[User], message: Id[Message]);            // record
 type Cents = Int where self >= 0;                          // claim; `self` is the value
-type Account(currency: Currency, balance: Cents = 0);      // default
+type Account(currency: Currency, balance: Cents = 0);      // default; it reads no state
 state accounts: Map[Id[Account], Account];                 // starts empty
 state floor: Int = 0;                                      // initial value
 
@@ -105,7 +105,7 @@ rule pay(id: Id[Account], n: Cents) = {
 | Patterns | `re"[a-z]+"` is a `Regex`, a set of texts. `t.matches(r)` asks the whole of `t`, so there is no `^` and no `$`; for one that has it somewhere write `.*x.*`. A type that claims one, `Text where self.matches(re"[a-z-]+")`, is drawn from it |
 | Arithmetic | `+ - * /`; `Time / Time` is a number, `Int * Time` is a `Time`; on `Int` use `a.div(b, floor)`, because `/` on `Int` is an open choice; `/` on `Money` and `Decimal` gives an unrounded `Decimal` |
 | Ids, random | `Id.fresh()`, `random.token()`, `random.int(1..=6)`: effects, seeded and replayable in tests |
-| Errors | a name after `fail` or `else` declares itself; give it data with `type Held(by: Id[User]);` |
+| Errors | a name after `fail` or `else` declares itself; give it data with `type Held(by: Id[User]);`, or data and a sentence with `use errors;` and `error Held(seat: Int) = "seat {seat} is held";`. Whoever is refused gets both: no `@secret` stands in the data, and the sentence is made of the data and constants alone, nothing with a label in it |
 | Integers | `Int` is exact and unbounded; `u8 ... u64`, `i8 ... i64` wrap and belong to layouts. `.round(half_even)` is how `Decimal` and `Money` come back to their scale |
 
 **Core library.** Collections: `size filter map flat_map fold sum min max all any find position distinct sort(key) reversed take drop zip group_by first last get contains push insert remove keys values entries`. Where nothing is there, `first last min max xs[i]` fail with `Missing` and `get find position` give `none`; a `Map` goes over its values. Text: `size split join trim lower starts_with replace bytes`. Numbers: `abs min max clamp div round`. Option: `Some none else is`. A name that changes a place (`push insert remove`) is a statement and returns nothing; every other name returns a new value. Signatures: [28](28-standard-library.md). Anything not listed comes from a `use`d vocabulary.
@@ -121,13 +121,13 @@ rule pay(id: Id[Account], n: Cents) = {
 6. `@idempotent(key)`: same key and payload replays the first reply; same key, different payload is `fail KeyReused`. Decided after `@access` and before the guards.
 7. In a test, `clock.advance(d)` fires every `every`, `tick`, flow deadline and retry backoff that falls due, in time order, each seeing its own due time. `@on` rules can also be called directly.
 8. In a `rule`, outside effects (mail, http) are sent after commit, at least once, and have no reply. A reply needs a `task`, started by `@on` or by `name.start(...)` after the caller commits.
-   A run has one key. After a crash, finished steps of the attempt are not run again; `now()`, ids and random values are steps. How long that survives is the backend's claim. `@retry` starts a new attempt, which repeats every step with the same key, so a step that is not safe to repeat is `E-OPEN`. A task may call another as a step. One with `@idempotent`, `@retry`, or a `@within` that ends it has a run of its own: the call starts it, or joins the one with its key, and waits for how it ends. The steps of any other are the caller's. A task that waits for itself is an error. A direct call in a test is one attempt; where the run of its key lives, it joins that and time passes until its end. `@idempotent` replays successes only, also across attempts. Exactly once across a third party is `assumed`.
+   A run has one key. After a crash, finished steps of the attempt are not run again; `now()`, ids and random values are steps. How long that survives is the backend's claim. `@retry` starts a new attempt, which does every step again. What the text shows to be unsafe then is `E-OPEN`: a rule that would add, emit or start once more, and a call to the outside that may go out under another key, or ask for something else under the same one. Whether a key of one's own names the right thing is the author's word. A task may call another as a step. One with `@idempotent`, `@retry`, or a `@within` that ends it has a run of its own: the call starts it, or joins the one with its key, and waits for how it ends. The steps of any other are the caller's. A task that waits for itself is an error. A direct call in a test is one attempt; where the run of its key lives, it joins that and time passes until its end. `@idempotent` replays successes only, also across attempts. Exactly once across a third party is `assumed`.
    Events reach each listener after commit, at least once, in its own commit, in the order one rule emitted them.
 9. `@within` is a claim, checked where it can be and monitored where it cannot; `over: stop` or `over: refuse` acts on overrun, the default only reports.
 10. On an exposed rule, `Missing` and a denied `@access` give the same `NotFound`, so existence does not leak. A direct call in a test sees `Missing`.
 11. The local disk, clock and device registers are part of the world; another machine or person is outside.
 
-**Traces.** `t.steps` gives `event`, `reply`, `at`, `before`, `after`; with one state in the module `it.before[k]` reads it, with several write `it.before.accounts[k]`. In a `law`, a failure on the left of `implies` makes that implication true. `event` is the call: `s.event.no` reads an argument, `s.event.is(board.clear())` matches one; `reply` is `Ok(v)` or `Err(e)`. A rule's name is also its event type, so `type Change = board.add | board.done;` names a set of events for `Trace[Change]`. `Trace[lines]` of a state is every rule that writes it, one added later too. `t.states` gives whole states, each with `at`. A law with two, `a: Trace[R], b: Trace[R]`, compares two runs of the same rules from one start: `b` is `a` with a few calls left out, changed or added. It is sampled, never proven. Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so.
+**Traces.** `t.steps` gives `event`, `reply`, `at`, `before`, `after`; with one state in the module `it.before[k]` reads it, with several write `it.before.accounts[k]`. In a `law`, a failure on the left of `implies` makes that implication true. `event` is the call: `s.event.no` reads an argument, `s.event.is(board.clear())` matches one; `reply` is `Ok(v)` or `Err(e)`. A call has all its arguments: one of which an argument fails, or a default, is no step, and its caller fails. A rule's name is also its event type, so `type Change = board.add | board.done;` names a set of events for `Trace[Change]`. `Trace[lines]` of a state is every rule that writes it, one added later too. `t.states` gives whole states, each with `at`, where no state has that name. A law with two, `a: Trace[R], b: Trace[R]`, compares two runs of the same rules from one start: `b` is `a` with a few calls left out, changed or added. It is sampled, never proven. Liveness: `t.eventually(p)`, `t.within(5s, p)`; they assume fair scheduling and say so. Where a law says `within`, time passes only while nothing waits: it does not see a queue that is behind.
 
 ## Each remaining form, once
 
@@ -205,6 +205,8 @@ handler Offline() = { http.send(_) -> fail Unreachable; }
 app Site(rules: [deliver, sweep]);
 ```
 
+What comes from outside, a command, a request or a turn of the clock, begins only what the `app` names; an event reaches every listener.
+
 ## Expressions
 
 | Want | Write |
@@ -221,9 +223,10 @@ app Site(rules: [deliver, sweep]);
 | Text | `"hi {name}"`, `date"2026-11-24"`, `url"..."`, `b"..."`; `t.matches(re"a+")` asks the whole text |
 | Step by step | `let`, `var`, `=`, `for x in xs { }`, `while c { }`, `return`, `assert` |
 | Ownership | `mut` on a parameter anywhere; `own` in `machine` only; `ref` there and as an argument of a `foreign` function |
-| Reserved words | no name anywhere, not of a field or a parameter either: `and assert band bor bxor else fail for foreign if implies in let machine match mod mut not or own pub ref return shl shr then use var where while` |
+| Reserved words | no name anywhere, not of a field or a parameter either: `and assert band bor bxor else fail false for foreign if implies in let machine match mod mut not or own pub ref return shl shr then true use var where while` |
+| Words with a meaning in one place | `it` in an argument, `self` in a claim, `result` and `old` in a `@post`, `by` in an `@access`. They name what you like elsewhere; where one means something and the module calls something else so, it is an error, never a guess |
 
-A block's value is its `return`; there is no tail expression. A `return` in a statement `if`, `for`, `while` or `match` leaves the declaration. A statement does something: it writes, has an effect, can fail or gives `()`; any other is E-TYPE-MISMATCH. Statements end in `;` or a closing `}`. Name arguments after the first unless the type makes order obvious. No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`. The core free names (`now`, `all`, `race`, ...) are not reserved: a parameter may take one, and that body then cannot call the free one.
+A block's value is its `return`; there is no tail expression. A `return` in a statement `if`, `for`, `while` or `match` leaves the declaration. A statement does something: it writes, has an effect, can fail or gives `()`; any other is E-TYPE-MISMATCH. Statements end in `;` or a closing `}`. Name arguments after the first unless the type makes order obvious. No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`. No name of the core library is reserved: what a program or a parameter calls so goes before it, everywhere (`now`, `max`, `Some`, `Option`), and that body then cannot call the free one.
 
 **Maths symbols** `≤ ≥ ≠ ∈ ∧ ∨ ¬ ⇒ → × ÷ µs` are accepted; the formatter prints ASCII, which measured no worse. `² ³ ± °C` stay.
 
@@ -248,7 +251,7 @@ A block's value is its `return`; there is no tail expression. A `return` in a st
 | property | parameters: values are generated from their types and shrunk |
 | scenario | `@given(world)` then steps: `call;` is *when*; `call -> value;` is *when + then*; `call -> fail Err;` is a refusal |
 | nested context | `@given(other_test)` |
-| trace | a parameter `t: Trace[put \| crash]`, or `Trace[lines]` of a state; use `t.steps`, `t.states` |
+| trace | a parameter of a `law`, `t: Trace[put \| crash]`, or `Trace[lines]` of a state; use `t.steps`, `t.states` |
 | time, network, crash | handlers: `clock.advance(10min);`, `net.drop(1);` No mocks |
 
 No step definitions: scenarios call rules directly. Given/when/then English is a rendering for human approval.
@@ -339,10 +342,15 @@ kind error(data: List[Field]) -> Text {               // error Taken(seat: Int) 
 }
 ```
 
-A child named `this` is what the use declares; any other is `Taken.status`. A type and a state may both be `this`: `Seat` is the type where a type or a pattern stands and where it is called, the state elsewhere. `@each(f in data)` copies a child for each item of a list of the use: `column` is `Seat.column_row` for the field `row`; on a parameter, `rule ask(@each(f in data) f: f.type)`, it takes those fields. `@requires(p, "..")` on a kind says what a use must have (`E-KIND-FORM`). A note may have children too: `note retain(by: Name) { rule purge() = ..; }` on `state lines` gives `lines.purge`. A child may be of another library's kind: with `switch lamp;` in `kind room`, `Kitchen.lamp.flip()`. A name in the kind means what it means there, a name in the use what it means in the program.
+A library declares no kind or note that the language has. A child named `this` is what the use declares; any other is `Taken.status`. A type and a state may both be `this`: `Seat` is the type where a type or a pattern stands and where it is called, the state elsewhere. `@each(f in data)` copies a child for each item of a list of the use: `column` is `Seat.column_row` for the field `row`; on a parameter, `rule ask(@each(f in data) f: f.type)`, it takes those fields. `@requires(p, "..")` on a kind says what a use must have (`E-KIND-FORM`). A note may have children too: `note retain(by: Name) { rule purge() = ..; }` on `state lines` gives `lines.purge`. A child may be of another library's kind: with `switch lamp;` in `kind room`, `Kitchen.lamp.flip()`. A name in the kind means what it means there, a name in the use what it means in the program.
 
 `contract.slg` holds ordinary declarations, `foreign` ones for a C library, and becomes the module `cli`. `use cli.out;` in a vocabulary offers another library's handler, note or kind. A note's arguments are checked against its declared types; a `foreign` declaration may state only effects a loaded library declares. Where libraries are found: [`libs/README.md`](../../libs/README.md).
 
 ## Names
 
-Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`, so each part of it is a name, `a_list.slg` and not `a-list.slg`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. A `use`d name wins over a core one. A module owns its `state`: only its rules write it, in tests too. `use` has no cycles; an `event` breaks one. Only an `app` names targets and handlers and says which target a place is. The verbs: `view edit test diff story edges prove build land`.
+Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`, so each part of it is a name, `a_list.slg` and not `a-list.slg`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. No core name is reserved: one of the program or of a `use` wins over it. Where the language binds `it`, `self`, `result`, `old` or `by`, a state, constant or function so called is `E-NAME-SHADOW`. A module owns its `state`: only its rules write it, in tests too. `use` has no cycles; an `event` breaks one. Only an `app` names targets and handlers and says which target a place is. The verbs: `view edit test diff story edges prove build land`.
+
+## Limits
+
+- This page says what the language is, not what runs: [the status](README.md#what-runs) has each form, and one that does not run is refused with a code.
+- It is short. The exact rules are in [the type rules](30-type-rules.md), the names of the core in [the core library](28-standard-library.md), the forms in [the grammar](25-grammar.md).

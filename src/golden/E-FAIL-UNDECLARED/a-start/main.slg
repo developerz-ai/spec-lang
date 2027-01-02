@@ -1,0 +1,30 @@
+// A start asks for the key and for `@access` there and then: what they refuse with, the rule that starts owes. How the run
+// goes it never hears.
+state sent: Int = 0;
+
+rule send(n: Int) = { sent = sent + n; }
+
+@guard(n > 0 else Nothing)
+@idempotent(id)
+task pay(id: Int, n: Int) = {
+  if n > 100 { fail TooMuch; }
+  send(n);
+}
+
+@why("an order is paid once")
+pub rule order(id: Int, n: Int) = { //~ E-FAIL-UNDECLARED
+  pay.start(id, n: n);
+}
+
+@why("whoever orders hears that the order is another one")
+@fails(KeyReused)
+pub rule order_said(id: Int, n: Int) = {
+  pay.start(id, n: n);
+}
+
+test an_order_is_paid_once = {
+  order(1, n: 5);
+  order(1, n: 5);
+  order(1, n: 6) -> fail KeyReused;
+  order(2, n: 0);
+}

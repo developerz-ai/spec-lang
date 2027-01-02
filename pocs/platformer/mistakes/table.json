@@ -1,0 +1,142 @@
+[
+  {
+    "name": "a level is played without its movers",
+    "file": "hop/world.slg",
+    "from": "  stage = l;",
+    "to": "  stage = l.with(movers: []);",
+    "checks": ["hop.laws.the_stage_is_a_level"]
+  },
+  {
+    "name": "a new level keeps the lives that are left",
+    "file": "hop/world.slg",
+    "from": "  lives = 3;\n",
+    "to": "",
+    "checks": ["hop.laws.every_start_is_alike"]
+  },
+  {
+    "name": "each tick begins without a gem",
+    "file": "hop/world.slg",
+    "from": "  for g in stage.gems {\n",
+    "to": "  taken = Set();\n  for g in stage.gems {\n",
+    "checks": ["hop.laws.taken_only_grows"]
+  },
+  {
+    "name": "who lands has a life more",
+    "file": "hop/world.slg",
+    "from": "  if f.grounded and not was.grounded { out.line(\"{t} land\"); }",
+    "to": "  if f.grounded and not was.grounded {\n    lives = (lives + 1).min(3);\n    out.line(\"{t} land\");\n  }",
+    "checks": ["hop.laws.lives_never_rise"]
+  },
+  {
+    "name": "a game that is won goes on",
+    "file": "hop/world.slg",
+    "from": "@guard(mode == Playing else Over)\n@fails(DivByZero)",
+    "to": "@guard(mode != Lost else Over)\n@fails(DivByZero)",
+    "checks": ["hop.laws.over_is_final"]
+  },
+  {
+    "name": "a tick counts for two",
+    "file": "hop/world.slg",
+    "from": "  ticks = t;",
+    "to": "  ticks = t + 1;",
+    "checks": ["hop.laws.one_tick_per_step"]
+  },
+  {
+    "name": "a jump is a hundred times as fast",
+    "file": "hop/physics.slg",
+    "from": "jump_speed: Int = 40;",
+    "to": "jump_speed: Int = 4000;",
+    "checks": ["hop.world.a_fall_ends_near"]
+  },
+  {
+    "name": "who is in the air may jump",
+    "file": "hop/world.slg",
+    "from": "    grounded: f.grounded,",
+    "to": "    grounded: true,",
+    "checks": ["hop.world.a_jump_starts_near"]
+  },
+  {
+    "name": "a crawler walks to the side",
+    "file": "hop/physics.slg",
+    "from": "return c.with(at: c.at.with(x: x));",
+    "to": "return c.with(at: c.at.with(z: x));",
+    "checks": ["hop.world.crawlers_keep_their_beat"]
+  },
+  {
+    "name": "who lands stands a little too low",
+    "file": "hop/physics.slg",
+    "from": "return Fall(hits.map(it.box.hi.y).max(), vel: 0,",
+    "to": "return Fall(hits.map(it.box.hi.y).max() - 1, vel: 0,",
+    "checks": ["hop.world.never_inside_a_solid"]
+  },
+  {
+    "name": "who runs gets faster and faster",
+    "file": "hop/world.slg",
+    "from": "v: geom.approach(was.vel.x, target: target.x, step: accel)",
+    "to": "v: was.vel.x + target.x",
+    "checks": ["hop.world.speed_is_bounded"]
+  },
+  {
+    "name": "the last life goes and the game goes on",
+    "file": "hop/world.slg",
+    "from": "    mode = Lost;\n",
+    "to": "",
+    "checks": ["hop.world.lost_means_no_lives"]
+  },
+  {
+    "name": "a level begins with a gem that it does not have",
+    "file": "hop/world.slg",
+    "from": "  taken = Set();\n  crawlers",
+    "to": "  taken = Set(0);\n  crawlers",
+    "checks": ["hop.world.taken_are_real_gems"]
+  },
+  {
+    "name": "a gem is a life",
+    "file": "hop/world.slg",
+    "from": "      taken.insert(g.no);\n",
+    "to": "      taken.insert(g.no);\n      lives = (lives + 1).min(3);\n",
+    "checks": ["hop.tests.touches.a_gem_gives_no_life"]
+  },
+  {
+    "name": "a fall gives the gems back",
+    "file": "hop/world.slg",
+    "from": "  player = Player(stage.start);\n  if lives",
+    "to": "  player = Player(stage.start);\n  taken = Set();\n  if lives",
+    "checks": ["hop.tests.touches.a_fall_keeps_the_gems"]
+  },
+  {
+    "name": "who ran over an edge may jump for ever",
+    "file": "hop/world.slg",
+    "from": "else (coyote - 1).max(0)",
+    "to": "else coyote",
+    "checks": ["hop.tests.moves.a_jump_counts_for_so_long"]
+  },
+  {
+    "name": "the line under the level is twice as deep",
+    "file": "hop/world.slg",
+    "from": "if alive and at.y < physics.kill_y {",
+    "to": "if alive and at.y < 2 * physics.kill_y {",
+    "checks": ["hop.tests.touches.falling_out_costs_a_life", "hop.tests.touches.the_line_itself_is_no_fall"]
+  },
+  {
+    "name": "who runs into a wall stands in it",
+    "file": "hop/physics.slg",
+    "from": "  if v > 0 { return Axis(hits.map(it.box.lo.x).min() - body_half.x, vel: 0); }",
+    "to": "  if v > 0 { return Axis(hits.map(it.box.lo.x).min(), vel: 0); }",
+    "checks": ["hop.tests.axes.a_wall_stops_a_run", "hop.tests.moves.a_wall_stops_the_body_flush"]
+  },
+  {
+    "name": "a crawler goes a step too far before it turns",
+    "file": "hop/physics.slg",
+    "from": "return c.with(at: c.at.with(x: c.hi), dir: -1);",
+    "to": "return c.with(at: c.at.with(x: x), dir: -1);",
+    "checks": ["hop.physics.patrol"]
+  },
+  {
+    "name": "a fall gets faster and faster",
+    "file": "hop/world.slg",
+    "from": "(vy - physics.gravity).max(0 - physics.max_fall)",
+    "to": "vy - physics.gravity",
+    "checks": ["hop.tests.moves.a_fast_fall_lands"]
+  }
+]

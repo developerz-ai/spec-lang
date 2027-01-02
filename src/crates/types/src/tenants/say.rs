@@ -81,7 +81,19 @@ impl<'p> Walk<'_, 'p> {
                 return;
             }
             self.offered.push(edits.clone());
-            d = d.with_alternative(does, edits);
+            // A filter asks it of each row, so that it gave no answer would say that there is one.
+            let is_filter = why.mend.is_some() && self.one_row(whose).is_none();
+            let stays_out = match theirs {
+                Theirs::In(says) if is_filter => self.may_stay_out(says),
+                _ => None,
+            };
+            d = match stays_out {
+                Some((name, call)) => d.with_note(format!(
+                    "`{name}` is not known to give an answer each time: ask it before the rows, `let found = {call};`, and \
+                     leave out what is not in `found`"
+                )),
+                None => d.with_alternative(does, edits),
+            };
         }
         self.said.push(cause);
         self.report(d);
@@ -179,6 +191,11 @@ impl<'p> Walk<'_, 'p> {
         params.iter().find(|x| x.name == "by").map(|x| &x.ty)
     }
 
+    /// The text of whose the one row is.
+    fn one_row(&self, whose: &Whose) -> Option<String> {
+        if let Whose::One(t) = whose { self.text(t) } else { None }
+    }
+
     /// What leaves the rows out that are not `theirs`, and the edits that do.
     fn left_out(&self, whose: &Whose, why: &Why, theirs: &Theirs) -> Option<(String, Vec<Edit>)> {
         let p = self.pass.p;
@@ -187,7 +204,7 @@ impl<'p> Walk<'_, 'p> {
             Theirs::In(t) => format!("in {}", self.text(t)?),
             Theirs::Unsaid(_) => return None,
         };
-        let one = if let Whose::One(t) = whose { self.text(t) } else { None };
+        let one = self.one_row(whose);
         if let (None, Some(mend)) = (&one, &why.mend) {
             let (_, x) = *self.pass.of.get(&mend.ty)?;
             let field = self.fields_of(mend.ty).get(x as usize)?.to_string();
@@ -202,14 +219,17 @@ impl<'p> Walk<'_, 'p> {
                 Items::Keys => format!("{}[{item}].{field}", p.state(mend.from).info.name),
                 Items::Entries => format!("{item}.value.{field}"),
             };
+            let asks = format!("{of} {is_theirs}");
+            if self.is_asked_there(mend, &asks) {
+                return None;
+            }
             let does = "only the rows of `by`".to_string();
             let edits = match &mend.asks {
-                None => vec![Edit { span: mend.at, text: format!(".filter({of} {is_theirs})") }],
-                Some(a) if a.is_loose => vec![
-                    Edit { span: mend.at, text: format!("{of} {is_theirs} and (") },
-                    Edit { span: a.end, text: ")".into() },
-                ],
-                Some(_) => vec![Edit { span: mend.at, text: format!("{of} {is_theirs} and ") }],
+                None => vec![Edit { span: mend.at, text: format!(".filter({asks})") }],
+                Some(a) if a.is_loose => {
+                    vec![Edit { span: mend.at, text: format!("{asks} and (") }, Edit { span: a.end, text: ")".into() }]
+                }
+                Some(_) => vec![Edit { span: mend.at, text: format!("{asks} and ") }],
             };
             return Some((does, edits));
         }
@@ -228,6 +248,10 @@ impl<'p> Walk<'_, 'p> {
             return Some((does, vec![Edit { span: at, text: format!("@access({asks})\n") }]));
         };
         let at = first.cond.span;
+        // It asks that already, and it was not enough.
+        if p.snippet(at).contains(&asks) {
+            return None;
+        }
         Some(match &first.cond.kind {
             _ if !info.wrote(at) => return None,
             ExprKind::Bool(true) => (does, vec![Edit { span: at, text: asks }]),
@@ -237,6 +261,26 @@ impl<'p> Walk<'_, 'p> {
             }
             _ => (does, vec![Edit { span: Span { hi: at.lo, ..at }, text: format!("{asks} and ") }]),
         })
+    }
+
+    /// The `fn` that `t` calls and that is not known to give an answer each time, and the text of `t`.
+    fn may_stay_out(&self, t: &Term) -> Option<(&'p str, String)> {
+        let Term::Call(f, ..) = t else { return None };
+        let known = self.pass.known.get(&DeclRef::Fn(*f))?;
+        let name = self.pass.p.func(*f).info.name.as_str();
+        if known.stops.is_empty() && known.ends.is_empty() { None } else { Some((name, self.text(t)?)) }
+    }
+
+    /// Whether `asks` stands in the filter there, or in the one that begins there: it was not enough.
+    fn is_asked_there(&self, mend: &Mend, asks: &str) -> bool {
+        let p = self.pass.p;
+        match &mend.asks {
+            Some(a) => p.snippet(Span { hi: a.end.lo, ..mend.at }).contains(asks),
+            None => {
+                let rest = p.sources.get(mend.at.file).and_then(|f| f.text.get(mend.at.lo as usize..));
+                rest.is_some_and(|rest| rest.starts_with(&format!(".filter({asks}")))
+            }
+        }
     }
 
     /// Whether nothing that `t`, a term of the world as the call begins, was read from has been written since.
@@ -251,9 +295,10 @@ impl<'p> Walk<'_, 'p> {
         own && t.parts().iter().all(|t| self.is_as_it_was(t))
     }
 
-    /// `t` as this declaration would write it where a call begins.
+    /// `t` as this declaration would write it where a call begins. `None` where its module has no name for a part of it.
     fn text(&self, t: &Term) -> Option<String> {
         let p = self.pass.p;
+        let named = |d| p.name_in(p.info(self.decl).module, d);
         Some(match t {
             Term::Param(i) => {
                 let params = match self.decl {
@@ -263,13 +308,13 @@ impl<'p> Walk<'_, 'p> {
                 };
                 params.get(*i as usize)?.name.to_string()
             }
-            Term::Const(c) => p.constant(*c).info.name.clone(),
-            Term::Row(s, 0, key) => format!("{}[{}]", p.state(*s).info.name, self.text(key)?),
-            Term::Whole(s, 0) => p.state(*s).info.name.clone(),
+            Term::Const(c) => named(DeclRef::Const(*c))?,
+            Term::Row(s, 0, key) => format!("{}[{}]", named(DeclRef::State(*s))?, self.text(key)?),
+            Term::Whole(s, 0) => named(DeclRef::State(*s))?,
             Term::Field(of, ty, i, 0) => format!("{}.{}", self.text(of)?, self.fields_of(*ty).get(*i as usize)?),
             Term::Call(f, 0, args) => {
                 let args: Option<Vec<String>> = args.iter().map(|a| self.text(a)).collect();
-                format!("{}({})", p.func(*f).info.name, args?.join(", "))
+                format!("{}({})", named(DeclRef::Fn(*f))?, args?.join(", "))
             }
             _ => return None,
         })

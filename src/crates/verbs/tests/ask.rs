@@ -11,6 +11,7 @@ use spec_lang_verbs::ask::{Asked, Cost, ask, in_file};
 use spec_lang_verbs::edit::{Request, propose};
 use spec_lang_verbs::test::declarations;
 use spec_lang_verbs::{Loaded, Overlay, Project};
+use spec_lang_wire::shown;
 use std::path::{Path, PathBuf};
 
 struct Program {
@@ -334,7 +335,7 @@ fn the_reply() {
     asked.questions.truncate(1);
     let reply = asked.reply(&program.loaded).json();
     let want = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ask.json");
-    let reply = reply.pretty().replace(&program.dir.display().to_string(), "<dir>");
+    let reply = reply.pretty().replace(&shown(&program.dir), "<dir>");
     if std::env::var_os("BLESS").is_some_and(|v| v == "1") {
         std::fs::write(&want, &reply).unwrap();
     }

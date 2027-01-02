@@ -523,8 +523,8 @@ OUTSIDE = {
              call("jots_two", 2), call("jots_two", 8), ("sent",)),
         test("a_lost_race_told_nothing", ("conflict", 4), call("jots", 7), ("sent",), ("conflict", 5), call("jots", 8),
              ("sent",)),
-        test("faults_are_of_one_test", call("asks", 1), ("sent",), given=[("test", "faults_left")]),
-        test("faults_left", ("drop", 1, "reply"), call("mark", 1)),
+        test("faults_go_on", call("asks", 1), ("sent",), call("asks", 2), ("sent",), given=[("test", "faults_left")]),
+        test("faults_left", ("drop", 1, "reply"), call("mark", 1), call("jots", 7)),
     ],
     "laws": laws(["w1", "w2", "w3", "w4"], ["asks", "asks_twice"])
     + laws(["c1", "c2", "c3", "c4"], ["asks", "insists", "crash"])

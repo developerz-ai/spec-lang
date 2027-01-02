@@ -3,7 +3,6 @@
 
 use super::answer::{quoted, status_of};
 use super::routes::{Asked, KeyIn, Place, Route, Routes};
-use crate::libs::cli::shell::bin_of;
 use crate::rt::app::{Answers, App};
 use crate::rt::data::Shape;
 use crate::rt::program::Program;
@@ -47,7 +46,7 @@ pub fn document<P: Program>(app: &'static App<P>, routes: &Routes<P>) -> String 
         ("schemas", Some(writer.answers.schemas.to_string())),
         ("securitySchemes", (!writer.keys.is_empty()).then(|| writer.security())),
     ]);
-    let info = object([("title", text(bin_of(app))), ("version", text("1"))]);
+    let info = object([("title", text(app.executable)), ("version", text("1"))]);
     let members =
         [("openapi", text("3.1.0")), ("info", Some(info)), ("paths", Some(paths)), ("components", Some(components))];
     format!("{}\n", object(members))
@@ -172,15 +171,18 @@ impl Writer {
     }
 
     fn refusal(&self, name: &str) -> String {
-        let error = self.answers.errors.iter().find(|e| e.name == name && !e.fields.is_empty());
-        let words = || (name == "BadRequest").then(|| object([("type", text("string"))]));
+        let error = self.answers.errors.iter().find(|e| e.name == name);
+        let data = error.filter(|e| !e.fields.is_empty());
+        let words = |are: bool| are.then(|| object([("type", text("string"))]));
+        let is_bad = name == "BadRequest";
         let properties = object([
             ("error", Some(object([("const", text(name))]))),
-            ("data", error.map(|e| e.schema.to_string())),
-            ("parameter", words()),
-            ("why", words()),
+            ("data", data.map(|e| e.schema.to_string())),
+            ("parameter", words(is_bad)),
+            ("why", words(is_bad || error.is_some_and(|e| e.says))),
         ]);
-        let required = std::iter::once("error").chain(error.map(|_| "data")).map(quoted);
+        // A sentence that stops is left out.
+        let required = std::iter::once("error").chain(data.map(|_| "data")).map(quoted);
         object([("type", text("object")), ("properties", Some(properties)), ("required", Some(array(required)))])
     }
 }

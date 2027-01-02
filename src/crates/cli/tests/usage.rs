@@ -131,6 +131,50 @@ fn a_command_that_names_no_project_finds_it_by_its_lock_file() {
     std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1}").unwrap();
     assert_eq!(view("two").1, "shop.stock.two  fn  ../shop/stock.slg:1:1");
     assert_eq!(view("one").0, Some(0));
+    // A file of it is that by each of its names, also where only the current directory says what is above.
+    let whole = dir.join("shop/stock.slg");
+    for name in ["stock.slg", "./stock.slg", whole.to_str().unwrap()] {
+        let mut ask = Command::new(env!("CARGO_BIN_EXE_spec-lang"));
+        let out = ask.args(["ask", name, "--no-cache"]).current_dir(dir.join("shop")).output().unwrap();
+        assert!(String::from_utf8_lossy(&out.stdout).contains("what it answers: shop.stock.two"), "{name}: {out:?}");
+    }
     std::fs::write(dir.join("spec-lang.lock"), "{\"format\": 1, \"claims\": {}}").unwrap();
     assert_eq!(view("one").0, Some(1), "a lock file nobody can read stops every command");
 }
+
+/// A project that is one file has its libraries above it, however the file is named.
+#[test]
+fn a_file_finds_its_libraries_by_every_name_it_has() {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("usage-names");
+    let _ = std::fs::remove_dir_all(&home);
+    for (file, text) in
+        [("libs/greet/contract.slg", "pub fn hello(who: Text) -> Text = \"hello {who}\";\n"), ("app/app.slg", GREETS)]
+    {
+        std::fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+        std::fs::write(home.join(file), text).unwrap();
+    }
+    let whole = home.join("app/app.slg");
+    for name in ["app.slg", ".", "./app.slg", whole.to_str().unwrap()] {
+        for (verb, args) in [
+            ("test", &["--no-cache"][..]),
+            ("build", &["--out", "../out"]),
+            ("edit", &["--rename", "say", "--to", "said", "--dry-run", "--no-cache"]),
+            ("view", &["say"]),
+        ] {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_spec-lang"));
+            let out = command.arg(verb).arg(name).args(args).current_dir(home.join("app")).output().unwrap();
+            let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "spec-lang {verb} {name}: {said}");
+        }
+    }
+}
+
+const GREETS: &str = "\
+use cli;
+use greet;
+@on(cli(\"say\"))
+rule say() = { out.line(greet.hello(\"Ana\")); }
+@target(ts)
+@bin(\"greets\")
+app Greets(rules: [say]);
+";

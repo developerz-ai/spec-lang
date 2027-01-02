@@ -27,7 +27,53 @@ fn count(n: i128) -> Result<i128, String> {
 fn a_deep_recursion_has_a_value_and_an_endless_one_an_error() {
     assert_eq!(with_stack(|| count(9_000)), Ok(9_000));
     let message = with_stack(|| count(100_000)).unwrap_err();
-    assert!(message.starts_with(&format!("the evaluation is nested {MAX_DEPTH} deep")), "{message}");
+    assert!(message.contains(&format!("the evaluation is nested {MAX_DEPTH} deep")), "{message}");
+}
+
+/// What goes round is named and told at the first of its calls in the source, wherever the program came into it.
+#[test]
+fn what_goes_round_is_named() {
+    let ping = "fn pong(n: Int) -> Int = ping(n + 1);\nfn from(n: Int) -> Int = pong(n);";
+    for (src, says, at) in [
+        ("fn from(n: Int) -> Int = from(n + 1) + 1;".into(), "`m.from` calls `m.from`", "from(n + 1)"),
+        (format!("fn ping(n: Int) -> Int = pong(n + 1);\n{ping}"), "`m.ping` calls `m.pong` calls `m.ping`", "pong(n + 1)"),
+        // A function that has an end is no part of it, also where that is what got too deep.
+        (
+            format!("fn deep(n: Int) -> Int = if n == 0 then 0 else deep2(n - 1);\nfn deep2(n: Int) -> Int = n.max(0);\n\
+                     fn ping(n: Int) -> Int = deep(pong(n + deep(1)));\n{ping}"),
+            "`m.ping` calls `m.pong` calls `m.ping`",
+            "pong(n + deep(1))",
+        ),
+        // Of two ways round, one that it was in.
+        (
+            format!("fn ping(n: Int) -> Int = if n mod 2 == 0 then pong(n) else ping(n + 1);\n{ping}"),
+            "`m.ping` calls `m.ping`",
+            "ping(n + 1)",
+        ),
+        // Through a claim, and through a function value.
+        (
+            "type Even = Int where even(self);\nfn even(n: Int) -> Bool = half(n + 2) == 0;\nfn half(n: Even) -> Int = n;\n\
+             fn from(n: Int) -> Int = half(n);"
+                .into(),
+            "`m.even` calls `m.half` calls `m.even`",
+            "half(n + 2)",
+        ),
+        (
+            "fn from(n: Int) -> Int = [n].map(x => from(x + 1)).size;".into(),
+            "`m.from` calls `m.from`",
+            "from(x + 1)",
+        ),
+    ] {
+        let p = program(&src);
+        let last = FnId(u32::try_from(src.matches("fn ").count()).unwrap() - 1);
+        let stopped = || match Interp::new(&p).unwrap().call_fn(last, &[], vec![Some(Value::Int(1))]) {
+            Err(Halt::Fatal(d)) => (d.message, d.span.unwrap()),
+            other => panic!("{other:?}: {src}"),
+        };
+        let (message, span) = with_stack(stopped);
+        assert_eq!(message, format!("{says}: the evaluation is nested {MAX_DEPTH} deep"));
+        assert_eq!(&src[span.lo as usize..span.hi as usize], at, "{src}");
+    }
 }
 
 #[test]

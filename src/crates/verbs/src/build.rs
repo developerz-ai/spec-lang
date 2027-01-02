@@ -8,13 +8,14 @@
 use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, files};
 use spec_lang_cache::Store;
-use spec_lang_diag::Diag;
-use spec_lang_emit::{Forgets, forgets};
-use spec_lang_ir::{AppDecl, Program};
+use spec_lang_diag::{Diag, Severity};
+use spec_lang_emit::{Manual, declared};
+use spec_lang_ir::{AppDecl, Program, StandIn, stand_ins};
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode, lower, plan};
 use spec_lang_types::Checked;
-use spec_lang_wire::{Json, Object};
+use spec_lang_wire::{Json, Object, shown};
 use spec_lang_world::parallel::each;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 pub use crate::files::Written;
@@ -80,6 +81,8 @@ impl Target {
 #[derive(Debug, Default)]
 pub struct Built {
     pub outputs: Vec<Output>,
+    /// Libraries that were taken for those of the toolchain.
+    pub stand_ins: Vec<StandIn>,
     pub errors: Vec<Diag>,
 }
 
@@ -91,9 +94,12 @@ pub struct Output {
     pub written: Written,
     /// The command of an app that a shell starts, in `dir`, once `bin/build` has made it: `dist/stamps`.
     pub starts: Option<String>,
-    /// What an app has written is gone when it ends: no mistake, and seldom meant.
-    pub forgets: Option<Forgets>,
+    /// What an app has written is gone when it ends: no mistake, and seldom meant. And how one is told to listen.
+    pub manual: Manual,
 }
+
+/// The gate of a printed app, in its directory: its own checks, its language's, and those of its runtimes.
+pub const CHECKS: &str = "bin/check";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum What {
@@ -130,20 +136,20 @@ pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path, store: &
         Err(errors) => return Ok(Built { errors, ..Built::default() }),
     };
     let printed = each(&apps, 1, |app| print_app(&lir, app, p.qualified(&app.info), store));
-    let mut built = Built::default();
+    let targets = apps.iter().filter_map(|app| Target::named(app.target.as_deref()?).ok());
+    let mut built = Built { stand_ins: taken(&loaded.program.prog, &lir, targets), ..Built::default() };
     for (app, files) in apps.iter().zip(printed) {
         let dir = if wanted.is_some() { out.to_path_buf() } else { out.join(&app.info.name) };
-        let (files, forgets) = files.map_or_else(|errors| (Err(errors), None), |(files, f)| (Ok(files), f));
-        built.add(
-            Output { starts: start_of(app), forgets, ..Output::of(What::App(p.qualified(&app.info)), dir) },
-            files,
-        );
+        let (files, manual) =
+            files.map_or_else(|errors| (Err(errors), Manual::default()), |(files, manual)| (Ok(files), manual));
+        let starts = manual.executable.as_ref().and_then(|name| start_of(app, name));
+        built.add(Output { starts, manual, ..Output::of(What::App(p.qualified(&app.info)), dir) }, files);
     }
     Ok(built)
 }
 
-/// Where `bin/build` of its language puts a command.
-fn start_of(app: &AppDecl) -> Option<String> {
+/// Where `bin/build` of its language puts the app's executable.
+fn start_of(app: &AppDecl, executable: &str) -> Option<String> {
     let dir = match Target::named(app.target.as_deref()?).ok()?.first_name().name {
         "ts" => "dist",
         "rust" => "target/release",
@@ -151,7 +157,7 @@ fn start_of(app: &AppDecl) -> Option<String> {
         "cpp" => "build",
         _ => return None,
     };
-    Some(format!("{dir}/{}", app.note("bin")?.text("name")?))
+    Some(format!("{dir}/{executable}"))
 }
 
 fn no_app(p: &Program, wanted: Option<&str>) -> String {
@@ -164,35 +170,63 @@ fn no_app(p: &Program, wanted: Option<&str>) -> String {
     }
 }
 
-type Printed = (Vec<OutFile>, Option<Forgets>);
+type Printed = (Vec<OutFile>, Manual);
 
 fn print_app(lir: &Lir, app: &AppDecl, name: String, store: &Store) -> Result<Printed, Vec<Diag>> {
+    let t = target_of(app, name).map_err(|d| vec![d])?;
+    let manifest = lir.apps.iter().find(|a| a.name == app.info.name);
+    t.meets(&plan::needs(lir, manifest))?;
+    let files = t.with(&Texts(store), |printer| printer.app(lir, &app.info.name))?;
+    Ok((files, manifest.map_or_else(Manual::default, |app| Manual::of(lir, app, t.first_name().name))))
+}
+
+fn target_of(app: &AppDecl, name: String) -> Result<Target, Diag> {
     let target = app.target.as_deref();
-    match Target::named(target.unwrap_or("")) {
-        Ok(t) => {
-            let manifest = lir.apps.iter().find(|a| a.name == app.info.name);
-            t.meets(&plan::needs(lir, manifest))?;
-            let files = t.with(&Texts(store), |printer| printer.app(lir, &app.info.name))?;
-            Ok((files, manifest.and_then(|app| forgets(lir, app, t.first_name().name))))
+    Target::named(target.unwrap_or("")).map_err(|names| {
+        let what = match target {
+            Some(target) => format!("no printer for `@target({target})`: {names}"),
+            None => format!("an app says which language it is printed in, `@target(ts)`: {names}"),
+        };
+        Diag::error("E-NOTE-ARG", app.info.name_span, what).with_decl(name)
+    })
+}
+
+/// Why [`apps`] would refuse an app, as far as the declarations of what it names tell it ([`declared`]): warnings in the
+/// same words. No body is looked at and nothing is lowered, for this is asked at every run of `test`. Each once, with the
+/// apps it is said of.
+pub(crate) fn foretold(p: &Program) -> Vec<Diag> {
+    let mut found: Vec<(Diag, Vec<&str>)> = Vec::new();
+    for app in p.apps.iter().filter(|a| p.module(a.info.module).library.is_none()) {
+        let said = match target_of(app, p.qualified(&app.info)) {
+            Ok(target) => declared(p, app, target.first_name().name),
+            Err(d) => vec![d],
+        };
+        for d in said {
+            match found.iter_mut().find(|(had, _)| had.has_the_cause_of(&d)) {
+                Some((_, apps)) => apps.push(&app.info.name),
+                None => found.push((d, vec![&app.info.name])),
+            }
         }
-        Err(names) => Err(vec![
-            Diag::error(
-                "E-NOTE-ARG",
-                app.info.name_span,
-                match target {
-                    Some(target) => format!("no printer for `@target({target})`: {names}"),
-                    None => format!("an app says which language it is printed in, `@target(ts)`: {names}"),
-                },
-            )
-            .with_decl(name),
-        ]),
     }
+    let warning = |(d, apps): (Diag, Vec<&str>)| {
+        let names = named(apps.iter().copied());
+        Diag { severity: Severity::Warning, ..d }.with_note(format!("`spec-lang build` refuses {names}"))
+    };
+    found.into_iter().map(warning).collect()
+}
+
+/// The first five of them, each in backticks, and how many more there are.
+pub fn named<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String {
+    let more = names.len().saturating_sub(5);
+    let first = names.take(5).map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ");
+    if more > 0 { format!("{first} and {more} more") } else { first }
 }
 
 /// Print the program's checks for one language.
 pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path, store: &Store) -> Built {
     let mut built = Built::default();
     let files = lower(&loaded.program).and_then(|lir| {
+        built.stand_ins = taken(&loaded.program.prog, &lir, std::iter::once(target));
         target.meets(&plan::needs(&lir, None))?;
         target.with(&Texts(store), |printer| printer.tests(&lir, &TestsMode::default()))
     });
@@ -200,10 +234,28 @@ pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path, store: &Store
     built
 }
 
+/// The libraries that were taken for those of the toolchain, by what they say or by a runtime for one of these languages.
+fn taken(p: &Program, lir: &Lir, targets: impl Iterator<Item = Target>) -> Vec<StandIn> {
+    let runtimes = targets.flat_map(|target| spec_lang_emit::stand_ins(lir, target.first_name().name));
+    let all: BTreeSet<StandIn> = stand_ins(&p.sources).into_iter().chain(runtimes).collect();
+    all.into_iter().collect()
+}
+
+/// As a reply has them: `ownLibraries`, absent when there is none.
+pub(crate) fn said_of(stand_ins: &[StandIn]) -> Option<Json> {
+    let one = |l: &StandIn| Object::new().set("name", &l.name).set("from", &l.from);
+    (!stand_ins.is_empty()).then(|| stand_ins.iter().map(one).collect())
+}
+
 impl Output {
+    /// The command by which an app listens, in `dir`: `dist/seats serve`.
+    pub fn serves(&self) -> Option<String> {
+        Some(format!("{} {}", self.starts.as_ref()?, self.manual.serves.as_ref()?))
+    }
+
     /// One of which nothing is written yet.
     fn of(what: What, dir: PathBuf) -> Output {
-        Output { what, dir, written: Written::default(), starts: None, forgets: None }
+        Output { what, dir, written: Written::default(), starts: None, manual: Manual::default() }
     }
 }
 
@@ -221,14 +273,18 @@ impl Built {
                 What::App(name) => Object::new().set("app", name),
                 What::Tests(target) => Object::new().set("tests", *target),
             };
-            let what = what.set("dir", o.dir.display().to_string());
+            let what = what.set("dir", shown(&o.dir));
             let what = what.set("files", o.written.files).set("changed", o.written.changed);
-            let forgets = o.forgets.as_ref();
+            let forgets = o.manual.forgets.as_ref();
             what.set_opt("starts", o.starts.as_ref())
+                .set_opt("serves", o.serves())
+                .set_opt("checks", matches!(o.what, What::App(_)).then_some(CHECKS))
                 .set_opt("forgets", forgets.map(|f| f.states.iter().map(String::as_str).collect::<Json>()))
                 .set_opt("keptBy", forgets.map(|f| &f.kept_by))
         };
-        let result = Object::new().set("outputs", self.outputs.iter().map(output).collect::<Json>());
+        let result = Object::new()
+            .set("outputs", self.outputs.iter().map(output).collect::<Json>())
+            .set_opt("ownLibraries", said_of(&self.stand_ins));
         let diagnostics = Diagnostics::of(&self.errors, &loaded.program.prog.sources);
         Reply::about(loaded, "build", self.errors.is_empty(), result, diagnostics)
     }

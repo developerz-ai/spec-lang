@@ -21,12 +21,16 @@ pub rule join(from: Person, to: Person) -> Int = {
 }
 
 @why("a stamp is a promise")
-law no_stamp_is_lost(t: Trace[join]) =
-  t.steps.all(s => s.after.cards.values.sum() == s.before.cards.values.sum());
+law no_stamp_is_lost(t: Trace[buy | join]) =
+  t.steps.all(s => s.event.is(join(_, to: _)) implies
+    s.after.cards.values.sum() == s.before.cards.values.sum());
 
-@given(cards -> Map(Ana -> 4, Bob -> 7))
 test two_cards_become_one = {
-  join(Ana, to: Bob) -> 11;
-  cards -> Map(Bob -> 11);
+  buy(Ana) -> 1;
+  buy(Ana) -> 2;
+  buy(Bob) -> 1;
+  join(Ana, to: Bob) -> 3;
+  cards -> Map(Bob -> 3);
   join(Ana, to: Bob) -> fail NoCard;
+  join(Bob, to: Ana) -> fail NoCard;
 }

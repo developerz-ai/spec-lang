@@ -62,6 +62,37 @@ pub struct Edit {
 pub struct Alternative {
     pub does: String,
     pub edits: Vec<Edit>,
+    /// Whoever looks for what mends a red check tries this first. Then it is a [`Fix`], or it is offered to nobody.
+    pub is_guess: bool,
+}
+
+/// How much one run may take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Limit {
+    /// Evaluation steps.
+    Steps,
+    /// Evaluations inside each other.
+    Depth,
+    /// Deliveries and attempts that follow one call.
+    Turns,
+    /// The bytes of a text, the items of a collection, the parts of a value.
+    Size,
+    /// What the steps of a trace hold.
+    Kept,
+}
+
+impl Limit {
+    pub const ALL: [Limit; 5] = [Limit::Steps, Limit::Depth, Limit::Turns, Limit::Size, Limit::Kept];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Limit::Steps => "steps",
+            Limit::Depth => "depth",
+            Limit::Turns => "turns",
+            Limit::Size => "size",
+            Limit::Kept => "kept",
+        }
+    }
 }
 
 /// One diagnostic. Build with [`Diag::error`] and friends, then the `with_*` methods.
@@ -97,10 +128,16 @@ pub struct Diag {
     pub refused: Option<Fix>,
     pub cost: Option<Cost>,
     pub lesson: Option<Lesson>,
+    /// The section of `lessons.md` that it is taught by, where that of its code is about something else:
+    /// `E-OPEN/retry-step`.
+    pub about: Option<&'static str>,
     /// Declarations and checks that fail for the same reason, reported here only.
     pub related: Vec<String>,
     /// Further facts, one per line: a counterexample, a seed, a state diff.
     pub notes: Vec<String>,
+    /// The limit of the toolchain that ended the run. How it would have ended nobody knows, and whoever runs it again comes
+    /// to the limit again. Whoever asks for one asks this, never the message.
+    pub limit: Option<Limit>,
 }
 
 impl Diag {
@@ -125,9 +162,17 @@ impl Diag {
             refused: None,
             cost: None,
             lesson: None,
+            about: None,
             related: Vec::new(),
             notes: Vec::new(),
+            limit: None,
         }
+    }
+
+    /// Of a run that this limit has ended.
+    pub fn with_limit(mut self, limit: Limit) -> Self {
+        self.limit = Some(limit);
+        self
     }
 
     pub fn error(code: &'static str, span: Span, message: impl Into<String>) -> Self {
@@ -136,6 +181,11 @@ impl Diag {
 
     pub fn warning(code: &'static str, span: Span, message: impl Into<String>) -> Self {
         Diag::new(Severity::Warning, code, message).with_span(span)
+    }
+
+    /// Whether it is about a note: that there is none of this name, where it stands, what it is given.
+    pub fn is_of_a_note(&self) -> bool {
+        self.code.split('-').nth(1) == Some("NOTE")
     }
 
     /// A form the toolchain does not implement: never a silent wrong answer.
@@ -199,8 +249,22 @@ impl Diag {
     }
 
     pub fn with_alternative(mut self, does: impl Into<String>, edits: Vec<Edit>) -> Self {
-        self.alternatives.push(Alternative { does: does.into(), edits });
+        self.alternatives.push(Alternative { does: does.into(), edits, is_guess: false });
         self
+    }
+
+    pub fn with_guess(mut self, does: impl Into<String>, edit: Edit) -> Self {
+        self.alternatives.push(Alternative { does: does.into(), edits: vec![edit], is_guess: true });
+        self
+    }
+
+    pub fn guess(&self) -> Option<&Alternative> {
+        self.alternatives.iter().find(|a| a.is_guess)
+    }
+
+    pub fn take_guess(&mut self) -> Option<Alternative> {
+        let at = self.alternatives.iter().position(|a| a.is_guess)?;
+        Some(self.alternatives.remove(at))
     }
 
     /// Whether mending one mends the other: the same thing is wrong at the same place, whoever ran into it. A refuted
@@ -216,9 +280,15 @@ impl Diag {
         self
     }
 
-    /// Add the lesson of its code, if there is one.
+    /// The lesson it has is that of the case `about` of its code, `E-OPEN/retry-step`.
+    pub fn about(mut self, about: &'static str) -> Self {
+        self.about = Some(about);
+        self
+    }
+
+    /// Add its lesson, if there is one.
     pub fn taught(mut self) -> Self {
-        self.lesson = lesson(self.code);
+        self.lesson = lesson(self.about.unwrap_or(self.code));
         self
     }
 

@@ -11,6 +11,7 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 | `bundle.sh <release> <packages>` | the built files become a release: the installers, `sbom.sh`, `sums.sh`, `npm.ts`, `homebrew.ts`, `changelog.ts` |
 | `install.sh`, `install.ps1` | what a user runs: the file for the machine, checked against its sum, put into place |
 | `try-npm.sh`, `try-brew.sh` | installs what npm and Homebrew would get, from a registry and a tap on this machine |
+| `publish-npm.sh <tag>` | puts the packages of a published release on npm, all or, where one is not right, none: `publish.yml` runs it, and [somebody the first time](#npm) |
 | `version.sh`, `bump.ts <version>` | the version of this commit, from `src/Cargo.toml`; and setting it there and where it is repeated |
 | `promises.ts`, `promised.json` | what people and programs go by, as the last release had it: codes, words, names, notes, options, tools, the keys of `--json` ([stability](../../docs/STABILITY.md)) |
 | `promised.ts` | whether all of that is there still, and what is new; the leg `promises`. `ask.ts` has its questions, `replies.ts` takes the answers apart. Before 1.0 what is meant to go goes with `--write` |
@@ -42,6 +43,23 @@ and this in PowerShell: `irm https://github.com/developerz-ai/spec-lang/releases
 
 Whoever wants to know who built a file, or what is in it: `gh attestation verify spec-lang-<target>.tar.gz --repo developerz-ai/spec-lang`, with `--predicate-type https://cyclonedx.org/bom` for the second.
 
+## When a release is broken
+
+Until the draft is published nobody has it: delete the draft and the tag (`gh release delete v<version> --cleanup-tag`, which takes an administrator), mend, and tag again. A job that failed for the network is run again as it is, `gh run rerun <run> --failed`.
+
+Once it is published, its files and its tag stay as they are, and so does its number, also when it is deleted. What is broken is mended by the next patch version, made as any other. Until that is out:
+
+| Where | Nobody new gets it | Whoever has it |
+|---|---|---|
+| the install lines | `gh release edit v<before> --latest`. For the first release, which has none before it: `gh release edit v<version> --prerelease`, and the lines end with an error instead | the notes, which can still be changed, say at the top what is wrong |
+| the site | `gh workflow run pages.yml --ref main`, after that | |
+| `cargo binstall --git`, `cargo install --git` | they take what `main` says: the next version there | |
+| npm | `npm dist-tag add @developerz.ai/spec-lang@<before> latest` | `npm deprecate @developerz.ai/spec-lang@<version> "<what is wrong>"`. To unpublish works for 72 hours, and frees no number |
+| Homebrew | in the tap, `git revert` of its last commit | `brew upgrade` once the next one is out |
+| VS Code Marketplace, Open VSX | the next version; "Unpublish" hides the extension as a whole | |
+
+A fault of security gets an advisory too: Security, "Report a vulnerability", as [SECURITY.md](../../SECURITY.md) has it.
+
 ## A rehearsal
 
 It builds, packs, installs and tries everything on every system and publishes nothing. No push starts one; somebody asks:
@@ -56,17 +74,30 @@ It builds, packs, installs and tries everything on every system and publishes no
 
 ## npm
 
-`npm.ts` makes `spec-lang`, a small program that starts the one of the machine, and a package with the binary for each machine, `@spec-lang/linux-x64` and so on, of which npm installs one. None runs anything when it is installed. Once, by the owner of the names:
+`npx @developerz.ai/spec-lang init hello` runs it from there. `npm.ts` makes that package, a small program that starts the one of the machine, and one with the binary for each machine, `@developerz.ai/spec-lang-linux-x64` and so on, of which npm installs one. None runs anything when it is installed. The name stands in `npm.ts`, and a test finds where the docs repeat it.
 
-1. Make the organisation `spec-lang` on npmjs.com, and publish the first version by hand from the draft's `.tgz` files, the ones with a machine in their name first: `npm publish ./<file> --access public`. npm knows a package only then.
-2. For each of the six packages, on npmjs.com, "Trusted publishing": GitHub Actions, this repository, workflow `publish.yml`, environment `npm`.
-3. Here, under Settings: an environment `npm`, and the variable `PUBLISH_NPM` with the value `true`.
+**The first release goes up by hand**, once it is published on GitHub: npm trusts a workflow for one package at a time, and only for one that exists. Whoever does it is in the organisation `developerz.ai` on npmjs.com and has two-factor authentication:
 
-From then on publishing a release publishes them, with provenance and without a password.
+```bash
+npm login
+scripts/release/publish-npm.sh v<version>
+```
+
+Before anything goes up it looks at all of it: `release.yml` has built each file from the commit of that tag, the files are the starter and the programs it names, each once and of that version ([`npm-set.cjs`](npm-set.cjs)), and npm has nothing else under one of these names and this version. Then it publishes the five programs, waits until npm serves them, which takes minutes, publishes the starter and waits for that. npm may ask for the second factor at each. One that broke off is run again and goes on, also when npm has taken a package and does not serve it yet.
+
+**The ones after it go up by themselves** when a release is published, with provenance and without a password. To switch that on, on the day of the second release and not before, for npm drops a trust that no publish has used within two days:
+
+```bash
+for package in $(bun scripts/release/npm.ts --names); do
+  npm trust github "$package" --repository developerz-ai/spec-lang --file publish.yml --environment npm --allow-publish --yes
+done
+```
+
+That takes npm 11.15. Then make here, under Settings, an environment `npm` that takes tags `v*` alone, and the variable `PUBLISH_NPM` with the value `true`.
 
 ## Homebrew
 
-`homebrew.ts` writes the formula from the sums. Once: make a repository `homebrew-tap` in the organisation, give it a deploy key that may write, put its private half here into the secret `HOMEBREW_TAP_KEY` of an environment `homebrew`, and set the variable `HOMEBREW_TAP` to `developerz-ai/homebrew-tap`. Then `brew install developerz-ai/tap/spec-lang` follows each release. Until then the formula is a file of the release.
+`homebrew.ts` writes the formula from the sums. Once, and before the release that is to be the first there: make a public repository `homebrew-tap` in the organisation, with a README, for an empty one cannot be checked out. Give it a deploy key that may write, put its private half here into the secret `HOMEBREW_TAP_KEY` of an environment `homebrew`, and set the variable `HOMEBREW_TAP` to `developerz-ai/homebrew-tap`. Then `brew install developerz-ai/tap/spec-lang` follows each release. Until then the formula is a file of the release.
 
 ## Cargo
 
@@ -122,7 +153,7 @@ The seconds are of the clock, the memory is what the process held at its peak: u
 - The times above are of GitHub's machines, `ubuntu-24.04` (AMD EPYC) and `ubuntu-24.04-arm` (Neoverse-N2), of binaries without the link-time optimisation. The rehearsal compares x86-64 alone.
 
 - No release is out, so what needs one has run against files made here: the tests have made-up binaries, the rehearsal has real ones on each system.
-- The attestations, `publish.yml` and an install from GitHub's own addresses run for the first time with the first release.
+- The attestations, `publish.yml`, `publish-npm.sh` against the real npm and an install from GitHub's own addresses run for the first time with the first release.
 - The statement of who built a file is asked for by the action, and by `install.sh` only with `SPEC_LANG_ATTESTED=1`, which needs `gh`; `install.ps1` checks the sum alone.
-- Printed apps run on Linux and macOS. On Windows the app of `init` was tried in each of the four languages on 2026-12-25 and none ran: C++ and Rust did not compile, Ruby and TypeScript ended at the start. Their runtimes ask for `flock`, `fsync` of a folder and signals. `doctor` and `build` say so there. WSL was not tried.
+- Printed apps run on Linux and macOS. On Windows the app of `init` was tried in each of the four languages on 2026-12-25 and none ran: C++ and Rust did not compile, Ruby and TypeScript ended at the start. Their runtimes ask for `flock`, `fsync` of a folder and signals. `doctor` and `build` say so there. In WSL 2 with Ubuntu 24.04 the app of README.md runs, printed there as TypeScript, and each rehearsal asks that again; the other languages, and an app that lies on a drive of Windows, were not tried there.
 - The binaries are signed for neither macOS nor Windows. What a browser downloads is held back there; what `curl`, npm, brew or the action gets is not.

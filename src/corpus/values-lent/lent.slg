@@ -180,3 +180,19 @@ fn relabelled(name: Text) -> Label = {
 test a_part_of_what_the_next_one_takes = {
   assert relabelled("a") == Label(7, tag: Tag("a", no: 7, on: false));
 }
+
+// What is only looked at beside a text that is made for it.
+fn stands_before(s: Text, n: Int) -> Bool = "{s}" < "{n} bax" and not ("{n} bax" <= "{s}");
+
+// Numbers that nothing gives a type, before their low bits are taken.
+fn low_bits(is_large: Bool) -> List[u8] = [
+  u8.wrap(-(-1)),
+  u8.wrap(-(1 - 300)),
+  u8.wrap(if is_large then 300 else -2),
+];
+
+test beside_what_is_made(s: Text, n: Int) = {
+  assert stands_before("3", 4) and not stands_before("z", 4);
+  assert stands_before(s, n) == (s < "{n} bax");
+  assert low_bits(true) == [1u8, 43u8, 44u8] and low_bits(false) == [1u8, 43u8, 254u8];
+}

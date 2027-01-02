@@ -4,7 +4,7 @@ state users: Map[Int, User];
 state last: Text = "";
 @secret state seen: Set[Text];
 type Lost(key: Text);
-type Kept(@secret key: Text);
+type Kept(@pii name: Text);
 
 @uses(users.write, last.write)
 rule copies(id: Int) = {
@@ -36,7 +36,7 @@ rule by_way(id: Int) = {
 @uses(users.read)
 rule fails(id: Int) = {
   if users[id].note == "" { fail Lost(users[id].key); } //~ E-LABEL-FLOW
-  fail Kept(users[id].key);
+  fail Kept(users[id].name);
 }
 
 @uses(users.write)

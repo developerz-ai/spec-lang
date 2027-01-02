@@ -42,7 +42,7 @@ pub(super) fn advise(project: &Project, edits: &Overlay, stopped: &mut Stopped) 
             errors[i].edits = vec![one.edit.clone()];
             errors[i].notes.push(does(one));
         } else {
-            let option = |t: &&Trial| Alternative { does: does(t), edits: vec![t.edit.clone()] };
+            let option = |t: &&Trial| Alternative { does: does(t), edits: vec![t.edit.clone()], is_guess: false };
             errors[i].alternatives.extend(brought.iter().map(option));
         }
     }

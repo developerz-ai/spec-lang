@@ -16,6 +16,7 @@ module Libs
     # answered; `serve` stays and does what falls due.
     module Waits
       SERVE = "serve"
+      USAGE = "serve  stays, and does what falls due at its time; without it the next command does"
       SECOND = 1_000_000_000
       # How long it waits for the calls that are out when it was told to end.
       LAST = 5 * SECOND
@@ -28,7 +29,7 @@ module Libs
       def self.stop_of(error)
         return error.code if error.is_a?(Spec::Stop) || error.is_a?(Spec::Blocked)
 
-        log("error: #{bug_of(error)}") unless error.is_a?(SystemStackError)
+        log("error: #{Cli.bug_of(error)}") unless error.is_a?(SystemStackError)
         "E-RUNTIME"
       end
 
@@ -42,18 +43,12 @@ module Libs
         nil
       end
 
-      # By its class and its place, for a message can have a value in it: an address, a header, a body.
-      def self.bug_of(error)
-        at = error.backtrace_locations&.first
-        "E-RUNTIME: #{error.class}#{" at #{File.basename(at.path)}:#{at.lineno}" if at}"
-      end
-
       # `waits` says whether something in the app does, `falls` whether something can fall due, `tasks` the hash of each
       # task's body by its name; `asks` the type of what each operation gives that they ask of the outside, `sites` and
       # `errors` what a journal is read by. One of the `libraries` makes those calls. `own`: for each command that a library
-      # brings its usage and what does it, given the shell and the arguments.
+      # brings its line in the help and what does it, given the shell and the arguments.
       def self.run(
-        program, app, argv, waits:, falls:, tasks:, asks:, sites:, errors:, out:, err:, env:, libraries:, own: nil,
+        program, app, argv, waits:, falls:, tasks:, asks:, sites:, errors:, out:, err:, env:, libraries:, own: nil, sentences: {},
         patience: Store::Lock::TIMEOUT, **
       )
         path = Cli.store_path(app, env)
@@ -63,8 +58,8 @@ module Libs
         make = ->(name, *asked) { libraries.find { |one| one.respond_to?(:serves?) && one.serves?(name) }.call(name, *asked) }
         calls = Calls.new(path, asks, make) { bell.ring }
         turns = Turns.new(program, form, store, clock = Clock.new(Cli.told(app, "CLOCK", env)), calls)
-        shell = Shell.new(turns, Sender.new(path, turns, out), clock, bell, err)
-        own ||= falls ? { SERVE => [SERVE, ->(it, args) { it.serve(args) }] } : {}
+        shell = Shell.new(turns, Sender.new(path, turns, out), clock, bell, err, sentences)
+        own ||= falls ? { SERVE => [USAGE, ->(it, args) { it.serve(args) }] } : {}
         table = Table.new(program, app, own: own.values.map(&:first))
         Cli.answer(table, argv, out:, err:, own: own.keys) do |asked, args|
           err.write(CallLog.none(app, env))
@@ -74,14 +69,15 @@ module Libs
 
       # What a user of the shell sees of the turns.
       class Shell
-        attr_reader :turns, :sender, :clock, :bell, :err
+        attr_reader :turns, :sender, :clock, :bell, :err, :sentences
 
-        def initialize(turns, sender, clock, bell, err)
+        def initialize(turns, sender, clock, bell, err, sentences)
           @turns = turns
           @sender = sender
           @clock = clock
           @bell = bell
           @err = err
+          @sentences = sentences
         end
 
         # Turns until the call has its answer, nothing is ready and none of its calls to the outside is out.
@@ -90,7 +86,7 @@ module Libs
             call = Call.new(invocation.command.rule, invocation.args)
             @turns.look(call) if call.rule.writes.empty?
             call.answer ? @sender.say(call.answer) : finish(call)
-            call.refused ? refuse(call.refused, REFUSED) : OK
+            call.refused ? refuse(Cli.refusal(@sentences, call.refused), REFUSED) : OK
           end
         end
 
@@ -139,7 +135,7 @@ module Libs
         rescue Spec::Stop, Spec::Blocked => e
           refuse(e.message, REFUSED)
         rescue StandardError, NoMemoryError, SystemStackError => e
-          refuse(Waits.bug_of(e), REFUSED)
+          refuse(Cli.bug_of(e), REFUSED)
         end
 
         def refuse(message, code) = Cli.say(@err, "error: #{message}\n", code)

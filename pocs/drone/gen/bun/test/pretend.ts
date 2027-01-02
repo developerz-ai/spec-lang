@@ -25,6 +25,14 @@ class OutPretend implements OutHandler {
   restore(saved: unknown): void {
     [this.#sent] = saved as [readonly string[]];
   }
+
+  told(): readonly unknown[] {
+    return [];
+  }
+
+  copy(): OutPretend {
+    return new OutPretend();
+  }
 }
 
 /** Fresh handlers: each check starts with none of their state. */

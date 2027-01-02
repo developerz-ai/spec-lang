@@ -34,6 +34,8 @@ test a_model_that_knows_nothing = {
 
 The key as text, its 64-bit FNV-1a hash modulo 10,000: below the share of `train` it is for the training. So a row that arrives moves no other, a larger share keeps what it had, and every language gives the same side. The [suite](tests/split.slg) has these as laws; the hash is held to values from the tests of Go's `hash/fnv`, the shares to counts of a program in Python.
 
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each law and property of [the suite](tests/), and the gate plants them one at a time: each has to turn red.
+
 ## Limits
 
 - The shares are of keys, not of rows: one user with half of all reviews takes them to one side.

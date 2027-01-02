@@ -31,10 +31,7 @@ impl Interp<'_> {
     ) -> Halted<Option<Value>> {
         match (name, args.as_slice()) {
             ("get", [Some(k)]) => Ok(Some(self.option(m.get(k).cloned()))),
-            ("filter" | "sort", _) => {
-                let values: Vec<Value> = m.values().cloned().collect();
-                self.seq_method(Seq::List, &values, name, args, call)
-            }
+            ("filter" | "sort", _) => self.seq_method(Seq::List, &m.values().cloned().collect(), name, args, call),
             _ => Ok(None),
         }
     }

@@ -66,7 +66,7 @@ describe("bin/pr wait", () => {
     const { code, out, asked } = await wait();
     const reset = 1000 * Number(readFileSync(join(dir, "reset"), "utf8"));
     expect([code, Date.now() >= reset]).toEqual([0, true]);
-    expect(out).toContain(`used up: waiting until ${new Date(reset).toISOString().slice(11, 19)}\n`);
+    expect(out).toContain(`used up until ${new Date(reset).toISOString().slice(11, 19)}: waiting\n`);
     expect(asked).toEqual(["repo", "-i graphql", "repo", "pr", "graphql", "graphql", "graphql"]);
   }, 30_000);
 });

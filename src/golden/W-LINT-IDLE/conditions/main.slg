@@ -1,0 +1,45 @@
+// Conditions that decide nothing. A named constant is a switch, and what a call gives is not looked at.
+const DEBUG = false;
+state seen: Int = 0;
+type Small = 0..=9;
+
+fn asked(n: Int, small: Small) -> Int = {
+  if small >= 0 { return 1; } //~ W-LINT-IDLE
+  if n > 3 {
+    return 2;
+  } else if n > 3 { //~ W-LINT-IDLE
+    return 3;
+  }
+  if n == 1 or n == 1 { return 4; }        //~ W-LINT-IDLE
+  while 2 < 1 { return 5; }                //~ W-LINT-IDLE W-LINT-IDLE
+  return if n < 5 and n > 7 then 6 else 7; //~ W-LINT-IDLE
+}
+
+fn worked_out(n: Int, x: Float) -> Float = {
+  let none = n - n; //~ W-LINT-IDLE
+  let gone = n * 0; //~ W-LINT-IDLE
+  // No number where `x` is none.
+  let kept = 0.0 * x + (x - x);
+  return kept + none.float + gone.float;
+}
+
+fn one(n: Int) -> Int = n;
+
+@guard(true else Never) //~ W-LINT-IDLE
+rule anybody() = { seen = seen + 1; }
+
+fn meant(n: Int) -> Int = {
+  if DEBUG { return 0; }
+  if one(n) == one(n) { return 1; }
+  var left = n;
+  while true {
+    if left < 0 { return left; }
+    left = left - 1;
+  }
+}
+
+test t = {
+  anybody();
+  assert seen == 1;
+  assert asked(1, small: 1) == 1 and worked_out(1, x: 1.0) == 0.0 and meant(3) == 1;
+}

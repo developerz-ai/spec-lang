@@ -62,16 +62,16 @@ export function stop(code: string, message: string): never {
   throw new Stop(code, message);
 }
 
-/** `while` turns left; only the checks set a limit, so a loop that does not end is a failed check. */
+/** Turns left; only the checks set a limit, so what does not end is a failed check. */
 let turns = Number.POSITIVE_INFINITY;
 
 export function limitTurns(n: number): void {
   turns = n;
 }
 
-/** One turn of a `while`. */
+/** One turn of a `while`, or one call of a function that can come to itself again. */
 export function turn(): void {
-  if (--turns < 0) stop("E-RUNTIME", "a loop that does not end");
+  if (--turns < 0) stop("E-RUNTIME", "a loop or a recursion that does not end");
 }
 
 /** `?name`: the program is not finished here. */

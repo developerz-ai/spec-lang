@@ -66,7 +66,8 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | a device, `@mmio` | in a test project two properties of the `World`: a record of what its registers hold, and the list of what was written, as [the LIR has it](../lir/README.md#devices). `registers` in `test/checks.ts` changes some of what can be read before a call that a trace draws. An app with one is refused |
 | rule | `(w: World, ...args)`; its body in `rt.atomic` only where a refusal could leave a write behind |
 | `@memo(size: n)` | `rt.memo`, the last n results by the text of the arguments. A `fn` that takes a function has none and is refused |
-| a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
+| a `var` that has its list for itself ([`Grown`](../lir/README.md)) | `const xs: bigint[] = [];`, and `xs.push(x)`, `rt.putAt(xs, i, v)`, `rt.changeAt(..)`, `rt.takeOut(xs, i)` change it. It begins with `[...ys]` where somebody else may have `ys` |
+| any other write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
 | `@pre(n >= 0)` | `if (n < 0n) rt.unowed("m.root", "n >= 0");` behind the checks of the parameters: a stop, which no `else` handles |
 | `@post(result == old(moves))` | `const oldMoves = w.moves;` before the body, the body's value in `const result`, then `if (result !== oldMoves) rt.unkept(..)` and `return result;` |
 | an owned value | the value itself; the world has a property with those that somebody owns, a list |
@@ -149,7 +150,7 @@ One start of the to-do app, in CPU time (`user` and `system`, 20 starts, least o
 
 | Question | Chosen |
 |---|---|
-| A loop that does not end | 3,000,000 `while` turns per check, then `E-RUNTIME`; no limit in an app |
+| A loop that does not end | 20,000,000 `while` turns per check, then `E-RUNTIME`; no limit in an app |
 | `if` over a literal, `1 < 2`, `x < x` | the branch taken; a call of the runtime's comparison: the linter refuses the plain form |
 | A rule of the linter that judges the program and not how it is printed | off in the printed `biome.json`: a condition that is always so, an `else if` that asks the same again, a place set to itself, a text in small letters compared with a capital one, a number near π or one with many digits. What is wrong with a program `spec-lang test` says, and one that it takes passes its own `bin/check` |
 | What TypeScript knows of a value | recorded generously: a cast too many, never a program that does not type-check |
@@ -158,14 +159,14 @@ One start of the to-do app, in CPU time (`user` and `system`, 20 starts, least o
 ## Limits
 
 - Judged on the corpus and the POCs, no proof.
-- A `List` is an array, so `push` copies it: a loop that builds a list of n items takes n² steps.
+- A `List` is an array. A `push` to a local that has its list for itself is the array's own; to any other place, as a `state`, it copies the list, so a loop that puts n items into a `state` takes n² steps: 100,000 of them 19 seconds of processor time, to a local 0.05 (one run each on a busy machine, 2026-12-25).
 - The layout is Biome's for the forms of `sample.ts`; another form may come out otherwise, and then `biome check` is red. The projects of 300 random programs, `src/bin/hunt --only 0` to `299`, pass it and `tsc` (2026-12-25), and the hunt asks both of every program it prints.
-- **The budget is not the engine's.** Only the turns of `while` loops count, 3,000,000 for each machine of a check, where the engine counts every evaluation up to 20,000,000. A turn takes at least seven of those, so a loop that the engine finishes is never stopped here; one that it stops may pass. What has no such loop is bounded by its data alone.
-- A recursion that does not end stops at JavaScript's own stack, not at the engine's depth.
+- **The budget is not the engine's.** The engine counts every evaluation, up to 20,000,000 for each machine of a check. Here only the turns of `while` loops and the calls of functions that can come to themselves again count, up to the same number: what the engine finishes is never stopped, and what it stops may pass. The rest is bounded by its data alone.
+- A recursion that does not end stops at JavaScript's own stack, not at the engine's depth. One that calls itself in the place of its result takes no room there: a check counts the calls and ends it, and a built app never ends, as with a `while` without end.
 - Every `+`, `-` and `*` on `Int` is a call that checks its result, unless the optimiser says that it fits (`Prim.fits`) or both sides are words.
 - The forms of `src/pending.rs` are refused by name. A check that would have to draw an `Id`, `Bytes` or another undrawn type of `src/drawn.rs` is refused at the declaration it would draw for.
 - JavaScript has a zero with a sign. No operation of the language shows it, and none is taken off a value that leaves the program for a library's runtime.
-- A parameter default that writes a state or sends an effect, and a constant or a claim that reads the world, are `E-UNSUPPORTED`.
+- A constant or a claim that reads the world is `E-UNSUPPORTED`.
 - The world is in memory and rules are synchronous; foreign bindings are one process-wide table.
 - Linux with glibc for the `cli` store's lock; `tsc` and `biome` need the project's dependencies installed. TypeScript 7 has no `tsserver`, so an editor that takes its language server from the project's packages finds none there.
 - The printed `biome.json` turns off `useMathMinMax`: it asks for `Math.max` of two `bigint`s, which throws. It is off for a `number` too.

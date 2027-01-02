@@ -79,7 +79,8 @@ pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
     });
     let is_view = matches!(def, TypeDef::Record { .. } | TypeDef::Sum { .. }) && !low.targs.is_plain();
     let view_of = is_view.then(|| low.type_instance(id, Args::plain(low.targs.of.clone())));
-    Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), layout, view_of, def })
+    let sentence = prog.sentence(id);
+    Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), layout, view_of, sentence, def })
 }
 
 pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
@@ -276,6 +277,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         budget: budget(&d.budget),
         memo: d.memo.filter(|_| !template).map(|m| m.size),
         copy_of: None,
+        view_of: None,
     })
 }
 
@@ -379,11 +381,11 @@ pub(super) fn lower_rule<'p>(low: &mut Lowerer<'p>, id: RuleId) -> R<Rule> {
             ir::Trigger::Event { .. } => {}
             ir::Trigger::Word { word, timer: None } => triggers.push(crate::manifest_of::note(word)?),
             // The kernel calls the rule.
-            ir::Trigger::Word { timer: Some(timer), .. } => {
+            ir::Trigger::Word { word, timer: Some(timer) } => {
                 let next = t.low.fn_instance(timer.next, Args::default());
                 let args = t.exprs(&timer.args)?;
                 let timeless = t.low.prog.is_the_same_at_any_time(id);
-                t.low.ticks.push(Tick { rule: id, next, args, timeless });
+                t.low.ticks.push(Tick { rule: id, next, args, word: word.name.clone(), timeless });
             }
         }
     }

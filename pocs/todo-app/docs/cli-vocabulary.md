@@ -22,7 +22,7 @@ The local user of a program has no caller ([card](../../../docs/idea/01-language
 | `Bool = false` | a switch `--name` |
 | `Option[T] = none` | `--name <value>`, at most once |
 | `Set[T]` with a default | `--name <value>`, repeatable; repeats collapse |
-| a sum type with no data | its variant names in lower case: `--priority high` |
+| a sum type with no data | its variant names, as the program writes them or in lower case: `--priority high`, `--priority High` |
 | `Int where ...`, `Text where ...` | parsed, then the claim checked at the edge; a value outside it is a usage error |
 | every `cli` rule | a line of `--help` |
 | `fail E` | `error: E` on standard error, exit 1 |

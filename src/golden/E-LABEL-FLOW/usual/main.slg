@@ -1,0 +1,14 @@
+// Whoever reads the log would read the address.
+type User(@pii email: Text, plan: Text);
+state users: Map[Int, User];
+state log: List[Text] = [];
+
+rule greet(id: Int) = {
+  log = log + ["greeted {users[id].email}, who has {users[id].plan}"]; //~ E-LABEL-FLOW
+}
+
+@given(users -> Map(7 -> User("ana@example.org", plan: "free")))
+test greets = {
+  greet(7);
+  assert log == ["greeted ana@example.org, who has free"];
+}

@@ -65,18 +65,33 @@ On overrun the default only reports; `over: stop` or `over: refuse` acts. A gent
 
 ## Confidentiality labels
 
-`@pii` and `@secret` are lattice grades, and `@tenant(x)` is one with a value in it: whose the row is. Every operation joins the labels of its inputs, including the condition of any branch it sits under. Every exit (a reply, a log line, an outgoing request, a model prompt) has a maximum label. The check is structural, decidable and conservative.
+`@pii` and `@secret` are lattice grades, and `@tenant(x)` is one with a value in it: whose the row is. Every operation joins the labels of its inputs, including the condition of any branch it sits under. The check is structural, decidable and conservative.
+
+A value leaves the program only where its label is written:
+
+| Exit | Takes |
+|---|---|
+| a line of `out`, a request of [`http`](../../libs/http/README.md#a-call-to-another-machine) | what the parameter of the handler says. The text of a line, the address, the body and the headers of a request say nothing, so nothing with a label goes there; `bearer`, `keys` and `sign` are `@secret` |
+| a prompt | the same, once a library calls a model: none does yet |
+| the log of an app's calls | all but what has a label: the name of it stands there instead. The store with a labelled state in it is left out whole, and so is its hash |
+| the data of an error | `@pii` where the field says so, `@secret` never |
+| the sentence of an error | nothing with a label |
+| a reply | everything but a row of another tenant. It goes to whoever called as it is, with every `@secret` and `@pii` in it: a rule that makes a key has to hand it out once, and no form says that it means to ([022](../decisions/022-an-error-says-its-sentence.md)). Whoever does not want that returns a type without those fields |
 
 **What holds a value says its label.** A state, a field, a parameter of an event, of a task or of a library, what a pretend keeps and the answers of its handler, the data of an error: a labelled value goes there when the label is written on the place, else it is `E-LABEL-FLOW` where it goes, with the steps it took and the edit that labels the place. So whoever shows a place knows from its declaration what not to show.
 
 | Case | Rule |
 |---|---|
 | `let`, a private `fn`, its result | inferred: two calls of one `fn` do not share their labels |
-| `"{x}"` | takes a `@pii` value, and the text is `@pii`; never a `@secret` one |
+| the default of a parameter, `rule thank(n: Int, to: Text = mail_of(n))` | is what everybody gives who leaves it out, and most of them stand in no line of the program: a command, a request, the clock, an event with fewer arguments, a trace, `run`. So in the body `to` has the labels of its default beside its own, also where each call that is written gives another value, and a report shows it as a hole. A call that gives it does not share them: `thank(1, to: "x")` replies without |
+| `"{x}"` | takes a `@pii` value, and the text is `@pii`; never a `@secret` one. It says all that is in `x`, so the labels of every field count |
+| a `fn` with a type parameter | sees a letter where a value has labels inside: whoever calls it knows the type, and `shown(person)` of `fn shown[T](x: T) -> Text = "{x}"` is `@pii` as `"{person}"` is |
+| what a `try_call` came to, and its `Err(e)` | `"{e}"` and `e == other` may be of any error that the program raises, so they have the labels of the data of all of them. One that is matched by its name, `Err(Full(seats))`, has those of its own fields |
 | what runs under a condition | tells of it: a write under `if door.code == code` needs the label of `code` |
 | `@guard`, `@access`, `fail` | let one bit of `@pii` and `@secret` through: whoever is refused learns that the condition did not hold. A program that compares a secret writes it there. Of a row of another tenant they let nothing through: it is refused as one that is not there |
+| the data of an error | goes to whoever is refused, so a `@secret` in it is refused where the error is declared: on a field, by the field's type, or in what that holds; the default of a field counts as what somebody gives for it. A `@pii` field is the author's word that the caller may see it |
 | `==`, `sort`, `distinct` | look at all that is in a value, so what they give has the labels of every field |
-| a value shown to somebody, in a report, a counterexample or a log | is the hole `?secret` or `?pii`. That is still source: a test pasted from it stops there and asks for the value |
+| a value shown to somebody, in a report, a counterexample or a log | is the hole `?secret` or `?pii`. A test with a hole is none, so where such a value is in a run no test of it is offered |
 
 <!-- slg
 type User(org: Id[Org], admin: Bool = false);
@@ -219,6 +234,10 @@ Determinism is a run-pair claim: equal inputs and equal handler replies give equ
 - **No way out of `@tenant` yet.** A number made of everybody's rows, a webhook that finds a row by its id, a report over all tenants, a row that is handed to another owner with what is in it: each is refused, and nothing says "this one may".
 - **Guards must be pure and atomic with their use.** That holds inside one rule. A check in one rule and a use in another is a time-of-check gap unless a `law` connects them.
 - **A label covers the whole of what it is on.** A `Map` with a `@secret` type in it is `@secret` as one: its size too.
+- **A default counts though nobody leaves it out.** A private `fn` that shows a parameter with a `@secret` default is refused also where each call gives the argument: the default is one word too many there. A library that lets such a default of its own out is refused at its own line in every program that uses it, whose author cannot mend that: the library has to take the default away, or say the label.
+- **A caught error is any error.** A program with a `@pii` field in one error cannot say `"{e}"` of a caught one where no label is written, though that call never raises it: it matches by name.
+- **How many are different is told.** The size of a `Set`, and whether a `Map` has a key, tell whether two values are alike in a labelled field too, and are let through.
+- **Who asks is written down.** The line of a server has `by` when `by` has no label, also where the id was found in a labelled state.
 - **A secret written as a literal is in the source.** The line of the program that a report quotes shows it.
 - **`@within` on managed and GPU targets is a measurement.**
 - **The prompt-integrity rule is conservative.** Almost every useful model call mixes trusted instructions with untrusted text, so almost every output is untrusted and must be guarded. That is the intent, and it will feel heavy.

@@ -3,7 +3,7 @@
 
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::{Mode, Program, RuleId, Ty, TypeId};
-use spec_lang_world::Rng;
+use spec_lang_world::{List, Rng};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -33,11 +33,9 @@ pub(crate) fn draw(p: &Program, rule: RuleId, world: &World, rng: &mut Rng) -> B
     let mut left = BTreeMap::new();
     let mut out = BTreeMap::new();
     for (i, ty) in wanted(p, rule) {
-        let live: &mut Vec<Value> = left.entry(ty).or_insert_with(|| world.live.get(&ty).cloned().unwrap_or_default());
+        let live: &mut List<Value> = left.entry(ty).or_insert_with(|| world.live.get(&ty).cloned().unwrap_or_default());
         let at = usize::try_from(rng.below(live.len().max(1) as u64)).unwrap_or(0);
-        if at < live.len() {
-            out.insert(i, live.remove(at));
-        }
+        out.extend(live.remove(at).map(|v| (i, v)));
     }
     out
 }
@@ -47,9 +45,9 @@ pub(crate) fn draw(p: &Program, rule: RuleId, world: &World, rng: &mut Rng) -> B
 pub(crate) fn are_owned(p: &Program, rule: RuleId, args: &[Value], world: &World) -> bool {
     let mut left = BTreeMap::new();
     wanted(p, rule).all(|(i, ty)| {
-        let live: &mut Vec<Value> = left.entry(ty).or_insert_with(|| world.live.get(&ty).cloned().unwrap_or_default());
+        let live: &mut List<Value> = left.entry(ty).or_insert_with(|| world.live.get(&ty).cloned().unwrap_or_default());
         let at = args.get(i).and_then(|v| live.iter().position(|x| x == v));
-        at.map(|at| live.remove(at)).is_some()
+        at.and_then(|at| live.remove(at)).is_some()
     })
 }
 

@@ -9,5 +9,7 @@ rule down(n: 0..=3) = {
   down(n - 1);
 }
 
+fn is_down(n: Int) -> Bool = n >= 0;
+
 law it_goes_too_far(t: Trace[down]) =
-  t.states.all(s => s.depth >= 0);
+  t.states.all(s => is_down(s.depth));

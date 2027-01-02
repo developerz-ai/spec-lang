@@ -79,6 +79,8 @@ Each mistake is one line of `src/` changed ([`mistakes/table.json`](mistakes/tab
 
 "Found by the law" counts seeds 0 to 4 of `spec-lang test src raft.laws.<law> --seed <n>`, at the default 200 traces of 40 steps. All five laws hold for the program as it is on each of them. "As printed" is the shortest history that one of the five prints with the mistake planted; the first line of its file is the command. Every mistake is also noticed by an example or a story in `src/raft/tests/`, which `bin/check planted` asks, and which is how `figure_8` and `early_change` are caught.
 
+`state_machine_safety`, the fifth, is broken by `overwrite` on seeds 0 to 9, and so are the two properties of `src/raft/tests/middle.slg`. Three mistakes more are about what stands beside the paper, and have no history: a line of `wire.slg` that loses an entry (`entry_lost`), one that is taken in another spelling (`any_spelling`), and a world that is written down before the step and not after it (`seen_too_early`).
+
 What it printed for a server that comes back without its term (`term_forgotten`): four calls, and two leaders in term 1.
 
 ```text

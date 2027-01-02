@@ -1,0 +1,12 @@
+pub type Status = Open | Paid(at: Int) | Lapsed;
+pub type Order(no: Int, status: Status = Open);
+type Hidden = Dark | Light;
+pub const most: Int = 3;
+state count: Int = 0;
+
+pub fn total(o: Order) -> Int = o.no;
+
+@uses(count.write)
+pub rule put(n: Int) = {
+  count = n;
+}

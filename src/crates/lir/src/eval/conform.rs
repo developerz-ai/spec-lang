@@ -7,7 +7,7 @@ use super::show::{said, show};
 use super::value::{Value, new_type};
 use crate::program::{Field, TypeDef, set_of};
 use crate::ty::{ClaimId, DTy};
-use spec_lang_diag::{Diag, Severity};
+use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_ir::{Date, LabelSet, TypeId, dim_text};
 use spec_lang_world::room::{Known, MOST_PARTS, TOO_MANY_PARTS};
 use std::rc::Rc;
@@ -137,7 +137,7 @@ impl<'l> Machine<'l> {
             (DTy::Named(t), _) => {
                 let decl = lir.ty(*t);
                 if decl.recursive && self.parts_of(v) > MOST_PARTS {
-                    return Err(Diag::new(Severity::Error, "E-RUNTIME", TOO_MANY_PARTS).into());
+                    return Err(Diag::new(Severity::Error, "E-RUNTIME", TOO_MANY_PARTS).with_limit(Limit::Size).into());
                 }
                 match &decl.def {
                     TypeDef::Alias { of } => self.conform(v, of, labels.join(set_of(&decl.info.labels))),

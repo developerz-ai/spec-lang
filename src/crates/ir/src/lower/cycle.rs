@@ -12,18 +12,34 @@ use crate::visit::{claims_in, exprs_of, named_types, types_in, types_of, walk_ex
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 impl Lowerer {
+    /// An alias that comes back to itself names no type, and whoever follows it, as a call does to the type of its
+    /// parameter, never arrives. So this is asked as soon as every alias is read, and where the way began stands a type
+    /// that nobody knows.
+    pub(super) fn cut_alias_cycles(&mut self) {
+        loop {
+            let p = &self.prog;
+            let aliases = types(p).filter(|t| is_alias(p, *t)).map(DeclRef::Type);
+            let found = cycles(aliases, |d| names(p, d, |t| is_alias(p, t)));
+            // One that has two ways back to itself is on another circle still.
+            if found.is_empty() {
+                return;
+            }
+            for c in found {
+                if let DeclRef::Type(t) = c.start {
+                    self.prog.types[t.index()].def = TypeDef::Alias(self.unknown_ty());
+                }
+                self.errors.push(c.error(&self.prog, "an alias is the type it names, and this one names none"));
+                self.unknown += 1;
+            }
+        }
+    }
+
     pub(super) fn check_decl_cycles(&mut self) {
         let p = &self.prog;
-        let types = || (0..p.types.len()).map(|i| TypeId(next_id(i)));
-        let aliases = types().filter(|t| is_alias(p, *t)).map(DeclRef::Type);
-        let mut found = cycles(aliases, |d| names(p, d, |t| is_alias(p, t)));
-        self.errors
-            .extend(found.drain(..).map(|c| c.error(p, "an alias is the type it names, and this one names none")));
-
         let shapes = Shapes::of(p);
         let endless = |t: TypeId| shapes.height(t).is_none();
-        let nominal = types().filter(|t| endless(*t) && !is_alias(p, *t)).map(DeclRef::Type);
-        found = cycles(nominal, |d| names(p, d, endless));
+        let nominal = types(p).filter(|t| endless(*t) && !is_alias(p, *t)).map(DeclRef::Type);
+        let mut found = cycles(nominal, |d| names(p, d, endless));
         let way_out =
             "every value of it holds another: add a variant that does not, or hold it in an `Option` or a `List`";
         self.errors.extend(found.drain(..).map(|c| c.error(p, way_out)));
@@ -33,6 +49,10 @@ impl Lowerer {
         self.errors
             .extend(found.drain(..).map(|c| c.error(p, "a constant is computed once, before anything else runs")));
     }
+}
+
+fn types(p: &Program) -> impl Iterator<Item = TypeId> {
+    (0..p.types.len()).map(|i| TypeId(next_id(i)))
 }
 
 fn is_alias(p: &Program, t: TypeId) -> bool {

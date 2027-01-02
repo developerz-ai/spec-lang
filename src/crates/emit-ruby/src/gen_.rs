@@ -6,8 +6,9 @@ use spec_lang_diag::Diag;
 use spec_lang_emit::Scopes;
 use spec_lang_emit::project::location;
 use spec_lang_ir::{ModuleId, TypeId};
-use spec_lang_lir::facts::Facts;
+use spec_lang_lir::facts::{Facts, Grown};
 use spec_lang_lir::names::free;
+use spec_lang_lir::node::PlaceRoot;
 use spec_lang_lir::{Info, Lir};
 use spec_lang_syntax::Span;
 
@@ -20,12 +21,13 @@ pub(crate) type R<T> = Result<T, Diag>;
 pub(crate) struct Gen<'a> {
     pub(crate) lir: &'a Lir,
     pub(crate) facts: Facts,
+    pub(crate) grown: Grown,
     pub(crate) names: Names,
 }
 
 impl<'a> Gen<'a> {
     pub(crate) fn new(lir: &'a Lir) -> Self {
-        Gen { lir, facts: Facts::of(lir), names: Names::new(lir) }
+        Gen { lir, facts: Facts::of(lir), grown: Grown::of(lir), names: Names::new(lir) }
     }
 
     /// `todo/board.slg:13`.
@@ -50,6 +52,15 @@ impl<'a> Gen<'a> {
     }
 }
 
+/// What is known of a local beside its name.
+#[derive(Debug, Default)]
+struct Bound {
+    /// It can hold another value later (a `var`, or a `let` in a `while` body): a lambda that captures one must copy it.
+    changes: bool,
+    /// Nobody else has the collection it holds, so a statement changes it where it is ([`Grown`]).
+    owns: bool,
+}
+
 /// The scope of one printed declaration.
 #[derive(Debug)]
 pub(crate) struct Fx<'a> {
@@ -62,9 +73,7 @@ pub(crate) struct Fx<'a> {
     pub(crate) rooted: bool,
     /// What every `return` value is checked against.
     pub(crate) result_check: Option<String>,
-    /// Its locals. Each says whether it can hold another value later (a `var`, or a `let` in a `while` body): a lambda
-    /// that captures one must copy it.
-    scopes: Scopes<bool>,
+    scopes: Scopes<Bound>,
     /// The names of the `let`s whose values are being written. Ruby has each in sight in its own value already, so a block
     /// there that assigned one would change it.
     unfinished: Vec<String>,
@@ -173,7 +182,8 @@ impl<'a> Fx<'a> {
     /// tells Ruby that this is meant.
     pub(crate) fn bind(&mut self, spec: &str, mutable: bool, read: bool) -> String {
         let name = self.assigned(spec, read);
-        self.scopes.bind(spec, &name, mutable || self.whiles > 0)
+        let changes = mutable || self.whiles > 0;
+        self.scopes.bind(spec, &name, Bound { changes, ..Bound::default() })
     }
 
     /// The same for a `let`, which has its name before its value is written.
@@ -186,7 +196,8 @@ impl<'a> Fx<'a> {
         self.unfinished.push(name.clone());
         let value = value(self);
         self.unfinished.pop();
-        self.scopes.bind_as(spec, &name, mutable || self.whiles > 0);
+        let changes = mutable || self.whiles > 0;
+        self.scopes.bind_as(spec, &name, Bound { changes, ..Bound::default() });
         Ok((name, value?))
     }
 
@@ -205,12 +216,12 @@ impl<'a> Fx<'a> {
         if spec == "_" {
             return spec.to_string();
         }
-        self.scopes.bind(spec, &names::local(spec), false)
+        self.scopes.bind(spec, &names::local(spec), Bound::default())
     }
 
     /// A parameter of the declaration, by the name its signature and its calls have ([`names::params`]).
     pub(crate) fn bind_named(&mut self, spec: &str, ruby: &str) {
-        self.scopes.bind_as(spec, ruby, false);
+        self.scopes.bind_as(spec, ruby, Bound::default());
     }
 
     /// A name for a value the printer holds, unlike every local, and unlike a method of the module: `value = value.size`
@@ -232,6 +243,15 @@ impl<'a> Fx<'a> {
     }
 
     pub(crate) fn changes(&self, spec: &str) -> bool {
-        self.scopes.lookup(spec).is_some_and(|l| l.data)
+        self.scopes.lookup(spec).is_some_and(|l| l.data.changes)
+    }
+
+    /// The local `spec` has its collection for itself from here on.
+    pub(crate) fn owns_from_here(&mut self, spec: &str) {
+        self.scopes.lookup_mut(spec).into_iter().for_each(|l| l.data.owns = true);
+    }
+
+    pub(crate) fn owns(&self, root: &PlaceRoot) -> bool {
+        matches!(root, PlaceRoot::Local(n) if self.scopes.lookup(n).is_some_and(|l| l.data.owns))
     }
 }

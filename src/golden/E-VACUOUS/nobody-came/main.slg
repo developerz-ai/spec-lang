@@ -39,14 +39,14 @@ test no_job_is_late = {
 }
 
 test large_ones_are_even(x: 0..=9) = {
-  if x > 9 {
+  if x * 2 > 18 {
     assert x mod 2 == 0; //~ E-VACUOUS
   }
 }
 
 test some_draw_is_small(x: 0..=9) = {
-  assert x < 10;
-  if x > 9 {
+  assert x * 2 < 20;
+  if x * 2 > 18 {
     assert x == 0; //~ E-VACUOUS
   }
 }

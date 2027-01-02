@@ -76,8 +76,10 @@ main() {
   found=$(sum "$tmp/$file")
   [ "$want" = "$found" ] || fail "$file is not what was released: its sum is $found, and SHA256SUMS says $want"
   if [ "${SPEC_LANG_ATTESTED:-}" = 1 ]; then
-    gh attestation verify "$tmp/$file" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" ||
-      fail "nobody can say that $file was built by the release workflow of $repo"
+    # The file of another version was built there too, and its name does not say so.
+    [ -z "${SPEC_LANG_VERSION:-}" ] || set -- --source-ref "refs/tags/v${SPEC_LANG_VERSION#v}"
+    gh attestation verify "$tmp/$file" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" "$@" ||
+      fail "nobody can say that $file was built by the release workflow of $repo${SPEC_LANG_VERSION:+ from the tag of $SPEC_LANG_VERSION}"
   fi
 
   tar -xzf "$tmp/$file" -C "$tmp" "$bin"

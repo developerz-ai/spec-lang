@@ -77,6 +77,7 @@ pub(super) fn follow<'l>(ctx: &Ctx<'l>, law: &'l Law, point: Point) -> Result<Fo
     }
     let outside = Outside::Planned { plan: point.plan, made: Vec::new() };
     m.around.traced = Some(Traced { fires: law.fires.clone(), outside: Some(outside), ..Traced::default() });
+    m.keeps_steps(ctx.cfg.kept);
     let mut run = TraceRun::from(m.seen(), m.now());
     let calls: Vec<RuleId> = law.traced.iter().copied().filter(|r| law.calls_out.contains(r)).collect();
     let calls = owned::callable(ctx.lir, &calls, &m.world);
@@ -96,12 +97,15 @@ pub(super) fn follow<'l>(ctx: &Ctx<'l>, law: &'l Law, point: Point) -> Result<Fo
 
 impl<'l> Machine<'l> {
     fn scene(&mut self, call: Option<&Event<'l>>, twice: bool) -> Halted<'l, ()> {
+        self.chooses();
         if let Some(call) = call {
             self.happens(call)?;
         } else {
             self.next_due()?;
         }
+        self.steps_fit()?;
         self.runs_end()?;
+        self.chooses();
         match call {
             _ if !twice => return Ok(()),
             Some(call) if self.lir.rule(call.rule).kind == RuleKind::Task => {
@@ -112,12 +116,14 @@ impl<'l> Machine<'l> {
                 self.deliver(&last)?;
             }
         }
+        self.steps_fit()?;
         self.runs_end()
     }
 
     /// What waits runs and what sleeps goes on at its time, until no run is left.
     fn runs_end(&mut self) -> Halted<'l, ()> {
         for _ in 0..FOLLOWED {
+            self.chooses();
             if let Some(first) = self.ready()?.first().cloned() {
                 self.perform(&first)?;
             } else if self.is_a_run_asleep()? {
@@ -125,6 +131,7 @@ impl<'l> Machine<'l> {
             } else {
                 break;
             }
+            self.steps_fit()?;
         }
         Ok(())
     }

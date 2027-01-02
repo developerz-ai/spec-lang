@@ -45,8 +45,8 @@
             "required": ["op", "target"],
             "properties": {
               "op": {
-                "enum": ["replace", "add", "create", "remove", "move", "rename"],
-                "description": "create: a module, `with` all of its text. add: `with` into a module, or into a declaration (a note, a statement, or `at` a row: `case`, `guard`, `param`, `body`). replace: the target, or its part `at`. remove: the target or its part `at`. move: `to` another module. rename: the target, or its field, variant, parameter or local `at`, `to`; every use follows"
+                "enum": ["replace", "add", "create", "remove", "move", "rename", "renamed"],
+                "description": "create: a module, `with` all of its text. add: `with` into a module, or into a declaration (a note, a statement, or `at` a row: `case`, `guard`, `param`, `body`). replace: the target, or its part `at`. remove: the target or its part `at`. move: `to` another module. rename: the target, or its field, variant, parameter or local `at`, `to`; every use follows. renamed: the target is gone, another tool called it `to`; only spec-lang.lock changes, so `land` knows it"
               },
               "target": {"type": "string", "description": "a declaration, `shop.pay`, or a module, `shop`"},
               "at": {"type": "string", "description": "a part: `@why`, `guard[0]`, `case[2]`, `param[title]`, `body`, `body.stmt[1]`, or its own words"},

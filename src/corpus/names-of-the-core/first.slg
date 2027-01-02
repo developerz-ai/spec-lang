@@ -1,0 +1,67 @@
+// A free name, a member's name, a trigger or a word of core that the program calls something else: it goes first, and
+// what core has by that name is still there where only core can be meant.
+use slips;
+
+type Option = Some(it: Int) | Half(size: Int) | Never;
+
+const None: Int = 7;
+
+const floor: Int = 2;
+
+state none: Int = 0;
+
+state random: Int = 40;
+
+event every(more: Int);
+
+fn now() -> Int = 100;
+
+fn max(a: Int, b: Int) -> Int = a * 1_000 + b;
+
+fn size(xs: List[Int]) -> Int = xs.size * 100;
+
+fn with_one(race: Int -> Int, all: Int) -> Int = race(all);
+
+fn worth(o: Option) -> Int = match o {
+  Some(it) => it;
+  Half(most) => most.div(floor, floor);
+  Never => None;
+}
+
+@on(every)
+rule heard(more: Int) = {
+  none = none + more;
+}
+
+@on(tick(1Hz))
+rule crash() = {
+  none = none + 1;
+}
+
+rule tell(more: Int) = {
+  every.emit(more);
+}
+
+slip Order(it: Int, body: Int) = it + body;
+
+test a_name_of_the_program_goes_first = {
+  assert [now(), max(1, b: 2), size([4]), None, random] == [100, 1_002, 100, 7, 40];
+  assert [worth(Some(3)), worth(Half(9)), worth(Never)] == [3, 4, 7];
+  assert with_one(n => n + 1, all: 4) == 5;
+}
+
+test core_is_there_where_it_alone_is_meant = {
+  assert [4, 9].size == 2 and 1.max(2) == 2 and 9.div(floor, ceil) == 5;
+  tell(6);
+  assert none == 6;
+  clock.advance(1s);
+  assert none == 7;
+}
+
+test a_template_and_its_use_have_an_it_each = {
+  assert Order.total(1, body: 2) == 3;
+  assert Order.added(1, body: 2, to: [10, 20]) == [13, 23];
+}
+
+law counted(t: Trace[crash]) =
+  t.steps.all(it.after.none == it.before.none + 1);

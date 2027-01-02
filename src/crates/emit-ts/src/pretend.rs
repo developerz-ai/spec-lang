@@ -78,6 +78,8 @@ pub fn unasked_class(handler: &str) -> String {
 struct Kept<'l> {
     param: &'l Param,
     field: String,
+    /// Only the test reads it: it begins anew where a test starts from another.
+    is_record: bool,
 }
 
 impl Out<'_, '_> {
@@ -97,12 +99,13 @@ impl Out<'_, '_> {
             let world = self.machine_type("World");
             self.file.line(format!("#world: () => {world};"));
         }
-        let mut field = |param| Kept { param, field: format!("#{}", taken.take(&camel(&param.name))) };
-        let kept: Vec<Kept<'_>> = pretend.into_iter().flat_map(|p| &p.state).map(&mut field).collect();
-        // What no arm reads is asked for once, where it starts.
-        let arms = || pretend.into_iter().flat_map(|p| p.arms.iter().flatten());
-        let read = |param: &&Param| arms().any(|a| walk::mentions(&a.body, &param.name));
-        let told: Vec<Kept<'_>> = pretend.into_iter().flat_map(|p| &p.config).filter(read).map(field).collect();
+        let mut field = |(param, is_record): (_, &bool)| {
+            let param: &Param = param;
+            Kept { param, field: format!("#{}", taken.take(&camel(&param.name))), is_record: *is_record }
+        };
+        let kept: Vec<Kept<'_>> =
+            pretend.into_iter().flat_map(|p| p.state.iter().zip(&p.records)).map(&mut field).collect();
+        let told: Vec<Kept<'_>> = pretend.into_iter().flat_map(|p| &p.config).map(|c| field((c, &false))).collect();
         match pretend.filter(|p| !p.config.is_empty()) {
             None => {
                 for k in &kept {
@@ -127,14 +130,33 @@ impl Out<'_, '_> {
         let fields = fields.join(", ");
         self.file.line(format!("\nsave(): unknown {{\nreturn [{fields}];\n}}\n"));
         if kept.is_empty() {
-            self.file.line("restore(): void {}\n}");
+            self.file.line("restore(): void {}");
         } else {
             let types: Vec<String> = kept.iter().map(|k| self.type_text(&k.param.ty)).collect();
-            self.file.line(format!(
-                "restore(saved: unknown): void {{\n[{fields}] = saved as [{}];\n}}\n}}",
-                types.join(", ")
-            ));
+            self.file
+                .line(format!("restore(saved: unknown): void {{\n[{fields}] = saved as [{}];\n}}", types.join(", ")));
         }
+        self.copied(class, &told, &kept, reads_world);
+    }
+
+    /// What the runner of the checks has beside its operations, `check.Pretend`: what goes on where a test starts from
+    /// another, and another like it for that one.
+    fn copied(&mut self, class: &str, told: &[Kept<'_>], kept: &[Kept<'_>], reads_world: bool) {
+        let this = |k: &Kept<'_>| format!("this.{}", k.field);
+        let held: Vec<&Kept<'_>> = kept.iter().filter(|k| !k.is_record).collect();
+        let all: Vec<String> = told.iter().map(this).chain(held.iter().map(|k| this(k))).collect();
+        self.file.line(format!("\ntold(): readonly unknown[] {{\nreturn [{}];\n}}\n", all.join(", ")));
+        let world = reads_world.then(|| format!("world: () => {}", self.machine_type("World")));
+        let args: Vec<String> =
+            reads_world.then(|| "world".to_string()).into_iter().chain(told.iter().map(this)).collect();
+        let made = format!("new {class}({})", args.join(", "));
+        let body = if held.is_empty() {
+            format!("return {made};")
+        } else {
+            let lines: String = held.iter().map(|k| format!("other.{0} = this.{0};\n", k.field)).collect();
+            format!("const other = {made};\n{lines}return other;")
+        };
+        self.file.line(format!("copy({}): {class} {{\n{body}\n}}\n}}", world.unwrap_or_default()));
     }
 
     /// The constructor of a pretend with a configuration: what it is told is checked as the arguments of a call are, and
@@ -154,26 +176,21 @@ impl Out<'_, '_> {
         for x in &p.config {
             let default = x.default.as_ref().map(|d| format!(" = {}", code.default(d))).unwrap_or_default();
             let name = code.bind(&x.name);
-            // What it is called when nothing reads it.
-            code.reserve(&format!("_{name}"));
             declared.push(format!(": {}{default}", code.out.type_text(&x.ty)));
             names.push(name);
         }
         code.check_params(&p.config, &names);
-        for (x, name) in p.config.iter().zip(&names) {
-            if let Some(k) = told.iter().find(|k| k.param.name == x.name) {
-                code.reads(name);
-                code.line(format!("this.{} = {name};", k.field));
-            }
+        for (k, name) in told.iter().zip(&names) {
+            code.line(format!("this.{} = {name};", k.field));
         }
         for k in kept {
             let first = k.param.default.as_ref().map_or_else(|| "undefined".into(), |d| code.expr(d).s);
             code.line(format!("this.{} = {first};", k.field));
             code.bind_as(&k.param.name, &format!("this.{}", k.field), false);
         }
-        let (body, read) = code.finish();
-        let param = |(name, rest)| format!("{}{name}{rest}", if read.contains(name) { "" } else { "_" });
-        let params: Vec<String> = world.into_iter().chain(names.iter().zip(declared).map(param)).collect();
+        let body = code.finish().0;
+        let params = names.iter().zip(declared).map(|(name, rest)| format!("{name}{rest}"));
+        let params: Vec<String> = world.into_iter().chain(params).collect();
         self.file.line(format!("\nconstructor({}) {{\n{}\n}}", params.join(", "), body.join("\n")));
     }
 

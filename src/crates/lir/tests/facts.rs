@@ -6,7 +6,7 @@
 mod refused;
 
 use spec_lang_ir::{ConstId, DeclRef, FnId, RuleId, TypeId};
-use spec_lang_lir::facts::{Callee, Commit, Effects, Facts, any_order};
+use spec_lang_lir::facts::{Callee, Commit, Effects, Facts, Grown, any_order};
 use spec_lang_lir::manifest::{Note, NoteValue};
 use spec_lang_lir::node::{Expected, Expr, ExprKind, Stmt, StmtKind};
 use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Lir, walk};
@@ -505,6 +505,73 @@ fn a_lambda_copies_what_it_captures() {
     assert_eq!(p.facts.stmts(&body[3..]).locals_read, set(&["n", "xs"]));
     let after = p.facts.stmts(&body[1..]);
     assert_eq!((after.locals_read, after.locals_written), (set(&["m", "xs"]), set(&["m"])));
+}
+
+/// The `var`s of `f` that own what they hold: `+` behind one that begins with a copy, `=` behind one that is given another.
+fn owners(body: &str) -> String {
+    let text = format!(
+        "type Row(no: Int, tags: List[Text]); type Few = List[Int] where self.size < 9; type Ints = List[Int];
+state kept: List[Int];
+fn sum(xs: List[Int]) -> Int = xs.sum(); fn same(xs: List[Int]) -> List[Int] = xs;
+rule keep(xs: List[Int]) -> Int = {{ kept = xs; return 1; }}
+rule f(given: List[Int]) -> List[Int] = {{ {body} }}"
+    );
+    let p = program(&text);
+    let grown = Grown::of(&p.lir);
+    let body = &p.lir.rules[p.rule("f").index()].body;
+    let mut found = Vec::new();
+    walk::stmts(body.expr().unwrap(), &mut |s| {
+        if let (StmtKind::Let { name, .. }, Some(owner)) = (&s.kind, grown.owner(s)) {
+            let mark = |is: bool, mark: &'static str| if is { mark } else { "" };
+            found.push(format!("{name}{}{}", mark(owner.copies, "+"), mark(owner.replaced, "=")));
+        }
+    });
+    found.join(" ")
+}
+
+#[test]
+fn a_var_owns_its_list_until_somebody_else_has_it() {
+    let new = "var xs: List[Int] = [];";
+    for (body, want) in [
+        ("for g in given { xs.push(g); } return xs;", "xs"),
+        ("xs.push(1); return xs;", "xs"),
+        ("for g in given { if xs.size > 3 { return xs; } xs.push(xs[0] else g); } return xs;", "xs"),
+        ("for g in given { xs.push(g); let n = sum(xs) + keep([xs.size]); } return xs.take(2);", "xs"),
+        ("for g in given { xs.push(g); let n = given.map(k => k + xs.size).sum(); } return xs;", "xs"),
+        ("for g in given { xs.push(g); let n = keep(xs); xs = []; } return xs;", "xs="),
+        ("for x in xs { return [x]; } while xs.size < 9 { xs.push(1); xs[0] = 2; xs.remove(0); } return xs;", "xs"),
+        // Somebody has it, and then it changes.
+        ("for g in given { let n = keep(xs); xs.push(g); } return xs;", ""),
+        ("for g in given { xs.push(g); let ys = same(xs); xs.push(ys.size); } return xs;", ""),
+        ("for g in given { xs.push(g); let ys = xs.take(1); xs.push(ys.size); } return xs;", ""),
+        ("let ys = xs; xs.push(1); return ys;", ""),
+        ("for x in xs { xs.push(x); } return xs;", ""),
+        ("for g in given { xs.push(g); xs = same(xs); } return xs;", ""),
+        // The new list is asked before it is there.
+        ("xs.insert(9, 1); return xs;", ""),
+    ] {
+        assert_eq!(owners(&format!("{new} {body}")), want, "{body}");
+    }
+    for (body, want) in [
+        ("var xs = given; for g in given { xs.push(g); } return xs;", "xs+"),
+        ("var xs = kept; for g in given { xs.push(g); } return xs;", "xs+"),
+        // One change is no reason for a copy.
+        ("var xs = given; xs.push(1); return xs;", ""),
+        ("var xs: Ints = []; for g in given { xs.push(g); } return xs;", "xs"),
+        ("var xs: Few = []; for g in given { xs.push(g); } return xs;", ""),
+        (
+            "var row: List[Int] = []; var all: List[List[Int]] = []; for g in given { row.push(g); all.push(row); row = []; } return all[0];",
+            "row= all",
+        ),
+        (
+            "var rows: List[Row] = []; for g in given { rows.push(Row(g, tags: [])); rows[0].no = 1; rows[0].tags.push(\"a\"); } return [rows.size];",
+            "rows",
+        ),
+        ("var m: Map[Int, Int] = Map(); for g in given { m[g] = (m[g] else 0) + 1; } return m.values;", "m"),
+        ("var s: Set[Int] = Set(); for g in given { let was = s; s.insert(g); let n = was.size; } return s.list;", ""),
+    ] {
+        assert_eq!(owners(body), want, "{body}");
+    }
 }
 
 #[test]

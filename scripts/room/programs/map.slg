@@ -1,0 +1,16 @@
+// Each delivery writes another entry of a map, and the world after each step has a map of its own.
+event tick(n: Int);
+state seen: Map[Int, Int];
+
+@on(tick)
+rule more(n: Int) = {
+  seen[n] = n;
+  tick.emit(n + 1);
+}
+
+@on(every(1h))
+rule serve() = {
+  tick.emit(0);
+}
+
+law few(t: Trace[serve]) = t.states.all(w => w.seen.size < 1000000);

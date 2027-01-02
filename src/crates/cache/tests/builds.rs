@@ -95,7 +95,7 @@ fn a_pass_is_of_the_build_that_got_it() {
         (two.build(), one.join().unwrap())
     });
     let _ = fs::remove_dir_all(Path::new(env!("CARGO_TARGET_TMPDIR")).join("builds/cache"));
-    let green = "test small(n: 0..=9) = { assert n < 10; }\ntest one = { assert 1 == 1; }\n\
+    let green = "test small(n: 0..=9) = { assert n * 2 < 20; }\ntest one = { assert 1 + 1 == 2; }\n\
         state k: Int = 0;\nrule up() = { k = k + 1; }\nlaw grows(t: Trace[up]) = t.states.all(w => w.k >= 0);\n";
     let tail = |said: String| said.lines().last().unwrap().to_string();
     assert_eq!(tail(says(&one, green)), "3 run, 0 kept");

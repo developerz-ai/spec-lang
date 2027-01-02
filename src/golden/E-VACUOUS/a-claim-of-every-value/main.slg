@@ -1,0 +1,11 @@
+// A claim that every value meets makes no type.
+type Any = Int where self == self;           //~ E-VACUOUS
+type Known = List[Int] where self.size >= 0; //~ E-VACUOUS
+type Digit = 0..=9;
+type Row(no: Digit where self < 10, kind: Text where self.size > 0); //~ E-VACUOUS
+type Few = List[Int] where self.size <= 3;
+fn sum(a: Any, b: Known, c: Row, d: Few) -> Int = a + b.size + c.no + d.size + c.kind.size;
+
+test t = {
+  assert sum(1, b: [1], c: Row(1, kind: "a"), d: []) == 4;
+}

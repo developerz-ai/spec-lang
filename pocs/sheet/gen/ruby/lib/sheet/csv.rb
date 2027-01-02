@@ -70,9 +70,9 @@ module Sheet
           end
           fields = row + ["#{open}#{Spec::Lists.first(Spec::Lists.first(lines))}"] + Spec::Lists.first(lines).drop(1)
           if lines.size > 1
-            done = done + [fields]
+            done.push(fields)
             Spec::Lists.take(lines.drop(1), lines.size - 2).each do |line|
-              done = done + [line]
+              done.push(line)
             end
             fields = Spec::Lists.last(lines)
           end

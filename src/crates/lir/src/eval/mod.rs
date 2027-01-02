@@ -14,7 +14,10 @@ mod faults;
 mod follows;
 mod generate;
 mod heard;
+#[cfg(test)]
+mod indexed;
 mod judge;
+mod kept;
 mod kernel;
 mod law;
 mod live;
@@ -37,7 +40,7 @@ pub use heard::{Call, Callee, Heard};
 pub(crate) use machine::TRUSTED;
 pub use machine::{Env, FailedAt, Flow, Halt, Halted, Machine, Trail};
 pub use reach::Around;
-#[cfg(test)]
-pub(crate) use run::run_all_taking;
 pub use run::{CheckOutcome, Status, at_the_given, run_all};
+#[cfg(test)]
+pub(crate) use run::{run_all_owning, run_all_taking};
 pub use spec_lang_world::Config;

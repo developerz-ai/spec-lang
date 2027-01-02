@@ -203,10 +203,14 @@ test a_lost_race_told_nothing = {
 }
 
 @given(faults_left)
-test faults_are_of_one_test = {
-  asks(1) -> 1001;
-  log.drop(1) -> ["got 1001"];
+test faults_go_on = {
+  asks(1) -> fail Unreachable;
+  log.size -> 1;
   wire.sent -> [1];
+  log.size -> 1;
+  asks(2) -> 1002;
+  log.drop(1) -> ["got 1002"];
+  wire.sent -> [1, 2];
   log.size -> 2;
 }
 
@@ -215,6 +219,8 @@ test faults_left = {
   log.size -> 0;
   mark(1) -> ();
   log.drop(0) -> ["mark 1"];
+  jots(7) -> ();
+  log.size -> 1;
 }
 
 law w1(t: Trace[asks | asks_twice]) = t.states.size == t.steps.size + 1;

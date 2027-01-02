@@ -68,6 +68,32 @@ fn a_rule_has_the_two_calls_beside_each_guard() {
     assert!(include_str!("../../../README.md").contains(table));
 }
 
+/// Whoever has pasted it and asks again gets a test by another name, which can stand below the first.
+#[test]
+fn a_test_is_named_as_nothing_else_is() {
+    let first = found("rule", SHOP, "m.refund").table.concat();
+    let again = found("rule-again", &format!("{SHOP}{first}"), "m.refund").table.concat();
+    assert!(again.contains("\ntest refund_at_its_edges_2("), "{again}");
+    let both = load("rule-both", &format!("{SHOP}{first}{again}"));
+    assert!(run_all(&both.program, Config::default()).checks.iter().all(|c| c.status == Status::Pass));
+}
+
+/// A row that names what the module has no name for would be refused.
+#[test]
+fn what_the_module_cannot_name_is_in_no_table() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("edges-names");
+    std::fs::create_dir_all(&dir).unwrap();
+    let shelf = "pub type Fruit = Apple | Pear;\npub type Basket(fruit: Fruit, size: Int);\n";
+    std::fs::write(dir.join("shelf.slg"), shelf).unwrap();
+    for (uses, has) in [("use shelf.Basket;\n", false), ("use shelf.Basket;\nuse shelf.Fruit;\n", true)] {
+        std::fs::write(dir.join("m.slg"), format!("{uses}fn big(b: Basket) -> Bool = b.size > 7;\n")).unwrap();
+        let loaded = Project::open(&dir).and_then(|p| p.check(&Overlay::new())).unwrap();
+        let e = of(&loaded, "m.big", Config::default()).unwrap();
+        assert!(e.choices.iter().any(|c| c.is_edge), "{e:?}");
+        assert_eq!((!e.table.is_empty(), e.hidden == 0), (has, has), "{:?}", e.table);
+    }
+}
+
 /// A test draws other numbers and ids than the calls here did, so a row with one of them would be false as it is pasted.
 #[test]
 fn what_draws_has_edges_and_no_table() {

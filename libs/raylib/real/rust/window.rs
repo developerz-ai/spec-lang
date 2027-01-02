@@ -21,8 +21,8 @@ pub fn with<T>(f: impl FnOnce(&Assets) -> T) -> Option<T> {
 /// What a window is asked for.
 #[derive(Debug)]
 pub struct Spec<'s> {
-    /// The executable's name: `<BIN>_ASSETS` is read.
-    pub bin: &'s str,
+    /// What the names of the app's variables begin with: `<BIN>_ASSETS` is read.
+    pub variables: &'s str,
     pub title: &'s str,
     pub width: c_int,
     pub height: c_int,
@@ -60,7 +60,7 @@ pub fn open<P: Program>(app: &App<P>, spec: &Spec<'_>) -> Result<Window, String>
         return Err(CANNOT_OPEN.into());
     }
     let window = Window(());
-    let variable = format!("{}_ASSETS", spec.bin.to_uppercase().replace('-', "_"));
+    let variable = format!("{}_ASSETS", spec.variables);
     let root =
         std::env::var_os(variable).filter(|v| !v.is_empty()).map_or_else(|| PathBuf::from("assets"), PathBuf::from);
     let assets = Assets::load(app, &root)?;

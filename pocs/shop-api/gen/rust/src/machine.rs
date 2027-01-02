@@ -53,20 +53,22 @@ pub struct Kernel {
     pub queue: Vec<crate::kernel::Queued>,
     /// `kernel.dead`
     pub dead: Vec<crate::kernel::Dead>,
+    /// `kernel.awake`
+    pub awake: BTreeMap<Int, crate::kernel::Turn>,
     /// `kernel.http_call_runs`
     pub http_call_runs: BTreeMap<Int, crate::kernel::HttpCallRun>,
     /// `kernel.due_next`
-    pub due_next: Vec<Time>,
+    pub due_next: BTreeMap<String, Time>,
 }
 
 /// The state of `PretendOut`, what tests run for `out`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PretendOut {
     pub sent: Vec<String>,
 }
 
 /// The state of `Answers`, what tests run for `http`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Answers {
     pub came: Vec<crate::http::Call>,
     pub said: Vec<crate::http::Reply>,
@@ -84,6 +86,8 @@ pub struct Handlers {
 pub struct Machine {
     pub world: World,
     pub handlers: Handlers,
+    /// What they began with, for a run that goes on from this one.
+    pub begins: Handlers,
     log: rt::undo::Log<Undo>,
     pub kernel: Kernel,
     pub between: rt::world::Between<Machine>,
@@ -93,6 +97,8 @@ pub struct Machine {
 /// What puts one write back: the keys that lead to its place, and what was there.
 #[derive(Clone, Debug)]
 pub enum Undo {
+    SetAwakeAt(Int, Option<crate::kernel::Turn>),
+    RemoveAwake((Int, crate::kernel::Turn)),
     SetHttpCallRunsAt(Int, Box<Option<crate::kernel::HttpCallRun>>),
     SetCountersStarts(Int),
     SetHttpCallRunsAtBegan(Int, Opt<Time>),
@@ -100,10 +106,12 @@ pub enum Undo {
     SetHttpCallRunsAtJournalAt(Int, Vec<Int>, Option<crate::kernel::Entry>),
     RemoveHttpCallRuns(Box<(Int, crate::kernel::HttpCallRun)>),
     SetDead(Vec<crate::kernel::Dead>),
-    SetDueNextAt(Int, Time),
+    SetAwake(BTreeMap<Int, crate::kernel::Turn>),
+    SetDueNext(BTreeMap<String, Time>),
+    SetDueNextAt(String, Option<Time>),
     SetNow(Time),
-    SetDueNext(Vec<Time>),
     SetQueue(Vec<crate::kernel::Queued>),
+    SetHttpCallRuns(BTreeMap<Int, crate::kernel::HttpCallRun>),
     SetOrderAt(Id, Option<crate::shop::Order>),
     SetKeysAt(String, Option<Id>),
     SetCardsAt(Id, Option<crate::units::Eur>),
@@ -119,6 +127,16 @@ pub enum Undo {
 }
 
 impl Machine {
+    /// `kernel.awake[..] = value`
+    pub fn set_awake_at(&mut self, k0: Int, value: crate::kernel::Turn) {
+        let old = self.kernel.awake.insert(k0, value);
+        self.log.push(Undo::SetAwakeAt(k0, old));
+    }
+    /// `kernel.awake.remove(value)`
+    pub fn remove_awake(&mut self, value: Int) {
+        let Some(old) = self.kernel.awake.remove_entry(&value) else { return };
+        self.log.push(Undo::RemoveAwake(old));
+    }
     /// `kernel.http_call_runs[..] = value`
     pub fn set_http_call_runs_at(&mut self, k0: Int, value: crate::kernel::HttpCallRun) {
         let old = self.kernel.http_call_runs.insert(k0, value);
@@ -170,26 +188,38 @@ impl Machine {
         let old = std::mem::replace(&mut self.kernel.dead, value);
         self.log.push(Undo::SetDead(old));
     }
+    /// `kernel.awake = value`
+    pub fn set_awake(&mut self, value: BTreeMap<Int, crate::kernel::Turn>) {
+        let old = std::mem::replace(&mut self.kernel.awake, value);
+        self.log.push(Undo::SetAwake(old));
+    }
+    /// `kernel.due_next = value`
+    pub fn set_due_next(&mut self, value: BTreeMap<String, Time>) {
+        let old = std::mem::replace(&mut self.kernel.due_next, value);
+        self.log.push(Undo::SetDueNext(old));
+    }
     /// `kernel.due_next[..] = value`
-    pub fn set_due_next_at(&mut self, k0: Int, value: Time) -> R<()> {
-        let old = std::mem::replace(rt::item(&mut self.kernel.due_next, k0)?, value);
+    pub fn set_due_next_at(&mut self, k0: String, value: Time) {
+        let old = self.kernel.due_next.insert(k0.clone(), value);
         self.log.push(Undo::SetDueNextAt(k0, old));
-        Ok(())
     }
     /// `kernel.now = value`
     pub fn set_now(&mut self, value: Time) {
         let old = std::mem::replace(&mut self.kernel.now, value);
         self.log.push(Undo::SetNow(old));
     }
-    /// `kernel.due_next = value`
-    pub fn set_due_next(&mut self, value: Vec<Time>) {
-        let old = std::mem::replace(&mut self.kernel.due_next, value);
-        self.log.push(Undo::SetDueNext(old));
-    }
     /// `kernel.queue = value`
     pub fn set_queue(&mut self, value: Vec<crate::kernel::Queued>) {
         let old = std::mem::replace(&mut self.kernel.queue, value);
         self.log.push(Undo::SetQueue(old));
+    }
+    /// `kernel.http_call_runs = value`
+    pub fn set_http_call_runs(
+        &mut self,
+        value: BTreeMap<Int, crate::kernel::HttpCallRun>,
+    ) {
+        let old = std::mem::replace(&mut self.kernel.http_call_runs, value);
+        self.log.push(Undo::SetHttpCallRuns(old));
     }
     /// `shop.Order[..] = value`
     pub fn set_order_at(&mut self, k0: Id, value: crate::shop::Order) {
@@ -295,8 +325,16 @@ impl Program for Machine {
         };
         let queue = Vec::new();
         let dead = Vec::new();
+        let awake = BTreeMap::new();
         let http_call_runs = BTreeMap::new();
-        let due_next = vec![crate::kernel::next_every(Time(0), Time(60000000000_i128))?];
+        let due_next = rt::map_of(
+            vec![
+                (
+                    String::from("shop.expire every(1min)"),
+                    crate::kernel::next_every(Time(0), Time(60000000000_i128))?,
+                ),
+            ],
+        );
         rt::claim(
             crate::conform::map_sku_good(&goods)?,
             "the initial value of shop.goods",
@@ -305,6 +343,15 @@ impl Program for Machine {
             crate::conform::map_id_user_decimal_2_with_unit_where3(&cards)?,
             "the initial value of shop.cards",
         )?;
+        let begins = Handlers {
+            out: PretendOut {
+                sent: Vec::<String>::new(),
+            },
+            http: Answers {
+                came: Vec::<crate::http::Call>::new(),
+                said: Vec::<crate::http::Reply>::new(),
+            },
+        };
         Ok(Machine {
             world: World {
                 order,
@@ -313,21 +360,15 @@ impl Program for Machine {
                 payments,
                 keys,
             },
-            handlers: Handlers {
-                out: PretendOut {
-                    sent: Vec::<String>::new(),
-                },
-                http: Answers {
-                    came: Vec::<crate::http::Call>::new(),
-                    said: Vec::<crate::http::Reply>::new(),
-                },
-            },
+            handlers: begins.clone(),
+            begins,
             log: rt::undo::Log::default(),
             kernel: Kernel {
                 now,
                 counters,
                 queue,
                 dead,
+                awake,
                 http_call_runs,
                 due_next,
             },
@@ -346,6 +387,12 @@ impl Program for Machine {
     }
     fn put_back(&mut self, undo: Undo) -> R<()> {
         match undo {
+            Undo::SetAwakeAt(k0, old) => {
+                rt::undo::entry(&mut self.kernel.awake, k0, old);
+            }
+            Undo::RemoveAwake(old) => {
+                self.kernel.awake.insert(old.0, old.1);
+            }
             Undo::SetHttpCallRunsAt(k0, old) => {
                 let old = *old;
                 rt::undo::entry(&mut self.kernel.http_call_runs, k0, old);
@@ -373,17 +420,23 @@ impl Program for Machine {
             Undo::SetDead(old) => {
                 self.kernel.dead = old;
             }
-            Undo::SetDueNextAt(k0, old) => {
-                *rt::item(&mut self.kernel.due_next, k0)? = old;
-            }
-            Undo::SetNow(old) => {
-                self.kernel.now = old;
+            Undo::SetAwake(old) => {
+                self.kernel.awake = old;
             }
             Undo::SetDueNext(old) => {
                 self.kernel.due_next = old;
             }
+            Undo::SetDueNextAt(k0, old) => {
+                rt::undo::entry(&mut self.kernel.due_next, k0, old);
+            }
+            Undo::SetNow(old) => {
+                self.kernel.now = old;
+            }
             Undo::SetQueue(old) => {
                 self.kernel.queue = old;
+            }
+            Undo::SetHttpCallRuns(old) => {
+                self.kernel.http_call_runs = old;
             }
             Undo::SetOrderAt(k0, old) => {
                 rt::undo::entry(&mut self.world.order, k0, old);
@@ -650,6 +703,42 @@ impl Program for Machine {
             _ => Vec::new(),
         }
     }
+    fn take_over(&mut self, end: &Machine, began: &Machine, own: &[usize]) -> bool {
+        let mut agree = true;
+        if !own.contains(&0) {
+            let mut left = end.handlers.out.clone();
+            left.sent.clone_from(&end.begins.out.sent);
+            agree
+                &= rt::program::takes(
+                    &mut self.handlers.out,
+                    &left,
+                    &began.handlers.out,
+                );
+            if self.handlers.out == left {
+                self.begins.out.clone_from(&end.begins.out);
+            }
+        }
+        if !own.contains(&1) {
+            let mut left = end.handlers.http.clone();
+            left.came.clone_from(&end.begins.http.came);
+            agree
+                &= rt::program::takes(
+                    &mut self.handlers.http,
+                    &left,
+                    &began.handlers.http,
+                );
+            if self.handlers.http == left {
+                self.begins.http.clone_from(&end.begins.http);
+            }
+        }
+        agree
+            &= rt::program::takes(
+                &mut self.between.faults,
+                &end.between.faults,
+                &began.between.faults,
+            );
+        agree
+    }
     fn prepare(&mut self, seed: u64, trace: Option<u64>) {
         self.between.base = seed;
         if let Some(seed) = trace {
@@ -704,8 +793,8 @@ pub fn out_text(m: &mut Machine) -> R<String> {
 }
 
 /// `http.send` of library `http`: in checks, its pretend runs.
-pub fn http_send(m: &mut Machine, request: crate::http::Call) -> R<()> {
-    m.push_http_came(request.clone());
+pub fn http_send(m: &mut Machine, request: crate::http::Permitted) -> R<()> {
+    m.push_http_came(request.call.clone());
     Ok(())
 }
 
@@ -721,7 +810,7 @@ pub fn http_refuse(
 /// `http.answer` of library `http`: in checks, its pretend runs.
 pub fn http_answer(
     m: &mut Machine,
-    _request: crate::http::Call,
+    _request: crate::http::Permitted,
 ) -> R<crate::http::Reply> {
     let said = m.handlers.http.said.clone();
     Ok(

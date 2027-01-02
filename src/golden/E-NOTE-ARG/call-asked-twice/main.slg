@@ -1,0 +1,19 @@
+// What a library says of a call that is asked twice names an entry of a `Map`, and a variant.
+use vocab;
+
+type Way = Look | Take(n: Int);
+
+@uses(shop.ask)
+handler shop {
+  @uses(shop.ask)
+  task ask(@only_asks(Look) way: Way, @known_by("Key") heads: Map[Text, Text] = Map());
+}
+
+@uses(shop.ask)
+task another(@only_asks(Give) way: Way) = { shop.ask(way); } //~ E-NOTE-ARG
+
+@uses(shop.ask)
+task of_a_number(@only_asks(Look) way: Int) = { shop.ask(Take(way)); } //~ E-NOTE-ARG
+
+@uses(shop.ask)
+task in_a_text(@known_by("Key") head: Text) = { shop.ask(Look, heads: Map("Key" -> head)); } //~ E-NOTE-ARG

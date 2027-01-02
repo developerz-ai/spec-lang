@@ -44,6 +44,21 @@ impl Kind {
         }
     }
 
+    /// What it asks for, for a person.
+    pub fn asks(self) -> &'static str {
+        match self {
+            Kind::Type => "that a value is one of its type",
+            Kind::Need => "that an operation is given what it needs",
+            Kind::Pre => "that the `@pre` of what it calls holds",
+            Kind::Post => "that its `@post` holds",
+            Kind::Arm => "that a `match` has an arm for the value",
+            Kind::Key => "that what is read is there",
+            Kind::Divisor => "that a divisor is not 0",
+            Kind::Fits => "that a number fits 128 bits",
+            Kind::Room => "that a range which is made a list is not too long",
+        }
+    }
+
     /// Whether the program breaks a promise when it does not hold. The others say what may happen: an index that is
     /// not there and a divisor of 0 are failures a caller can handle, and an `Int` has no bound but the machine's.
     pub fn promised(self) -> bool {

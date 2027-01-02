@@ -136,6 +136,20 @@
     "checks": ["chess.laws.an_ended_game_takes_no_move"]
   },
   {
+    "name": "a move is kept with the position it led to",
+    "file": "chess/game.slg",
+    "from": "  past.push(Ply(current, move: move));\n  current = moves.after(current, m: move);",
+    "to": "  current = moves.after(current, m: move);\n  past.push(Ply(current, move: move));",
+    "checks": ["chess.laws.a_move_and_its_taking_back_is_nothing"]
+  },
+  {
+    "name": "a move taken back is still kept",
+    "file": "chess/game.slg",
+    "from": "  past.remove(past.size - 1);\n",
+    "to": "",
+    "checks": ["chess.laws.a_move_and_its_taking_back_is_nothing"]
+  },
+  {
     "name": "a walk goes on after its move",
     "file": "chess/tests/walk.slg",
     "from": "@guard(game.past.size == 0 else FarEnough)\n@fails",

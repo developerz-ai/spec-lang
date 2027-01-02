@@ -16,3 +16,12 @@ $ ["post","https://a.example/","hi","--sign","whsec_AAEC"]
 ! error: --sign: not a Secret
 ? 2
 = absent
+
+# case: a store that an earlier build left goes on, and the file keeps its form
+@ 1766448001000
+< {"version":1,"last":1,"asked":[[1,{"url":"http://127.0.0.1:1/","method":"Get","body":"","inside":true,"head":[],"bearer":null,"keys":[],"sign":null,"said":"Nobody"}]],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"hooks_ask_runs":[],"hooks_in_time_runs":[],"hooks_in_time_once_runs":[],"hooks_in_time_by_part_runs":[],"http_call_runs":[],"due_next":[]}}
+$ ["list"]
+> 1: nobody
+= {"version":1,"last":1,"asked":[[1,{"url":"http://127.0.0.1:1/","method":"Get","body":"","inside":true,"head":[],"bearer":null,"keys":[],"sign":null,"said":"Nobody"}]],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"hooks_ask_runs":[],"hooks_in_time_runs":[],"hooks_in_time_once_runs":[],"hooks_in_time_by_part_runs":[],"http_call_runs":[],"due_next":[]}}
+$ ["drop","1"]
+= {"version":1,"last":1,"asked":[],"kernel":{"code":{},"calls":[],"lines":[],"now":"1766448001000000000","counters":{"commits":4,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"hooks_ask_runs":[],"hooks_in_time_runs":[],"hooks_in_time_once_runs":[],"hooks_in_time_by_part_runs":[],"http_call_runs":[],"due_next":[]}}

@@ -30,18 +30,20 @@ pub(super) struct Printer<'l> {
     /// Of some declarations alone: without the numbers that hang on what else the program has, and without what the
     /// optimiser found out from it.
     alone: bool,
+    /// Calls of these rules are not said.
+    unsaid: Vec<RuleId>,
 }
 
 /// The whole program as text.
 pub fn program(lir: &Lir) -> String {
-    let mut p = Printer { lir, out: String::new(), alone: false };
+    let mut p = Printer { lir, out: String::new(), alone: false, unsaid: Vec::new() };
     p.all();
     p.out
 }
 
 impl<'l> Printer<'l> {
-    pub(super) fn alone(lir: &'l Lir) -> Printer<'l> {
-        Printer { lir, out: String::new(), alone: true }
+    pub(super) fn alone(lir: &'l Lir, unsaid: Vec<RuleId>) -> Printer<'l> {
+        Printer { lir, out: String::new(), alone: true, unsaid }
     }
 
     /// One declaration.
@@ -382,6 +384,9 @@ impl<'l> Printer<'l> {
             let of = |(s, _): &(StateId, FnId)| self.lir.state(*s).info.qualified.as_str();
             let states: Vec<&str> = c.views.iter().map(of).collect();
             self.line(&format!("  is {} over the rows of {}", self.lir.func(c.func).info.qualified, states.join(", ")));
+        }
+        if let Some(s) = f.view_of {
+            self.line(&format!("  is the rows of {} that its caller may read", self.lir.state(s).info.qualified));
         }
         let b = self.body(&f.body);
         self.line(&format!("  = {b}"));
@@ -780,7 +785,11 @@ impl<'l> Printer<'l> {
     fn block(&self, b: &Block, d: usize) -> String {
         let pad = "  ".repeat(d + 1);
         let mut s = format!("{{ // gives {}\n", self.lty(&b.ty));
-        for st in &b.stmts {
+        let is_said = |st: &&Stmt| match &st.kind {
+            StmtKind::Expr(Expr { kind: ExprKind::CallRule { rule, .. }, .. }) => !self.unsaid.contains(rule),
+            _ => true,
+        };
+        for st in b.stmts.iter().filter(is_said) {
             s.push_str(&pad);
             s.push_str(&self.stmt(st, d + 1));
             s.push('\n');

@@ -7,10 +7,10 @@ use super::Pass;
 use super::body::Walk;
 use super::branch::{Log, Stand};
 use super::call::Known;
-use super::caller::all_theirs;
+use super::caller::naming;
 use super::flow::{Flow, Val};
 use super::place::Sink;
-use super::term::{Facts, Naming};
+use super::term::Facts;
 use crate::ty::{Type, erase};
 use spec_lang_ir::entries::Named;
 use spec_lang_ir::visit::walk_expr;
@@ -27,10 +27,9 @@ impl<'a, 'p> Walk<'a, 'p> {
     pub(super) fn read(pass: &'a mut Pass<'p>, d: DeclRef) -> Known {
         let Some((params, is_task)) = Self::parts(pass, d) else { return Known::default() };
         let env = params.iter().enumerate().map(|(i, x)| (x.name.as_str(), Val::param(i))).collect();
-        let naming = Naming { by_name: pass.by_name.clone(), theirs: all_theirs(pass, params) };
         let stand = Stand {
             env,
-            facts: Facts::called(Rc::new(naming)),
+            facts: Facts::called(Rc::new(naming(pass, params))),
             log: Log::default(),
             hang: Flow::default(),
             left: Flow::default(),
@@ -186,7 +185,7 @@ impl<'a, 'p> Walk<'a, 'p> {
     /// asked where it is given.
     fn defaults(&mut self, params: &'p [Param]) {
         for (i, x) in params.iter().enumerate() {
-            let Param { name: _, mode: _, ty: _, default, labels: _, span: _ } = x;
+            let Param { name: _, mode: _, ty: _, default, labels: _, by_default: _, twice: _, span: _ } = x;
             let flow = default.as_ref().map_or_else(Flow::default, |d| self.expr(d).all());
             self.stand.env[i].1.flow.add(flow.clone());
             self.known.defaults.push(self.exported(flow));

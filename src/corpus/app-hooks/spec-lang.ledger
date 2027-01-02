@@ -1,0 +1,12 @@
+{"ledger":3,"by":"0.1.0","kernel":2,"encode":10,"steps":4000,"runs":100,"seed":0}
+{"claim":"hooks.ask#unseen","kind":"unseen","static":"stated","hash":"p:03d962d42135","trusts":["the body of a `task`:stated"]}
+{"claim":"hooks.drop#claims","kind":"claims","static":"proven","count":1,"hash":"p:51853c3168dd","trusts":["encode@10:sampled","kernel@2:assumed"]}
+{"claim":"hooks.get#claims","kind":"claims","static":"proven","count":3,"hash":"p:b16e7ec9e3d7","trusts":["encode@10:sampled","kernel@2:assumed"]}
+{"claim":"hooks.heads#claims","kind":"claims","static":"proven","count":1,"hash":"p:895899bfd71d","trusts":["encode@10:sampled","kernel@2:assumed"]}
+{"claim":"hooks.heard#claims","kind":"claims","static":"proven","count":1,"hash":"p:c78a71f4cddc","trusts":["encode@10:sampled","hooks.heard#arg:said:stated","kernel@2:assumed"]}
+{"claim":"hooks.in_time#unseen","kind":"unseen","static":"stated","hash":"p:58b1aeb15894","trusts":["the body of a `task`:stated"]}
+{"claim":"hooks.in_time_by_part#unseen","kind":"unseen","static":"stated","hash":"p:988ea3c5c8eb","trusts":["the body of a `task`:stated"]}
+{"claim":"hooks.in_time_once#unseen","kind":"unseen","static":"stated","hash":"p:dcd8914c6e64","trusts":["the body of a `task`:stated"]}
+{"claim":"hooks.list#claims","kind":"claims","static":"proven","count":1,"hash":"p:79d6106626ca","trusts":["encode@10:sampled","kernel@2:assumed"]}
+{"claim":"hooks.post#claims","kind":"claims","static":"proven","count":3,"hash":"p:c2029cc58972","trusts":["encode@10:sampled","kernel@2:assumed"]}
+{"claim":"hooks.within#claims","kind":"claims","static":"proven","count":4,"hash":"p:22b048d41170","trusts":["encode@10:sampled","kernel@2:assumed"]}

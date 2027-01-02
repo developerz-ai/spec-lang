@@ -7,6 +7,7 @@ import { asTitle, type Title } from "../model/title.ts";
 
 /** How one argument becomes a typed value; `undefined` means "not a <name>". */
 export interface ArgType<T> {
+  /** The type, and of a sum with no data the words that are right. */
   readonly name: string;
   /** What `--help` shows after a flag of this type. */
   readonly hint: string;
@@ -17,7 +18,7 @@ const DIGITS = /^[0-9]+$/;
 
 /** ASCII digits only, leading zeros allowed, any length: `Int` is unbounded. */
 export const TASK_NO: ArgType<TaskNo> = Object.freeze({
-  name: "TaskNo",
+  name: "TaskNo, such as 7",
   hint: "<no>",
   parse: (text: string) => (DIGITS.test(text) ? asTaskNo(BigInt(text)) : undefined),
 });
@@ -26,11 +27,11 @@ export const TITLE: ArgType<Title> = Object.freeze({ name: "Title", hint: "<titl
 
 export const TAG: ArgType<Tag> = Object.freeze({ name: "Tag", hint: "<tag>", parse: asTag });
 
-/** A sum type with no data: its variant names in lower case. */
-const PRIORITY_BY_NAME: ReadonlyMap<string, Priority> = new Map(PRIORITIES.map((p) => [p.toLowerCase(), p]));
+/** A sum type with no data: its variant names, as they are or in lower case. */
+const PRIORITY_WORDS: readonly string[] = PRIORITIES.map((p) => p.toLowerCase());
 
 export const PRIORITY: ArgType<Priority> = Object.freeze({
-  name: "Priority",
-  hint: [...PRIORITY_BY_NAME.keys()].join("|"),
-  parse: (text: string) => PRIORITY_BY_NAME.get(text),
+  name: `Priority: ${PRIORITY_WORDS.join(", ")}`,
+  hint: PRIORITY_WORDS.join("|"),
+  parse: (text: string) => PRIORITIES.find((p, i) => p === text || PRIORITY_WORDS[i] === text),
 });

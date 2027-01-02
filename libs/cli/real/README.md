@@ -8,10 +8,10 @@ It reads the **app manifest** `spec-lang build` emits beside the program's code:
 
 | From the manifest | The runtime does |
 |---|---|
-| each rule with trigger `cli(command)` | a command `<bin> command ...`; parameters become arguments by [one table](../README.md#what-a-user-writes); `--help` lists every command |
-| `@bin(name)` | the executable's name |
+| each rule that the app names in `rules:` and that has the trigger `cli(command)` | a command `<bin> command ...`; parameters become arguments by [one table](../README.md#what-a-user-writes); `--help` lists every command |
+| `@bin(name)`, or the app's name | the executable: the manifest has its name, and what the names of its variables begin with, so no runtime makes one of the other |
 | `@store(file(path))` | load [the store](#the-store) before the rule, one lock around it, an atomic replace after it; an unreadable one exits 3 and is never written over |
-| a refusal `fail E` | `error: E` on standard error, exit 1; a usage error exits 2 |
+| a refusal `fail E` | `error: E` on standard error, exit 1; a usage error exits 2. An `error` of [`errors`](../../errors/README.md) says its sentence too, `error: NotPaid: ticket 2 is not paid`, on that one line: a control character of a value, or one that turns the direction of a line, stands there as in a literal, `\n` or `\u{202E}`. A backslash stays one. A sentence that stops, or is empty, is left out |
 | a stop: a broken claim, an `Int` that has no room | `error: E-CLAIM: ` and a message, exit 1; nothing is written |
 | handler `out`: `line(text)` | one line on standard output, sent only after the rule commits |
 | events, timers, deadlines, kept replies, chance | [what waits](#what-waits) |
@@ -30,7 +30,16 @@ One format, so that the app of one language reads what another wrote. `src/corpu
 
 **The lock.** `flock(2)` on `<path>.lock`, which is created when missing and never deleted: shared for a rule that only reads, exclusive for one that writes, held from before the read until after the write. A command tries without blocking for up to 30 s and then ends with `error: Contended` and exit code 1, having changed nothing. The pause between two tries is 1 ms at first and twice as long each time, up to 50 ms; of each a random part is slept, from half to all, so that those who wait do not all try at once. The same rule in every language, since programs of all of them wait for one lock.
 
-**The file.** A write makes a new file beside it, `<path>.<pid>.tmp`, which only its owner may open, flushes it and renames it over the store. So the store is readable by its owner alone from the first write on, and again after each: a mode or an owner that somebody else gave it is gone with the next. A process that is killed as it writes leaves that new file, with all of the store in it: the first write of the next one removes those beside its own store whose process is gone.
+**The file.** A write makes a new file beside it, `<path>.<pid>.tmp`, which only its owner may open, flushes it, renames it over the store and flushes the folder. So the store is readable by its owner alone from the first write on, and again after each: a mode or an owner that somebody else gave it is gone with the next. A process that is killed as it writes leaves that new file, with all of the store in it: the first write of the next one removes those beside its own store whose process is gone.
+
+**What lasts.** Each of these steps is over before the next begins, and all of them before anything is answered, said or asked of the outside. So after a kill at any moment, and also after a crash of the machine or a power cut, the store is the old one or the new one, whole, and has all that was answered. The first is [played at every step of a write](../../../scripts/corpus/README.md#an-app-that-is-killed). The second follows from that order, which `strace` tells of an app of each language (`scripts/corpus/order.ts`), and from what `fsync(2)` promises: nobody has pulled a plug here. On macOS a flush is `F_FULLFSYNC`, for `fsync(2)` leaves the bytes in a memory of the disk there; what it does for a folder Apple has not written down. The flush of the folder made a request with a small store 0.4 to 2.6 ms longer, and with one of 1 MB by no more than a busy machine hides (measured as [there](../README.md#what-an-app-keeps)). On a Mac of GitHub, a virtual machine with macOS 15, both flushes together took 1.5 ms for a store of 1 KB and 2.5 ms for one of 1 MB, where `fsync(2)` took 0.2 and 1.3 (the median of 200 writes, 2026-12-25). Not promised is anything of
+
+- a disk or a network share that says it has written and has not;
+- a folder that the app may write and not read: nobody can flush it, and the store is written all the same;
+- a folder whose flush fails, as on a disk that breaks: the store is the new one for everybody by then, so the call is answered as done, and it may be gone after a power cut;
+- the log of calls, which is not flushed.
+
+An app in Rust writes nothing where a Mac has a file system without `F_FULLFSYNC`, as a network share: the others take `fsync(2)` there, and Rust's library has no way to ask for it.
 
 **The document.** `{"version":1,<states>}` and a line feed: first the states that are not a `List`, a `Set` or a `Map`, then those that are, each group in declared order. No other white space.
 
@@ -80,11 +89,23 @@ For an app of a program with events, tasks, timers (`every`, `cron`), deadlines 
 
 SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and its lines. Those are taken out of the store first, for which it waits up to 30 s where others have it. It listens before it tries for its place, `<path>.out.lock` (Lines, below); while it still starts they end it as they end any process, and nothing was written yet. It does not give up on the lock of the store, however long others hold it. For its place it waits 30 s and then ends with 1, `error: Contended`; asked to end meanwhile, it ends with 0. An unreadable store ends it with 3. One that takes no write, for a full disk or too many open files, does not: it tries again each second, and does what is due when there is room. A standard output that nobody reads any more ends it with 1, `error: standard output is closed`, and what was not sent stays kept.
 
-**Lines.** What a command's own rule says is its answer, sent after the write as ever and before any other line. Every other line is kept in the file, by the write of the commit that said it, until it was sent. Who sends holds `flock` on `<path>.out.lock`: `serve` as long as it lives, so a second one waits for it and does nothing meanwhile; else a command that finds it free. A command tries for it, and lets go when no line is left, only under the store's lock. The sender writes the kept lines at once, in order, without the store's lock, then takes them out in a turn. **No line is lost, and one comes twice only when the process is killed between those two, or told to end while the store takes no write, or while others have it for 30 s.** No output can do better: a terminal does not say what it has shown. So a line that must count once carries a number, as those of `src/corpus/app-remind` do. Where the store does not let go of the lines that were sent, whoever stays keeps count of them and sends none again.
+**Lines.** What a command's own rule says is its answer, sent after the write as ever and before any other line. Every other line is kept in the file, by the write of the commit that said it, until it was sent. Who sends holds `flock` on `<path>.out.lock`: `serve` as long as it lives, so a second one waits for it and does nothing meanwhile; else a command that finds it free. A command tries for it, and lets go when no line is left, only under the store's lock. The sender writes the kept lines at once, in order, without the store's lock, then takes them out in a turn. **No line is lost, and one comes twice only when the process is killed between those two, or told to end while the store takes no write, or while others have it for 30 s.** A server that said one line and was killed (SIGKILL) at a moment drawn evenly from the 40 ms after it said that line twice in 23 of 300 kills in Rust, 26 in C++, 34 in Ruby and 42 in TypeScript, and lost none; so the two are 3 to 6 ms apart (Linux, ext4, a machine under load, 2026-12-25; a few took longer than the 40 ms, which makes it a little more). Of servers that say something once a second and are killed at any moment, one in 180 to 330 repeats its last lines; of those that say it ten times a second, ten times as many. No output can do better: a terminal does not say what it has shown. So a line that must count once carries a number, as those of `src/corpus/app-remind` do. Where the store does not let go of the lines that were sent, whoever stays keeps count of them and sends none again.
 
 **Catching up is seen.** When what is due does not fit into one turn, the app says so on standard error at the end of the first, `catching up: due since 2025-12-23T00:00:01.000Z`, and when it is done, `caught up: 86400 done`. How many there will be nobody knows before: a deadline can follow from any of them.
 
-**In the file**, after the app's states: `"kernel":{"code":{..},"lines":[..],<states>}`, the states of the module `kernel` by the table above and in its order. A state of the program called `kernel` goes by its whole path. An app in which nothing waits has none of it, also when it stays as a [server](../../http/README.md) does: its store is that of any app, and a line that a request says is sent after the write and is in no file.
+**In the file**, after the app's states: `"kernel":{"code":{..},"lines":[..],<states>}`, the states of the module `kernel` by the table above and in its order, but for those that follow from others: who is first in the queue, and which runs live, sleep or wait, is made again when the file is read ([The runs at hand](../../../src/crates/lir/README.md#in-the-lir)). A state of the program called `kernel` goes by its whole path. An app in which nothing waits has none of it, also when it stays as a [server](../../http/README.md) does: its store is that of any app, and a line that a request says is sent after the write and is in no file.
+
+**By names, for the next version.** The file outlives the program that wrote it, so nothing in it goes by a place in the source: a variant, a parameter and a rule stand there by their names, and so does a timer. `"due_next":[["shop.back_up every(2h)","1766455200000000000"],..]` has for each when it is due next. The name is the rule, by its whole path, and the trigger with the values of its arguments as `show` writes them, so a constant and its value are one: `every(shift)` is `every(90min)`. Of two that are alike in all that the second is `shop.back_up every(2h) 2`. What the next version finds:
+
+| The next version | What happens |
+|---|---|
+| has the timer | it goes on, wherever it stands in the source now |
+| has one that the file does not know | it begins as in a new store: due at its first time after the `now` of the file, and each time from there on comes once |
+| has it no more | it is gone, also when a time of it was due and had not come |
+| has it with another span, or its rule by another name | both: the old one is gone, and the new one begins at the `now` of the file |
+| has the first thing that waits, so the file has no `"kernel"` | that begins now, by the clock, as in a new store |
+| has nothing that waits any more | refused, `unknown state "kernel"`: what waits in it is not this version's to drop |
+| has a task, an `@idempotent` or a flow with `after` more or less | refused by the name of the state, `no state "shop_send_runs"` or `unknown state "shop_send_runs"` |
 
 **The journal** of a run is what its attempt has done so far, so that whoever goes on with it does none of that again ([Tasks](../../../src/crates/lir/README.md#tasks)). It is there while a run waits for a call to the outside; an attempt that waits for none ends in the turn it began in, and its journal with it. An entry is an object, in ascending order of `step`:
 
@@ -107,7 +128,7 @@ SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and it
 
 **A run finishes on the body it began with** ([22](../../../docs/idea/22-lifecycle.md)). `code`, which only a program with tasks has, holds for each task of which a run lives `"parcels.bring":["9f3c0a71d25be846",3]`: a hash, and the number of the first such run. The hash is of what a pass evaluates by itself (`print::pass` of the LIR): guards, body, `@retry` and `@within`, with every `fn`, constant, claim and type they reach. A rule that a step calls is not in it, since a pass has of it what it gave: it may be mended meanwhile. Where the hash is another, the app ends with exit code 3, leaves the file as it is, and says the way out: `error: store <path>: run 3 of "parcels.bring" was begun by another version of this program, which can finish it`. That version's `serve` does, or a command of it when the run is due.
 
-**A call to the outside** happens for somebody who is no part of the file, so it is never made with the lock. A turn goes as far as every run gets, and writes down the calls that they come to; then it lets go, a command says its answer, and all of them go out at once, 32 of a process at most, and each reply is journalled in a turn, together with all others that are there by then. **No kill loses a reply that was journalled, and one repeats at most the calls that were out**, with the same arguments and the same key: `<task>/<the run's key>/<step>`, the numbers of a step joined by dots, `parcels.bring/7/1.0.2`, and the number of the store, which is its `seed`, for two stores may have a run of the same key. A later attempt of the run does every step again, under the same keys, also when what it asks with has changed meanwhile. So whoever takes such calls is asked to answer a key that it knows as it did before.
+**A call to the outside** happens for somebody who is no part of the file, so it is never made with the lock. A turn goes as far as every run gets, and writes down the calls that they come to; then it lets go, a command says its answer, and all of them go out at once, 32 of a process at most, and each reply is journalled in a turn, together with all others that are there by then. **No kill loses a reply that was journalled, and one repeats at most the calls that were out**, with the same arguments and the same key: `<task>/<the run's key>/<step>`, the numbers of a step joined by dots, `parcels.bring/7/1.0.2`, and the number of the store, which is its `seed`, for two stores may have a run of the same key. A later attempt of the run does every step again, under the same keys, also when what it asks with has changed meanwhile, a body with the time in it: so whoever takes such calls is asked to answer a key that it knows as it did before. For `http.call` the number is that of the same call in each attempt, for the check refuses a program where it cannot tell that (`E-OPEN`). **An update of the app may change it for a run that begins after it.** One that lives is safe from that: with one more step the body of its task has another hash, and the new version refuses the store, as above. But who starts the task again with the same key, for it had failed for good, begins a run of the new text, and with one more step before the call that asks under another number: whoever was asked before the update is asked anew. Where money moves, give the call a key of its own ([023](../../../docs/decisions/023-a-call-is-known-by-its-number.md)). Of an operation whose library names no key, by `@known_by` of [`vocab`](../../vocab/README.md), nobody asks that.
 
 - **What decides.** A run waits until none of its calls is out, and then goes on with all of them in the order of its branches. So what it does follows from the replies, never from which came first. In a `race` arrival is the meaning: a run goes on at each reply to one of its branches, and when its time is over. An `all` of which a branch has failed does not wait for the branches behind it. A call that the run needs no more is taken out, and its reply is dropped.
 - **When a reply counts.** After whatever is due and, with all that it makes ready, before the call that the turn is made for: a `race` whose time was over is a `Timeout`, though the reply lies there.
@@ -126,6 +147,34 @@ SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and it
 
 **In a test from outside**, `<BIN>_CLOCK` names a file that says the time in place of the system's clock: milliseconds since 1970 in digits, read at each look. The corpus judge [kills an app](../../../scripts/corpus/README.md#an-app-that-is-killed) at drawn moments by it, and asks the engine for the same world.
 
+## An old file and a new version
+
+A program that has another state than the one that wrote the file refuses it, and so does one whose record has another field. Nothing moves the data over yet; by hand it goes. Stop the app, keep a copy, and let the new version make one call in an empty folder: the file that it begins there shows what it wants. Then write that into the old one.
+
+| In the new version | Write into the old file |
+|---|---|
+| a state more | its first value: `"days":0`, `[]` for a map |
+| a state less | take its key out |
+| a state with another name | the new key with the old value |
+| a field more in a record | the field in each record, `"note":null`, `"size":1`; also where the type has a default for it |
+| a task, an `@idempotent` or a flow with `after` more, beside others that wait | under `kernel` its list, empty, by the name in the message: `"shop_send_runs":[]`. Not what the new file has there: that is the call you made for it |
+| the first task that calls somebody outside | under `kernel` also `"calls":[]`: without it the message is `unreadable` alone |
+| a timer more, less or with another span; the first thing that waits | nothing, [What waits](#what-waits) |
+
+`sold` is `cups_sold` now, `days` is new, and an order has a `note` and a `size`:
+
+```ts
+const file = JSON.parse(await Bun.file("shop.json").text());
+file.cups_sold = file.sold;
+delete file.sold;
+file.days = 0;
+// An entry of a map is the record alone, or its key and the record: the table of The document says when.
+for (const entry of file.orders) Object.assign(Array.isArray(entry) ? entry[1] : entry, { note: null, size: 1 });
+await Bun.write("shop.json", JSON.stringify(file));
+```
+
+The next call says whether it was enough: a file that is not yet right is `unreadable`, by the name of a state where one is missing, and stays as it is. A run that is under way when its task changes is finished by the old version, before anything is moved.
+
 ## A library that calls the outside
 
 A task asks an operation of kind `task` of a library's handler. In an app the library's runtime makes that call, if its `runtime.conf` has `serves = <handler>`; without it the app is refused, `E-UNSUPPORTED`. `cli` calls it when the turn has let go of the lock, up to 32 at once, and it may take its time:
@@ -141,8 +190,11 @@ A task asks an operation of kind `task` of a library's handler. In an app the li
 
 ## Limits
 
+- A project in Ruby is printed without a `Gemfile.lock`. Its `Gemfile` names one version of each gem, those that a gem brings along too, and no sum of their files. `bundle lock` in the project writes the lock with the sums, and with `BUNDLE_FROZEN=true` a lock that is not right ends `bin/check` in place of being mended.
+- The lock of a Rust and of a TypeScript project is printed. Cargo holds to all of it: another version, source or sum ends the build. Bun ends it for a package that is missing in the lock and for another version of one that `package.json` names. What those bring along it installs as the lock has it, also a version that they do not ask for, and it asks for a sum when it loads a package: not for one that lies in `node_modules` or in the cache of the machine. In a new clone `BUN_INSTALL_CACHE_DIR=<an empty folder> bin/check` asks for every sum; `bun install --no-cache` does not (Bun 1.5.0). Bundler does not ask for the sum of a gem that is installed.
 - The manifest's shape is each printer's own data; the LIR fixes what it carries, not how a runtime reads it. The four runtimes were lifted from the todo POC's hand-written backends, so a second `cli` program will find what they lack.
-- A state added, renamed or taken away makes the old file one of another version: refused by name, and nothing here moves it over.
+- A state added, renamed or taken away makes the old file one of another version: refused by name, and nothing here moves it over; [by hand](#an-old-file-and-a-new-version) it goes. A task, an `@idempotent` and a flow with `after` have a state each in `"kernel"`, so it holds of them too, but for the first thing that waits in an app.
+- A timer that is new to a file is due from the `now` of the file on, not from the day it was written: `every(1s)`, new to an app that nobody has asked for a month, has a month to catch up.
 - A task that waits for the end of a run it calls is refused by every printer. Its journal needs an entry that format 1 has not, so it will be the first of format 2.
 - A `Shape` of the app model is what a store can hold: a state of another type (`Float`, `Bytes`, a number with a unit that is no money) refuses the app with `E-UNSUPPORTED`.
 - A clock that was wrongly far ahead has done every due time up to there, for good. `now()` then stands still, and nothing falls due, until the real time has caught up.

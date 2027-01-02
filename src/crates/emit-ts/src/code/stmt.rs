@@ -3,7 +3,7 @@
 
 use super::choice::{is_long, is_never, is_nothing};
 use super::pattern::{blocks_read_subject, reads_subject};
-use super::value::value_at_end;
+use super::value::{Later, value_at_end};
 use super::{Code, guarded, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
@@ -178,12 +178,16 @@ impl Code<'_, '_, '_> {
         }
         match &s.kind {
             StmtKind::Let { name, mutable, ty, check, value } => {
-                self.let_stmt(name, *mutable, ty, check.as_ref(), value, later);
+                // Sets and maps share what a change leaves as it was.
+                let owner = self.out.plan.grown.owner(s).filter(|_| matches!(ty, LTy::List(_)));
+                let later = Later::of(name, *mutable, later, owner);
+                self.let_value(name, ty, check.as_ref(), value, later);
             }
             StmtKind::Assign { place, value } => self.assign(place, value, s.span),
             StmtKind::Mutate { place, op, args, was } => {
                 if let Some(was) = was {
-                    self.let_stmt(&was.name, false, &was.read.ty, None, &was.read, later);
+                    let later = Later::of(&was.name, false, later, None);
+                    self.let_value(&was.name, &was.read.ty, None, &was.read, later);
                 }
                 self.mutate(place, *op, args, s.span);
             }

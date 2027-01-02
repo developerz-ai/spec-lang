@@ -90,6 +90,9 @@ impl Retraced {
             true => format!("{} made again", count(self.calls, "call")),
             false => format!("{} of {} made again", self.made, count(self.calls, "call")),
         };
+        if self.made == 0 && self.calls > 0 {
+            return format!("{made}: nothing was compared");
+        }
         let differs = match self.differs.len() {
             0 => "every reply is the program's".into(),
             1 => "1 reply is not the program's".into(),

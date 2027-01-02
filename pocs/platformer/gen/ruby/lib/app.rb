@@ -10,7 +10,7 @@ require_relative "libs/raylib"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("SkyhopRuby")
+  MANIFEST = PROGRAM.apps.fetch("SkyhopRuby").with(executable: "skyhop", variables: "SKYHOP")
   LIBRARIES = [Libs::Game, Libs::Cli, Libs::Raylib].freeze
 
   # Runs one command line; gives the exit code.

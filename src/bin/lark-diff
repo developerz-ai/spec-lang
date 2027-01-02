@@ -87,8 +87,13 @@ grep -q "^slg: $count blocks, " "$work/out.txt" || fail "spec-lang parse did not
 if differ=$(diff "$work/lark.txt" "$work/ours.txt"); then
   rejected=$(wc -l <"$work/lark.txt")
   echo "seed $seed: $count mutants, both parsers reject the same $rejected"
-  # Of two parsers that agree on everything, or on nothing, one that is broken would say the same.
-  [ "$count" -lt 100 ] || { asked "$rejected" "mutants that no parser takes" && asked "$((count - rejected))" "mutants that both take"; } || exit 1
+  # Of two parsers that take everything, or nothing, one that is broken would say the same. Every change of a text draws
+  # other mutants, about three in ten of which both take, so the two numbers are held here and not by the gate.
+  if [ "$count" -ge 100 ] && { [ "$((rejected * 10))" -lt "$count" ] || [ "$(((count - rejected) * 10))" -lt "$count" ]; }; then
+    echo "nothing told apart: of $count mutants both parsers reject $rejected" >&2
+    exit 1
+  fi
+  asked "$count" mutants
   exit 0
 fi
 kept=$(mktemp -d "${TMPDIR:-/tmp}/lark-diff.XXXXXX")

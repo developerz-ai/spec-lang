@@ -1,0 +1,142 @@
+# The next version of an app on the files that other versions of it left (libs/cli/real/README.md, In the file: a timer
+# goes by its name). 1766448000000 is 2025-12-23 00:00 UTC, when they were written; the app comes three and a half hours later.
+bin grows
+store .grows.json
+app rust GrowsRust
+app ts GrowsBun
+app ruby GrowsRuby
+app cpp GrowsCpp
+
+# case: the timers that it has: each goes on
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766455200000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766451600000000000"],["grows.sweep every(90min)","1766453400000000000"]]}}
+$ ["list"]
+> 6 rang
+> hourly at 1h
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":6,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":10,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: a timer more: it begins as in a new store, at its first time after the file's
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766455200000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766451600000000000"]]}}
+$ ["list"]
+> 6 rang
+> hourly at 1h
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":6,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":10,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: a timer less, the first of them all: it is gone, and none takes its time
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766455200000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.gone every(1min)","1766448060000000000"],["grows.hourly every(1h)","1766451600000000000"],["grows.sweep every(90min)","1766453400000000000"]]}}
+$ ["list"]
+> 6 rang
+> hourly at 1h
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":6,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":10,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: a timer that had another name is one less and one more
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766455200000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.each_hour every(1h)","1766451600000000000"],["grows.sweep every(90min)","1766453400000000000"]]}}
+$ ["list"]
+> 6 rang
+> hourly at 1h
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":6,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":10,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: a timer that had another span: the times of the new one, from the file's time on
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766455200000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766451600000000000"],["grows.sweep every(2h)","1766455200000000000"]]}}
+$ ["list"]
+> 6 rang
+> hourly at 1h
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":6,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":10,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: no timer that it knows, as somebody may have it who comes from a file without names
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[]}}
+$ ["list"]
+> 6 rang
+> hourly at 1h
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":6,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":10,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: one that was due and had not rung yet, when a turn was full
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766451600000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766455200000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766451600000000000"],["grows.sweep every(90min)","1766453400000000000"]]}}
+$ ["list"]
+> 6 rang
+> hourly at 1h
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":6,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":10,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: one that it does not know has no time that was over before
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766451600000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766455200000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.sweep every(90min)","1766453400000000000"]]}}
+$ ["list"]
+> 5 rang
+> sweep at 90min
+> hourly at 2h
+> back up at 2h
+> hourly at 3h
+> sweep at 3h
+= {"version":1,"rung":5,"kernel":{"lines":[],"now":"1766460600000000000","counters":{"commits":9,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.back_up every(2h)","1766462400000000000"],["grows.back_up every(5h)","1766466000000000000"],["grows.hourly every(1h)","1766462400000000000"],["grows.sweep every(90min)","1766464200000000000"]]}}
+
+# case: the first timer of an app: the file has nothing that waits, and that begins now, as in a new store
+@ 1766460600000
+< {"version":1,"rung":4}
+$ ["list"]
+> 4 rang
+= {"version":1,"rung":4}
+$ ["reset"]
+@ 1766466000000
+$ ["list"]
+> 5 rang
+> hourly at 4h
+> back up at 4h
+> sweep at 270min
+> hourly at 5h
+> back up at 5h
+
+# case: timers by their places, as before 1.0: which is which nobody can tell
+@ 1766460600000
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766451600000000000","1766453400000000000","1766455200000000000","1766466000000000000"]}}
+$ ["list"]
+! error: store .grows.json: unreadable
+? 3
+= {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766451600000000000","1766453400000000000","1766455200000000000","1766466000000000000"]}}
+
+# case: one timer twice
+< {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.hourly every(1h)","1766451600000000000"],["grows.hourly every(1h)","1766455200000000000"]]}}
+$ ["list"]
+! error: store .grows.json: unreadable
+? 3
+= {"version":1,"rung":0,"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":3,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":[["grows.hourly every(1h)","1766451600000000000"],["grows.hourly every(1h)","1766455200000000000"]]}}

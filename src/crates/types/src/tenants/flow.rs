@@ -151,14 +151,16 @@ impl Facts {
     }
 
     /// `flow` where `more` holds too. What is a condition hangs on nobody else's rows when it is one thing for all of them:
-    /// `row.owner == by` is false for every row that is not `by`'s, so it is made of the rows of `by`.
+    /// `row.owner == by` is false for every row that is not `by`'s, so it is made of the rows of `by`. With `by in orgs_of(by)`
+    /// beside it, it is made of the rows that `by` may have.
     pub(super) fn narrowed(&self, flow: Flow, more: &[Fact]) -> Flow {
         if more.is_empty() {
             return flow;
         }
         let known = self.with(more);
-        flow.each(|_, whose| {
+        flow.each(|group, whose| {
             Some(match &whose {
+                Whose::One(t) if let Some(set) = known.set_of_theirs(group, t) => Whose::In(set.clone()),
                 Whose::One(t) => match known.whose(t) {
                     same if same == self.whose(t) => match (known.sets_with(t).pop(), self.sets_with(t).is_empty()) {
                         (Some(set), true) => Whose::In(set),

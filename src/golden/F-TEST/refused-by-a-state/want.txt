@@ -1,0 +1,35 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    test     counts                example
+        failure[F-TEST]: result(1) gave fail StillOpen
+          --> <dir>/main.slg:23:3-23:18  in main.counts body.stmt[1]
+           |
+        23 |   result(1) -> 1; //~ F-TEST
+           |   ^^^^^^^^^^^^^^^
+           = expected 1, found fail StillOpen
+           = `main.result` refused it: `@guard(is_done() else StillOpen)` does not hold
+           = `is_closed` is `false` here, and `main.close` writes it
+           = `votes` is `Map("Ana" -> 1)` here, and `main.vote` writes it
+    FAIL    test     no_more               example
+        failure[F-TEST]: this step was refused: fail Closed
+          --> <dir>/main.slg:28:3-28:26  in main.no_more body.stmt[1]
+           |
+        28 |   vote("Ana", choice: 1); //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^^^^^^^^
+           = write `-> fail Closed;` if the refusal is expected
+           = `main.vote` refused it: `@guard(not is_closed else Closed)` does not hold
+           = `is_closed` is `true` here, and `main.close` writes it
+mends
+  main.counts
+    --> <dir>/main.slg:23:3-23:18
+     = fix: `not (is_done())` for `is_done()` in main.result at 16:8 (unknown; 1 check green)
+     = fix: `or` for `and` in main.is_done at 14:34 (unknown; 1 check green)
+     = not: the example asks for `fail StillOpen`: replace `1` with `fail StillOpen` (weakens; 1 check green)
+  main.no_more
+    --> <dir>/main.slg:28:3-28:26
+     = fix: `is_closed` for `not is_closed` in main.vote at 5:8 (unknown; 1 check green, 1 red)
+     = fix: `false` for `true` in main.close at 11:15 (unknown; 1 check green)
+test    failure  seed 0
+2 checks: 0 passed, 2 failed, 0 blocked

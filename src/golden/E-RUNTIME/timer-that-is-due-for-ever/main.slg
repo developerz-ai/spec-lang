@@ -1,0 +1,19 @@
+// A next time that is not later than the last would ring for ever.
+@allows(on)
+note once(at: Time) = next_once;
+
+fn next_once(after: Time, at: Time) -> Time = if after < at then at else after; //~ E-RUNTIME
+
+state rings: Int = 0;
+
+@on(once(5s))
+rule ring() = {
+  rings = rings + 1;
+}
+
+test it_rings = {
+  clock.advance(4s);
+  assert rings == 0;
+  clock.advance(1s);
+  assert rings == 1;
+}

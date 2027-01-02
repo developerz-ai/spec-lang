@@ -197,6 +197,24 @@ void from_data(const rt::Data& data, HttpCallEnd& value) {
   }
 }
 
+rt::Data to_data(const HttpCallArgs& value) {
+  using rt::to_data;
+  return rt::Data::fields(0, {to_data(value.url), to_data(value.method), to_data(value.body), to_data(value.headers),
+                              to_data(value.bearer), to_data(value.keys), to_data(value.sign), to_data(value.inside)});
+}
+
+void from_data(const rt::Data& data, HttpCallArgs& value) {
+  using rt::from_data;
+  from_data(data.values().at(0), value.url);
+  from_data(data.values().at(1), value.method);
+  from_data(data.values().at(2), value.body);
+  from_data(data.values().at(3), value.headers);
+  from_data(data.values().at(4), value.bearer);
+  from_data(data.values().at(5), value.keys);
+  from_data(data.values().at(6), value.sign);
+  from_data(data.values().at(7), value.inside);
+}
+
 rt::Data to_data(const HttpCallRun& value) {
   using rt::to_data;
   return rt::Data::fields(

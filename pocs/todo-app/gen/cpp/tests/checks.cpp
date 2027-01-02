@@ -327,7 +327,7 @@ void steps_todo_tests_scenarios_empty_board_says_so(program::Machine& ctx) {
 
 // test todo.tests.scenarios.list_ranks_urgent_first (todo/tests/scenarios.slg:31)
 void given_todo_tests_scenarios_list_ranks_urgent_first([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+  suite.starts_from(ctx, {}, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
 void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx) {
@@ -337,7 +337,7 @@ void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx) {
 
 // test todo.tests.scenarios.list_all_and_by_tag (todo/tests/scenarios.slg:37)
 void given_todo_tests_scenarios_list_all_and_by_tag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+  suite.starts_from(ctx, {}, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
 void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx) {
@@ -348,7 +348,7 @@ void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx) {
 // test todo.tests.scenarios.done_and_reopen_move_once (todo/tests/scenarios.slg:43)
 void given_todo_tests_scenarios_done_and_reopen_move_once([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+  suite.starts_from(ctx, {}, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
 void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx) {
@@ -377,7 +377,7 @@ void steps_todo_tests_scenarios_add_keeps_what_was_said(program::Machine& ctx) {
 
 // test todo.tests.scenarios.rename_keeps_the_rest (todo/tests/scenarios.slg:58)
 void given_todo_tests_scenarios_rename_keeps_the_rest([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+  suite.starts_from(ctx, {}, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
 void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx) {
@@ -394,7 +394,7 @@ void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx) {
 
 // test todo.tests.scenarios.clear_removes_only_done (todo/tests/scenarios.slg:65)
 void given_todo_tests_scenarios_clear_removes_only_done([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+  suite.starts_from(ctx, {}, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
 void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx) {
@@ -418,7 +418,7 @@ void steps_todo_tests_scenarios_the_shortest_and_the_longest_that_fit([[maybe_un
 // test todo.tests.scenarios.unknown_numbers_are_refused (todo/tests/scenarios.slg:81)
 void given_todo_tests_scenarios_unknown_numbers_are_refused([[maybe_unused]] Checks& suite,
                                                             [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
+  suite.starts_from(ctx, {}, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
 void steps_todo_tests_scenarios_unknown_numbers_are_refused(program::Machine& ctx,

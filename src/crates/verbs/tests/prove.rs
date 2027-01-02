@@ -4,6 +4,7 @@
 
 use spec_lang_verbs::prove::{ENCODE, KERNEL, Kept, Options, compare, keep, prove};
 use spec_lang_verbs::{Overlay, Project};
+use spec_lang_wire::shown;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -220,11 +221,38 @@ fn what_a_ledger_loses_is_said() {
     assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Unchanged);
     std::fs::write(&file, ledger.to_string().replace("\"runs\":100", "\"runs\":99")).unwrap();
     assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Written { lost: vec![], unread: None });
+    // A promise that is deleted has no name in either: how many there were is said, also beside one that is named.
+    let of = |posts: &str| format!("{posts}pub fn f(k: Int) -> Int = k;\n");
+    let hard = "@post((result * result * result - result) mod 3 == 0)\n";
+    for (before, after, all) in [
+        (
+            "@post(result >= k, result <= k)\n",
+            "@post(result >= k)\n",
+            vec![("m.f", "2 of its claims were proven, now 1")],
+        ),
+        ("@post(result >= k, result <= k)\n", "", vec![("m.f", "2 of its claims were proven, now 0")]),
+        ("@post(result >= k)\n", "@post(result >= k, result <= k)\n", vec![]),
+        (
+            "@post(result >= k, result <= k)\n",
+            hard,
+            vec![("m.f#post", "it does not follow"), ("m.f", "2 of its claims were proven, now 0")],
+        ),
+    ] {
+        let _ = std::fs::remove_file(&file);
+        let (project, then, ledger) = proved(&of(before));
+        keep(&project, &then, &ledger).unwrap();
+        let (project, now, ledger) = proved(&of(after));
+        let said = lost(keep(&project, &now, &ledger).unwrap());
+        assert_eq!(said.len(), all.len(), "{after}: {said:?}");
+        for ((claim, why), (name, part)) in said.iter().zip(all) {
+            assert!(claim == name && why.starts_with("its text is another") && why.contains(part), "{after}: {said:?}");
+        }
+    }
     // One that is gone, by its name; and one of an earlier format, of which nothing can be told.
     std::fs::write(&file, &kept).unwrap();
     let (project, now, ledger) = proved(&text.replace("low", "least"));
     let all = lost(keep(&project, &now, &ledger).unwrap());
-    assert_eq!(all, [("m.low".to_string(), "no declaration has this name any more".to_string())]);
+    assert_eq!(all, [("m.low".to_string(), "it is gone".to_string())]);
     std::fs::write(&file, kept.replace("\"ledger\":3", "\"ledger\":2")).unwrap();
     let unread = keep(&project, &now, &ledger).unwrap();
     assert!(matches!(&unread, Kept::Written { unread: Some(why), .. } if why.contains("ledger 2")), "{unread:?}");
@@ -291,4 +319,21 @@ fn the_ledger_names_what_nobody_ruled_on() {
     {
         assert!(reply.contains(part), "{part}: {reply}");
     }
+}
+
+/// A proof that needs what no run was held against says where that is known, and a branch of which nobody can tell whether
+/// a run was there stands apart from one that none came to.
+#[test]
+fn what_no_run_tried_is_in_the_reply() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-untested");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "fn squares() -> List[Int] = {\nvar xs: List[Int] = [];\nfor n in 1..=3 { let m = n * n; xs.push(m); }\nreturn xs;\n}\n\
+                state last: Int = 0;\nrule big(ks: List[Int]) = {\nfor k in ks { if k * k * k != 9568634867 { last = 5; } }\n}\n";
+    std::fs::write(dir.join("m.slg"), text).unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap();
+    let reply = prove(&loaded, &[], Options::default()).unwrap().reply(&loaded, None).json().to_string();
+    let reply = reply.replace(&format!("{}/", shown(&dir)), "");
+    assert!(reply.contains(r#""untested":["m.slg:3:26"]"#), "{reply}");
+    assert!(reply.contains(r#""missed":[],"untold":[{"at":"m.slg:8:15","side":"skips"}]"#), "{reply}");
 }

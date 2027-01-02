@@ -30,15 +30,19 @@ struct Param {
   bool some = false;
   // This parameter's part of the command's `--help` line.
   std::string usage;
+  // What a word that is none of the type is told: `Price, such as 2.50EUR`.
+  std::string wanted = {};
 };
 
 struct Command {
   std::string name;
   const rt::meta::Callable* rule = nullptr;
   std::vector<Param> params;
+  // A parameter has a label, so a word that is wrong is told by its place: it may be the value of that one.
+  bool hides = false;
 };
 
-// Every rule of the app with a `cli` trigger, in the app's order.
+// Every rule that the app names with a `cli` trigger, in its order. One that only another rule calls is no command.
 std::vector<Command> commands(const rt::meta::App& app);
 
 // `own` are the commands that no rule of the program is.

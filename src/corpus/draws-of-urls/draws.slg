@@ -11,8 +11,11 @@ rule add(to: Url) = {
   if to != url"http://localhost/" { hooks = hooks + [Hook(to)]; }
 }
 
+// Asked through a `fn`, for a check that is always so is no check of a program: here it is one of the language.
+fn same[T](a: T, b: T) -> Bool = a == b;
+
 test one(u: Url, t: Text) = {
-  assert u == u and t == t;
+  assert same(u, b: u) and same(t, b: t);
 }
 
 test one_that_is_known(u: Url, h: Hook) = {

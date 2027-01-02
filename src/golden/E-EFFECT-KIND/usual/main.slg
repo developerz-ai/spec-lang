@@ -1,0 +1,11 @@
+// A `fn` only answers; whoever prints, writes or sends is a rule.
+use cli;
+
+fn greet(name: Text) = {
+  out.line("hello {name}"); //~ E-EFFECT-KIND
+}
+
+test greets = {
+  greet("Ana");
+  assert out.text == "hello Ana\n";
+}

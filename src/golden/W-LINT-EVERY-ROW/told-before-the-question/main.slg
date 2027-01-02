@@ -1,0 +1,171 @@
+// What is told before a question goes out with the rule, whatever the answer is. Only where one of the answers sends somebody
+// away is nothing told to them, for a rule comes through whole or not at all.
+use cli;
+
+type User(name: Text);
+type Role = Staff | Shopper;
+type Order(owner: Id[User], what: Text);
+
+state roles: Map[Id[User], Role];
+state names: Map[Id[User], Text];
+state helpers: Set[Id[User]];
+state passed: Int = 0;
+
+@access(owner -> all)
+state orders: Map[Int, Order];
+
+@why("both go on")
+@access(by in roles)
+@on(cli("both-go-on"))
+rule both_go_on(by: Id[User]) = {
+  for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+  match roles[by] {
+    Staff => { passed = passed + 1; }
+    Shopper => { passed = passed + 2; }
+  }
+}
+
+@why("one row, and one of them goes on by nothing")
+@access(by in roles)
+@on(cli("one-row"))
+rule one_row(by: Id[User], no: Int) = {
+  out.line(orders[no].what); //~ W-LINT-EVERY-ROW
+  if roles[by] == Shopper { passed = passed + 1; }
+}
+
+@why("both return")
+@access(by in roles)
+@on(cli("both-return"))
+rule both_return(by: Id[User]) -> Int = {
+  for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+  match roles[by] {
+    Staff => { return 1; }
+    Shopper => { return 2; }
+  }
+}
+
+@why("one returns")
+@access(by in roles)
+@on(cli("one-returns"))
+rule one_returns(by: Id[User]) -> Int = {
+  for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+  if roles[by] == Shopper { return 2; }
+  passed = passed + 1;
+  return 1;
+}
+
+@why("a question in an answer")
+@access(by in roles)
+@on(cli("in-an-answer"))
+rule in_an_answer(by: Id[User], n: Int) -> Int = {
+  for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+  match roles[by] {
+    Staff => {
+      if n > 3 { return 1; }
+      passed = 2;
+    }
+    Shopper => { passed = if by in helpers then 4 else 3; }
+  }
+  return 1;
+}
+
+@why("in a loop, before it and behind it")
+@access(by in roles)
+@on(cli("in-a-loop"))
+rule in_a_loop(by: Id[User]) = {
+  for o in orders.values { //~ W-LINT-EVERY-ROW
+    if roles[by] == Shopper { passed = passed + 1; }
+    out.line(o.what);
+    if roles[by] == Shopper { passed = passed + 1; }
+  }
+}
+
+@why("one of them is given the rows too, which is right, and both were told before")
+@access(by in roles)
+@on(cli("told-and-given"))
+rule told_and_given(by: Id[User]) -> List[Text] = {
+  for o in orders.values { out.line(o.what); } //~ W-LINT-EVERY-ROW
+  match roles[by] {
+    Staff => { return orders.values.map(it.what); }
+    Shopper => { return []; }
+  }
+}
+
+// Not told.
+
+@why("whoever has no name here is sent away, if nobody meant it")
+@access(by in roles)
+@on(cli("perhaps-sent-away"))
+rule perhaps_sent_away(by: Id[User]) = {
+  for o in orders.values { out.line(o.what); }
+  match roles[by] {
+    Staff => { passed = passed + 1; }
+    Shopper => { passed = names[by].size; }
+  }
+}
+
+@why("one is sent away")
+@access(by in roles)
+@on(cli("sent-away"))
+rule sent_away(by: Id[User]) = {
+  for o in orders.values { out.line(o.what); }
+  match roles[by] {
+    Staff => { passed = passed + 1; }
+    Shopper => { fail NotFound; }
+  }
+}
+
+@why("one is sent away, and the other returns")
+@access(by in roles)
+@on(cli("sent-away-early"))
+rule sent_away_early(by: Id[User]) -> Int = {
+  for o in orders.values { out.line(o.what); }
+  match roles[by] {
+    Staff => { return 1; }
+    Shopper => { fail NotFound; }
+  }
+}
+
+@why("sent away by the next question")
+@access(by in roles)
+@on(cli("sent-away-later"))
+rule sent_away_later(by: Id[User]) = {
+  for o in orders.values { out.line(o.what); }
+  match roles[by] {
+    Staff => { passed = passed + 1; }
+    Shopper => { passed = passed + 2; }
+  }
+  if roles[by] != Staff { fail NotFound; }
+}
+
+rule go_away() = {
+  fail NotFound;
+}
+
+@why("sent away by another rule")
+@access(by in roles)
+@on(cli("sent-away-by-another"))
+rule sent_away_by_another(by: Id[User]) = {
+  for o in orders.values { out.line(o.what); }
+  match roles[by] {
+    Staff => { passed = passed + 1; }
+    Shopper => { go_away(); }
+  }
+}
+
+@why("whose it is, asked behind it on each way")
+@access(by in roles)
+@on(cli("asked-on-each-way"))
+rule asked_on_each_way(by: Id[User], no: Int) = {
+  out.line(orders[no].what);
+  if roles[by] == Shopper { passed = passed + 1; } else { passed = passed + 2; }
+  if orders[no].owner != by { fail NotFound; }
+}
+
+@given(roles -> Map(Id(1) -> Shopper), orders -> Map(1 -> Order(Id(2), what: "tea")))
+test a_shopper_is_told_what_is_not_theirs = {
+  both_go_on(Id(1));
+  assert out.text == "tea\n";
+  sent_away(Id(1)) -> fail NotFound;
+  assert out.text == "tea\n";
+}

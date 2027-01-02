@@ -1,0 +1,14 @@
+parse   ok       1 file
+check   error    2 errors
+  error[E-EFFECT-KIND]: a law reads no state, and `is_staff` does
+    --> <dir>/main.slg:19:72-19:84  in main.staff_alone
+     |
+  19 |   t.steps.all(s => s.event.is(close(by)) and s.reply.is(Ok(_)) implies is_staff(by)); //~ E-EFFECT-KIND
+     |                                                                        ^^^^^^^^^^^^
+     = `is_staff` reads `roles`, which a world has: let it take it, `fn is_staff(the_roles: Map[Text, Role], by: Text)`, and ask `is_staff(s.before.roles, by)` or `is_staff(s.after.roles, by)` here and `is_staff(roles, by)` elsewhere
+  error[E-EFFECT-KIND]: a law reads no state, and `may` does
+    --> <dir>/main.slg:22:36-22:43  in main.stays_open
+     |
+  22 |   t.states.all(w => w.open implies may(by)); //~ E-EFFECT-KIND
+     |                                    ^^^^^^^
+     = `may` reads `roles` and `open`, which a world has: let it take them, `fn may(the_roles: Map[Text, Role], the_open: Bool, by: Text)`, and ask `may(w.roles, w.open, by)` here and `may(roles, open, by)` elsewhere

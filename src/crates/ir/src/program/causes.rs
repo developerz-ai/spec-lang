@@ -1,7 +1,7 @@
 //! What runs because something else did: a listener after the rule that emitted its event.
 
 use super::{Backoff, HandlerOp, OpKind, Program, RuleKind, Timer};
-use crate::expr::{BinOp, Callee, Expr, ExprKind};
+use crate::expr::{BinOp, Callee, Effect, Expr, ExprKind};
 use crate::ids::*;
 use crate::native::EngineOp;
 use crate::num::Suffix;
@@ -177,17 +177,7 @@ impl Program {
 
     /// Whether one of `rules`, or anything they reach, does an operation of a handler that `is` one of those.
     fn asks(&self, rules: Vec<RuleId>, is: impl Fn(Option<&HandlerOp>) -> bool) -> bool {
-        self.reach(rules, |d| {
-            exprs_of(self, d).into_iter().any(|e| {
-                let mut found = false;
-                walk_expr(self, e, &mut |x| {
-                    if let ExprKind::EffectRead(e) | ExprKind::Call { callee: Callee::Effect(e), .. } = &x.kind {
-                        found |= is(self.effect_op(*e));
-                    }
-                });
-                found
-            })
-        })
+        self.reach(rules, |d| performs(self, d).into_iter().any(|e| is(self.effect_op(e))))
     }
 
     /// The states in which a record takes an edge by itself, once its time has come: no rule writes that.
@@ -272,4 +262,17 @@ fn is_draw(op: Option<&HandlerOp>) -> bool {
 
 fn is_clock(op: Option<&HandlerOp>) -> bool {
     op.is_some_and(|op| op.native == Some(EngineOp::ClockNow))
+}
+
+/// The operations of handlers that `d` does itself, as they stand in it.
+pub(crate) fn performs(p: &Program, d: DeclRef) -> Vec<Effect> {
+    let mut found = Vec::new();
+    for e in exprs_of(p, d) {
+        walk_expr(p, e, &mut |x| {
+            if let ExprKind::EffectRead(e) | ExprKind::Call { callee: Callee::Effect(e), .. } = &x.kind {
+                found.push(*e);
+            }
+        });
+    }
+    found
 }

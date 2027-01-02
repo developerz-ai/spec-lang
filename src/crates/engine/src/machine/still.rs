@@ -14,6 +14,7 @@ use crate::interp::recall::{Paid, are_same};
 use crate::value::Value;
 use crate::world::World;
 use spec_lang_ir::{Expr, Program, RuleId, RuleKind};
+use spec_lang_world::List;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -122,11 +123,11 @@ impl<'p> Interp<'p> {
         let ((), paid) = rang?;
         let changed_nothing = looks_the_same(&before, &self.world)
             && Rc::ptr_eq(&before.flight, &self.world.flight)
-            && Rc::ptr_eq(&before.written, &self.world.written)
+            && before.written.is_same(&self.world.written)
             && self.machine.refused.len() == refused;
         if let Some(Readings { open: 0, until }) = readings.filter(|_| changed_nothing) {
             let from = before.now;
-            let of = World { flight: Rc::default(), written: Rc::default(), ..before };
+            let of = World { flight: Rc::default(), written: List::default(), ..before };
             self.machine.still.insert(rule, Still { of, from, until, paid });
         }
         Ok(())

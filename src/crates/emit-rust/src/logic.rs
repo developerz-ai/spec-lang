@@ -72,6 +72,20 @@ fn joined(sign: &str, l: &Code, r: &Code) -> Code {
     Code { pre: l.pre.clone(), atomic, ..Code::op(text) }.with(&[l, r])
 }
 
+/// Whether `x`, as it is written, or a part of it is an Option or a list that holds nothing: that does not say of what type.
+fn holds_nothing(x: &Expr) -> bool {
+    match &x.kind {
+        ExprKind::None => true,
+        ExprKind::Some(x) => holds_nothing(x),
+        ExprKind::List(xs) => xs.is_empty() || xs.iter().any(holds_nothing),
+        ExprKind::SetOf(xs) | ExprKind::Tuple(xs) => xs.iter().any(holds_nothing),
+        ExprKind::MapOf(pairs) => pairs.iter().any(|(k, v)| holds_nothing(k) || holds_nothing(v)),
+        ExprKind::If { then, els, .. } => holds_nothing(then) && holds_nothing(els),
+        ExprKind::Else { value, fallback, .. } => holds_nothing(value) && holds_nothing(fallback),
+        _ => false,
+    }
+}
+
 /// The value of `found`, an `Option`, or `other`.
 pub fn or(found: &str, other: &str) -> Code {
     let empty = ["Vec::<", "BTreeSet::<", "BTreeMap::<"].iter().any(|t| other.starts_with(t))
@@ -161,6 +175,12 @@ impl Fx<'_, '_> {
 
     /// One link: the primitive itself. More: each right side is asked only while the links before it held.
     pub fn compare(&mut self, first: &Expr, links: &[(Prim, Expr)]) -> Code {
+        // Each side says of what type the other is, but of one that holds nothing.
+        let is_told = !(holds_nothing(first) && links.iter().any(|(_, x)| holds_nothing(x)));
+        self.placed(is_told, |f| f.compared(first, links))
+    }
+
+    fn compared(&mut self, first: &Expr, links: &[(Prim, Expr)]) -> Code {
         if let [(op, right)] = links {
             if !op.is_containment() {
                 return self.prim(*op, &[first.clone(), right.clone()], false, &LTy::Bool);

@@ -6,8 +6,8 @@ use super::follows::Follows;
 use super::time::Time;
 use super::trace::Reply;
 use super::world::{
-    Answer, Awaited, Falls, Outside, Waits, called_with, commit, committed, happened, next_due, pick, run_after,
-    run_ready, what_is_due,
+    Answer, Awaited, Falls, Faults, Outside, Waits, called_with, commit, committed, happened, next_due, pick,
+    run_after, run_ready, what_is_due,
 };
 use super::{Failure, Halt, Int, Opt, R, Show, Why, fail, settle, stop};
 use std::cell::RefCell;
@@ -681,7 +681,12 @@ pub fn begin_with<P: Tasks, T: Task<P>>(m: &mut P, args: impl Fn(&mut P) -> R<T:
 /// A call of a task by a test: one attempt, to its end, or what the run of its key comes to when that lives; and then
 /// everything that it causes.
 pub fn direct<P: Tasks, T: Task<P>>(m: &mut P, args: T::Args) -> R<T::Reply> {
-    let reply = settle(attempt::<P, T>(m, args))?;
+    direct_with::<P, T>(m, |_| Ok(args))
+}
+
+/// The same where defaults stand for some arguments.
+pub fn direct_with<P: Tasks, T: Task<P>>(m: &mut P, args: impl FnOnce(&mut P) -> R<T::Args>) -> R<T::Reply> {
+    let reply = settle(args(m).and_then(|args| attempt::<P, T>(m, args)))?;
     run_ready(m)?;
     Ok(reply?)
 }
@@ -758,34 +763,36 @@ pub fn send<P: Waits, T>(m: &mut P, fails: Option<&'static str>, call: impl Fn(&
     }
 }
 
+/// What a test asked for comes first, also in a trace that starts where the test ended.
 fn answer<P: Waits>(m: &mut P, can_fail: bool) -> Answer {
-    match m.between().traced.as_mut().and_then(|t| t.outside.as_mut()) {
-        Some(&mut Outside::Drawn { crash }) => {
-            return match pick(m, 8) {
-                5 if can_fail => Answer::LosesReply,
-                6 if can_fail => Answer::LosesRequest,
-                7 if crash => Answer::Crashes,
-                _ => Answer::Replies,
-            };
-        }
+    let asked = if can_fail { asked_for(&mut m.between().faults) } else { None };
+    let of_trace = match m.between().traced.as_mut().and_then(|t| t.outside.as_mut()) {
         Some(Outside::Planned { plan, made }) => {
             let n = made.len();
             made.push(can_fail);
             let is_hit = n == plan.from || plan.on && n > plan.from;
             let is_possible = can_fail || plan.how == Answer::Crashes;
-            return if is_hit && is_possible { plan.how } else { Answer::Replies };
+            if is_hit && is_possible { plan.how } else { Answer::Replies }
         }
-        None => {}
-    }
-    let faults = &mut m.between().faults;
-    let left = [
+        Some(&mut Outside::Drawn { crash }) if asked.is_none() => match pick(m, 8) {
+            5 if can_fail => Answer::LosesReply,
+            6 if can_fail => Answer::LosesRequest,
+            7 if crash => Answer::Crashes,
+            _ => Answer::Replies,
+        },
+        _ => Answer::Replies,
+    };
+    asked.unwrap_or(of_trace)
+}
+
+/// What the next call that can be lost meets.
+fn asked_for(faults: &mut Faults) -> Option<Answer> {
+    let all = [
         (&mut faults.requests, Answer::LosesRequest),
         (&mut faults.replies, Answer::LosesReply),
         (&mut faults.twice, Answer::Twice),
     ];
-    let hit = left.into_iter().find(|(left, _)| can_fail && **left > 0);
-    hit.map_or(Answer::Replies, |(left, how)| {
-        *left -= 1;
-        how
-    })
+    let (left, how) = all.into_iter().find(|(left, _)| **left > 0)?;
+    *left -= 1;
+    Some(how)
 }

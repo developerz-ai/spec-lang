@@ -22,7 +22,10 @@ pub(crate) fn check_access(p: &Program, fns: &[Effects]) -> Vec<Diag> {
         DeclRef::State(s) => busy_subject(p, fns, p.state(s)).or_else(|| asks_itself(p, s)),
         _ => None,
     };
-    p.own().filter_map(|d| Some(own(d)?.with_decl(p.qualified(p.info(d))))).collect()
+    let named = |d: DeclRef, found: Diag| {
+        if found.decl.is_some() { found } else { found.with_decl(p.qualified(p.info(d))) }
+    };
+    p.own().filter_map(|d| own(d).map(|found| named(d, found))).collect()
 }
 
 /// Somebody may call `d`, which does not say who, and rows that it reaches are not for everybody.
@@ -44,7 +47,10 @@ fn asks_in_a_task(p: &Program, r: RuleId) -> Option<Diag> {
         return None;
     }
     while let Some(d) = todo.pop() {
-        for to in refs_of(p, d).into_iter().filter(|r| r.kind == RefKind::Calls && r.phase == Phase::Body) {
+        for to in refs_of(p, d)
+            .into_iter()
+            .filter(|r| r.kind == RefKind::Calls && matches!(r.phase, Phase::Body | Phase::Post))
+        {
             let Target::Decl(to @ DeclRef::Fn(f)) = to.to else { continue };
             if !p.func(f).access.is_empty() {
                 let what = format!(
@@ -130,6 +136,16 @@ fn unsaid(p: &Program, d: DeclRef, door: Option<String>) -> Option<Diag> {
         return None;
     }
     let (door, info) = (door?, p.info(d));
+    if p.module(info.module).library.is_some()
+        && let Some((app, at)) = offered(p, d)
+    {
+        let (app, of) = (&app.info, p.qualified(info));
+        let what = format!("the app `{}` lets the outside call `{of}`, and no `@access` says who may", app.name);
+        let d = Diag::error("E-ACCESS-MISSING", at, what).with_decl(p.qualified(app));
+        return Some(
+            d.with_note(format!("a library has it: offer a rule of the program that says `@access` and calls `{of}`")),
+        );
+    }
     let mut subjects = subjects(p, d, params);
     subjects.sort();
     let what = format!("{door} lets the outside call this, and no `@access` says who may");
@@ -140,6 +156,13 @@ fn unsaid(p: &Program, d: DeclRef, door: Option<String>) -> Option<Diag> {
     Some(subjects.into_iter().fold(d, |d, s| {
         d.with_alternative(format!("only where `{s}`"), vec![Edit { span: at, text: format!("@access({s})\n") }])
     }))
+}
+
+/// The app of the program that offers `d`, and where it says so.
+fn offered(p: &Program, d: DeclRef) -> Option<(&AppDecl, Span)> {
+    let app = p.apps.iter().find(|a| p.module(a.info.module).library.is_none() && a.named().contains(&d))?;
+    let says = p.names_in(app.info.span).find(|n| n.to == NameTarget::Decl(d));
+    Some((app, says.map_or(app.info.name_span, |n| n.span)))
 }
 
 /// Calls of the subjects that `d` may name: a `fn` of its module that is asked about `by`, the rest of what it takes being

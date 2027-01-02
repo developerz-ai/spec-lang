@@ -1,6 +1,7 @@
 // Comparing two sides of one program, check by check (README.md: what a side reports). Pure: the other files here do
 // the work of producing the sides.
 
+import { asked } from "../lib/asked.ts";
 import type { Reply, Status } from "./reply.ts";
 
 /** What a side says of one check. `code` is why it did not pass; `digest` is what a passing one saw. */
@@ -69,6 +70,15 @@ export function differences(engine: Checks, side: Checks, sideName: string): str
   return out;
 }
 
+const ran = (a: Answer | undefined): boolean => a !== undefined && a.status !== "blocked";
+
+/** How many checks came to an end, not blocked by what only a backend has. */
+export const runs = (engine: Checks): number => [...engine.values()].filter(ran).length;
+
+/** How many checks ran on both sides. One that is blocked on both is alike, and nothing was compared. */
+export const compared = (engine: Checks, side: Checks): number =>
+  [...engine].filter(([name, answer]) => ran(answer) && ran(side.get(name))).length;
+
 /** The checks of a program the engine must not find green, by name: `expected.tsv`. */
 export type Expected = Map<string, { status: Status; code: string }>;
 
@@ -124,4 +134,15 @@ export function errorLines(text: string, n: number): string[] {
 /** Codes in `warns` that the program does not warn of: what it pinned is gone, and so is the line. */
 export function warnsOfNothing(warns: ReadonlySet<string>, codes: string[]): string[] {
   return [...warns].filter((code) => !codes.includes(code)).map((code) => `${code}: warns names it, and the program does not warn of it`);
+}
+
+/**
+ * Says how many checks were compared on a side, `here` and by the parts that run `elsewhere`. A program that is `refused` as it
+ * says it is has answered and has no check to compare: where there is nothing else, those are what was asked.
+ */
+export function askedOn(side: string, here: number, elsewhere: number, refused: number): void {
+  const what = `checks compared on ${side}`;
+  if (here > 0 || refused === 0) asked(here, what, here + elsewhere);
+  else if (elsewhere > 0) console.log(`asked: ${elsewhere} ${what}, 0 of them here`);
+  else asked(refused, `programs refused on ${side}`);
 }

@@ -8,7 +8,7 @@ require_relative "libs/pipe"
 # The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it
 # (a handler's real operations, the calls of `foreign` declarations).
 module App
-  MANIFEST = PROGRAM.apps.fetch("SheetRuby")
+  MANIFEST = PROGRAM.apps.fetch("SheetRuby").with(executable: "sheet", variables: "SHEET")
   LIBRARIES = [Libs::Pipe].freeze
 
   # Runs one command line; gives the exit code.

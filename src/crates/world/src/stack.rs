@@ -30,9 +30,14 @@ pub fn depth_limit() -> u32 {
     LIMIT.get()
 }
 
-/// The message of an evaluation that needs more.
+/// How far an evaluation came that needs more.
+pub fn nested() -> String {
+    format!("the evaluation is nested {} deep", depth_limit())
+}
+
+/// What is said of it where nobody knows which calls it was in.
 pub fn too_deep() -> String {
-    format!("the evaluation is nested {} deep (a recursion that does not end?)", depth_limit())
+    format!("{} (a recursion that does not end?)", nested())
 }
 
 /// Run `f` where an evaluation may nest [`MAX_DEPTH`] deep: here, when this

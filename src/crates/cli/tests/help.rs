@@ -86,12 +86,19 @@ fn every_example_runs() {
             if command == "retrace" {
                 std::fs::write(dir.join("calls.jsonl"), "{\"world\":{\"version\":1}}\n").unwrap();
             }
+            if command == "fmt" {
+                std::fs::write(dir.join("README.md"), "```slg\nfn price(n: Int)->Int = n * 2;\n```\n").unwrap();
+            }
             if command == "fill" {
                 std::fs::write(
                     dir.join("till.slg"),
                     "@cases((2) -> 4, (5) -> 10)\nfn price(n: Int) -> Int = ?price;\n",
                 )
                 .unwrap();
+            }
+            // It compares with what is printed, which does not run there.
+            if cfg!(windows) && command == "bench" {
+                continue;
             }
             let out = run(&dir, args);
             let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
@@ -117,7 +124,9 @@ fn the_app_in_the_help_is_built() {
     assert!(dir.join("out/Cafe/bin/build").is_file());
 }
 
-/// Bash reads the completions, and offers what the table has: a command, its flags, and the words a flag takes.
+/// Bash reads the completions, and offers what the table has: a command, its flags, and the words a flag takes. On Windows the one
+/// that is found first belongs to WSL.
+#[cfg(unix)]
 #[test]
 fn a_shell_completes_commands_flags_and_their_words() {
     let script = said(&["completions", "bash"]);

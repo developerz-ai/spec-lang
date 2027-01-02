@@ -4,6 +4,7 @@
 //! A place changes, and a term does not: it names what stood there at one moment. `Task[id].owner` before a write to
 //! `owner` and behind it are two terms.
 
+use super::Group;
 use spec_lang_ir::{ConstId, DeclInfo, FnId, Program, StateId, TypeId, next_id};
 use std::rc::Rc;
 
@@ -147,6 +148,8 @@ pub(super) struct Naming {
     /// What says whose rows a parameter may have, `users[by].org`. Whoever calls knows it by that, so a row that is of one
     /// of these is called so.
     pub(super) theirs: Vec<Term>,
+    /// What a `fn` says of a parameter for each group, `orgs_of(by)`: all whose rows they may have.
+    pub(super) sets: Vec<(Group, Term)>,
 }
 
 /// Something that holds of terms.
@@ -189,6 +192,11 @@ impl Facts {
     /// What says whose rows a parameter may have, where `t` is that.
     pub(super) fn theirs(&self, t: &Term) -> Option<&Term> {
         self.naming.theirs.iter().find(|x| self.are_same(t, x))
+    }
+
+    /// Of those sets of `group` one that `t` is known to be in.
+    pub(super) fn set_of_theirs(&self, group: Group, t: &Term) -> Option<&Term> {
+        self.naming.sets.iter().find(|(of, set)| *of == group && self.is_within(t, set)).map(|(_, set)| set)
     }
 
     /// The simplest term for `t`: two are known to be the same when theirs is.

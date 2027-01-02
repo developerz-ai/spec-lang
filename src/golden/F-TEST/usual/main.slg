@@ -1,0 +1,14 @@
+state left: Int = 2;
+
+@guard(left > 0 else Empty)
+rule take() -> Int = {
+  left = left - 1;
+  return left;
+}
+
+@given(left -> 2)
+test takes_until_empty = {
+  take();
+  take() -> 1; //~ F-TEST
+  take() -> fail Empty;
+}

@@ -1,5 +1,6 @@
 //! Expressions: which module prints each kind, and the plain ones: literals, names, texts, collections.
 
+use super::known::FROZEN;
 use super::number::may_leave;
 use super::{Code, prec};
 use crate::names::{float_literal, int_literal, string_literal, template_part};
@@ -99,7 +100,7 @@ impl Code<'_, '_, '_> {
             ExprKind::Match { scrutinee, arms } => self.match_expr(scrutinee, arms, &e.ty),
             ExprKind::Block(b) => self.block_expr(b),
             ExprKind::Hole(h) => self.runtime("hole", &[string_literal(h)]),
-            ExprKind::Tuple(xs) => Text::new(format!("[{}] as const", self.list(xs)), prec::AS),
+            ExprKind::Tuple(xs) => Text::new(format!("[{}]{FROZEN}", self.list(xs)), prec::AS),
             ExprKind::List(xs) => Text::atom(format!("[{}]", self.list(xs))),
             ExprKind::SetOf(xs) => self.set_of(&e.ty, xs),
             ExprKind::MapOf(pairs) => self.map_of(&e.ty, pairs),

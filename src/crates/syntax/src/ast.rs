@@ -279,6 +279,8 @@ pub enum ExprKind {
     Name(String),
     /// A number with its unit suffix, as written but for the micro sign: `5µs` is `5us`.
     Num(String),
+    /// `true`, `false`.
+    Bool(bool),
     Text(TextLit),
     /// `?name`.
     Hole(Ident),

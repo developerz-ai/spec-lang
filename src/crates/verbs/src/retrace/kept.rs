@@ -149,7 +149,7 @@ fn is_untouched(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Map(a), Value::Map(b)) => Rc::ptr_eq(a, b),
         (Value::Set(a), Value::Set(b)) => Rc::ptr_eq(a, b),
-        (Value::List(a), Value::List(b)) => Rc::ptr_eq(a, b),
+        (Value::List(a), Value::List(b)) => a.is_same(b),
         _ => is_same(a, b),
     }
 }

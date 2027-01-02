@@ -215,8 +215,7 @@ fn is_same(a: &Value, b: &Value, deep: u32) -> bool {
         (Value::Text(a), Value::Text(b)) => Rc::ptr_eq(a, b) || a.len() <= LONG && a == b,
         (Value::Set(a), Value::Set(b)) => Rc::ptr_eq(a, b) || a.is_empty() && b.is_empty(),
         (Value::Map(a), Value::Map(b)) => Rc::ptr_eq(a, b) || a.is_empty() && b.is_empty(),
-        (Value::List(a), Value::List(b)) => Rc::ptr_eq(a, b) || a.is_empty() && b.is_empty(),
-        (Value::Array(a), Value::Array(b)) => Rc::ptr_eq(a, b),
+        (Value::List(a), Value::List(b)) | (Value::Array(a), Value::Array(b)) => a.is_same(b),
         (Value::Tuple(a), Value::Tuple(b)) => Rc::ptr_eq(a, b) || all(a, b),
         (Value::Record(t, a), Value::Record(u, b)) => t == u && (Rc::ptr_eq(a, b) || all(a, b)),
         (Value::Variant(t, i, a), Value::Variant(u, j, b)) => (t, i) == (u, j) && (Rc::ptr_eq(a, b) || all(a, b)),
@@ -245,10 +244,9 @@ impl Hash {
             Value::Int(n) | Value::Time(n) | Value::Word(_, n) => self.whole(*n),
             Value::Text(t) if t.len() <= LONG => t.bytes().for_each(|b| self.number(b.into())),
             Value::Text(t) => self.number(t.len() as u64),
-            Value::Set(xs) => self.held(xs, xs.is_empty()),
-            Value::Map(xs) => self.held(xs, xs.is_empty()),
-            Value::List(xs) => self.held(xs, xs.is_empty()),
-            Value::Array(xs) => self.held(xs, false),
+            Value::Set(xs) => self.held(Rc::as_ptr(xs).addr(), xs.is_empty()),
+            Value::Map(xs) => self.held(Rc::as_ptr(xs).addr(), xs.is_empty()),
+            Value::List(xs) | Value::Array(xs) => self.held(xs.address(), xs.is_empty()),
             Value::Tuple(xs) => return self.parts(xs, deep),
             Value::Record(t, xs) => {
                 self.number(u64::from(t.0));
@@ -264,8 +262,8 @@ impl Hash {
     }
 
     /// Of what is told by where it is in memory: an answer holds on to it, so nothing else comes to be there.
-    fn held<T>(&mut self, at: &Rc<T>, is_empty: bool) {
-        self.number(if is_empty { 0 } else { Rc::as_ptr(at).addr() as u64 });
+    fn held(&mut self, at: usize, is_empty: bool) {
+        self.number(if is_empty { 0 } else { at as u64 });
     }
 
     fn parts(&mut self, xs: &[Value], deep: u32) -> bool {

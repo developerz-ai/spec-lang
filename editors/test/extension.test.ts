@@ -207,7 +207,8 @@ describe("the snippets", () => {
       for (const [i, text] of [...texts, texts.join("\n")].entries()) writeFileSync(join(dir, `${i}.slg`), text);
       const check = Bun.spawnSync([join(ROOT, "bin/slg-check"), dir]);
       expect(check.stderr.toString()).toBe("");
-      expect(check.stdout.toString()).toContain(`slg: ${texts.length + 1} blocks, 0 failed\n`);
+      const all = texts.length + 1;
+      expect(check.stdout.toString()).toBe(`asked: ${all} slg blocks\nslg: ${all} blocks, 0 failed\n`);
     });
   });
 });

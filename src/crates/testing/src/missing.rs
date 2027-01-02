@@ -11,8 +11,10 @@
 //! | a map's records sit under their own key field | here |
 //! | a map keeps the entries it begins with; what one state names is there in another | `entries` |
 //! | a time that a state holds is no further ahead than a constant | `not_later` |
+//! | nothing is in one state as long as another has the value it begins with | `not_before` |
 
 mod entries;
+mod not_before;
 mod not_later;
 mod way;
 
@@ -21,11 +23,10 @@ use crate::trace::{Moves, Start, generate};
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_engine::display::show_state;
 use spec_lang_engine::{Value, World};
-use spec_lang_ir::laws::writers;
+use spec_lang_ir::laws::writers_of_each;
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, seed_for};
-use std::collections::BTreeSet;
 
 /// Reached traces sampled to test a candidate law.
 const SAMPLE: u64 = 40;
@@ -95,7 +96,8 @@ fn reached_worlds(ctx: &Ctx<'_>, law: &LawDecl, traced: &TraceSet) -> Vec<World>
 /// keeps other laws from starting where it is false, and a trace of a state is that. What no rule writes has none: then
 /// it is the trace of `law`. `None` when a state has no name there.
 fn trace_of(prog: &Program, law: &LawDecl, states: &[StateId]) -> Option<String> {
-    let written = states.iter().filter(|s| !writers(prog, &BTreeSet::from([**s])).is_empty());
+    let writers = writers_of_each(prog, &states.iter().copied().collect());
+    let written = states.iter().filter(|s| writers.get(s).is_some_and(|by| !by.is_empty()));
     let names: Vec<String> =
         written.map(|s| prog.name_in(law.info.module, DeclRef::State(*s))).collect::<Option<_>>()?;
     if names.is_empty() {
@@ -147,7 +149,8 @@ pub(crate) fn offer(ctx: &Ctx<'_>, law: LawId, start: &World, d: Diag) -> Diag {
         .into_iter()
         .chain(entries::from_the_start(ctx, law.info.module, &initial))
         .chain(entries::of_another(prog))
-        .chain(not_later::not_later(ctx, law.info.module));
+        .chain(not_later::not_later(ctx, law.info.module))
+        .chain(not_before::not_before(prog, law.info.module, &initial));
     let is_taken = |name: &str| prog.own().any(|d| prog.info(d).name == name);
     // Of how many of the worlds it says something, where it is false of none.
     let held = |c: &Candidate| {
@@ -161,40 +164,27 @@ pub(crate) fn offer(ctx: &Ctx<'_>, law: LawId, start: &World, d: Diag) -> Diag {
     let mut fits: Vec<(usize, String, Candidate)> = candidates.filter_map(fits).collect();
     // One that no world speaks for comes last.
     fits.sort_by_key(|(held, ..)| *held == 0);
-    let d = match fits.into_iter().next() {
-        Some((held, trace, c)) => {
-            let end = Span::new(law.info.span.file, law.info.span.hi, law.info.span.hi);
-            let text = format!("\n\n@why(\"{}\")\nlaw {}({trace}) =\n  {};", c.why, c.name, c.body);
-            let came = format!("worlds that {SAMPLE} traces from the beginning came to");
-            d.with_note(match held {
-                0 => format!(
-                    "`{}` is false of this start; none of the {} {came} has what it speaks of",
-                    c.name,
-                    worlds.len()
-                ),
-                n => format!("`{}` is false of this start and held of all {n} {came} (sampled, not proven)", c.name),
-            })
-            .with_alternative(
-                format!(
-                    "this start cannot be: say so with one more law, and no trace starts there; `{name}` stays as it is"
-                ),
-                vec![Edit { span: end, text }],
-            )
-        }
-        None => {
-            let names: Vec<&str> = open.iter().map(|s| prog.state(*s).info.name.as_str()).collect();
-            let of = names.iter().map(|s| format!("`w.{s}`")).collect::<Vec<_>>().join(" and ");
-            let trace = trace_of(prog, law, &open).unwrap_or_else(|| "t: Trace[..]".to_string());
-            d.with_alternative(
-                format!(
-                    "this start cannot be: say what is always so of {of} in one more law, and no trace starts where it \
-                     is not; `{name}` stays as it is. It has the form `law {}_is_well({trace}) = t.states.all(w => ..);`",
-                    names.join("_and_")
-                ),
-                Vec::new(),
-            )
-        }
-    };
+    let names: Vec<&str> = open.iter().map(|s| prog.state(*s).info.name.as_str()).collect();
+    let of = names.iter().map(|s| format!("`w.{s}`")).collect::<Vec<_>>().join(" and ");
+    let trace = trace_of(prog, law, &open).unwrap_or_else(|| "t: Trace[..]".to_string());
+    let mut d = d.with_alternative(
+        format!(
+            "this start cannot be: say what is always so of {of} in one more law, and no trace starts where it is not; \
+             `{name}` stays as it is. It has the form `law {}_is_well({trace}) = t.states.all(w => ..);`",
+            names.join("_and_")
+        ),
+        Vec::new(),
+    );
+    if let Some((held, trace, c)) = fits.into_iter().next() {
+        let end = Span::new(law.info.span.file, law.info.span.hi, law.info.span.hi);
+        let text = format!("\n\n@why(\"{}\")\nlaw {}({trace}) =\n  {};", c.why, c.name, c.body);
+        let came = format!("worlds that {SAMPLE} traces from the beginning came to");
+        let held = match held {
+            0 => format!("and none of the {} {came} has what it speaks of", worlds.len()),
+            n => format!("and held of all {n} {came} (sampled, not proven)"),
+        };
+        d = d.with_guess(format!("one more law: `{}`, false of this start, {held}", c.name), Edit { span: end, text });
+    }
     d.with_alternative(wrong, Vec::new()).with_note(format!(
         "`@given(<a test>)` on `{name}` would hide this and mend nothing: no trace has a drawn start then, so the law finds less"
     ))

@@ -25,12 +25,12 @@ inline constexpr int kUsage = 2;
 inline constexpr int kStore = 3;
 
 Output failure(std::string_view message, int code);
+// `NotPaid: ticket 2 is not paid`: the name of the error, and what the program has to say of it.
+Output refused(const rt::meta::App& app, const rt::Failure& failure);
 // A bug of a runtime, by its type alone, for a message can have a value in it: an address, a header, a body.
 std::string bug_of(const std::exception& raised);
 Output store_failure(StoreError error, const std::string& path);
 
-// `@bin("todo")`, else the app's name.
-std::string bin_of(const rt::meta::App& app);
 // `@store(file(path))`: the path, or nothing when the app keeps no store.
 std::optional<std::string> store_file(const rt::meta::App& app);
 // What `<BIN>_<NAME>` says, `BOOK_SHELF_STORE` for `@bin("book-shelf")`; empty when it is not set.

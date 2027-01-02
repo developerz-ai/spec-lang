@@ -4,6 +4,7 @@
 use crate::code::{As, Fx, params};
 use crate::cx::Cx;
 use crate::dty::{draw_for, draw_params};
+use crate::kernel::Caller;
 use crate::names::{ident, member};
 use crate::seen::mentions;
 use spec_lang_ir::{LawId, TestId};
@@ -176,17 +177,23 @@ fn given_items(cx: &mut Cx<'_>, of: &str, name: &str, all: &[Given], items: &mut
                 given.push(format!("Given::State({f})"));
             }
             Given::Do(call) => {
-                let v = Fx::new(cx, None, true).value(call);
+                let mut fx = Fx::new(cx, None, true);
+                // Of a rule in what it is told a test is the caller: what that emits is heard before the test begins.
+                if fx.cx.lir.kernel.is_some() {
+                    fx.caller = Caller::Test;
+                }
+                let v = fx.value(call);
                 let lines = v.pre.iter().cloned().chain([format!("{};", v.text), "Ok(())".into()]).collect::<Vec<_>>();
                 items.push(function(&format!("A call in `@given` of `{of}`."), &f, "()", &lines));
                 given.push(format!("Given::State({f})"));
             }
             Given::Install { pretend, args } => {
                 let pretend = &cx.lir.pretends[pretend.index()];
+                let handler = pretend.handler.index();
                 let lines = crate::pretend::install(cx, pretend, args);
                 let doc = format!("`@given({}(..))` of `{of}`.", pretend.name);
                 items.push(function(&doc, &f, "()", &lines));
-                given.push(format!("Given::Answer({f})"));
+                given.push(format!("Given::Answer({handler}, {f})"));
             }
             Given::Join { test, takes, call } => {
                 let mut fx = Fx::new(cx, None, true);

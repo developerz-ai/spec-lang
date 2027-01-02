@@ -12,6 +12,7 @@ use crate::ids::{DeclRef, RuleId};
 use crate::name::Name;
 use crate::names::NameTarget;
 use crate::program::Mode;
+use crate::ty::Ty;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK, StmtKind as SK};
 
@@ -23,10 +24,15 @@ impl Lowerer {
         let mut stmts = Vec::new();
         let mut result = Ok(());
         for (i, s) in b.stmts.iter().enumerate() {
-            match self.lower_stmt(cx, s) {
+            let at = |e: IrError| e.with_at(format!("stmt[{i}]"));
+            let lowered = self.placed(at, |lw| {
+                let lowered = lw.lower_stmt(cx, s);
+                lw.or(lowered, Some(s.span), || Stmt { kind: StmtKind::Expr(Expr::wrong(s.span)), span: s.span })
+            });
+            match lowered {
                 Ok(st) => stmts.push(st),
                 Err(e) => {
-                    result = Err(e.with_at(format!("stmt[{i}]")));
+                    result = Err(e);
                     break;
                 }
             }
@@ -40,7 +46,10 @@ impl Lowerer {
         match v {
             ast::Value::Expr(e) => self.lower_expr(cx, e),
             ast::Value::Block(b) => Ok(Expr::new(ExprKind::Block(self.lower_block(cx, b)?), b.span)),
-            ast::Value::Match(m) => self.lower_match(cx, m),
+            ast::Value::Match(m) => {
+                let is = self.lower_match(cx, m);
+                self.or(is, Some(m.scrutinee.span), || Expr::wrong(m.scrutinee.span))
+            }
         }
     }
 
@@ -158,14 +167,18 @@ impl Lowerer {
 
     fn stmt(&mut self, cx: &mut Cx, s: &ast::Stmt) -> R<Stmt> {
         let kind = match &s.kind {
-            SK::Let { mutable, name, ty, value } => {
+            SK::Let { mutable, name, ty: ty_of, value } => {
                 let value = self.lower_value(cx, value)?;
-                let ty = match ty {
-                    Some(t) => Some(self.lower_ty(cx.module, t)?),
-                    None => None,
-                };
+                let (mut ty, mut is_known) = (None, false);
+                if let Some(t) = ty_of {
+                    let got = self.lower_ty(cx.module, t);
+                    is_known = got.is_ok();
+                    // What is wrong in the value is told all the same, and nothing of what the name is used for.
+                    let other = if is_known { Ty::Unit } else { self.unknown_ty() };
+                    ty = Some(self.or(got, None, || other)?);
+                }
                 let is = self.bind_local(cx, &name.name, *mutable, name.span)?;
-                if let Some(ty) = &ty {
+                if let Some(ty) = ty.as_ref().filter(|_| is_known) {
                     cx.type_last(ty);
                 }
                 StmtKind::Let { name: is, mutable: *mutable, ty, value }
@@ -177,8 +190,9 @@ impl Lowerer {
             SK::Assert(e) => StmtKind::Assert(self.lower_expr(cx, e)?),
             SK::Expr(e) => return self.lower_expr_stmt(cx, e, s.span),
             SK::Assign { place, value } => {
-                let place = self.lower_place(cx, place).map_err(|e| no_place(place, e))?;
-                StmtKind::Assign { place, value: self.lower_value(cx, value)? }
+                let place = self.lower_place(cx, place).map_err(|e| no_place(place, e));
+                let value = self.lower_value(cx, value)?;
+                StmtKind::Assign { place: place?, value }
             }
             SK::For { var, iter, body } => {
                 let around = cx.visits.len();
@@ -335,7 +349,7 @@ impl Lowerer {
                     } else {
                         format!("a local that changes is declared before: `var {n} = 0;`")
                     };
-                    Err(if d.notes.is_empty() { d.with_note(declared) } else { d })
+                    Err(if d.notes.is_empty() && d.edits.is_empty() { d.with_note(declared) } else { d })
                 }
             },
             AK::Field(_, name) if let Some((d, _)) = self.register_named(cx, e) => {

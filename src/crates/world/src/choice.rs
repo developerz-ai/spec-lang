@@ -61,6 +61,13 @@ pub fn draw(rng: &mut Rng, view: &View) -> Option<Kind> {
     None
 }
 
+/// A trace that has so many steps gets no further choice. One choice is few of them, but for time that passes: that sets
+/// off a hundred things at most, each with all that follows it.
+///
+/// The longest trace of `src/corpus/laws-of-a-hundred-beats` has 1,996, four under it: whoever adds some beats there gets a
+/// digest from traces that end here.
+pub const LONG: usize = 2_000;
+
 /// A length of time near one that the program names, in nanoseconds: one of them, one more, one less, or any up to twice
 /// the longest.
 pub fn length(rng: &mut Rng, named: &[i128]) -> i128 {

@@ -3,12 +3,13 @@
 
 #![allow(clippy::panic)]
 
+mod support;
+
 use spec_lang_diag::Diag;
 use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use spec_lang_wire::Scratch;
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -716,13 +717,7 @@ law told_alike(a: Trace[close | fill], b: Trace[close | fill], id: 0..=3) =
 /// Writes a printed workspace over the one of an earlier run, whose build it goes on with. The workspace takes every folder
 /// in it as a member, so a program that is not printed any more has to go: it would be linted beside a runtime of today.
 fn write_workspace(dir: &Path, files: Vec<OutFile>) {
-    let printed: BTreeSet<_> = files.iter().filter_map(|f| f.path.split('/').next().map(str::to_string)).collect();
-    for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let name = old.file_name().to_string_lossy().into_owned();
-        if old.path().is_dir() && name != "target" && !printed.contains(&name) {
-            std::fs::remove_dir_all(old.path()).unwrap_or_else(|e| panic!("{name}: {e}"));
-        }
-    }
+    support::without_leftovers(dir, &files);
     for f in files {
         let path = dir.join(&f.path);
         let made = std::fs::create_dir_all(path.parent().unwrap_or(dir));
@@ -742,8 +737,11 @@ fn a_program_that_is_not_printed_any_more_leaves_the_workspace() {
     std::fs::create_dir_all(&built).unwrap_or_else(|e| panic!("{e}"));
     print(&["first", "second"]);
     assert!(dir.join("first").is_dir() && dir.join("second").is_dir());
+    // Nor does a file: such a one has switched a lint off that is on for everybody else.
+    let old = dir.join("second/clippy.toml");
+    std::fs::write(&old, "enum-variant-size-threshold = 9000").unwrap_or_else(|e| panic!("{e}"));
     print(&["second"]);
-    assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir());
+    assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir() && !old.exists());
 }
 
 /// What filters pick out: looked at, kept, given back, and picked from once more.
@@ -873,7 +871,49 @@ test all = {
 }
 "#;
 
-/// One variant far larger than the other, as its author made it: `clippy.toml` says so.
+/// A block that ends a function or is given out of another block, a value that is asked for its failure alone, a list of
+/// one that is lent.
+const SHAPES: &str = r#"
+type Pairs = List[List[Int]];
+fn lists(n: Int) -> Pairs = [[n]];
+fn ended(t: Text) -> Text = {
+  match lists(t.size) {
+    n => { return t; }
+  }
+}
+fn among(k: Int) -> Bool = {
+  let found = match k {
+    1 => {
+      if k < 9 { return lists(k)[0] in lists(k); }
+      return false;
+    }
+    _ => true;
+  }
+  return found;
+}
+fn sized(xs: Array[Text, 1]) -> Int = xs.size;
+fn each(of: List[Text]) -> Int = {
+  var n = 0;
+  for t in of { n = n + sized([t]); }
+  return n;
+}
+fn stands_before(s: Text, n: Int) -> Bool = "{s}" < "{n} bax" and s.trim() < "{s} ";
+fn low_bits(is_large: Bool) -> List[u8] = [u8.wrap(-(-1)), u8.wrap(1 - 2), u8.wrap(if is_large then 300 else -2)];
+test all = { assert ended("a") == "a" and among(1) and among(2) and each(["a", "b"]) == 2; }
+test more = { assert stands_before("1", 3) and low_bits(true).size == 3; }
+"#;
+
+/// Nobody but a user starts anything here, and a step is a loop.
+const TASKS_ALONE: &str = r#"
+use cli;
+@uses(out.write)
+task greet(n: 1..=3) = {
+  for i in 1..=n { out.line("hello {i}"); }
+}
+test t = { greet.start(2); }
+"#;
+
+/// One variant far larger than the other, as its author made it.
 const ONE_LARGE: &str = r#"
 type Wide(
   a: Text, b: Text, c: Text, d: Text, e: Text, f: Text, g: Text, h: Text, i: Text, j: Text, k: Text, l: Text,
@@ -903,6 +943,8 @@ fn what_is_printed_passes_the_linter() {
         ("arms", ARMS),
         ("plain", PLAIN),
         ("one_large", ONE_LARGE),
+        ("shapes", SHAPES),
+        ("tasks_alone", TASKS_ALONE),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
@@ -927,18 +969,31 @@ fn a_program_that_says_things_twice_passes_as_it_is_printed() {
     let files = || PRINTER.tests(&lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
     linted("odd", files()).unwrap_or_else(|said| panic!("{said}"));
     let said = linted("odd", with_nothing_off(files())).expect_err("clippy says so when it is asked");
-    assert!(said.contains("eq_op") && said.contains("ifs_same_cond"), "{said}");
+    for lint in [
+        "almost_swapped",
+        "confusable_idents",
+        "doc_suspicious_footnotes",
+        "eq_op",
+        "ifs_same_cond",
+        "mixed_script_confusables",
+        "reversed_empty_ranges",
+        "uncommon_codepoints",
+        "vec_init_then_push",
+        "while_immutable_condition",
+    ] {
+        assert!(said.contains(lint), "{lint} is off for nothing:\n{said}");
+    }
 }
 
-/// The files of a project, or of a batch, in which a `src/lib.rs` switches nothing off but how wide a function and how
-/// deep a type may be, which its author chooses: what is asked of the printer.
+/// The files of a project, or of a batch, in which a `src/lib.rs` switches nothing off but how wide a function, how deep a
+/// type and how large a variant may be, which its author chooses: what is asked of the printer.
 fn with_nothing_off(mut files: Vec<OutFile>) -> Vec<OutFile> {
     let mut off = 0;
     for f in files.iter_mut().filter(|f| f.path.ends_with("src/lib.rs")) {
         let text = String::from_utf8_lossy(&f.bytes).into_owned();
         let Some(from) = text.find("#![allow") else { continue };
         let Some(to) = text.find("pub mod") else { panic!("{text}") };
-        let shape = "#![allow(clippy::too_many_arguments, clippy::type_complexity)]\n";
+        let shape = "#![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::large_enum_variant)]\n";
         f.bytes = [&text[..from], shape, &text[to..]].concat().into_bytes();
         off += 1;
     }
@@ -1066,6 +1121,13 @@ fn an_executable_is_a_file_of_its_own() {
     assert!(refusal("checks").contains("`checks`"), "{}", refusal("checks"));
     // It names a file in the project's build directory, nothing outside it.
     assert!(refusal("../todo").contains("../todo"), "{}", refusal("../todo"));
+    // Cargo would write what it built the project of over it.
+    assert!(refusal("checks.d").contains("`checks.d`"), "{}", refusal("checks.d"));
+    // Cargo takes no `.` in its name.
+    let files = PRINTER.app(&todo_with("to.do", ""), "TodoRust").unwrap_or_else(|ds| panic!("{ds:?}"));
+    assert!(text(&files, "Cargo.toml").is_some_and(|t| t.contains("[[bin]]\nname = \"to-do\"\n")));
+    let build = text(&files, "bin/build").unwrap_or_default();
+    assert!(build.ends_with("\nln -f target/release/to-do target/release/to.do\n"), "{build}");
 }
 
 #[test]
@@ -1179,7 +1241,7 @@ fn a_pretend_answers_with_what_it_is_told() {
     // An arm has its statements as they are, then writes what it changed.
     let kept = "sent.push(to.clone());\n            m.set_post(Post::Kept(Kept { sent }));";
     assert!(send.contains(kept), "{send}");
-    assert!(module(&lir, "checks").contains("Given::Answer(given_1_0)"));
+    assert!(module(&lir, "checks").contains("Given::Answer(0, given_1_0)"));
 }
 
 const BANK: &str = r"

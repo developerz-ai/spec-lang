@@ -118,7 +118,7 @@ std::optional<Choice> draw_choice(Waiting& ctx, Rng& rng, const Passing& passing
   const std::size_t again = ctx.between.traced->again.size();
   const std::optional<Kind> kind = draw_kind(rng, {{{Kind::call, 4, can_call},
                                                     {Kind::ready, 4, ready > 0},
-                                                    {Kind::advance, 2, passing.timed},
+                                                    {Kind::advance, 2, passing.timed && !(passing.prompt && ready > 0)},
                                                     {Kind::again, 1, again > 0},
                                                     {Kind::crash, 1, passing.crashes}}});
   if (!kind) return std::nullopt;

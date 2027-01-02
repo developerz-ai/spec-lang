@@ -3,6 +3,7 @@
 use super::runs::Places;
 use super::{Law, Others};
 use crate::scenario::{Ctx, halt_diag};
+use crate::shrink::fails_alike;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
 use spec_lang_engine::{Env, Halt, Halted, Interp, MISSING, Value};
@@ -42,11 +43,16 @@ impl How {
         }
     }
 
+    /// A limit ended it.
+    pub(super) fn is_at_a_limit(&self) -> bool {
+        matches!(self, How::Stopped(d) if d.limit.is_some())
+    }
+
     /// Whether two breaks are the same one, for whoever makes a counterexample smaller.
     pub(super) fn is_like(&self, other: &How) -> bool {
         match (self, other) {
             (How::False, How::False) => true,
-            (How::Stopped(a), How::Stopped(b)) => a.code == b.code,
+            (How::Stopped(a), How::Stopped(b)) => fails_alike(a, b),
             _ => false,
         }
     }

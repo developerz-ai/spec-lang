@@ -1,0 +1,23 @@
+[
+  {
+    "name": "a sync drops what it should write",
+    "file": "vocab.slg",
+    "from": "    this.synced = this.synced + this.tail;\n",
+    "to": "",
+    "checks": ["log.nothing_synced_is_lost", "log.what_is_left_is_a_beginning"]
+  },
+  {
+    "name": "the disk got to the last ones",
+    "file": "vocab.slg",
+    "from": "this.tail.take(more)",
+    "to": "this.tail.drop(more)",
+    "checks": ["log.what_is_left_is_a_beginning"]
+  },
+  {
+    "name": "what is on its way outlives the power",
+    "file": "vocab.slg",
+    "from": "this.tail.take(more);\n    this.tail = [];",
+    "to": "this.tail.take(more);",
+    "checks": ["log.a_second_cut_takes_nothing", "log.what_is_left_is_a_beginning"]
+  }
+]

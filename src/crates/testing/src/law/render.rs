@@ -1,8 +1,9 @@
 //! A counterexample as text: the step it broke at, and what that step changed.
 
+use super::paste::{self, Paste};
 use super::runs::Runs;
 use super::verdict::{Break, How};
-use super::{Law, Others, paste};
+use super::{Law, Others};
 use crate::owned::Names;
 use crate::scenario::Ctx;
 use crate::trace::{Beside, Choice, Next, Pair, Part, Start as From, TraceRun};
@@ -14,6 +15,7 @@ use spec_lang_engine::machine::faults::{Fate, Wrong};
 use spec_lang_engine::{Event, Tail, Value, World};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
+use spec_lang_world::List;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -56,7 +58,7 @@ pub(super) struct Shown {
 }
 
 /// Each choice of a part. `step` writes one step, behind what is not empty when no call of the test makes it.
-fn choices(
+pub(super) fn choices(
     prog: &Program,
     part: &Part,
     steps: &[(Rc<Event>, Value)],
@@ -277,6 +279,7 @@ pub(super) fn counterexample(
             d = d.with_note(format!("at the end, from `{a}` to `{b}`: {}", apart.join("; ")));
         }
     }
+    let Paste { test, calls, yet } = paste::paste(ctx, law, runs, others, &broke.how);
     d.counterexample = Some(Counterexample {
         replay: Replay::Unasked,
         start: Start {
@@ -299,7 +302,9 @@ pub(super) fn counterexample(
             })
             .collect(),
         shrunk: (from, size),
-        test: paste::tests(ctx, law, runs, others, &broke.how),
+        test,
+        calls,
+        yet,
     });
     match (broke.at, &broke.how, &run.start) {
         (0, How::False, From::Drawn(_)) if !begins => {
@@ -339,7 +344,7 @@ pub(crate) fn changes(
     };
     let types: BTreeSet<TypeId> = before.live.keys().chain(after.live.keys()).copied().collect();
     let owned = types.into_iter().flat_map(|ty| {
-        let of = |w: &World| Value::list(w.live.get(&ty).map_or_else(Vec::new, |live| live.to_vec()));
+        let of = |w: &World| Value::List(w.live.get(&ty).cloned().unwrap_or_default());
         let (b, a) = (of(before), of(after));
         if b == a { Vec::new() } else { changed(prog, &owned_as(prog, ty), labels_of_owned(prog, ty), &b, &a) }
     });
@@ -370,6 +375,6 @@ fn labels_of_owned(prog: &Program, ty: TypeId) -> LabelSet {
     LabelSet::of(&prog.ty(ty).info.labels)
 }
 
-fn listed(prog: &Program, ty: TypeId, live: &[Value]) -> String {
-    show_as(prog, labels_of_owned(prog, ty), &Value::list(live.to_vec()))
+fn listed(prog: &Program, ty: TypeId, live: &List<Value>) -> String {
+    show_as(prog, labels_of_owned(prog, ty), &Value::List(live.clone()))
 }

@@ -21,7 +21,8 @@ export interface Run {
   /** As the printed record calls it: `number` is a word of TypeScript. */
   readonly number_: bigint;
   /** The arguments: none, the one, or a tuple. */
-  readonly args: unknown;
+  /** By the names of the parameters. */
+  readonly args: object;
   /** When the attempt began. */
   readonly began: Option<bigint>;
   readonly end: { readonly kind: "Live" | "Well" | "Failed" };
@@ -340,9 +341,9 @@ export abstract class Passes<W> {
   protected pass(of: TaskRuns<W>, key: unknown, left: number): Ended | undefined {
     const run = of.runs(this.w).get(key);
     if (run.kind === "none") return undefined;
-    const { args: kept, began } = run.value;
-    const count = of.task.params.length;
-    const args = count === 0 ? [] : count === 1 ? [kept] : (kept as readonly unknown[]);
+    const { args: given, began } = run.value;
+    // In the order of the parameters: so whoever makes the record puts them.
+    const args = Object.values(given);
     if (began.kind === "none") of.began(this.w, key);
     const strand: Strand<W> = { of, key, path: [], steps: 0n, looks: 0n, left };
     try {

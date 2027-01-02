@@ -308,6 +308,8 @@ def promises(d):
     return "key" in d or bool(d.get("retry")) or d.get("within", (0, "report"))[1] != "report"
 
 
+# How many calls are still to go wrong, by how.
+FAULTS = ["conflicts", "drop_reply", "drop_request", "twice"]
 KEPT = "log rows queue replies since ids words seed starts runs sent".split()
 
 
@@ -338,9 +340,10 @@ class World:
 
     def child(self):
         w = World(self.prog, 0)
-        for name in KEPT + ["now", "commits", "dead", "timers"]:
+        for name in KEPT + ["now", "commits", "dead", "timers", *FAULTS]:
             setattr(w, name, copy.copy(getattr(self, name)))
         w.timers = [dict(t) for t in self.timers]
+        # Only a test asks what was sent, so it is a record and begins anew.
         w.sent = []
         return w
 

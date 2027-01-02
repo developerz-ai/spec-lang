@@ -80,15 +80,17 @@ mod tests {
 
     #[test]
     fn the_pages_of_a_text_are_all_of_it() {
-        let text: String = (0..3000).map(|i| format!("line {i} ö\n")).collect();
         let mut kept = Kept::default();
-        let (mut page, mut read) = (kept.page(text.clone()), String::new());
-        while let Some((shown, more)) = page.split_once("[") {
-            read += shown;
-            let cursor = more.split('"').nth(3).unwrap();
-            page = kept.more(cursor).unwrap();
+        // The last page of the second is just full, and no other comes after it.
+        for text in [(0..3000).map(|i| format!("line {i} ö\n")).collect(), "seven..\n".repeat(PAGE / 4)] {
+            let (mut page, mut read) = (kept.page(text.clone()), String::new());
+            while let Some((shown, more)) = page.split_once("[") {
+                read += shown;
+                let cursor = more.split('"').nth(3).unwrap();
+                page = kept.more(cursor).unwrap();
+            }
+            assert_eq!(read + &page, text);
         }
-        assert_eq!(read + &page, text);
         assert_eq!(kept.page("short".into()), "short");
         assert!(kept.more("o:12@4").is_err());
     }

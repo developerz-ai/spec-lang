@@ -1,0 +1,78 @@
+parse   ok       
+check   error    11 errors
+  error[E-NAME-UNKNOWN]: no `Order` in scope
+    --> <dir>/main.slg:13:13-13:18  in main.no_of
+     |
+  13 | fn no_of(o: Order) -> Int = o.no; //~ E-NAME-UNKNOWN
+     |             ^^^^^
+     = edit: replace `Order` with `orders.Order`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no variant `Open` in scope
+    --> <dir>/main.slg:5:3-5:7  in main.text
+    |
+  5 |   Open => "open"; //~ E-NAME-UNKNOWN
+    |   ^^^^
+     = edit: replace `Open` with `orders.Open`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no `Open` in scope
+    --> <dir>/main.slg:10:51-10:55  in main.is_open
+     |
+  10 | fn is_open(o: orders.Order) -> Bool = o.status == Open; //~ E-NAME-UNKNOWN
+     |                                                   ^^^^
+     = edit: replace `Open` with `orders.Open`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no variant `Paid` in scope
+    --> <dir>/main.slg:11:51-11:55  in main.is_paid
+     |
+  11 | fn is_paid(o: orders.Order) -> Bool = o.status.is(Paid(_)); //~ E-NAME-UNKNOWN
+     |                                                   ^^^^
+     = edit: replace `Paid` with `orders.Paid`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no `Paid` in scope
+    --> <dir>/main.slg:12:30-12:34  in main.paid
+     |
+  12 | fn paid() -> orders.Status = Paid(3); //~ E-NAME-UNKNOWN
+     |                              ^^^^
+     = edit: replace `Paid` with `orders.Paid`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no `Order` in scope
+    --> <dir>/main.slg:14:28-14:33  in main.one
+     |
+  14 | fn one() -> orders.Order = Order(3); //~ E-NAME-UNKNOWN
+     |                            ^^^^^
+     = edit: replace `Order` with `orders.Order`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no `total` in scope
+    --> <dir>/main.slg:15:34-15:39  in main.all
+     |
+  15 | fn all(o: orders.Order) -> Int = total(o); //~ E-NAME-UNKNOWN
+     |                                  ^^^^^
+     = edit: replace `total` with `orders.total`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no `most` in scope
+    --> <dir>/main.slg:16:20-16:24  in main.room
+     |
+  16 | fn room() -> Int = most; //~ E-NAME-UNKNOWN
+     |                    ^^^^
+     = edit: replace `most` with `orders.most`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no variant `Dark` in scope
+    --> <dir>/main.slg:17:45-17:49  in main.is_dark
+     |
+  17 | fn is_dark(s: orders.Status) -> Bool = s.is(Dark); //~ E-NAME-UNKNOWN
+     |                                             ^^^^
+     = `orders` declares one that is not `pub`, for itself alone
+  error[E-NAME-UNKNOWN]: no `put` in scope
+    --> <dir>/main.slg:20:3-20:6  in main.more body.stmt[0]
+     |
+  20 |   put(3); //~ E-NAME-UNKNOWN
+     |   ^^^
+     = edit: replace `put` with `orders.put`
+     = `orders` declares it, and `use orders;` gives its names behind its own
+  error[E-NAME-UNKNOWN]: no `count` in scope
+    --> <dir>/main.slg:24:3-24:8  in main.counts body.stmt[0]
+     |
+  24 |   count -> 0; //~ E-NAME-UNKNOWN
+     |   ^^^^^
+     = edit: replace `count` with `orders.count`
+     = `orders` declares it, and `use orders;` gives its names behind its own

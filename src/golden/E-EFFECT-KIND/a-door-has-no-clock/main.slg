@@ -1,0 +1,43 @@
+// Whoever asks over the web says the parameters, so the time is none of them: a rule on a timer keeps what it changes.
+use cli;
+use http;
+
+type Loan(who: Text, due: Time);
+state loans: Map[Int, Loan];
+state late: Set[Int];
+
+@on(http.get("/overdue"))
+@access(true)
+pub fn overdue() -> List[Int] = loans.entries.filter(it.value.due < now()).map(it.key); //~ E-EFFECT-KIND
+
+@on(http.get("/lucky"))
+@access(true)
+pub fn lucky() -> Int = random.int(1..=9); //~ E-EFFECT-KIND
+
+@on(http.get("/kept"))
+@access(true)
+@memo(size: 10) //~ E-EFFECT-KIND
+pub fn kept() -> Int = loans.size;
+
+// One that nobody outside calls takes it, and the rule at the shell says it.
+fn is_late(loan: Loan) -> Bool = loan.due < now(); //~ E-EFFECT-KIND
+
+@on(cli("late"))
+@uses(out.write, loans.read, clock.read)
+pub rule show() = {
+  for loan in loans.values.filter(is_late(it)) {
+    out.line(loan.who);
+  }
+}
+
+@on(every(1min))
+rule look() = {
+  late = Set();
+  for loan in loans.entries.filter(it.value.due < now()) {
+    late.insert(loan.key);
+  }
+}
+
+@on(http.get("/late"))
+@access(true)
+pub fn all_late() -> Set[Int] = late;

@@ -3,6 +3,7 @@
 
 use spec_lang_diag::Diag;
 use spec_lang_lir::OutFile;
+use spec_lang_wire::shown;
 use std::fs;
 use std::path::Path;
 
@@ -27,7 +28,7 @@ pub fn write(dir: &Path, files: &[OutFile]) -> Result<Written, Vec<Diag>> {
     let mut written = Written { files: files.len(), changed: 0 };
     for f in files {
         let path = dir.join(&f.path);
-        let changed = write_one(&path, f).map_err(|e| vec![Diag::load(format!("{}: {e}", path.display()))])?;
+        let changed = write_one(&path, f).map_err(|e| vec![Diag::load(format!("{}: {e}", shown(path)))])?;
         written.changed += usize::from(changed);
     }
     Ok(written)

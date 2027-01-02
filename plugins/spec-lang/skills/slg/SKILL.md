@@ -49,10 +49,3 @@ A word you miss: `explain` with what you would call it (`class`, `cron`, `try`),
 | a last expression as the value of `{ }` | `return x;` |
 
 `@why("..")` on a `pub` rule and on a law says the reason in the words of whoever wanted it. A `pub` rule says in `@uses(..)` what it writes and reads; leave it out and the message has it.
-
-## In the repository of spec-lang
-
-1. The card, `docs/idea/01-language-card.md`, is the language. Nothing overrides it; a change of the language begins there.
-2. One shape: `{@note(args)} [pub] kind Name[generics](data) -> Result = body`. A new idea is a kind or a note, never new syntax; `( )` carries only data you invent.
-3. Every `slg` fence must parse: `bin/slg-check <file>`. What is not source is a `text` fence. A change of `docs/idea/25-grammar.md` needs a decision record.
-4. A question that stays open goes under the doc's Limits or into a decision. A program that runs end to end belongs in `pocs/<name>/`: `bin/new-poc <name>`.

@@ -1,8 +1,9 @@
 parse   ok       1 file
 check   error    1 error
-  error[E-TYPE-MISMATCH]: List[Int] has no `count`
+  error[E-TYPE-MISMATCH]: List[Int] has no `tally`
     --> <dir>/main.slg:3:42-3:47  in main.above_zero body
     |
-  3 | fn above_zero(xs: List[Int]) -> Int = xs.count(x => x > 0); //~ E-TYPE-MISMATCH
+  3 | fn above_zero(xs: List[Int]) -> Int = xs.tally(x => x > 0); //~ E-TYPE-MISMATCH
     |                                          ^^^^^
+     = it has `all`, `any`, `contains`, `distinct`, `drop`, `filter`, `find`, `first`, `flat_map`, `fold`, `get`, `group_by`, `insert`, `join`, `last`, `map`, `max`, `min`, `position`, `push`, `remove`, `reversed`, `size`, `sort`, `sum`, `take`, `zip`
      = the types let `max`, `min` stand here, and with each the case or test that reaches this fails

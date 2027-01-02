@@ -74,8 +74,9 @@ fn a_stated_time_is_watched_to_its_end() {
 fn the_pasted_test_does_not_ask_what_only_a_law_can() {
     let text = "state n: Int = 0; rule up() = { n = n + 1; }
         law down(t: Trace[up]) = t.steps.all(s => s.event.is(up()) implies t.within(5s, it.n < s.after.n));";
-    let test = all(text, Config::default())[0].diag.clone().unwrap().counterexample.unwrap().test;
-    assert!(!test.contains("  assert ") && test.contains("one line of a test cannot say"), "{test}");
+    let shown = all(text, Config::default())[0].diag.clone().unwrap().counterexample.unwrap();
+    assert_eq!(shown.test, None);
+    assert!(shown.calls.as_ref().is_some_and(|calls| !calls.contains("  assert ")), "{shown:?}");
 }
 
 /// Such a law is not asked of each prefix, so its traces are drawn with any length.
@@ -151,7 +152,7 @@ fn the_first_comes_first_when_a_trace_is_run_again() {
     for seed in 56..60 {
         let config = Config { seed, steps: 6, prefix: 0, reached_only: true, ..Config::default() };
         let found = all(text, config)[0].diag.clone().unwrap();
-        let test = found.counterexample.unwrap().test;
+        let test = found.counterexample.unwrap().calls.unwrap();
         assert_eq!(test.matches("go();").count(), 1, "seed {seed}: {test}");
     }
 }
@@ -190,6 +191,49 @@ fn a_time_far_ahead_is_answered_with_the_law_that_is_missing() {
     assert!(offered.text.contains(law), "{}", offered.text);
     let with = all(&format!("{LEASES}{}", offered.text), Config::default());
     assert!(with.iter().all(|c| c.status == Status::Pass), "{:?}", with.iter().map(|c| &c.diag).collect::<Vec<_>>());
+}
+
+/// A task has its turn before time passes, where a law says by when. The smaller case of a red one is of that kind too:
+/// it would else be shown with the start of the task alone and an hour that passes over it.
+#[test]
+fn what_waits_has_its_turn_before_time_passes() {
+    let text = "state open: Set[1..=2]; state tries: Int = 0;
+        rule begin(n: 1..=2) = { open.insert(n); work.start(n); }
+        rule shut(n: 1..=2) = { tries = tries + 1; if tries mod 2 == 1 { fail Busy; } open.remove(n); }
+        rule give_up(n: 1..=2) = { open.remove(n); }
+        rule stay() = { tries = tries + 0; }
+        @fails(Busy) @retry(2, backoff: 5s, on: Busy, exhausted: give_up) task work(n: 1..=2) = { shut(n); }
+        law shut_in_time(t: Trace[begin | crash]) =
+          t.steps.all(s => s.event.is(begin(_)) implies t.within(5s, not (s.event.n in it.open)));
+        law too_early(t: Trace[begin]) =
+          t.steps.all(s => s.event.is(begin(_)) implies t.within(4s, not (s.event.n in it.open)));
+        law some_day(t: Trace[begin]) =
+          t.steps.all(s => s.event.is(begin(_)) implies t.eventually(not (s.event.n in it.open)));";
+    let found = all(text, Config::default());
+    let status: Vec<Status> = found.iter().map(|c| c.status).collect();
+    assert_eq!(status, [Status::Pass, Status::Fail, Status::Pass], "{:?}", found[0].diag);
+    let of = |i: usize| found[i].evidence.to_string();
+    assert!(of(0).ends_with("each with a fair clock and a fair end)"), "{}", of(0));
+    assert!(of(2).ends_with(", each with a fair end)"), "{}", of(2));
+    let shown = found[1].diag.clone().unwrap().counterexample.unwrap();
+    let calls = shown.calls.unwrap();
+    assert!(calls.contains("begin("), "{calls}");
+    assert!(!calls.contains("clock.advance("), "no time passes over what waits: {calls}");
+}
+
+/// Two that start each other again and again leave no moment for time to pass. The trace ends by its steps all the same,
+/// and what comes after it is watched for so long and no longer.
+#[test]
+fn a_trace_without_a_moment_for_time_ends() {
+    let text = "event ping(n: Int); event pong(n: Int); state heard: Int = 0; state late: Bool = false;
+        rule go() = { ping.emit(1); }
+        @on(ping) rule there(n: Int) = { heard = heard + 1; pong.emit(n); }
+        @on(pong) rule back(n: Int) = { heard = heard + 1; ping.emit(n); }
+        @on(every(1h)) rule tick() = { late = true; }
+        law in_two_hours(t: Trace[go | tick]) = t.steps.all(s => s.event.is(go()) implies t.within(2h, it.late));";
+    let config = Config { traces: 6, ..Config::default() };
+    let found = all(text, config)[0].diag.clone().unwrap();
+    assert_eq!(found.code, "F-BLOCKED", "{found:?}");
 }
 
 #[test]

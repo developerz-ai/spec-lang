@@ -6,6 +6,7 @@ use crate::error::IrError;
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
 use crate::lower::decl::refusal;
+use crate::lower::walk;
 use crate::program::Guard;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -40,7 +41,7 @@ impl Lowerer {
             let at = format!("access[{}]", out.len());
             // Who may call is asked by itself: what a clause binds is gone behind it.
             let mark = cx.mark();
-            out.push(self.access_clause(cx, clause).map_err(|e| e.with_at(at))?);
+            out.push(self.placed(|e| e.with_at(at.clone()), |lw| lw.access_clause(cx, clause))?);
             cx.pop_to(mark);
         }
         Ok(out)
@@ -57,8 +58,24 @@ impl Lowerer {
             AK::Else(cond, err) => (&**cond, self.clause_error(cx, err)?),
             _ => (clause, refusal(DENIED, clause.span)),
         };
-        let cond = self.lower_condition(cx, cond).map_err(|e| self.without_caller(e))?;
+        self.one_caller(cx, cond)?;
+        let (from, cond) = (self.told(), self.lower_condition(cx, cond));
+        let cond = self.worded(from, cond, Self::without_caller)?;
         Ok(Guard { cond, error, span: clause.span })
+    }
+
+    /// Refuses a `by` that no parameter is and that the module gives another meaning.
+    fn one_caller(&self, cx: &Cx, cond: &ast::Expr) -> R<()> {
+        let mut by = None;
+        walk::expr(cond, &mut |e| {
+            if e.as_name() == Some(CALLER) {
+                by.get_or_insert(e);
+            }
+        });
+        match by.filter(|e| self.binding_of(cx, e).is_some()) {
+            Some(e) => Err(self.meant_twice(cx, CALLER, e.span, "in an `@access` is the caller, the first parameter")),
+            None => Ok(()),
+        }
     }
 
     /// `e`, or that nobody is told who calls: `by` is written and means nothing.

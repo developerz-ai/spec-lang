@@ -23,12 +23,21 @@ function specLang(root: string): string | undefined {
   return built.filter((path) => existsSync(path)).sort((a, b) => at(b) - at(a))[0];
 }
 
+/**
+ * What the leg `slg-fmt` asks: not src/golden, whose marks belong to a line, nor editors/fixtures, odd on purpose. The pages of
+ * docs/idea lay out their own examples.
+ */
+export const LAID_OUT = /^(libs|docs\/learn|src\/(corpus|libs)|play\/examples|pocs\/[^/]+\/(src|libs))\/.+\.(slg|md)$/;
+
 function slg(root: string, path: string): string | undefined {
   const binary = specLang(root);
   if (!binary) return;
   // A file of golden/ is wrong on purpose, and a layout would move the marks that say where.
   if (path.startsWith("src/golden/")) return;
-  return complaint([binary, "parse", path], root) ?? (path.endsWith(".slg") ? complaint([binary, "fmt", path], root) : undefined);
+  const wrong = complaint([binary, "parse", path], root);
+  if (wrong || path.endsWith(".slg")) return wrong ?? complaint([binary, "fmt", path], root);
+  // A binary of before 2026-12-25 writes no page, and says so: that is not wrong with the page.
+  if (LAID_OUT.test(path)) complaint([binary, "fmt", path], root);
 }
 
 /** By itself and not by its path: with one, rustfmt goes on into every module that the file names. */

@@ -1,0 +1,40 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    law      a_vote_names_an_answer (t: Trace[open | vote])      sampled(20 traces of up to 40 steps, 10 from lawful worlds)
+        failure[F-LAW]: law a_vote_names_an_answer is false after 1 call from a random lawful world
+          --> <dir>/main.slg:21:3-21:70  in main.a_vote_names_an_answer
+           |
+        21 |   t.states.all(w => w.votes.values.all(c => 0 <= c < w.answers.size)); //~ F-LAW
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = counterexample, shrunk from 40 calls to 1 call
+               start    main.is_open = false, main.answers = ["﻿👩​ß", ", dx, i-3", "z6x"], main.votes = Map(Bo -> 2)
+               reached  not searched
+               call 1   main.open([", dx, i-3", "z6x"]);   <- broke here
+               changed  main.is_open: false -> true; main.answers: ["﻿👩​ß", ", dx, i-3", "z6x"] -> [", dx, i-3", "z6x"]
+               as a test:
+                 @given(
+                   answers -> ["﻿👩​ß", ", dx, i-3", "z6x"],
+                   votes -> Map(Bo -> 2),
+                 )
+                 test a_vote_names_an_answer_counterexample = {
+                   // the trace starts here
+                   open([", dx, i-3", "z6x"]);
+                   assert votes.values.all(c => 0 <= c < answers.size);
+                 }
+           = option: this start cannot be: say what is always so of `w.answers` and `w.votes` in one more law, and no trace starts where it is not; `a_vote_names_an_answer` stays as it is. It has the form `law answers_and_votes_is_well(t: Trace[answers | votes]) = t.states.all(w => ..);`
+           = option: this start can be: then `a_vote_names_an_answer` or a rule is wrong about it, and that is to be mended
+           = this start is drawn, no call led to it: traces start from any world that the types and laws allow, and nothing in the program says that `answers = ["﻿👩​ß", ", dx, i-3", "z6x"]` with `votes = Map(Bo -> 2)` cannot be; it begins with `answers = []` with `votes = Map()`
+           = `@given(<a test>)` on `a_vote_names_an_answer` would hide this and mend nothing: no trace has a drawn start then, so the law finds less
+           = trace 19 of 200, seed 9362738113767861278 (base seed 0)
+mends
+  main.a_vote_names_an_answer
+    --> <dir>/main.slg:21:3-21:70
+     = fix: with one more law `a_vote_names_an_answer` is green as it stands; tried: insert this at 21:71:
+         @why("answers holds nothing as long as is_open is false")
+         law answers_only_once_is_open(t: Trace[answers | is_open]) =
+           t.states.all(w => w.answers.size == 0 or w.is_open); (strengthens; 2 checks green)
+     = one more law: `answers_only_once_is_open`, false of this start, and held of all 1611 worlds that 40 traces from the beginning came to (sampled, not proven)
+test    failure  seed 0; 200 traces of up to 40 calls a law
+1 check: 0 passed, 1 failed, 0 blocked

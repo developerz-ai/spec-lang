@@ -9,10 +9,12 @@ import { read } from "./book.ts";
 import { diagnosticsOf, type Judge } from "./judge.ts";
 import { withoutMarks } from "./markdown.ts";
 
-export type Code = { code: string; stage: string; means: string; enforces: string };
+/** `means` is what people mostly meet it by, `also` what gets it besides. */
+export type Code = { code: string; stage: string; means: string; also: string[]; enforces: string };
 
-/** So many programs for a code, the shortest ones. */
+/** So many programs for a code: the case of what people mostly do, then the shortest ones. */
 const PROGRAMS = 3;
+const USUAL = "usual";
 
 const IDEA = "../../../docs/idea";
 const CARD = `${IDEA}/01-language-card.md`;
@@ -23,7 +25,10 @@ export function codesOf(text: string): Code[] {
     const stage = part.slice(0, part.indexOf("\n")).replace(/ \(.*\)$/, "");
     if (stage === "Reserved") return [];
     const rows = part.matchAll(/^\| `([A-Z]-[A-Z-]+)` \| (.*) \| (.*) \|$/gm);
-    return [...rows].map(([, code = "", means = "", enforces = ""]) => ({ code, stage, means, enforces }));
+    return [...rows].map(([, code = "", all = "", enforces = ""]) => {
+      const [means = "", ...also] = all.split("<br>");
+      return { code, stage, means, also, enforces };
+    });
   });
 }
 
@@ -40,9 +45,9 @@ export function linked(text: string, files: string[]): string {
 
 /** The list of all codes, each with a link to its page. */
 export const listOf = (text: string, codes: Code[], files: string[]): string =>
-  codes.reduce((list, { code, enforces }) => {
-    const row = new RegExp(`^\\| \`${code}\` \\| (.*) \\| .* \\|$`, "m");
-    return list.replace(row, (_, means: string) => `| [\`${code}\`](${code}.md) | ${means} | ${linked(enforces, files)} |`);
+  codes.reduce((list, { code, means, enforces }) => {
+    const row = new RegExp(`^\\| \`${code}\` \\| .* \\| .* \\|$`, "m");
+    return list.replace(row, () => `| [\`${code}\`](${code}.md) | ${means} | ${linked(enforces, files)} |`);
   }, text);
 
 type Case = { name: string; files: Source[]; marked: string };
@@ -81,12 +86,13 @@ async function answered({ files, marked }: Case, code: string, judge: Judge): Pr
   return lines.map((line, i) => (behind.has(i) ? `${line} //~ ${behind.get(i)}` : line)).join("\n");
 }
 
-/** The section of lessons.md for a code: the line of the card, and one correct form. */
-function lesson(lessons: string, code: string): { card: string; form: string } | null {
+/** The section of lessons.md for a code: the line of the card, what it does not say, and one correct form. */
+function lesson(lessons: string, code: string): { card: string; besides: string[]; form: string } | null {
   const section = lessons.split("\n## ").find((s, i) => i > 0 && s.slice(0, s.indexOf("\n")).includes(`\`${code}\``));
   const card = section?.match(/^> (.*)$/m)?.[1];
   const form = section?.match(/^```slg\n([\s\S]*?)^```$/m)?.[1];
-  return card && form ? { card, form } : null;
+  const besides = section?.split("```slg\n")[0]?.match(/^- .*$/gm) ?? [];
+  return card && form ? { card, besides, form } : null;
 }
 
 const KINDS: Record<string, string> = {
@@ -97,9 +103,15 @@ const KINDS: Record<string, string> = {
 };
 
 /** The Markdown of one code's page. */
-export async function pageOf({ code, stage, means, enforces }: Code, lessons: string, files: string[], judge: Judge): Promise<string> {
+export async function pageOf(
+  { code, stage, means, also, enforces }: Code,
+  lessons: string,
+  files: string[],
+  judge: Judge,
+): Promise<string> {
   const shown: string[] = [];
-  const all = (await cases(code, files)).sort((a, b) => a.marked.length - b.marked.length);
+  const size = (c: Case) => (c.name === USUAL ? 0 : c.marked.length);
+  const all = (await cases(code, files)).sort((a, b) => size(a) - size(b));
   for (const one of all) {
     if (shown.length === PROGRAMS) break;
     const program = await answered(one, code, judge);
@@ -112,7 +124,10 @@ export async function pageOf({ code, stage, means, enforces }: Code, lessons: st
     `${means.charAt(0).toUpperCase()}${means.slice(1)}.`.replace(/\.\.$/, "."),
     `| | |\n|---|---|\n| What it is | ${KINDS[code.charAt(0)] ?? ""} |\n| Stage | ${stage} |\n| Enforces | ${linked(enforces, files)} |\n| In a terminal | \`spec-lang explain ${code}\` |`,
     ...(shown.length > 0 ? ["## Programs that get it", ...shown] : []),
-    ...(taught ? [`## What the card says\n\n> ${taught.card}\n\nA form that is right:\n\n\`\`\`slg\n${taught.form}\`\`\``] : []),
+    ...(taught ? [`## What the card says\n\n> ${taught.card}`] : []),
+    ...(taught && taught.besides.length > 0 ? [taught.besides.join("\n")] : []),
+    ...(taught ? [`A form that is right:\n\n\`\`\`slg\n${taught.form}\`\`\``] : []),
+    ...(also.length > 0 ? [`## What gets it too\n\n${also.map((part) => `- ${part}`).join("\n")}`] : []),
     ...(golden ? [`Every program that must get it: [\`src/golden/${code}\`](../../golden/${code}).`] : []),
     `[All messages](codes.md)`,
   ].join("\n\n");

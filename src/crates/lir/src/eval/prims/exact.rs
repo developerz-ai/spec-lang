@@ -1,7 +1,7 @@
 //! `exact.*` and `int.div_round`: decimals before somebody rounds them.
 
 use super::{claim, no_fit, overflow};
-use crate::eval::machine::{Halt, Halted, runtime};
+use crate::eval::machine::{Halt, Halted, too_large};
 use crate::eval::value::Value;
 use crate::prim::Prim;
 use spec_lang_ir::num::{ArithError, Num, Ratio, Rounding};
@@ -32,7 +32,7 @@ pub(super) fn apply<'l>(op: Prim, a: &[Value<'l>], span: Span) -> Halted<'l, Val
         }
         (Prim::IntSplit, [V::Int(_), V::Int(..0)]) => Err(claim(span, "a negative number of parts")),
         (Prim::IntSplit, [V::Int(_), V::Int(n)]) if *n > 10_000_000 => {
-            Err(runtime(span, "more than ten million parts"))
+            Err(too_large(span, "more than ten million parts"))
         }
         (Prim::IntSplit, [V::Int(x), V::Int(n)]) => {
             let each = Rounding::Trunc.div(*x, *n).map_err(|e| halt(e, span))?;
