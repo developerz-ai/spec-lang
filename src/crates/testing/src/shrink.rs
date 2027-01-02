@@ -1,6 +1,7 @@
 //! Smaller values to try after a failure: the first that still fails wins,
 //! and shrinking repeats from it.
 
+use spec_lang_diag::Diag;
 use spec_lang_engine::{Dec, Value};
 use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_ir::url::Path;
@@ -13,6 +14,13 @@ use std::rc::Rc;
 
 /// How many items of an array are made smaller one by one.
 const SHRUNK_ITEMS: usize = 64;
+
+/// Whether a smaller case fails as the one before it. One that comes to a limit does where that is the same limit, at the
+/// same place: any other is the end of another run.
+pub(crate) fn fails_alike(before: &Diag, smaller: &Diag) -> bool {
+    let at_limit = |d: &Diag| d.limit.map(|limit| (limit, d.span));
+    before.code == smaller.code && at_limit(before) == at_limit(smaller)
+}
 
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
 /// that still meet the type. `tables`: of the texts that the types of the program leave.

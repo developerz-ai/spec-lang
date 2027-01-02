@@ -4,6 +4,7 @@
 #![allow(clippy::panic, clippy::unwrap_used)]
 
 use spec_lang_check::check;
+use spec_lang_diag::Limit;
 use spec_lang_engine::{Halt, Interp};
 use spec_lang_ir::{RuleId, load_sources};
 use spec_lang_testing::{Allowance, CheckResult, Config, Runner, checks};
@@ -47,6 +48,45 @@ fn arguments_are_tried_once_at_their_smallest() {
     let c =
         checked_within(100_000, "rule spin() = { while true { } } test spins(n: Int) = { spin(); assert n == n + 1; }");
     assert!(runs(&c) <= 2, "{:?}", c.took);
+}
+
+/// The smallest value there is may come to another limit, or to one elsewhere: that is no smaller case of this one.
+#[test]
+fn a_smaller_argument_that_comes_to_another_limit_is_none() {
+    for other in ["rule other() = { while true { } }", "fn other() -> Int = other() + 1;"] {
+        let src = format!(
+            "fn deep(n: Int) -> Int = deep(n + 1) + 1; {other}
+            test ends(n: Int, m: Int) = {{
+              if n == 0 {{ if m != 0 {{ other(); }} }} else {{ assert deep(n) == 0; }}
+            }}"
+        );
+        let p = load_sources(vec![("m".into(), "m.slg".into(), src)]).unwrap_or_else(|e| panic!("{}", e.render()));
+        let program = Checked::typed(p).unwrap();
+        let ended = |verdict_only: bool| {
+            let config = Config { jobs: 1, verdict_only, ..Config::default() };
+            let allowed = Allowance { together: u64::MAX, each: 200_000 };
+            let c = Runner::allowed(&program, config, allowed).check(checks(&program.prog).pop().unwrap()).check;
+            c.diag.map(|d| (d.limit, d.span)).unwrap()
+        };
+        let as_it_came = ended(true);
+        assert_eq!((as_it_came.0, ended(false)), (Some(Limit::Depth), as_it_came), "{other}");
+    }
+}
+
+/// The same of a law, which is asked again of the world that the program begins with.
+#[test]
+fn a_shorter_run_that_comes_to_another_limit_is_none() {
+    let c = checked(
+        "state heard: Int = 0; state looks: Int = 0;
+        rule hear() = { heard = heard + 1; }
+        rule look() = { looks = looks + 1; }
+        fn deep(n: Int) -> Int = deep(n + 1) + 1;
+        fn other() -> Int = other() + 1;
+        fn is_so(n: Int) -> Bool = if n == 0 then other() > 0 else deep(n) > 0;
+        law goes(t: Trace[look]) = not t.states.any(w => not is_so(w.heard));",
+    );
+    let said = &c.diag.as_ref().unwrap().message;
+    assert!(said.starts_with("`m.deep` calls `m.deep`"), "{said}");
 }
 
 #[test]

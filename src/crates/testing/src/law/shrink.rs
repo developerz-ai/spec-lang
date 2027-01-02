@@ -6,7 +6,7 @@ use super::start::{Admitted, admits};
 use super::verdict::{Break, How, judge};
 use super::{Law, Others, never_allowed};
 use crate::scenario::Ctx;
-use crate::shrink::candidates;
+use crate::shrink::{candidates, fails_alike};
 use crate::trace::{Choice, Next, Part, Start, TraceRun, Turn};
 use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
@@ -134,7 +134,7 @@ impl Shrinker<'_, '_, '_> {
     fn keep_stopped(&mut self, script: &Script) -> bool {
         let Ok(mut run) = script.as_far_as_it_goes(self.ctx, self.law) else { return false };
         let (Some(d), How::Stopped(before)) = (&run.stopped, &self.broke.how) else { return false };
-        if (d.code, d.span) != (before.code, before.span) || run.halted.is_none() {
+        if !fails_alike(before, d) || d.span != before.span || run.halted.is_none() {
             return false;
         }
         self.broke.how = How::Stopped(d.clone());

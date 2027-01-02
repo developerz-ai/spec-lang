@@ -394,6 +394,19 @@ rule look() = { looks = looks + 1; }
     }
 }
 
+/// The parameter `before_n` of the first call makes `before_n1`, and so does what the state `n1` was before the last step.
+#[test]
+fn no_two_places_of_a_test_have_one_name() {
+    let text = "state on: Bool = false;
+state n1: Int = 0;
+rule turn(before_n: mut Int) -> Int = machine { before_n = 7; on = true; return 7; }
+rule look() = { n1 = n1 + 1; }
+law still(t: Trace[look]) = t.steps.all(s => not s.after.on or s.after.n1 == s.before.n1);";
+    let (test, _) = pasted(text);
+    assert!(test.contains("  var before_n1: Int = ") && test.contains("  let before_n1_ = n1;"), "{test}");
+    red(text, "not on or n1 == before_n1_");
+}
+
 /// Rules of two modules that are called alike have their module with them in the head of a law, the others their name.
 #[test]
 fn a_law_says_whose_rule_it_runs_where_two_are_called_alike() {

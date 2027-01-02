@@ -424,12 +424,12 @@ impl<'a, 'l> Trial<'a, 'l> {
             }
         }
         self.looks = model.looks;
-        self.looked.tried.extend(tried);
         (room.enc.log, room.enc.ways) = (log, ways);
         if self.looks == 0 {
             // What was not worked out to the end shows nothing.
             return false;
         }
+        self.looked.tried.extend(tried);
         for w in wrong {
             if self.looked.wrong.len() < 3 {
                 self.looked.wrong.push(w);

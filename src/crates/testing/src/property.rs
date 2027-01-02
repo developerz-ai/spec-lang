@@ -10,7 +10,7 @@ use crate::pending::{FirstPending, Pending};
 use crate::reach::Around;
 use crate::report::{Status, Traces};
 use crate::scenario::Ctx;
-use crate::shrink::candidates;
+use crate::shrink::{candidates, fails_alike};
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::{exact, show_param};
 use spec_lang_engine::{Env, Interp, Value};
@@ -243,7 +243,7 @@ fn shrink(
                 let ran = subject.with(ctx, next.clone());
                 steps = steps.saturating_sub(ran.steps);
                 if let Some(nd) = ran.failure
-                    && nd.code == d.code
+                    && fails_alike(&d, &nd)
                 {
                     args = next;
                     d = nd;
@@ -272,7 +272,7 @@ fn smallest_at_once(
         let mut next = args.clone();
         next[i] = smallest;
         if let Some(nd) = subject.with(ctx, next.clone()).failure
-            && nd.limit.is_some()
+            && fails_alike(&d, &nd)
         {
             (args, d) = (next, nd);
         }

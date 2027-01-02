@@ -17,6 +17,7 @@ use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::{Checked, Cut, Member, Settles, Type, TypeArg};
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -37,7 +38,8 @@ pub(super) struct Paste {
 pub(super) fn paste(ctx: &Ctx<'_>, law: &Law<'_>, runs: &Runs, others: &Others, how: &How) -> Paste {
     let Runs::One(broken) = runs else { return Paste::default() };
     let (p, info) = (ctx.prog, &law.decl.info);
-    let home = Home { p, program: ctx.program, module: info.module, law: p.snippet(info.span) };
+    let home =
+        Home { p, program: ctx.program, module: info.module, law: p.snippet(info.span), given: RefCell::default() };
     let is_last = |c: &Choice| !matches!(c.next, Next::Ready(_));
     let ended = broken.after.choices().iter().rposition(is_last).unwrap_or(0);
     let here = home.called_here(ctx, law, broken, ended);
@@ -153,6 +155,14 @@ struct Reads<'e> {
     names: Vec<(Name, &'e Expr)>,
 }
 
+/// The names that a test has for places of its own.
+#[derive(Default)]
+struct Given {
+    all: BTreeSet<String>,
+    /// Of those [`Asks::before`], each by the name of its state.
+    before: BTreeMap<String, String>,
+}
+
 /// The module whose names a test is written with.
 struct Home<'p> {
     p: &'p Program,
@@ -160,6 +170,7 @@ struct Home<'p> {
     module: ModuleId,
     /// The text of the law, whose own names the test says too.
     law: &'p str,
+    given: RefCell<Given>,
 }
 
 impl<'p> Home<'p> {
@@ -187,14 +198,26 @@ impl<'p> Home<'p> {
         is_all
     }
 
-    /// `name`, or that with a mark behind it where the module or the law has one of that name.
+    /// `name`, or that with a mark behind it where the module, the law or the test so far has one of that name.
     fn free(&self, mut name: String) -> String {
         let is_said =
             |name: &str| self.law.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|word| word == name);
-        while self.p.declares(self.module, &name) || is_said(&name) {
+        let given = &mut self.given.borrow_mut().all;
+        while self.p.declares(self.module, &name) || is_said(&name) || given.contains(&name) {
             name.push('_');
         }
+        given.insert(name.clone());
         name
+    }
+
+    /// What the test calls the value that a state had before the last step: one name, wherever it says it.
+    fn before(&self, state: &str) -> String {
+        let known = self.given.borrow().before.get(state).cloned();
+        known.unwrap_or_else(|| {
+            let name = self.free(format!("before_{state}"));
+            self.given.borrow_mut().before.insert(state.to_string(), name.clone());
+            name
+        })
     }
 
     fn names(&self, r: RuleId) -> bool {
@@ -467,7 +490,7 @@ impl<'p> Home<'p> {
             match world {
                 "after" => reads.places.push((e.span, here)),
                 "before" => {
-                    let before = self.free(format!("before_{name}"));
+                    let before = self.before(name);
                     reads.places.push((e.span, before.clone()));
                     reads.compares.insert(s);
                     reads.before.insert(before, here);

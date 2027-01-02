@@ -3,6 +3,7 @@
 //! that no run was held against as if one had been.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use spec_lang_lir::Lir;
 use spec_lang_prove::audit::{Branches, Side};
 use spec_lang_prove::law::{self, LawReport, Standing};
 use spec_lang_prove::run::{Level, Options, Report, declarations, prove};
@@ -10,10 +11,15 @@ use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 
-fn ruled(text: &str) -> (Vec<Report>, Vec<LawReport>) {
+fn lowered(text: &str) -> (Checked, Lir) {
     let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
     let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
     let lir = spec_lang_lir::lower(&checked).unwrap();
+    (checked, lir)
+}
+
+fn ruled(text: &str) -> (Vec<Report>, Vec<LawReport>) {
+    let (checked, lir) = lowered(text);
     let prog = &checked.prog;
     with_stack(|| {
         let reports = prove(prog, &lir, &declarations(prog, &lir), Options::default()).unwrap();
@@ -236,4 +242,28 @@ fn a_run_that_goes_another_way_tries_nothing() {
         assert!(matches!(l.standing, Standing::Proven { .. }), "{name}: {:?}", l.standing);
         assert_eq!(l.untested().next().is_none(), is_tried, "{name}: {:?}", on(&text, l.untested()));
     }
+}
+
+/// A run that was given up before it had come to its end held nothing against a proof, whatever it had come past. The law
+/// costs its one run more or less, so that a small budget ends somewhere in it.
+#[test]
+fn a_run_that_was_given_up_tries_nothing() {
+    let rule = "rule comes(k: 0..=9) = { n = k; }";
+    let untested = |last: u32, steps: u32| {
+        let more = [1900, 1901, 1902, last].map(|i| format!(" and (0..<{i}).all(i => i < {i})")).concat();
+        let text =
+            format!("state n: Int = 0;\n{rule}\nlaw small(t: Trace[comes]) = t.steps.all(it.after.n <= 9{more});");
+        let (checked, lir) = lowered(&text);
+        let (prog, options) = (&checked.prog, Options { steps, runs: 1, ..Options::default() });
+        with_stack(|| {
+            let reports = prove(prog, &lir, &declarations(prog, &lir), Options::default()).unwrap();
+            let law = law::prove(prog, &lir, &law::laws(prog, &lir), &reports, options).remove(0);
+            assert!(matches!(law.standing, Standing::Proven { .. }), "{last}: {:?}", law.standing);
+            on(&text, law.untested()).into_iter().map(str::to_string).collect::<Vec<_>>()
+        })
+    };
+    let lasts = [400, 440, 480, 520, 560, 600, 640];
+    assert!(lasts.iter().all(|last| untested(*last, 40).is_empty()));
+    let given_up: Vec<_> = lasts.iter().map(|last| untested(*last, 4)).filter(|all| !all.is_empty()).collect();
+    assert!(!given_up.is_empty() && given_up.iter().all(|all| *all == [rule]), "{given_up:?}");
 }
