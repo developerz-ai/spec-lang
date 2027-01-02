@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "./pool.ts";
 import { holdsForm, parseRuns, playAll } from "./runs.ts";
@@ -100,7 +100,11 @@ describe("a case", () => {
 
   it("is right about the log when each call adds its lines", async () => {
     const logs = (mode: number) => async (args: string[], cwd: string, env: Record<string, string>) => {
-      if (env.SHOP_LOG !== undefined) appendFileSync(join(cwd, env.SHOP_LOG), `{"rule":"${args[0]}"}\n`, { mode });
+      if (env.SHOP_LOG !== undefined) {
+        appendFileSync(join(cwd, env.SHOP_LOG), `{"rule":"${args[0]}"}\n`);
+        // Said outright: a mode that is given at the making has the umask of whoever runs this taken off.
+        chmodSync(join(cwd, env.SHOP_LOG), mode);
+      }
       return { code: 0, out: "", err: "", cost: { wall: 0, cpu: 0 } };
     };
     const calls = '$ ["a"]\n& SHOP_LOG=calls\n$ ["b"]\n+ {"rule":"b"}\n$ ["c"]\n';
