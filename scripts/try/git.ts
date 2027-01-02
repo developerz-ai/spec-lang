@@ -8,6 +8,9 @@ import { privateIn } from "../docs/private.ts";
 const ANSWER_MS = 5 * 60_000;
 /** No run of GitHub lasts longer, with its time in line. */
 const A_DAY = 24 * 60 * 60;
+/** Who makes the commit of a try, and what it begins with: by both it is known as one. */
+const NOBODY = { NAME: "try", EMAIL: "try@localhost" };
+const told = (ref: string): string => `${ref.replace("refs/heads/", "")}: not landed, deleted when its run ends`;
 
 export class Git {
   constructor(private readonly dir: string) {}
@@ -67,11 +70,11 @@ export class Git {
   /** The files of a commit, on what is published already: no commit of this machine is published with it, nor who works at it. */
   onto(published: string, tree: string, ref: string): string {
     // No two are one commit, though they have the same files and begin in the same second: by it a try knows its run and its branch.
-    const message = `${ref.replace("refs/heads/", "")}: not landed, deleted when its run ends\n\n${crypto.randomUUID()}`;
+    const message = `${told(ref)}\n\n${crypto.randomUUID()}`;
     // Said in the environment, which goes before every setting; and made now, for by its age it is taken away.
     const nobody = ["AUTHOR", "COMMITTER"].flatMap((who) => [
-      [`GIT_${who}_NAME`, "try"],
-      [`GIT_${who}_EMAIL`, "try@localhost"],
+      [`GIT_${who}_NAME`, NOBODY.NAME],
+      [`GIT_${who}_EMAIL`, NOBODY.EMAIL],
       [`GIT_${who}_DATE`, undefined],
     ]);
     return this.bytes(["commit-tree", tree, "-p", published, "-m", message], Object.fromEntries(nobody)).toString().trim();
@@ -82,14 +85,20 @@ export class Git {
     return this.ok("push", "--quiet", `--force-with-lease=${ref}:${sha}`, "origin", `:${ref}`);
   }
 
-  /** Takes away what tries of this repository have left behind that were ended by force, and names it: files stay public there. */
+  /**
+   * Takes away what tries of this repository have left behind that were ended by force, and names it: files stay public there.
+   * A branch that somebody made by hand under that name holds work, and is left alone.
+   */
   leftBehind(): string[] {
-    const isOld = (sha: string): boolean => Number(this.run("show", "-s", "--format=%ct", sha)) < Date.now() / 1000 - A_DAY;
+    const isOld = (sha: string, ref: string): boolean => {
+      const [at, who, what] = this.run("show", "-s", "--format=%ct%n%an <%ae>%n%s", sha).split("\n");
+      return Number(at) < Date.now() / 1000 - A_DAY && who === `${NOBODY.NAME} <${NOBODY.EMAIL}>` && what === told(ref);
+    };
     return this.run("ls-remote", "origin", "refs/heads/try/*")
       .split("\n")
       .filter(Boolean)
       .map((line) => line.split("\t") as [string, string])
-      .filter(([sha, ref]) => this.ok("cat-file", "-e", `${sha}^{commit}`) && isOld(sha) && this.away(ref, sha))
+      .filter(([sha, ref]) => this.ok("cat-file", "-e", `${sha}^{commit}`) && isOld(sha, ref) && this.away(ref, sha))
       .map(([, ref]) => ref.replace("refs/heads/", ""));
   }
 }

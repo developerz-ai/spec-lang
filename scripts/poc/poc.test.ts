@@ -203,8 +203,14 @@ describe("a planted mistake", () => {
     const slg = join(dir, "slg");
     const table = (...mistakes: Partial<Mistake>[]) =>
       writeFileSync(join(poc, "mistakes/table.json"), JSON.stringify(mistakes.map((other) => ({ ...m, ...other }))));
-    const says = (answer: Reply) => {
-      writeFileSync(slg, `#!/bin/sh\ncat <<'END'\n${JSON.stringify(answer)}\nEND\n`);
+    const green = reply([
+      { check: "m.law", kind: "law", status: "pass" },
+      { check: "m.one", status: "pass" },
+    ]);
+    /** `before`: what it answers of the program as it is. */
+    const says = (answer: Reply, before = green) => {
+      const of = (one: Reply) => `cat <<'END'\n${JSON.stringify(one)}\nEND\n`;
+      writeFileSync(slg, `#!/bin/sh\nif grep -rq '<= 3' "$2"; then\n${of(answer)}else\n${of(before)}fi\n`);
       chmodSync(slg, 0o755);
       const env = { ...process.env, SPEC_LANG: slg };
       const run = Bun.spawnSync(["bun", join(ROOT, "scripts/poc/planted.ts")], { cwd: poc, env });
@@ -220,7 +226,14 @@ describe("a planted mistake", () => {
 
     table({});
     expect(says(seen)).toMatchObject({ exit: 0, err: "" });
-    const refused = says(reply(undefined, "it is no program"));
+    // What is red without the mistake, or does not run, would be red with any.
+    const anyway = says(seen, seen);
+    expect(anyway).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    expect(anyway.out).toContain("SHOWS NOTHING: m.law is not green without it either: x is false");
+    const blocked = says(seen, reply([{ check: "m.law", kind: "law", status: "blocked" }], "a hole"));
+    expect(blocked).toMatchObject({ exit: 1, out: expect.stringContaining("without it either: m.law is blocked: a hole") });
+    const none = reply(undefined, "it is no program");
+    const refused = says(none, none);
     const unknown = "no check ran, so nobody knows what is forgotten: it is no program\n";
     expect(refused).toMatchObject({ exit: 1, err: `not seen: off by one\n${unknown}` });
     expect(refused.out).toContain("SHOWS NOTHING: m.law did not run: it is no program");

@@ -178,12 +178,19 @@ describe("a try", () => {
     expect(asked()).toContain("ref=try/ana -f inputs[scratch]=false -f inputs[legs]=rust-ir docs -f inputs[verdicts]=refs/pull/7/merge");
   }, 30_000);
 
+  /** Publishes that commit as the branch, made so many hours ago. */
+  const leave = (commit: string, ref: string, hoursAgo: number, cwd = work()): void => {
+    const at = Math.floor(Date.now() / 1000) - hoursAgo * 3600;
+    const text = Bun.spawnSync(["git", "cat-file", "commit", commit], { cwd }).stdout.toString();
+    const older = Buffer.from(text.replace(/> \d+ [+-]\d+$/gm, `> ${at} +0000`));
+    const made = Bun.spawnSync(["git", "hash-object", "-t", "commit", "-w", "--stdin"], { cwd, stdin: older }).stdout.toString().trim();
+    Bun.spawnSync(["git", "push", "-q", "origin", `${made}:refs/heads/${ref}`], { cwd });
+  };
+
   it("takes away what an earlier one has left behind for a day, and nothing that is younger, not its own or not under try/", async () => {
     const left = (ref: string, hoursAgo: number, cwd = work()): void => {
-      const at = `${Math.floor(Date.now() / 1000) - hoursAgo * 3600} +0000`;
-      const env = { ...process.env, GIT_COMMITTER_DATE: at, GIT_AUTHOR_NAME: "a", GIT_COMMITTER_NAME: "a", EMAIL: "a@example.com" };
-      const commit = Bun.spawnSync(["git", "commit-tree", "origin/feat^{tree}", "-m", ref], { cwd, env }).stdout.toString().trim();
-      Bun.spawnSync(["git", "push", "-q", "origin", `${commit}:refs/heads/${ref}`], { cwd });
+      const commit = new Git(cwd).onto("origin/feat", "origin/feat^{tree}", `refs/heads/${ref}`);
+      leave(commit, ref, hoursAgo, cwd);
     };
     left("try/old", 25);
     left("try/young", 23);
@@ -191,11 +198,26 @@ describe("a try", () => {
     const another = join(dir, "another");
     Bun.spawnSync(["git", "clone", "-q", join(dir, "origin"), another]);
     left("try/elsewhere", 99, another);
-    expect(branches()).toEqual(["feat", "old", "try/elsewhere", "try/old", "try/young"]);
+    // Work of somebody's own under that name, and a branch that begins where a try of another name stood.
+    git("commit", "-q", "--allow-empty", "-m", "try/mine: not landed, deleted when its run ends");
+    leave("HEAD", "try/mine", 99);
+    leave(new Git(work()).onto("origin/feat", "origin/feat^{tree}", "refs/heads/try/ana"), "try/from-ana", 99);
+    git("reset", "-q", "--hard", "origin/feat");
+    expect(branches()).toEqual(["feat", "old", "try/elsewhere", "try/from-ana", "try/mine", "try/old", "try/young"]);
     const { code, out } = await start("docs").done;
     expect([code, out.match(/^.*left behind.*$/gm)]).toEqual([0, ["try/old was left behind more than a day ago, and is deleted now"]]);
-    expect(branches()).toEqual(["feat", "old", "try/elsewhere", "try/young"]);
+    expect(branches()).toEqual(["feat", "old", "try/elsewhere", "try/from-ana", "try/mine", "try/young"]);
   }, 60_000);
+
+  it("waits for its answer though nobody can say what earlier ones have left behind", async () => {
+    const real = Bun.which("git");
+    const broken = `case "$*" in "ls-remote origin refs/heads/try/"*) echo "fatal: unable to access" >&2; exit 128;; esac`;
+    writeFileSync(join(dir, "bin/git"), `#!/bin/sh\n${broken}\nexec ${real} "$@"\n`, { mode: 0o755 });
+    write("a.txt", "BAD\n");
+    const { code, out } = await start("rust-ir").done;
+    expect(out).toContain("what earlier ones have left behind stays for now: git ls-remote: fatal: unable to access");
+    expect([code, out.includes("it is BAD"), branches()]).toEqual([1, true, ["feat"]]);
+  }, 30_000);
 
   it("that is red shows each red job with the end of its log", async () => {
     write("a.txt", "BAD\n");

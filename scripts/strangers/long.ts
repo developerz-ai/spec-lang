@@ -14,6 +14,8 @@ const HELD = 1_000;
 const MOST_MIB = 1_700;
 /** With less than this it was not asked. Bun leaves much of it with the system, and has some 350. */
 const LEAST_MIB = 200;
+/** So many of them have to be told what is wrong with their body: of whoever hears nothing nobody knows that it was read. */
+const LEAST_TOLD = 20;
 /** So long some of them may take to come. */
 const COMES_MS = 60_000;
 
@@ -74,14 +76,18 @@ export async function long(program: string, work: string): Promise<{ all: number
   for (const [name, says] of forms()) {
     const other = await new Server(program, work).opens();
     const statuses = await holds(other, says);
-    const answered = statuses.filter((status) => status === "400").length;
+    const heard = Map.groupBy(statuses, (status) => status);
+    const told = heard.get("400")?.length ?? 0;
     const mib = other.mostMib();
-    // On a slow machine many come too late, and are told so: that is a limit of time. But enough of them were held.
+    // On a slow machine many come too late, and their connection ends without a word: that is a limit of time. But enough of
+    // them were held, and heard: the fewest were 108, from Ruby, on a machine with twice as much to do as it can.
     is(`${name}: ${mib} MiB, so there was something to hold`, mib > LEAST_MIB, true);
     is(`${name}: ${mib} MiB for ${HELD} bodies are less than ${MOST_MIB}`, mib < MOST_MIB, true);
+    is(`${name}: ${told} of ${HELD} were told, so their bodies were read`, told >= LEAST_TOLD, true);
     is(`${name}: it is there still`, await other.ask("/say/a", {}), '200 ["a","none"]');
     is(`${name}: its end`, (await other.ends()).code, 0);
-    console.log(`  ${name}: ${mib} MiB at most, ${answered} of ${HELD} answered`);
+    const words = [...heard].map(([status, those]) => `${those.length} heard ${status || "nothing"}`).join(", ");
+    console.log(`  ${name}: ${mib} MiB at most, of ${HELD} ${words}`);
   }
   return { all, wrong };
 }

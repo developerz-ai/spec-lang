@@ -1,7 +1,7 @@
 // The order in which an app writes its store and answers. No kill shows it, for what the system was given is there after one:
 // it is what a power cut leaves. `strace` says each call that writes, flushes and renames.
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { type Kills, Shell, type Spoken, STRACE } from "./kills.ts";
 import type { Runs } from "./runs.ts";
 
@@ -15,15 +15,19 @@ export const isRight = (order: string, said: number): boolean => RIGHT.test(orde
 /** What a call is about: a letter of `orderOf`, or none that is asked about, and the new file, where it writes, flushes or renames one. */
 type Called = { letter: string; file?: string };
 
+/** The paths of a call, as the system finds them: from the folder that stands before one, or from that of the store, where the app runs. */
+const pathsIn = (call: string, store: string): string[] =>
+  [...call.matchAll(/(?:<([^>]*)>, )?"([^"]*)"/g)].map(([, from, path = ""]) => resolve(from ?? dirname(store), path));
+
 function calledOf(call: string, store: string, output: string): Called {
   const [, name = "", path = ""] = /^(\w+)\((?:\d+<([^>]*)>)?/.exec(call) ?? [];
   const isNew = path.startsWith(`${store}.`) && /^\.\d+\.tmp$/.test(path.slice(store.length));
-  if (/write/.test(name)) return isNew ? { letter: "w", file: basename(path) } : { letter: path === output ? "s" : "" };
+  if (/write/.test(name)) return isNew ? { letter: "w", file: path } : { letter: path === output ? "s" : "" };
   if (/^rename/.test(name)) {
-    const [from, to] = [...call.matchAll(/"([^"]*)"/g)].map(([, path = ""]) => basename(path));
-    return to === basename(store) ? { letter: "r", file: from } : { letter: "" };
+    const [from, to] = pathsIn(call, store);
+    return to === store ? { letter: "r", file: from } : { letter: "" };
   }
-  if (/sync$/.test(name)) return isNew ? { letter: "f", file: basename(path) } : { letter: path === dirname(store) ? "d" : "" };
+  if (/sync$/.test(name)) return isNew ? { letter: "f", file: path } : { letter: path === dirname(store) ? "d" : "" };
   return { letter: "" };
 }
 

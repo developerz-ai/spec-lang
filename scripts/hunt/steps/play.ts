@@ -84,11 +84,11 @@ export async function play(
     put(dir, new Map([[LOCK, EMPTY_LOCK], ...start]));
   }
   const [agent, editor] = [new Agent(env, mcp), new Editor(env, lsp)];
-  await Promise.all([agent.begin(), editor.begin()]);
   const steps: Step[] = [];
   const first = new Map(declsIn(filesIn(cli)).map((d) => [`${d.module}.${d.name}`, `${d.module}.${d.name}`]));
   const evidence = isProven ? new Evidence(env, join(work, "proven"), STEPS) : undefined;
   try {
+    await Promise.all([agent.begin(), editor.begin()]);
     for (let i = 0; ; i++) {
       const before = filesIn(cli);
       const step = next(before, i);

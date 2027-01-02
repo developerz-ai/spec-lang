@@ -83,6 +83,8 @@ class Later extends Error {}
 class Answers extends Error {}
 /** Machines are short there, and this one is done with what is due before they would be free. */
 class Sooner extends Error {}
+/** What would be asked there cannot be said: that is a fault of what lies here, and none of GitHub's. */
+class Unplanned extends Error {}
 /** For less than so long, five minutes as a run gives way, what builds nothing is done here while it would wait. */
 const HERE_MS = 10 * POLL_MS;
 /** So long all legs take on GitHub, ten minutes: what is left here is not handed over for less. */
@@ -716,8 +718,9 @@ export class Queue {
     } catch (e) {
       this.links = [];
       if (e instanceof Unwanted) return { asked: [], red: [{ leg: STOPPED, failed: [], log: "" }], mended: [] };
-      if (e instanceof Sooner) {
-        const why = `checked here, for that is sooner done than machines are free on GitHub: ${e.message}`;
+      if (e instanceof Sooner || e instanceof Unplanned) {
+        const cause = e instanceof Sooner ? "that is sooner done than machines are free on GitHub" : "nobody can say what to ask GitHub";
+        const why = `checked here, for ${cause}: ${e.message}`;
         this.say(why);
         return this.gate(members, head, args, why);
       }
@@ -737,7 +740,11 @@ export class Queue {
     args: string[],
     there: string[],
   ): Promise<Asked> {
-    const { due = [], seconds } = await this.plan(members, head, [...args, ...there]);
+    // Without a plan nothing is known of how long it takes, and the gate here says what is wrong.
+    const { due = [], seconds } = await this.plan(members, head, [...args, ...there]).catch((e) => {
+      if (e instanceof Unplanned) return { due: [], seconds: {} };
+      throw e;
+    });
     if (isKnown && this.takes(due, seconds) > until - Date.now()) {
       this.say(`waits for GitHub until ${clock(until)}, for it would take longer here: ${why}`);
       this.notes({ waits: true });
@@ -790,14 +797,14 @@ export class Queue {
   private async plan(members: Member[], head: string, args: string[]): Promise<Planned> {
     this.lay(members, head);
     const { exitCode, stdout, stderr } = Bun.spawnSync(["bun", "scripts/gate/mends.ts"], { cwd: this.ground, env: ofGround() });
-    if (exitCode !== 0) throw new Error(`scripts/gate/mends.ts: ${stderr.toString().trim()}`);
+    if (exitCode !== 0) throw new Unplanned(`scripts/gate/mends.ts ends with ${exitCode}: ${stderr.toString().trim()}`);
     const said = JSON.parse(stdout.toString()) as Partial<Mends> & Omit<Mends, "seconds" | "bare">;
     const { now, built, bare = [], seconds = {} } = said;
     const flags = args.filter((a) => a.startsWith("-"));
     const named = args.filter((a) => !a.startsWith("-"));
     const of = (legs: string[]) => (named.length > 0 ? legs.filter((leg) => named.includes(leg)) : legs);
     const lost = named.filter((leg) => !now.includes(leg) && !built.includes(leg));
-    if (lost.length > 0) throw new Error(`scripts/gate/mends.ts knows no leg ${lost.join(", ")}`);
+    if (lost.length > 0) throw new Unplanned(`scripts/gate/mends.ts knows no leg ${lost.join(", ")}`);
     const none: Result = { asked: [], red: [], mended: [], due: [] };
     const first = of(now).length > 0 ? await this.run(members, head, [...of(now), ...flags, "--list"]) : none;
     if (first.due === undefined) return { ...first, later: [], bare, seconds };

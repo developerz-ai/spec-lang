@@ -217,8 +217,15 @@ describe("bin/tidy", () => {
       true,
       true,
     ]);
+    // Whoever only asks is told the same, and not that it would be freed.
+    for (const all of [["--all"], []]) {
+      const { out } = run(...all, "--dry-run");
+      expect(out).toContain("left as it is: tmp/queue/ground, where a landing is checked\n");
+      expect([all, out.includes("tmp/queue/ground/src/target"), /^0\.00 GB would be freed/m.test(out)]).toEqual([all, false, true]);
+    }
     landing.kill();
     await landing.exited;
+    expect(run("--all", "--dry-run").out).toContain("0.01 GB would be freed");
     expect([run("--all").out.includes("0.01 GB freed"), existsSync(lib)]).toEqual([true, false]);
   });
 });

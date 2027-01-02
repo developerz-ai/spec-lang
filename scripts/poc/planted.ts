@@ -1,7 +1,7 @@
 // Makes each known mistake of mistakes/table.json in a copy of the program, one at a time, and asks the checks that are there
-// for it: every one of them has to be red. One whose text is not in the program, or with which the checks do not run, shows
-// nothing: it is red here too, by its name. So is a law, or a test with parameters, that no row names: nothing shows that it can
-// turn red. For one that no mistake is planted for, mistakes/unplanted.json says why.
+// for it: every one of them has to be red. One whose text is not in the program, with which the checks do not run, or without
+// which one of them is not green either, shows nothing: it is red here too, by its name. So is a law, or a test with parameters,
+// that no row names: nothing shows that it can turn red. For one that no mistake is planted for, mistakes/unplanted.json says why.
 // The program is that of the folder it is called in: a POC's src/, a library with its tests/, or modules as in src/corpus/.
 // Usage, in that folder: bun <...>/scripts/poc/planted.ts [part of a name]... [--seeds 5]
 //   --seeds n   asks seeds 0 to n-1 and says on how many of them each check was red; without it the seed is 0, as in the gate
@@ -65,6 +65,15 @@ export function red(check: string, { result, diagnostics }: Reply): string | und
   return notes.find((n) => n.startsWith("counterexample: ")) ?? (expected ? `expected ${expected}, found ${found}` : message);
 }
 
+/** The same of one that did not run, which is not green either. */
+function redOrIdle(check: string, reply: Reply): string | undefined {
+  try {
+    return red(check, reply);
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
 const WANTED = "name it in a row of mistakes/table.json, or say in mistakes/unplanted.json why there is none";
 
 /**
@@ -94,8 +103,43 @@ export function forgotten({ result, diagnostics }: Reply, table: Mistake[], reas
   ];
 }
 
-/** Plants one, and gives the lines to show and whether every check saw it on every seed. */
-async function ask(folder: string, slg: string, m: Mistake, seeds: number): Promise<{ seen: boolean; says: string[] }> {
+/** What these checks say of a program with this seed. */
+async function told(slg: string, program: string, checks: string[], seed: number): Promise<Reply> {
+  const command = [slg, "test", program, ...checks, "--seed", `${seed}`, "--json", "--no-cache", "--no-mends"];
+  const child = Bun.spawn(command, { stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  if (stdout === "") throw new Error(`no reply: ${stderr}`);
+  return JSON.parse(stdout) as Reply;
+}
+
+/** Where a folder has the program that is tested, as it is. */
+function itself(folder: string): string {
+  const { copied, tested } = parts(folder);
+  const [[from, to]] = copied as [[string, string]];
+  return tested.replace(to, from);
+}
+
+/** Those of these checks that are not green in the program as it is, with what they say: what is red anyway shows no mistake. */
+async function redAnyway(folder: string, slg: string, checks: string[], seeds: number): Promise<Map<string, string>> {
+  const all = new Map<string, string>();
+  for (let seed = 0; seed < seeds && checks.length > 0; seed++) {
+    const reply = await told(slg, itself(folder), checks, seed);
+    for (const check of checks) {
+      const says = redOrIdle(check, reply);
+      if (says !== undefined) all.set(check, says);
+    }
+  }
+  return all;
+}
+
+/** Plants one, and gives the lines to show and whether every check saw it on every seed. `anyway`: those that are red without it. */
+async function ask(
+  folder: string,
+  slg: string,
+  m: Mistake,
+  seeds: number,
+  anyway: Map<string, string>,
+): Promise<{ seen: boolean; says: string[] }> {
   const copy = mkdtempSync(join(tmpdir(), "planted-"));
   try {
     const { copied, files, tested } = parts(folder);
@@ -108,11 +152,7 @@ async function ask(folder: string, slg: string, m: Mistake, seeds: number): Prom
 
     const found = m.checks.map((check) => ({ check, times: 0, says: "" }));
     for (let seed = 0; seed < seeds; seed++) {
-      const command = [slg, "test", join(copy, tested), ...m.checks, "--seed", `${seed}`, "--json", "--no-cache", "--no-mends"];
-      const child = Bun.spawn(command, { stdout: "pipe", stderr: "pipe" });
-      const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
-      if (stdout === "") throw new Error(`no reply: ${stderr}`);
-      const reply = JSON.parse(stdout) as Reply;
+      const reply = await told(slg, join(copy, tested), m.checks, seed);
       for (const f of found) {
         const says = red(f.check, reply);
         if (says === undefined) continue;
@@ -120,6 +160,8 @@ async function ask(folder: string, slg: string, m: Mistake, seeds: number): Prom
         f.says ||= says;
       }
     }
+    const other = m.checks.find((check) => anyway.has(check));
+    if (other !== undefined) throw new Error(`${other} is not green without it either: ${anyway.get(other)}`);
     const of = seeds > 1 ? (times: number) => ` on ${times} of ${seeds} seeds` : () => "";
     return {
       seen: found.every((f) => f.times === seeds),
@@ -137,9 +179,7 @@ async function ask(folder: string, slg: string, m: Mistake, seeds: number): Prom
 
 /** The checks there are, each asked as little as can be: only their names are wanted. */
 function listed(folder: string, slg: string): Reply {
-  const { copied, tested } = parts(folder);
-  const [[from, to]] = copied as [[string, string]];
-  const command = [slg, "test", tested.replace(to, from), "--runs", "1", "--traces", "1", "--json", "--no-cache", "--no-mends"];
+  const command = [slg, "test", itself(folder), "--runs", "1", "--traces", "1", "--json", "--no-cache", "--no-mends"];
   const { stdout, stderr } = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
   if (stdout.length === 0) throw new Error(`no reply: ${stderr}`);
   return JSON.parse(stdout.toString()) as Reply;
@@ -156,9 +196,10 @@ if (import.meta.main) {
   if (!built.success) throw new Error(built.stderr.toString());
   const slg = built.stdout.toString().trim();
 
+  const anyway = await redAnyway(folder, slg, [...new Set(wanted.flatMap((m) => m.checks))], seeds);
   const missed: string[] = [];
   for (const m of wanted) {
-    const { seen, says } = await ask(folder, slg, m, seeds);
+    const { seen, says } = await ask(folder, slg, m, seeds, anyway);
     if (!seen) missed.push(m.name);
     console.log([`${seen ? "✔" : "✗"} ${m.name}${m.about ? `: ${m.about}` : ""}`, ...says.map((l) => `    ${l}`.trimEnd())].join("\n"));
   }

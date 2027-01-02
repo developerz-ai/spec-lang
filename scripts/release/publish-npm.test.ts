@@ -133,6 +133,14 @@ for (const [name, before] of [
   });
 }
 
+test("another package by a name that npm does not serve yet ends the run before anything more goes up", () => {
+  const taken = PROGRAMS[2] as string;
+  writeFileSync(at("taken"), `${taken}@1.2.3 sha512-other 0\n`);
+  const { code, said, asked } = ran();
+  expect([code, names(asked)]).toEqual([1, published(PROGRAMS.slice(0, 2))]);
+  expect(said).toContain(`error: npm has another ${taken}@1.2.3 than the one of v1.2.3`);
+});
+
 test("a refusal that is none of a version that is there ends the run at once", () => {
   writeFileSync(at("refuses"), `${PROGRAMS[1]}@1.2.3\n`);
   expect(ran()).toMatchObject({ code: 1, said: expect.stringContaining("npm error code E500"), asked: { length: 1 } });

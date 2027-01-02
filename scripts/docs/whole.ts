@@ -19,6 +19,9 @@ export const programs = (page: string): Program[] =>
 /** Libraries without a runtime: `spec-lang build` refuses the app that such a page shows, and `test` says so, rightly. */
 const UNBUILT = ["libs/web/README.md"];
 
+/** What `test` says of an app that names no language (`target_of` in src/crates/verbs/src/build.rs). */
+const NO_LANGUAGE = "warning[E-NOTE-ARG]: an app says which language it is printed in, ";
+
 /** The last line of a whole answer that has nothing against a program but that. */
 const UNPRINTED = /^red: (\d+) warnings? (?:is|are) denied \(--deny warnings\): E-NOTE-ARG(?: \(\d+ times\))?$/;
 
@@ -26,8 +29,8 @@ const UNPRINTED = /^red: (\d+) warnings? (?:is|are) denied \(--deny warnings\): 
 export function isWell(page: string, exitCode: number | null, said: string): boolean {
   if (exitCode === 0 || !UNBUILT.includes(page)) return exitCode === 0;
   const denied = UNPRINTED.exec(said.trimEnd().split("\n").at(-1) ?? "")?.[1];
-  const told = said.match(/\w+\[[EW]-[\w-]+\]|\bFAIL\b/g) ?? [];
-  return exitCode === 1 && told.length === Number(denied) && told.every((what) => what === "warning[E-NOTE-ARG]");
+  const told = said.match(/\w+\[[EW]-[\w-]+\].*|\bFAIL\b/g) ?? [];
+  return exitCode === 1 && told.length === Number(denied) && told.every((what) => what.startsWith(NO_LANGUAGE));
 }
 
 if (import.meta.main) {

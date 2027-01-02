@@ -1,5 +1,5 @@
-import { describe, expect, it } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { describe, expect, it, spyOn } from "bun:test";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fewNames, renamed, without } from "./again.ts";
@@ -15,9 +15,9 @@ import { SILENT, Sides, whyOf } from "./sides.ts";
 import { isNamedTwice, isTold, landedOf, partsOf } from "./steps/away.ts";
 import { both } from "./steps/both.ts";
 import { declsOf, drawn, type Step, untidy } from "./steps/draw.ts";
-import { another } from "./steps/play.ts";
+import { another, play } from "./steps/play.ts";
 import { byKind, fewer } from "./steps/run.ts";
-import { Late } from "./steps/ways.ts";
+import { Editor, Late } from "./steps/ways.ts";
 import { counted, inWords, leastOf, type Partly, quiet, Tally } from "./tally.ts";
 import { mutant, shortened } from "./texts.ts";
 import { at, isList, list, type Node, put, render, type Value, walk } from "./tree.ts";
@@ -548,8 +548,12 @@ describe("how much a hunt stands for", () => {
           ["--programs", "0"],
           ["--programs", "x"],
           ["--seed", "1.5"],
+          ["--seed", "9007199254740993"],
+          // So many nines are `Infinity`, which is no length of a list.
+          ["--programs", "9".repeat(400)],
+          ["--jobs", "5000000000"],
         ])
-          expect(ends(hunt, ...none)).toBe(2);
+          expect([none, ends(hunt, ...none)]).toEqual([none, 2]);
       expect(ends("steps", "--steps", "0")).toBe(2);
       // No program is one for this checker, so no sequence begins.
       expect(ends("steps", "--programs", "2")).toBe(1);
@@ -736,6 +740,73 @@ describe("a sequence of edits", () => {
       await Bun.sleep(600);
       expect(existsSync(work)).toBe(false);
     } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("finds an edit that was said to be written and is not there, of the one who edits too", async () => {
+    // Beside another it writes nothing of his, and by himself it does.
+    const { dir, checker } = answering(
+      `ok='{"ok":true,"result":{"written":true,"checks":{"red":[]}},"diagnostics":[]}'
+[ "$1" = edit ] || { sleep 0.1; echo "$ok"; exit; }
+said=$(cat)
+case "$said" in *Side*) echo "$said" | sed 's/.*"with":"//; s/".*//' >> "$2/beside.slg";; esac
+case "$2" in *-calm) echo 'const A: Int = 1;' >> "$2/m.slg";; esac
+echo "$ok"`,
+    );
+    try {
+      const step = [{ op: "add" as const, target: "m", with: "const A: Int = 1;" }];
+      const files = new Map([["m.slg", "const B: Int = 1;\n"]]);
+      const env = { spec: checker, cache: join(dir, "cache") };
+      const { finding } = await both(env, join(dir, "work"), files, (_, i) => (i < 1 ? step : undefined), true);
+      expect(finding?.kind).toBe("an edit that was written is lost");
+      expect(finding?.said).toContain("m.slg");
+      expect(readdirSync(dir).filter((name) => name.startsWith("work"))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("leaves no server and no folder behind when one of them never begins", async () => {
+    const { dir, checker } = answering(`echo $$ > "$(dirname "$0")/$1.pid"; exec sleep 60`);
+    const pids = () =>
+      ["lsp", "mcp"].map((way) => Number(existsSync(join(dir, `${way}.pid`)) && readFileSync(join(dir, `${way}.pid`), "utf8")));
+    const begin = spyOn(Editor.prototype, "begin").mockImplementation(async () => {
+      for (let i = 0; i < 400 && !pids().every(Boolean); i++) await Bun.sleep(5);
+      throw new Late("initialize");
+    });
+    const lives = (pid: number): boolean => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    const work = join(dir, "work");
+    try {
+      const played = play({ spec: checker, cache: join(dir, "cache") }, work, new Map(), () => undefined, new Rng(1));
+      expect(await played.catch((e) => e instanceof Late)).toBe(true);
+      for (let i = 0; i < 400 && pids().some(lives); i++) await Bun.sleep(5);
+      expect([existsSync(work), pids().map(Boolean), pids().filter(lives)]).toEqual([false, [true, true], []]);
+    } finally {
+      begin.mockRestore();
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("takes an editor's rename without an edit for a refusal", async () => {
+    const server = `for await (const bytes of Bun.stdin.stream()) for (const [, id] of Buffer.from(bytes).toString().matchAll(/"id":(\\d+)/g)) {
+  const text = JSON.stringify({ jsonrpc: "2.0", id: Number(id), result: null });
+  await Bun.write(Bun.stdout, "Content-Length: " + text.length + "\\r\\n\\r\\n" + text);
+}`;
+    const { dir, checker } = answering(`exec ${process.execPath} -e '${server}'`);
+    writeFileSync(join(dir, "m.slg"), "const A: Int = 1;\n");
+    const editor = new Editor({ spec: checker, cache: join(dir, "cache") }, dir);
+    try {
+      await editor.begin();
+      expect(await editor.make([{ op: "rename", target: "m.A", to: "B" }])).toMatchObject({ wrote: false });
+    } finally {
+      editor.end();
       rmSync(dir, { recursive: true });
     }
   });

@@ -19,7 +19,7 @@ A check that had nothing to ask is green whatever is wrong. So each one, of a le
 
 | Now | Then the leg is |
 |---|---|
-| less than nine tenths of a number, or none of it | red, also with `--fix`. Whoever means it takes the line out of the file, which the diff shows, and the next run writes the new number |
+| less than nine tenths of a number, or none of it | red, also with `--fix`. Whoever means it takes the line out of the file, or deletes one that has no other, which the diff shows, and the next run with `--fix` or of the queue writes the new number |
 | more than ten ninths of it | green; `--fix` and the queue write it anew |
 | something that the file does not have | red with the line that is missing; `--fix` and the queue write it |
 | nothing that is a number | red |

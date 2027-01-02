@@ -17,14 +17,23 @@ case "${1:-} ${2:-}" in
 esac
 [ $# -gt 0 ] || { echo "usage: bin/slot [--long] <command>... | --status" >&2; exit 2; }
 
-# Not in a worktree: all of them share the machine.
+# Not in a worktree: all of them share the machine. The folder is for its owner alone, and one that somebody else has made is not taken.
 here="${SLOT_DIR:-${XDG_RUNTIME_DIR:-/tmp}/spec-lang-slots-$(id -u)}"
-mkdir -p "$here" || exit 1
+{ mkdir -p "$here" && chmod 700 "$here"; } || exit 1
 places=${SLOT_PLACES:-$(($(getconf _NPROCESSORS_ONLN) / 4))}
 [ "$places" -gt 0 ] || places=1
 
+# What runs, for whoever looks: of a command of this repository all of it, of cargo what it does, and of any other its name alone,
+# for it may have been given a key.
+shown() {
+  case "$1" in
+    bin/* | src/bin/*) echo "$*" ;;
+    cargo) echo "$1 ${2:-}" ;;
+    *) echo "${1##*/}" ;;
+  esac
+}
 # Who that is, in a file under the lock of a place, or behind the process in a ticket: since when, the folder, the command.
-who() { printf '%s\t%s\t%s\n' "$(date +%s)" "$(basename "$PWD")" "$*"; }
+who() { printf '%s\t%s\t%s\n' "$(date +%s)" "$(basename "$PWD")" "$(shown "$@")"; }
 # `what` and its file: a line for whoever looks.
 said() {
   local since folder command

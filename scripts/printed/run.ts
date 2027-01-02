@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 import { areLanguages, type Edit, type Fault, LANGUAGES, type Language, named } from "./faults.ts";
+import { settled } from "./settled.ts";
 
 const GATES = { app: "bin/check", program: "bin/test" };
 
@@ -103,7 +104,7 @@ if (import.meta.main) {
   try {
     // A language builds in folders of its own, and waits for its tools more than it computes.
     const slg = built.stdout.toString().trim();
-    const answers = await Promise.all(positionals.map((lang) => ask(slg, lang, values.only, work)));
+    const answers = await settled(positionals.map((lang) => ask(slg, lang, values.only, work)));
     const [all, unseen] = [answers.reduce((n, a) => n + a.all, 0), answers.flatMap((a) => a.unseen)];
     asked(all, "faults in printed projects");
     console.log(`seen: ${all - unseen.length} of ${all}`);

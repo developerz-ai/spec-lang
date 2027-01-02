@@ -49,7 +49,9 @@ publish() {
   if [ "${is_there[$1]}" = 0 ]; then echo "${packages[$1]} is there already"; return; fi
   if { npm publish "${files[$1]}" --access public 2>&1 >&3 | tee "$dir/publish" >&2; } 3>&1; then return; fi
   grep -qiE 'cannot publish over|EPUBLISHCONFLICT|E409' "$dir/publish" || { echo "error: npm does not say that it took ${packages[$1]}. Run this again: it goes on from here" >&2; exit 1; }
+  # Not before it is known to be the same one: with another by that name nothing more may go up.
   echo "npm has ${packages[$1]} from a run before this one"
+  wait_for "$1"
 }
 # wait_for <n>: npm takes a version at once and serves it some minutes later.
 wait_for() {

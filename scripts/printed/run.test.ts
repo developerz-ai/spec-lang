@@ -1,6 +1,20 @@
 import { expect, test } from "bun:test";
 import { areLanguages, LANGUAGES, named } from "./faults.ts";
 import { edited, missed } from "./run.ts";
+import { settled } from "./settled.ts";
+
+test("nothing is cleaned up under a language that still builds, whichever fails first", async () => {
+  const ended: string[] = [];
+  const builds = async (lang: string, ms: number): Promise<string> => {
+    await Bun.sleep(ms);
+    ended.push(lang);
+    return lang;
+  };
+  const fails = Promise.reject(new Error("ts: no such file"));
+  expect(await settled([fails, builds("rust", 50)]).catch((e: Error) => e.message)).toBe("ts: no such file");
+  expect(ended).toEqual(["rust"]);
+  expect(await settled([builds("cpp", 20), builds("ruby", 1)])).toEqual(["cpp", "ruby"]);
+});
 
 test("a fault without its place, or with several, is not planted", () => {
   expect(edited("a b c", { file: "f", from: "b", to: "$&d" })).toBe("a $&d c");

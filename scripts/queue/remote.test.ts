@@ -330,6 +330,21 @@ describe("a landing that GitHub does not check", () => {
       expect([(await land("a")).code, asked()]).toEqual([0, before]); // and it is left alone for a while
     }, 60_000);
 
+  for (const isAway of [false, true])
+    it(`for the table of its legs cannot be read is checked here${isAway ? " while GitHub is out of reach too" : ", and GitHub is not left alone for that"}`, async () => {
+      if (isAway) {
+        has("dead", "error connecting to api.github.com");
+        await together({ z: { "z.txt": "z\n" } });
+      }
+      await take("a");
+      write("a", { "a.txt": "a\n", "scripts/gate/mends.ts": 'throw new Error("a leg twice");\n' });
+      const { code, out } = await land("a");
+      expect([code, wasAskedHere(), ran(), onBranch("a.txt")]).toEqual([0, true, [], "a"]);
+      const why = isAway ? "GitHub gave no answer: " : "nobody can say what to ask GitHub: scripts/gate/mends.ts ends with 1: ";
+      expect(out).toContain(`checked here, for ${why}`);
+      expect((await status()).startsWith("no run; GitHub gave no answer")).toBe(isAway);
+    }, 60_000);
+
   /** The questions of this hour are used up for so many seconds. */
   const spend = (seconds: number): void => has("spent", String(Math.ceil(Date.now() / 1000) + seconds));
   /** There has been a landing, and the legs took five minutes here. */

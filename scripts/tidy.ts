@@ -377,7 +377,10 @@ async function main(): Promise<number> {
   }
   const dryRun = values["dry-run"] ?? false;
   const how: How = { dryRun, ...(values.minutes ? { minutes: Number(values.minutes) } : {}) };
-  const roots = [PROJECT, GROUND, ...folders(join(PROJECT, ".claude/worktrees")).sort()].filter((dir) => existsSync(join(dir, ".git")));
+  const all = [PROJECT, GROUND, ...folders(join(PROJECT, ".claude/worktrees")).sort()].filter((dir) => existsSync(join(dir, ".git")));
+  // What is told would be freed is what could be now.
+  const isTaken = dryRun && all.includes(GROUND) && !(await inGround(() => true));
+  const roots = all.filter((root) => root !== GROUND || !isTaken);
   const old = values.all ? { freed: 0, busy: [] } : await freeOld(roots, how);
   if (!values.all && !dryRun) {
     for (const dir of old.busy) console.log(`left as it is: ${building(dir)}`);
@@ -388,10 +391,10 @@ async function main(): Promise<number> {
     [...builtIn(root), ...judged(root), ...toolchains(root)].map((path) => ({ root, path, what: kind(root, path) })),
   );
   held.push(...results().map((path) => ({ root: PROJECT, path, what: `${path}, results of tests, of every project of yours` })));
-  const all = list(held);
-  const { freed, busy } = values.all && !dryRun ? await freeAll(held, all) : { freed: values.all ? all : old.freed, busy: old.busy };
+  const bytes = list(held);
+  const { freed, busy } = values.all && !dryRun ? await freeAll(held, bytes) : { freed: values.all ? bytes : old.freed, busy: old.busy };
   for (const dir of busy) console.log(`left as it is: ${building(dir)}`);
-  const rest = values.all ? "" : `; --all frees ${GB(all - freed)} more, and the next build starts from nothing`;
+  const rest = values.all ? "" : `; --all frees ${GB(bytes - freed)} more, and the next build starts from nothing`;
   console.log(`${GB(freed)} ${dryRun ? "would be freed" : "freed"}${rest}`);
   return 0;
 }

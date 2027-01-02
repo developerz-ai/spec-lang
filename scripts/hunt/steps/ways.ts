@@ -284,6 +284,7 @@ export class Editor {
   private async rename(uri: string, position: Place, { to = "" }: Edit): Promise<Came> {
     const said = await this.talk.ask("textDocument/rename", { textDocument: { uri }, position, newName: to });
     if (said.error !== undefined) return { wrote: false, why: said.error.message };
+    if (!said.result) return { wrote: false, why: "it has no edit for that name, and does not say why" };
     await this.take(said.result as Applied);
     return { wrote: true, why: "" };
   }

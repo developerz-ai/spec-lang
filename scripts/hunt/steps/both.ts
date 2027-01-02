@@ -5,10 +5,13 @@ import { mkdirSync, rmSync } from "node:fs";
 import { type Diagnostic, replyOf } from "../../corpus/reply.ts";
 import { type Finding, problem } from "../sides.ts";
 import type { Files, Step } from "./draw.ts";
-import { EMPTY_LOCK, FEW, type Next, STEPS, stands } from "./play.ts";
+import { another, EMPTY_LOCK, FEW, type Next, STEPS, stands } from "./play.ts";
 import { type Env, filesIn, LOCK, put, run } from "./ways.ts";
 
 const SIDE = "beside.slg";
+const LOST = "an edit that was written is lost";
+/** All but what the other writer has a hand in. */
+const ownOf = (files: Files): Files => new Map([...files].filter(([path]) => path !== SIDE && path !== LOCK));
 
 /** `asked`: how often `test` had an answer while somebody edited. A project may have no lock file yet: the first edit makes it. */
 export async function both(
@@ -18,14 +21,18 @@ export async function both(
   next: Next,
   hasLock: boolean,
 ): Promise<{ steps: Step[]; asked: number; finding?: Finding }> {
-  mkdirSync(work, { recursive: true });
-  put(work, new Map([...(hasLock ? [[LOCK, EMPTY_LOCK] as const] : []), ...start, [SIDE, "pub const Side: Int = 0;\n"]]));
+  const calm = `${work}-calm`;
+  for (const dir of [work, calm]) {
+    mkdirSync(dir, { recursive: true });
+    put(dir, new Map([...(hasLock ? [[LOCK, EMPTY_LOCK] as const] : []), ...start, [SIDE, "pub const Side: Int = 0;\n"]]));
+  }
   const steps: Step[] = [];
+  const written: Step[] = [];
   const added: string[] = [];
   let [isOver, asked] = [false, 0];
   let finding: Finding | undefined;
-  const edit = async (step: Step): Promise<boolean> => {
-    const ran = await run(env, ["edit", work, "-", "--json", ...FEW], JSON.stringify({ edits: step }));
+  const edit = async (step: Step, dir = work): Promise<boolean> => {
+    const ran = await run(env, ["edit", dir, "-", "--json", ...FEW], JSON.stringify({ edits: step }));
     const reply = replyOf(ran.out) as { result: { written?: boolean } } | undefined;
     if (reply === undefined) finding = problem(STEPS, `an edit ends with ${ran.code} beside others`, ran.err || ran.out);
     return reply?.result.written === true;
@@ -47,11 +54,10 @@ export async function both(
   };
   const change = async (): Promise<void> => {
     for (let i = 0; !isOver && finding === undefined; i++) {
-      const own = new Map([...filesIn(work)].filter(([path]) => path !== SIDE));
-      const step = next(own, i);
+      const step = next(new Map([...filesIn(work)].filter(([path]) => path !== SIDE)), i);
       if (step === undefined) break;
       steps.push(step);
-      await edit(step);
+      if (await edit(step)) written.push(step);
     }
   };
   const add = async (): Promise<void> => {
@@ -64,9 +70,13 @@ export async function both(
     for (const one of await Promise.allSettled(all)) if (one.status === "rejected") throw one.reason;
     const left = filesIn(work).get(SIDE) ?? "";
     const lost = added.find((name) => !left.includes(`const ${name}:`));
-    if (lost !== undefined) finding ??= problem(STEPS, "an edit that was written is lost", lost);
+    if (lost !== undefined) finding ??= problem(STEPS, LOST, lost);
+    // Where nobody adds anything meanwhile, the same edits leave the same.
+    for (const step of finding === undefined ? written : []) await edit(step, calm);
+    const other = another(ownOf(filesIn(calm)), ownOf(filesIn(work)));
+    if (other !== undefined) finding ??= problem(STEPS, LOST, other);
     return { steps, asked, finding: finding ?? (await stands(env, work, new Set())) };
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    for (const dir of [work, calm]) rmSync(dir, { recursive: true, force: true });
   }
 }

@@ -9,6 +9,7 @@ import { basename, join, resolve } from "node:path";
 import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 import { areLanguages, LANGUAGES } from "./faults.ts";
+import { settled } from "./settled.ts";
 
 type App = {
   app: string;
@@ -159,7 +160,7 @@ if (import.meta.main) {
   if (!built.success) throw new Error(built.stderr.toString());
   const work = mkdtempSync(join(tmpdir(), "apps-"));
   try {
-    const wrong = (await Promise.all(langs.map((lang) => ask(built.stdout.toString().trim(), lang, work)))).flat();
+    const wrong = (await settled(langs.map((lang) => ask(built.stdout.toString().trim(), lang, work)))).flat();
     asked(langs.length * APPS.length, "printed apps of several shapes");
     if (wrong.length > 0) console.error(`not right: ${wrong.join("; ")}`);
     process.exitCode = wrong.length > 0 ? 1 : 0;

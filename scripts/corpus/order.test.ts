@@ -42,6 +42,23 @@ test("a flush or a rename of another new file is none of the one that was writte
   expect(isRight("w?rds", 1)).toBe(false);
 });
 
+test("a rename is one over the store only where both its paths lead to it, by whatever folder", () => {
+  const renames = (call: string) => order(write, flush, `12 ${call} = 0`, folder, says);
+  for (const right of [
+    'rename("./.a.json.12.tmp", "../box/.a.json")',
+    'renameat(5</t/box>, ".a.json.12.tmp", 5</t/box>, ".a.json")',
+    'renameat2(AT_FDCWD</t>, "box/.a.json.12.tmp", 5</t/box>, ".a.json", 0)',
+  ])
+    expect([right, renames(right)]).toEqual([right, "wfrds"]);
+  for (const [other, is] of [
+    ['rename(".a.json.12.tmp", "/t/other/.a.json")', "wfds"],
+    ['renameat(AT_FDCWD</t/box>, ".a.json.12.tmp", 7</t/other>, ".a.json")', "wfds"],
+    ['rename("/t/other/.a.json.12.tmp", ".a.json")', "wf?ds"],
+    ['renameat(7</t/other>, ".a.json.12.tmp", 5</t/box>, ".a.json")', "wf?ds"],
+  ] as const)
+    expect([other, renames(other), isRight(renames(other), 1)]).toEqual([other, is, false]);
+});
+
 test("another process of the app has said something too soon", () => {
   const child = says.replace("12", "13").replace("write(1<", "write(4<");
   expect(order(child, write, flush, rename, folder)).toBe("swfrd");

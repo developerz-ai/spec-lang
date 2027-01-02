@@ -211,7 +211,12 @@ async function main(): Promise<number> {
       line();
     }
     console.log(`${branch} runs: ${run.url}`);
-    for (const left of git.leftBehind()) console.log(`${left} was left behind more than a day ago, and is deleted now`);
+    try {
+      for (const left of git.leftBehind()) console.log(`${left} was left behind more than a day ago, and is deleted now`);
+    } catch (e) {
+      // Of this run it says nothing, and the next try looks again.
+      console.log(`what earlier ones have left behind stays for now: ${(e as Error).message}`);
+    }
     return command ? await result(run, command, join(ROOT, "tmp/kept", branch.replace("try/", ""))) : await watch(run, !values.release);
   } finally {
     end();
