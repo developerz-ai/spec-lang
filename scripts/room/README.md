@@ -8,7 +8,10 @@ A law may ask of every world of its trace, so each step keeps the world after it
 | [`map.slg`](programs/map.slg) | a map: whoever writes an entry has the whole of it anew |
 | [`runs.slg`](programs/runs.slg) | what the world remembers of runs with a key, and a list: two tasks start each other under ever new keys |
 
-One program is there that ends: [`dashboard.slg`](programs/dashboard.slg), whose law asks with `t.within(1h, ..)` for what comes after a trace. That is 3,600 rings of a timer, none of which does much, and it has to be green on every trace that is asked for within the same 4 GB.
+Two programs are there that end, and have to be green on every trace that is asked for within the same 4 GB:
+
+- [`dashboard.slg`](programs/dashboard.slg), whose law asks with `t.within(1h, ..)` for what comes after a trace: 3,600 rings of a timer, none of which does much.
+- [`record.slg`](programs/record.slg), a chain that writes a record 1,500 times, each time with a list made anew and equal to the one before. Two worlds hold what is equal in them once. While each world had a list of its own, one trace took 740 MB and sixteen 5.7 GB (2027-01-02, one run each).
 
 Every other test hands in a limit of its own, a few megabytes, and takes a few hundred at most ([`kept.rs`](../../src/crates/lir/tests/kept.rs), [`limits.rs`](../../src/crates/testing/tests/limits.rs)). Whoever writes one that runs into the real number writes a program here instead.
 

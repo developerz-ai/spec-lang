@@ -195,7 +195,7 @@ impl Facts {
         for g in guards {
             fx.add(&self.effects(&g.cond).handled());
             g.error.args.iter().for_each(|a| fx.add(&self.effects(a)));
-            fx.fail(&g.error.name);
+            fx.raise(&g.error.name, g.error.ty);
             fx.fails_with_data |= !g.error.args.is_empty();
         }
         for c in contracts.pre.iter().chain(contracts.post) {
@@ -448,8 +448,8 @@ impl Facts {
             ExprKind::VariantField { by_tag, .. } => fx.stops |= by_tag.iter().any(Option::is_none),
             ExprKind::EventArg { by_rule, .. } => fx.stops |= by_rule.iter().any(|(_, i)| i.is_none()),
             ExprKind::Compare { links, .. } => links.iter().for_each(|(op, _)| fx.add(&prims::effects(*op, None, &[]))),
-            ExprKind::Fail { name, args, .. } => {
-                fx.fail(name);
+            ExprKind::Fail { name, ty, args } => {
+                fx.raise(name, *ty);
                 fx.fails_with_data |= !args.is_empty();
             }
             ExprKind::Match { scrutinee, arms } => fx.stops |= !self.covers(&scrutinee.ty, arms),
@@ -458,7 +458,9 @@ impl Facts {
             ExprKind::Project { .. } => fx.stops = true,
             // It fails as that run ends, which is nobody it calls.
             ExprKind::Await { task, .. } => {
-                fx.fails.extend(self.callee(Callee::Rule(*task)).fails.iter().cloned());
+                let run = self.callee(Callee::Rule(*task));
+                fx.fails.extend(run.fails.iter().cloned());
+                fx.raises.extend(run.raises.iter().cloned());
                 fx.add(&self.anything);
             }
             // It gives a value or stops, and names no error.

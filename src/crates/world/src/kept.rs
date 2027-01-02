@@ -2,6 +2,10 @@
 //! step keeps the one after it. Most of a world is the one before: what counts is what a step made anew, which follows
 //! from the two worlds alone. So it is the same on every side, on any number of threads, and whatever is remembered.
 
+mod share;
+
+pub use share::{share, share_each, share_map, share_set};
+
 use crate::list::{List, PART};
 use crate::table::Table;
 use crate::turns::go_on;
@@ -125,6 +129,9 @@ impl<V: Debug> Entries<V> for Table<V, V> {
 /// A value of the engine, or of the evaluator.
 pub trait Holds: Ord + Clone {
     fn form(&self) -> Form<'_, Self>;
+    /// Puts what `before` has in the place of each part of it that is equal to one there ([`share`]), and says whether all of
+    /// it is. Asked of what is made of others alone: a record, a list, a set or a map.
+    fn share(&mut self, before: &Self) -> bool;
 }
 
 /// What made a step: a call, a delivery, the end of a run, or time.
@@ -228,8 +235,8 @@ impl<V: Holds, E: Made<V>> Kept<V, E, E::By> {
     }
 
     /// One more step, which left these states. `is_known`: it was a run of a task or a call with a key, which the world
-    /// remembers. A state that somebody wrote what it was to is the one before again: a second copy would be one that
-    /// nobody counts.
+    /// remembers. What is equal to what stood in its place, a whole state or a text in one of its records, is what was there
+    /// again: a second copy would be one that nobody counts.
     pub fn step<'v>(&mut self, made: &E, reply: &V, is_known: bool, states: impl Iterator<Item = &'v mut V>)
     where
         V: 'v,
@@ -240,9 +247,13 @@ impl<V: Holds, E: Made<V>> Kept<V, E, E::By> {
             if is_there(last, now) {
                 continue;
             }
-            if let Some(bytes) = anew(last, now) {
+            let mut has_twice = false;
+            if let Some(bytes) = anew(last, now, &mut has_twice) {
                 *of += bytes;
                 self.step += bytes;
+                if has_twice {
+                    now.share(last);
+                }
                 last.clone_from(now);
             } else {
                 now.clone_from(last);
@@ -329,45 +340,79 @@ const CHAIN: usize = 100;
 fn is_there<V: Holds>(before: &V, now: &V) -> bool {
     match (before.form(), now.form()) {
         (Form::Small, Form::Small) => before == now,
-        (Form::Bytes(a), Form::Bytes(b)) => std::ptr::eq(a, b),
-        (Form::Parts(t, a), Form::Parts(u, b)) => t == u && std::ptr::eq(a, b),
+        (Form::Bytes(a), Form::Bytes(b)) => is_one(a, b),
+        (Form::Parts(t, a), Form::Parts(u, b)) => t == u && is_one(a, b),
+        (Form::List(a), Form::List(b)) => {
+            a.count() == b.count() && parts(a).zip(parts(b)).all(|(a, b)| std::ptr::eq(a, b))
+        }
         (Form::Set(a), Form::Set(b)) => std::ptr::eq(a, b),
         (Form::Map(a), Form::Map(b)) => a.address() == b.address(),
         _ => false,
     }
 }
 
+/// Whether both are one in memory, or both empty: that holds nothing.
+fn is_one<T>(a: &[T], b: &[T]) -> bool {
+    std::ptr::eq(a, b) || a.is_empty() && b.is_empty()
+}
+
+/// Whether both are equal. `has_twice` is set where they are and lie in two places in memory.
+fn is_equal<V: Holds>(before: &V, now: &V, has_twice: &mut bool) -> bool {
+    if is_there(before, now) {
+        return true;
+    }
+    let is_equal = before == now;
+    *has_twice |= is_equal;
+    is_equal
+}
+
 /// The bytes that `now` holds and `before`, in whose place it stands, did not; `None`: it is the same value. An address
-/// is looked at only to end the comparison early.
-fn anew<V: Holds>(before: &V, now: &V) -> Option<u64> {
+/// is looked at only to end the comparison early, and for `has_twice`: some of `now` costs nothing, for it is equal to what
+/// was there, and lies elsewhere.
+fn anew<V: Holds>(before: &V, now: &V, has_twice: &mut bool) -> Option<u64> {
     match (before.form(), now.form()) {
         (Form::Small, Form::Small) => (before != now).then_some(0),
-        (Form::Bytes(a), Form::Bytes(b)) => (!std::ptr::eq(a, b) && a != b).then(|| text(b)),
-        (Form::Parts(t, a), Form::Parts(u, b)) if a.len() == b.len() => {
-            if t == u && std::ptr::eq(a, b) {
+        (Form::Bytes(a), Form::Bytes(b)) => {
+            if is_one(a, b) {
                 return None;
             }
-            let parts = anew_each(a, b);
-            (t != u || parts.is_some()).then(|| parts.unwrap_or(0) + record(b.len()))
+            let is_new = a != b;
+            *has_twice |= !is_new;
+            is_new.then(|| text(b))
         }
-        (Form::List(a), Form::List(b)) => anew_list(a, b),
-        (Form::Set(a), Form::Set(b)) => {
-            if std::ptr::eq(a, b) || a == b {
+        (Form::Parts(t, a), Form::Parts(u, b)) if a.len() == b.len() => {
+            if t == u && is_one(a, b) {
                 return None;
             }
+            let parts = anew_each(a, b, has_twice);
+            let is_new = t != u || parts.is_some();
+            *has_twice |= !is_new;
+            is_new.then(|| parts.unwrap_or(0) + record(b.len()))
+        }
+        (Form::List(a), Form::List(b)) => anew_list(a, b, has_twice),
+        (Form::Set(a), Form::Set(b)) => {
+            if std::ptr::eq(a, b) {
+                return None;
+            }
+            if a == b {
+                *has_twice = true;
+                return None;
+            }
+            let holds_more = b.first().is_some_and(|x| !matches!(x.form(), Form::Small));
+            *has_twice |= holds_more && b.iter().any(|x| a.get(x).is_some_and(|was| !is_there(was, x)));
             Some(b.difference(a).map(size).sum::<u64>() + b.len() as u64 * ITEM)
         }
-        (Form::Map(a), Form::Map(b)) => anew_map(a, b),
+        (Form::Map(a), Form::Map(b)) => anew_map(a, b, has_twice),
         _ => Some(size(now)),
     }
 }
 
 /// The bytes that are new in as many values, each beside the one before it; `None`: they are the same. Every step comes
 /// here for each record that it made, so it is a loop and no chain of iterators.
-fn anew_each<V: Holds>(before: &[V], now: &[V]) -> Option<u64> {
+fn anew_each<V: Holds>(before: &[V], now: &[V], has_twice: &mut bool) -> Option<u64> {
     let mut bytes = None;
     for (i, now) in now.iter().enumerate() {
-        if let Some(new) = anew(&before[i], now) {
+        if let Some(new) = anew(&before[i], now, has_twice) {
             bytes = Some(bytes.unwrap_or(0) + new);
         }
     }
@@ -375,7 +420,7 @@ fn anew_each<V: Holds>(before: &[V], now: &[V]) -> Option<u64> {
 }
 
 /// A map is copied whole at a write, in the engine; the evaluator counts it so too.
-fn anew_map<V: Holds>(a: &dyn Entries<V>, b: &dyn Entries<V>) -> Option<u64> {
+fn anew_map<V: Holds>(a: &dyn Entries<V>, b: &dyn Entries<V>, has_twice: &mut bool) -> Option<u64> {
     if a.address() == b.address() {
         return None;
     }
@@ -385,8 +430,8 @@ fn anew_map<V: Holds>(a: &dyn Entries<V>, b: &dyn Entries<V>) -> Option<u64> {
         while old.next_if(|(j, _)| *j < k).is_some() {
             is_new = true;
         }
-        let part = match old.next_if(|(j, _)| *j == k) {
-            Some((_, was)) => anew(was, v),
+        let part = match old.next_if(|(j, _)| is_equal(*j, k, has_twice)) {
+            Some((_, was)) => anew(was, v, has_twice),
             None => Some(size(k) + size(v)),
         };
         is_new |= part.is_some();
@@ -406,14 +451,16 @@ fn parts<V>(of: &dyn Items<V>) -> impl Iterator<Item = &[V]> {
 
 /// A write to an item copies its part. What is put in or taken out in the middle moves all that stands behind it. Nobody
 /// looks into a part that both share, so this costs no more than the write did.
-fn anew_list<V: Holds>(a: &dyn Items<V>, b: &dyn Items<V>) -> Option<u64> {
+fn anew_list<V: Holds>(a: &dyn Items<V>, b: &dyn Items<V>, has_twice: &mut bool) -> Option<u64> {
     let len = b.count();
     let (bytes, copied) = if a.count() == len {
         let (mut bytes, mut copied) = (0, 0);
         for (a, b) in parts(a).zip(parts(b)).filter(|(a, b)| !std::ptr::eq(*a, *b)) {
-            if let Some(new) = anew_each(a, b) {
+            if let Some(new) = anew_each(a, b, has_twice) {
                 copied += b.len();
                 bytes += new;
+            } else {
+                *has_twice = true;
             }
         }
         if copied == 0 {
@@ -421,22 +468,35 @@ fn anew_list<V: Holds>(a: &dyn Items<V>, b: &dyn Items<V>) -> Option<u64> {
         }
         (bytes, copied)
     } else {
-        moved(a, b)
+        moved(a, b, has_twice)
     };
     Some(bytes + slots(copied) + (len / PART) as u64 * 8)
 }
 
 /// The bytes that are new in `b`, which is longer or shorter than `a`, and how many of its items are copied.
-fn moved<V: Holds>(a: &dyn Items<V>, b: &dyn Items<V>) -> (u64, usize) {
+fn moved<V: Holds>(a: &dyn Items<V>, b: &dyn Items<V>, has_twice: &mut bool) -> (u64, usize) {
     let (was, len) = (a.count(), b.count());
-    let shared = parts(a).zip(parts(b)).take_while(|(a, b)| std::ptr::eq(*a, *b) || a == b).count() * PART;
     let most = was.min(len);
+    let mut shared = 0;
+    for (a, b) in parts(a).zip(parts(b)) {
+        if !std::ptr::eq(a, b) {
+            if a != b {
+                break;
+            }
+            *has_twice = true;
+        }
+        shared += PART;
+    }
+    let mut alike = |i: usize, j: usize| match (at(a, i), at(b, j)) {
+        (Some(was), Some(now)) => is_equal(was, now, has_twice),
+        _ => false,
+    };
     let same = shared.min(most);
-    let same = same + (same..most).take_while(|i| at(a, *i) == at(b, *i)).count();
-    let behind = (1..=most - same).take_while(|n| at(a, was - n) == at(b, len - n)).count();
+    let same = same + (same..most).take_while(|i| alike(*i, *i)).count();
+    let behind = (1..=most - same).take_while(|n| alike(was - n, len - n)).count();
     let old = |i: usize| if i + behind < was { at(a, i) } else { None };
     let new = (same..len - behind).filter_map(|i| Some((old(i), at(b, i)?)));
-    let bytes = new.filter_map(|(old, now)| old.map_or_else(|| Some(size(now)), |old| anew(old, now)));
+    let bytes = new.filter_map(|(old, now)| old.map_or_else(|| Some(size(now)), |old| anew(old, now, has_twice)));
     (bytes.sum(), len - same / PART * PART)
 }
 
@@ -503,6 +563,11 @@ mod tests {
                 Set(xs) => Form::Set(xs),
                 Map(m) => Form::Map(m),
             }
+        }
+
+        /// Its copies share nothing.
+        fn share(&mut self, before: &Self) -> bool {
+            self == before
         }
     }
 
@@ -575,6 +640,10 @@ mod tests {
         impl Holds for Shared {
             fn form(&self) -> Form<'_, Self> {
                 Form::Parts(0, &self.0)
+            }
+
+            fn share(&mut self, before: &Self) -> bool {
+                share_each(&before.0, Rc::make_mut(&mut self.0).as_mut_slice())
             }
         }
         #[derive(Clone, Debug)]
@@ -683,6 +752,13 @@ mod tests {
             match self {
                 Seen::Num(_) => Form::Small,
                 Seen::List(xs) => Form::List(xs),
+            }
+        }
+
+        fn share(&mut self, before: &Self) -> bool {
+            match (self, before) {
+                (Seen::List(now), Seen::List(was)) => now.share(was, share),
+                _ => false,
             }
         }
     }

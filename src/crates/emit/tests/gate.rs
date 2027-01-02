@@ -63,6 +63,16 @@ fn one_that_does_not_pass_is_shown() {
     assert_eq!(asked("fails", &[ADD, FIRST, COUNTS, fails], 1), (Some(1), said));
 }
 
+/// As TypeScript and Rust write it, and as Ruby and C++ do.
+#[test]
+fn one_that_fails_is_red_whatever_the_runner_ends_with() {
+    for (test, sep) in [("ends_well", ""), ("ends_well_spaced", " ")] {
+        let fails = format!(r#"{{"check":{sep}"m.grows",{sep}"status":{sep}"fail",{sep}"why":{sep}"m.grows: 2 < 1"}}"#);
+        let said = format!("{fails}\nthe program's checks did not all pass\n");
+        assert_eq!(asked(test, &[ADD, FIRST, COUNTS, &fails], 0), (Some(1), said));
+    }
+}
+
 #[test]
 fn one_that_reaches_a_foreign_body_is_shown_and_no_failure() {
     let blocked = r#"{"check":"m.grows","status":"blocked","why":"foreign"}"#;

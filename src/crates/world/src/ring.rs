@@ -24,7 +24,7 @@ pub fn again(from: i128, at: i128, is_own: bool) -> impl Iterator<Item = i128> {
         let (first, end) = (from + place(k), from + place(k + 1));
         (first < end).then(|| rng.between(first, end - 1))
     });
-    (way > 0).then_some(at - 1).into_iter().chain(parts)
+    (way > 0).then(|| at - 1).into_iter().chain(parts)
 }
 
 #[cfg(test)]
@@ -47,6 +47,7 @@ mod tests {
         }
         assert_eq!(again(0, 1, true).collect::<Vec<_>>(), [0, 0]);
         assert_eq!(again(9, 7, true).count(), 0);
+        assert_eq!(again(i128::MIN, i128::MIN, true).count(), 0, "nothing is before the first of all times");
         assert_eq!(again(80, 160, false).collect::<Vec<_>>(), [159]);
     }
 }

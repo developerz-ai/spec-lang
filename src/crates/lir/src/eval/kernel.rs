@@ -369,24 +369,25 @@ impl<'l> Machine<'l> {
                 if self.around.traced.as_ref().is_some_and(|traced| !traced.fires.contains(&timer.rule)) {
                     continue;
                 }
-                self.is_due_at(*i, timer, *at)?;
+                let from = self.now().min(at.saturating_sub(1));
+                self.is_due_at(*i, timer, from, *at)?;
             }
             out.push((*at, fall, args.clone()));
         }
         Ok(out)
     }
 
-    /// On the way there it is still due then: a `fn` that counts from when it is asked, or that leaves out a time, would ring
-    /// at another one wherever it is asked again.
-    fn is_due_at(&mut self, number: u32, timer: &'l Timer, at: i128) -> Halted<'l, ()> {
-        if timer.next.is_none() || self.around.rings.insert(number, at) == Some(at) {
+    /// On the way there `from` some time it is still due then: a `fn` that counts from when it is asked, or that leaves out a
+    /// time, would ring at another one wherever it is asked again.
+    fn is_due_at(&mut self, number: u32, timer: &'l Timer, from: i128, at: i128) -> Halted<'l, ()> {
+        if timer.next.is_none() || self.around.rings.get(&number) == Some(&at) {
             return Ok(());
         }
         let is_own = timer.next.as_ref().is_some_and(|next| match &next.kind {
             ExprKind::CallFn { func, .. } => !self.lir.is_of_a_library(&self.lir.func(*func).info),
             _ => true,
         });
-        for later in ring::again(self.now().min(at - 1), at, is_own) {
+        for later in ring::again(from, at, is_own) {
             let Some((again, info)) = self.next_after(timer, later)?.filter(|(again, _)| *again != at) else {
                 continue;
             };
@@ -394,12 +395,17 @@ impl<'l> Machine<'l> {
             let what = format!("`{}` gave {at} as the next time, and {again} after {late}", info.name);
             return Err(Diag::error("E-CLAIM-NEXT", info.span, what).with_note(ring::ONE_TIME).into());
         }
+        self.around.rings.insert(number, at);
         Ok(())
     }
 
-    /// A timer that has rung rings again later, or it would for ever.
-    fn goes_on_after(&mut self, timer: &'l Timer, at: i128) -> Halted<'l, ()> {
-        let Some((next, info)) = self.next_after(timer, at)?.filter(|(next, _)| *next <= at) else { return Ok(()) };
+    /// A timer that rings at `at` is due again later, or it would ring for ever, and at one time. That is asked before it
+    /// does anything.
+    fn goes_on_after(&mut self, number: u32, timer: &'l Timer, at: i128) -> Halted<'l, ()> {
+        let Some((next, info)) = self.next_after(timer, at)? else { return Ok(()) };
+        if next > at {
+            return self.is_due_at(number, timer, at, next);
+        }
         let [next, after] = [next, at].map(|t| show(self.lir, &Value::Time(t)));
         Err(runtime(info.span, format!("`{}` gave {next} as the next time after {after}: it is not later", info.name)))
     }
@@ -426,7 +432,7 @@ impl<'l> Machine<'l> {
         match fall {
             Fall::Timer(i) => {
                 let timer = &k.timers[*i as usize];
-                self.goes_on_after(timer, at)?;
+                self.goes_on_after(*i, timer, at)?;
                 self.joined(timer.fired, Vec::new())?;
                 self.begins(timer.rule, &[]);
                 if let Some(t) = k.runs.iter().find(|t| t.task == timer.rule) {
@@ -677,6 +683,29 @@ impl<'l> Machine<'l> {
     fn set_state(&mut self, s: StateId, v: Value<'l>) {
         if let Some(slot) = self.world.get_mut(s.index()) {
             *slot = v;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::eval::run::Ctx;
+    use spec_lang_types::Checked;
+    use spec_lang_world::Config;
+
+    /// What is asked again after it was refused is refused again.
+    #[test]
+    fn a_timer_that_is_due_at_no_one_time_never_is() {
+        let src =
+            "@allows(on) note later(d: Time) = next_later; fn next_later(after: Time, d: Time) -> Time = after + d;
+            state n: Int = 0; @on(later(2s)) rule up() = { n = n + 1; }";
+        let prog = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), src.into())]).unwrap();
+        let lir = crate::lower(&Checked::typed(prog).unwrap()).unwrap();
+        let mut m = Ctx::new(&lir, Config::default(), None).machine().unwrap();
+        for time in 1..=2 {
+            let Err(Halt::Check(d) | Halt::Fatal(d)) = m.falls() else { panic!("{time}: it is due") };
+            assert_eq!(d.code, "E-CLAIM-NEXT", "{time}");
         }
     }
 }

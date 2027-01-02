@@ -8,10 +8,8 @@ use spec_lang_ir::{ConstId, TypeId};
 use spec_lang_lir::eval::Machine;
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::facts::{Callee, Facts};
-use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::plan::reached;
-use spec_lang_lir::program::{Guard, Refusal};
-use spec_lang_lir::{Lir, Manifest, TypeDef, walk};
+use spec_lang_lir::manifest::Named;
+use spec_lang_lir::{Lir, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The part of a kind that an answer reads.
@@ -98,29 +96,17 @@ fn said(
 /// The types that a failure of each name is raised with.
 pub(crate) type Raised<'a> = BTreeMap<&'a str, BTreeSet<TypeId>>;
 
-/// What the app can raise. An error of the same name that only the rest of the program raises is never seen here.
-pub(crate) fn raised<'a>(lir: &'a Lir, facts: &Facts, app: &Manifest) -> Raised<'a> {
+/// What the calls can end with. An error of the same name that is handled on the way, or that only the rest of the program
+/// raises, is never seen there.
+pub(crate) fn raised<'a>(facts: &'a Facts, called: &[&Callable]) -> Raised<'a> {
+    let of = |c: &&Callable| match c.decl {
+        Named::Rule(r) => Some(Callee::Rule(r)),
+        Named::Fn(f) => Some(Callee::Fn(f)),
+        Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => None,
+    };
     let mut out = Raised::new();
-    for callee in reached(lir, facts, app) {
-        let guards: &[Guard] = match callee {
-            Callee::Rule(r) => &lir.rule(r).guards,
-            Callee::Fn(f) => &lir.func(f).guards,
-            Callee::Const(_) | Callee::Claim(_) => &[],
-        };
-        for Refusal { name, ty, .. } in guards.iter().map(|g| &g.error) {
-            out.entry(name).or_default().extend(ty);
-        }
-        let mut fails = |e: &'a Expr| {
-            if let ExprKind::Fail { name, ty, .. } = &e.kind {
-                out.entry(name).or_default().extend(ty);
-            }
-        };
-        match callee {
-            Callee::Rule(r) => walk::rule_exprs(lir.rule(r), &mut fails),
-            Callee::Fn(f) => walk::fn_exprs(lir.func(f), &mut fails),
-            Callee::Const(c) => walk::exprs(&lir.consts[c.index()].value, &mut fails),
-            Callee::Claim(c) => walk::exprs(&lir.claims[c.index()].body, &mut fails),
-        }
+    for (name, ty) in called.iter().filter_map(of).flat_map(|c| &facts.callee(c).raises) {
+        out.entry(name).or_default().insert(*ty);
     }
     out
 }

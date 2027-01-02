@@ -6,7 +6,7 @@ use crate::interp::Interp;
 use crate::value::{Event, Source, Value};
 use spec_lang_diag::{Diag, Limit, Severity};
 use spec_lang_ir::RuleKind;
-use spec_lang_world::kept::{Form, Holds, Kept, Made};
+use spec_lang_world::kept::{self, Form, Holds, Kept, Made};
 use std::rc::Rc;
 
 impl Holds for Value {
@@ -39,6 +39,23 @@ impl Holds for Value {
             | Value::World(_)
             | Value::Step(_)
             | Value::Trace(_) => Form::Small,
+        }
+    }
+
+    fn share(&mut self, before: &Value) -> bool {
+        match (self, before) {
+            (Value::Tuple(now), Value::Tuple(was)) | (Value::Record(_, now), Value::Record(_, was)) => {
+                kept::share_each(was, Rc::make_mut(now))
+            }
+            (Value::Variant(_, tag, now), Value::Variant(_, of, was)) => {
+                kept::share_each(was, Rc::make_mut(now)) && tag == of
+            }
+            (Value::List(now), Value::List(was)) | (Value::Array(now), Value::Array(was)) => {
+                now.share(was, kept::share)
+            }
+            (Value::Set(now), Value::Set(was)) => kept::share_set(was, now),
+            (Value::Map(now), Value::Map(was)) => kept::share_map(&**was, Rc::make_mut(now)),
+            _ => false,
         }
     }
 }

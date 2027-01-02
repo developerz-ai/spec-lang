@@ -2,7 +2,7 @@
 
 use crate::program::Lir;
 use crate::ty::ClaimId;
-use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId};
+use spec_lang_ir::{ConstId, FnId, HandlerId, RuleId, StateId, TypeId};
 use std::collections::BTreeSet;
 
 /// Something evaluated from elsewhere: called, or run by `conform`.
@@ -21,6 +21,9 @@ pub enum Callee {
 pub struct Effects {
     /// The failures it can end with, by name: what `else` handles and a rule refuses with.
     pub fails: BTreeSet<String>,
+    /// Those whose error is declared with a record for its data, by name and with that record: two modules may have an
+    /// error of one name each.
+    pub raises: BTreeSet<(String, TypeId)>,
     /// One of them can carry data, so two failures of one name can differ.
     pub fails_with_data: bool,
     /// It can end the check: a broken claim, an Int out of range, a false `assert`, no arm that matches, a primitive's
@@ -70,6 +73,7 @@ impl Effects {
     /// Both, one after the other or either.
     pub fn add(&mut self, o: &Effects) {
         join(&mut self.fails, &o.fails);
+        join(&mut self.raises, &o.raises);
         self.fails_with_data |= o.fails_with_data;
         self.stops |= o.stops;
         self.blocks |= o.blocks;
@@ -88,9 +92,16 @@ impl Effects {
         self.fails.insert(name.to_string());
     }
 
+    /// The same of an error of the program; `ty` is the record of its data, where it is declared with one.
+    pub(super) fn raise(&mut self, name: &str, ty: Option<TypeId>) {
+        self.fail(name);
+        self.raises.extend(ty.map(|ty| (name.to_string(), ty)));
+    }
+
     /// Its failures are handled here: by an `else`, a guard, a claim, a test step.
     pub(super) fn handled(mut self) -> Effects {
         self.fails.clear();
+        self.raises.clear();
         self.fails_with_data = false;
         self
     }

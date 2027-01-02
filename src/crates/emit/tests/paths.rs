@@ -7,6 +7,9 @@ mod support;
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::Runtimes;
 use spec_lang_emit::model::{AppModel, Shape};
+use spec_lang_ir::{LibPath, load_sources_with};
+use spec_lang_lir::facts::Facts;
+use spec_lang_types::Checked;
 use support::{Program, SHELL, directory, program};
 
 /// A library that listens: a question, a change, and the two ways to say who asks.
@@ -93,6 +96,32 @@ app Tally(rules: [up], queries: [now_at]);",
     let waits = model.waits.expect("it stays, so it has the turns of an app in which something waits");
     assert!(!waits.falls && waits.states.is_empty() && waits.tasks.is_empty());
     assert_eq!(r.runner.of_waits("mod.x").as_deref(), Some("mod.x"), "all of the runtime is for one that stays");
+}
+
+/// What `spec-lang test` says of an app is what a build says: a library that only helps does not make it stay.
+#[test]
+fn whoever_runs_the_app_says_whether_it_stays() {
+    let libs = directory(
+        "helper",
+        &[
+            ("shell/vocab.slg", SHELL),
+            ("shell/real/lang/runtime.conf", SHELL_CONF),
+            ("lamp/vocab.slg", "@allows(app)\nnote lamp(name: Text);\n"),
+            ("lamp/real/lang/runtime.conf", "waits = .\n"),
+        ],
+    );
+    let text =
+        "use shell;\nuse lamp;\n@on(cmd(\"serve\"))\nrule go() = { }\n@lamp(\"a\")\n@bin(\"a\")\napp A(rules: [go]);";
+    let sources = vec![("m".to_string(), "m.slg".to_string(), text.to_string())];
+    let lib = LibPath { dirs: vec![libs], ..LibPath::default() };
+    let p = load_sources_with(sources, &lib).unwrap_or_else(|f| panic!("{}", f.render()));
+    let told = spec_lang_emit::declared(&p, &p.apps[0], "lang");
+    assert!(told.is_empty(), "{told:?}");
+    let lir = spec_lang_lir::lower(&Checked::typed(p).unwrap()).unwrap();
+    let facts = Facts::of(&lir);
+    let built = Runtimes::of(&lir, &facts, &lir.apps[0], "lang").unwrap();
+    assert_eq!(built.runner.library, "shell");
+    assert!(built.model(&lir, &facts, &lir.apps[0]).is_ok());
 }
 
 #[test]

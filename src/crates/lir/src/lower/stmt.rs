@@ -10,7 +10,7 @@ use crate::prim::Prim;
 use crate::ty::{ClaimId, LTy};
 use crate::walk;
 use spec_lang_ir as ir;
-use spec_lang_ir::{MutOp, StmtKind as S, Ty, within};
+use spec_lang_ir::{EngineOp, MutOp, StmtKind as S, Ty, within};
 use std::borrow::Cow;
 
 impl<'p> Code<'_, 'p> {
@@ -276,6 +276,7 @@ fn mutation(of: &LTy, op: MutOp) -> Option<Prim> {
 }
 
 /// The item, where the new value of all of a place is what it holds with one more behind: `xs = xs + [x]` is `xs.push(x)`.
+/// A push reads the place last, so making the item has to leave it as it is.
 fn one_more<'e>(place: &Place, value: &'e Expr) -> Option<&'e Expr> {
     let ExprKind::Prim { op: Prim::ListConcat, args, .. } = &value.kind else { return None };
     let [Expr { kind: held, .. }, Expr { kind: ExprKind::List(more), .. }] = args.as_slice() else { return None };
@@ -287,11 +288,47 @@ fn one_more<'e>(place: &Place, value: &'e Expr) -> Option<&'e Expr> {
     if let [item] = more.as_slice()
         && is_same
         && place.path.is_empty()
+        && leaves(item, &place.root)
     {
         Some(item)
     } else {
         None
     }
+}
+
+/// Whether nothing that `e` does can write to `root`. Of a state that is said only where no rule, no function value and
+/// nothing outside is called: what those write does not stand here.
+fn leaves(e: &Expr, root: &PlaceRoot) -> bool {
+    let state = match root {
+        // Nobody else writes to a local: what is lent of it comes back by a statement beside the call.
+        PlaceRoot::Local(name) => return !walk::locals(e).written.contains(name),
+        PlaceRoot::State(state) => *state,
+    };
+    let mut is_left = true;
+    walk::stmts(e, &mut |s| {
+        if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } = &s.kind {
+            is_left &= !matches!(place.root, PlaceRoot::State(written) if written == state);
+        }
+    });
+    walk::exprs(e, &mut |x| {
+        is_left &= match &x.kind {
+            // What it does when it is called stands in it.
+            ExprKind::Lambda(_) => true,
+            ExprKind::Engine { op, .. } => {
+                matches!(op, EngineOp::IdFresh | EngineOp::RandomInt | EngineOp::RandomToken)
+            }
+            ExprKind::CallRule { .. }
+            | ExprKind::Effect { .. }
+            | ExprKind::Emit { .. }
+            | ExprKind::Start { .. }
+            | ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => false,
+            _ => !matches!(x.ty, LTy::Func(..)),
+        };
+    });
+    is_left
 }
 
 /// Puts the one arm of a last `match` in its place when nothing hangs on what is matched. An arm of statements stays where

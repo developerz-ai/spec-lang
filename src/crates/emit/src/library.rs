@@ -139,6 +139,11 @@ impl Runtime {
         self.get(key).unwrap_or("").split_whitespace()
     }
 
+    /// Whether an app that it runs stays, whether or not something waits in it.
+    pub(crate) fn stays(&self) -> bool {
+        self.get("waits") == Some(".")
+    }
+
     /// The file of its directory `waits` with this name, from the root of the runtime.
     pub fn of_waits(&self, file: &str) -> Option<String> {
         self.get("waits").map(|dir| if dir == "." { file.to_string() } else { format!("{dir}/{file}") })
@@ -173,6 +178,14 @@ impl Runtime {
     }
 }
 
+/// Which of these runs the app: the one of its shape's library, else the first that can. One that builds on another which
+/// could run it too does what that does, and more.
+pub(crate) fn runner(all: &[Runtime], app: &Manifest) -> Option<usize> {
+    let can = |r: &Runtime| r.get("executable").is_some();
+    let is_built_on = |r: &Runtime| all.iter().any(|o| can(o) && o.all("requires").any(|x| r.fills(x)));
+    all.iter().position(|r| app.shape.as_ref().map_or_else(|| can(r) && !is_built_on(r), |shape| r.library == *shape))
+}
+
 impl Runtimes {
     /// The runtimes for `lang` (`rust`, `ts`) of every library the app needs: its shape's, its notes', the triggers' of
     /// what it names, the handlers' its program performs, the ones its program's `foreign` declarations name, and what
@@ -201,14 +214,7 @@ impl Runtimes {
         if !errors.is_empty() {
             return Err(errors);
         }
-        // One that builds on another which could run it too does what that does, and more.
-        let is_built_on =
-            |r: &Runtime| all.iter().any(|o| o.get("executable").is_some() && o.all("requires").any(|x| r.fills(x)));
-        let runs = |r: &Runtime| match &app.shape {
-            Some(shape) => r.library == *shape,
-            None => r.get("executable").is_some() && !is_built_on(r),
-        };
-        let Some(runner) = all.iter().position(runs) else {
+        let Some(runner) = runner(&all, app) else {
             return Err(vec![refuse(app, format!("it uses no library whose {lang} runtime runs an app"))]);
         };
         let runner = all.remove(runner);
@@ -256,7 +262,7 @@ impl Runtimes {
 
     /// Whether an app of its runner stays though nothing waits in it.
     pub fn stays(&self) -> bool {
-        self.runner.get("waits") == Some(".")
+        self.runner.stays()
     }
 
     /// The command by which such an app listens.

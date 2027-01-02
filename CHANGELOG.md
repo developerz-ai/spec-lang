@@ -65,7 +65,7 @@ In PowerShell the first line is `irm https://github.com/developerz-ai/spec-lang/
 - That file fits only the version of the app that wrote it. With a state more, less or under another name, or a field more in a record, the next version stops and leaves the file as it is; [by hand](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/libs/cli/real/README.md#an-old-file-and-a-new-version) the data can be moved.
 - An app takes no key or address from `env` or a file of settings, reads no JSON but the fields that the program names, and cannot be asked for the signature of a request that comes in.
 - What the check of repeated tries does not see is named in [decision 023](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/docs/decisions/023-a-call-is-known-by-its-number.md): where money moves, give the call a key of its own.
-- Printed code is not optimised, but that `xs = xs + [x]` on a list of a body is a push in all four languages; [the to-do app](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/pocs/todo-app/README.md#results) has the measurement beside hand-written programs.
+- Printed code is not optimised, but that `xs = xs + [x]` on a list of a body is a push in all four languages, unless making `x` may write to `xs`; [the to-do app](https://github.com/developerz-ai/spec-lang/blob/v1.0.0/pocs/todo-app/README.md#results) has the measurement beside hand-written programs.
 - A library of somebody else is a folder in `libs/`, and no lock file pins it.
 - Nobody has run the extension for Zed. The one for VS Code installs from the file of the release, the others from a checkout.
 

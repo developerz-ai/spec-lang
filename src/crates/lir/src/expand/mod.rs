@@ -35,7 +35,7 @@ use make::{At, Cases, Making, id32, named};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{EngineOp, EventId, FlowId, FnId, ModuleId, RuleId, RuleKind};
 use spec_lang_syntax::Span;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A rule that a timer calls: `next(after, args..)` is its first time later than `after`.
 #[derive(Clone, Debug)]
@@ -123,16 +123,16 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>, has_app: bool) -> Result<(), Vec<
 /// `remind.ring every(1s) 2`.
 fn called(lir: &Lir, ticks: &[Tick]) -> Result<Vec<String>, Diag> {
     let mut m = Machine::nowhere(lir);
-    let mut names: Vec<String> = Vec::new();
+    let (mut names, mut alike) = (Vec::new(), BTreeMap::new());
     for t in ticks {
         let info = &lir.rule(t.rule).info;
         let args: Result<Vec<String>, _> =
             t.args.iter().map(|a| m.eval(&mut Env::default(), a).map(|v| show(lir, &v))).collect();
         let args = args.map_err(|_| Diag::unsupported(info.span, format!("`{}` of what has no value", t.word)))?;
         let name = format!("{} {}({})", info.qualified, t.word, args.join(", "));
-        let alike = |n: &&String| **n == name || n.strip_prefix(&name).is_some_and(|rest| rest.starts_with(' '));
-        let before = names.iter().filter(alike).count();
-        names.push(if before == 0 { name } else { format!("{name} {}", before + 1) });
+        let nth = alike.entry(name.clone()).or_insert(0);
+        *nth += 1;
+        names.push(if *nth == 1 { name } else { format!("{name} {nth}") });
     }
     Ok(names)
 }

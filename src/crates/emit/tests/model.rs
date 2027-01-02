@@ -330,7 +330,12 @@ error NotPaid(no: Int) = \"{word} {{no}}\";
 pub rule {word}(no: Int) = {{ if no > 1 {{ fail NotPaid(no: no); }} }}"
             )
         };
-        let app = format!("use a;\nuse b;\napp A(rules: [{rules}]);");
+        let app = format!(
+            "use a;\nuse b;
+rule posts_then_ships(no: Int) = {{ if try_call(b.post(no)).is(Ok(_)) {{ a.ship(no); }} }}
+rule posts_or_ships(no: Int) = {{ match try_call(b.post(no)) {{ Ok(_) => {{}} Err(_) => {{ a.ship(no); }} }} }}
+app A(rules: [{rules}]);"
+        );
         let libs = directory(test, &[("shell/vocab.slg", SHELL)]);
         ["errors", "vocab"].iter().for_each(|name| support::copy(&support::libs().join(name), &libs.join(name)));
         let p = program(libs, &[("a", &raises("ship")), ("b", &raises("post")), ("m", &app)]);
@@ -338,6 +343,9 @@ pub rule {word}(no: Int) = {{ if no > 1 {{ fail NotPaid(no: no); }} }}"
         model.map(|m| m.sentences.len()).map_err(|ds| ds[0].message.clone())
     };
     assert_eq!(of("raises_one", "a.ship"), Ok(1));
+    // The other is handled on the way: nobody outside is told of it.
+    assert_eq!(of("handles_one", "posts_then_ships"), Ok(1));
+    assert_eq!(of("catches_one", "posts_or_ships"), Ok(1));
     let both = of("raises_both", "a.ship, b.post").unwrap_err();
     assert!(both.contains("an error with the name of `b.NotPaid`, in an app that answers with both"), "{both}");
 }

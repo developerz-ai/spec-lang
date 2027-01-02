@@ -1,0 +1,20 @@
+// The first ring is at one time, the second a while after whoever asks. That is told before the rule runs, which would end
+// with a number that no Int holds.
+const MOST = 170141183460469231731687303715884105727;
+
+@allows(on)
+note first(d: Time) = next_first;
+
+fn next_first(after: Time, d: Time) -> Time = if after < d then d else after + d; //~ E-CLAIM-NEXT
+
+state rings: Int = MOST;
+
+@on(first(2s))
+rule ring() = {
+  rings = rings + 1;
+}
+
+test it_rings = {
+  clock.advance(2s);
+  assert rings == MOST;
+}

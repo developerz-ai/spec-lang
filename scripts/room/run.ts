@@ -8,7 +8,7 @@ import { asked } from "../lib/asked.ts";
 const PROGRAMS = "scripts/room/programs";
 /** GB. What a machine of 16 has for one check, with another one beside it. */
 const MEMORY = 4;
-/** Of `dashboard`: one for each thread is enough, for every one of them is long. */
+/** Of those that hold: one for each thread is enough, for every one of them is long. */
 const TRACES = 16;
 /** Who is asked, each with the threads it takes by itself. */
 const SIDES = {
@@ -31,6 +31,7 @@ const RUNS: [string, string, Side][] = [
   ["runs", "few", "engine"],
   ["runs", "few", "prover"],
   ["dashboard", "is_served", "sound"],
+  ["record", "ends", "sound"],
 ];
 
 type Diagnostic = { code: string; limit?: string; decl?: string };

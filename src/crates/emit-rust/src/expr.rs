@@ -103,10 +103,12 @@ impl Fx<'_, '_> {
         self.spells_ints |= compares_literals(e);
         // What a type is made of has parts that are told too, and nothing else has.
         let is_told = self.is_told && (is_made_of_parts(&e.kind) && !matches!(e.kind, ExprKind::Prim { .. }));
-        let c = match (&e.kind, &e.ty) {
+        let before = self.written.len();
+        let mut c = match (&e.kind, &e.ty) {
             (ExprKind::None, LTy::Option(t)) if !self.is_told => Code::lit(format!("Opt::<{}>::None", self.ty(t))),
             _ => self.placed(is_told, |f| f.printed(e)),
         };
+        c.writes = self.written[before..].to_vec();
         self.spells_ints = around;
         c
     }

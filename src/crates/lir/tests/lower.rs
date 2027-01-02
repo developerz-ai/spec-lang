@@ -62,6 +62,36 @@ test t = { put(7) -> [0, 7, 1, 1, 2, 3]; assert log == [7]; }");
     assert_eq!(pushed, 2, "`xs + [xs.size]` and `log + [n]`: one item behind what the place holds");
 }
 
+/// A push reads the list when the item is made: where making it writes to the list, what was there before counts.
+#[test]
+fn an_item_that_writes_the_list_is_no_push() {
+    let (_, l) = lir("state xs: List[Int] = [1];
+rule clear() -> Int = { xs = []; return 2; }
+rule by_a_rule() = { xs = xs + [clear()]; }
+rule by_a_function() = { let clears = n => { xs = []; return n; }; xs = xs + [clears(2)]; }
+rule by_a_method() = { let clears = n => { xs = []; return n; }; xs = xs + [[2].map(clears).sum()]; }
+rule empties(of: mut List[Int]) -> Int = { of = []; return 2; }
+rule by_what_is_lent() -> List[Int] = { var all = [1]; all = all + [empties(mut all)]; return all; }
+fn twice(n: Int) -> Int = n * 2;
+rule by_what_writes_nothing(ns: List[Int]) = { xs = xs + [twice(1)]; xs = xs + [ns.map(it * 2).sum()]; }
+test a = { by_a_rule(); assert xs == [1, 2]; }
+test b = { by_a_function(); assert xs == [1, 2]; }
+test c = { by_a_method(); assert xs == [1, 2]; }
+test d = { by_what_is_lent() -> [1, 2]; }
+test e = { by_what_writes_nothing([1]); assert xs == [1, 2, 2]; }");
+    green(&l);
+    let pushes = |name: &str| {
+        let rule = l.rules.iter().find(|r| r.info.name == name).unwrap();
+        let mut pushed = 0;
+        spec_lang_lir::walk::stmts(rule.body.expr().unwrap(), &mut |s| {
+            pushed += u32::from(matches!(s.kind, StmtKind::Mutate { op: Prim::ListPush, .. }));
+        });
+        pushed
+    };
+    let all = ["by_a_rule", "by_a_function", "by_a_method", "by_what_is_lent", "by_what_writes_nothing"];
+    assert_eq!(all.map(pushes), [0, 0, 0, 0, 2]);
+}
+
 /// What stands behind a name for all of a local goes in the place of the `match`, and what nobody comes to goes too: a
 /// printer would else write a local that nothing reads, and statements that are not reached.
 #[test]

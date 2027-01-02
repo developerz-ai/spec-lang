@@ -164,11 +164,50 @@ impl<T: Clone> List<T> {
         carried
     }
 
-    fn part_mut(&mut self, n: usize) -> Option<&mut Vec<T>> {
-        match &mut self.0 {
-            Held::Short(part) => (n == 0).then(|| Rc::make_mut(part)),
-            Held::Long(parts) => Rc::make_mut(parts).get_mut(n).map(Rc::make_mut),
+    /// `share` puts an item of `before` in the place of one that is equal to it, and says whether it is. Each is asked beside
+    /// the one in its place, and where one list is longer the last ones beside the last ones too. A part whose items are all
+    /// equal is the one of `before` from here on. Whether the whole list is.
+    pub fn share(&mut self, before: &Self, mut share: impl FnMut(&T, &mut T) -> bool) -> bool {
+        let (was, now) = (before.len(), self.len());
+        let mut first_other = None;
+        for (n, part) in before.parts().iter().enumerate().take(self.parts().len()) {
+            if Rc::ptr_eq(part, &self.parts()[n]) {
+                continue;
+            }
+            let Some(own) = self.slot(n) else { break };
+            let mut is_equal = own.len() == part.len();
+            for (i, (was, now)) in part.iter().zip(Rc::make_mut(own)).enumerate() {
+                if !share(was, now) {
+                    is_equal = false;
+                    first_other.get_or_insert(n * PART + i);
+                }
+            }
+            if is_equal {
+                own.clone_from(part);
+            }
         }
+        if was == now {
+            return first_other.is_none();
+        }
+        let least = was.min(now);
+        for n in 1..=least - first_other.unwrap_or(least) {
+            let (Some(was), Some(now)) = (before.get(was - n), self.get_mut(now - n)) else { break };
+            if !share(was, now) {
+                break;
+            }
+        }
+        false
+    }
+
+    fn slot(&mut self, n: usize) -> Option<&mut Part<T>> {
+        match &mut self.0 {
+            Held::Short(part) => (n == 0).then_some(part),
+            Held::Long(parts) => Rc::make_mut(parts).get_mut(n),
+        }
+    }
+
+    fn part_mut(&mut self, n: usize) -> Option<&mut Vec<T>> {
+        self.slot(n).map(Rc::make_mut)
     }
 
     /// The last part has an item again, and a single one is a short list.
@@ -325,7 +364,7 @@ impl<T> From<Vec<T>> for List<T> {
 /// A long one is made part by part, for the same reason.
 impl<T> FromIterator<T> for List<T> {
     fn from_iter<I: IntoIterator<Item = T>>(items: I) -> Self {
-        let mut items = items.into_iter();
+        let mut items = items.into_iter().fuse();
         let (least, _) = items.size_hint();
         if least <= PART {
             return List::from(items.collect::<Vec<T>>());
@@ -343,7 +382,7 @@ impl<T> FromIterator<T> for List<T> {
 
 impl<T: Clone> Extend<T> for List<T> {
     fn extend<I: IntoIterator<Item = T>>(&mut self, items: I) {
-        let mut items = items.into_iter();
+        let mut items = items.into_iter().fuse();
         if let Held::Short(part) = &mut self.0 {
             let room = PART - part.len();
             with_room(part, items.size_hint().0.min(room)).extend(items.by_ref().take(room));
@@ -488,6 +527,41 @@ mod tests {
             assert_eq!(taken.len(), n);
             assert!(taken.by_ref().eq(items.iter().copied()) && taken.next().is_none());
             assert!(list.into_iter().eq(items));
+        }
+    }
+
+    /// An iterator may say `None` and go on after it. A list has what came before.
+    #[test]
+    fn what_comes_after_the_end_is_no_item() {
+        for size in [PART - 1, PART, PART + 1, 3 * PART] {
+            let items: Vec<u64> = (0..size as u64).collect();
+            let goes_on = |before: usize| {
+                let mut left = items[before..].iter().copied().map(Some).chain([None, Some(7), None]);
+                // It says how many there are at least, as the iterator of an array does.
+                Resumes { least: size - before, next: move || left.next().flatten() }
+            };
+            same(&goes_on(0).collect(), &items);
+            let mut list: List<u64> = items[..5].iter().copied().collect();
+            list.extend(goes_on(5));
+            same(&list, &items);
+        }
+    }
+
+    struct Resumes<F> {
+        least: usize,
+        next: F,
+    }
+
+    impl<F: FnMut() -> Option<u64>> Iterator for Resumes<F> {
+        type Item = u64;
+
+        fn next(&mut self) -> Option<u64> {
+            self.least = self.least.saturating_sub(1);
+            (self.next)()
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            (self.least, None)
         }
     }
 

@@ -146,6 +146,11 @@ impl Fx<'_, '_> {
     /// One statement; `rest` is what comes after it in its block.
     fn stmt(&mut self, s: &Stmt, rest: &[Stmt], out: &mut Vec<String>) {
         let ends = std::mem::take(&mut self.ends);
+        if let StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } = &s.kind
+            && let PlaceRoot::Local(name) = &place.root
+        {
+            self.written.push(ident(name));
+        }
         match &s.kind {
             StmtKind::Let { name, value, .. } if self.is_picked(name, value, rest) => {
                 let c = self.picked(value);

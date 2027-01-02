@@ -2,7 +2,7 @@
 //! who takes a caller. `spec-lang build` asks it of the lowered program and `spec-lang test` of the checked one, where no
 //! body is looked at and nothing is lowered; so both say it in the same words.
 
-use crate::library::{Places, Runtime, runtime};
+use crate::library::{Places, Runtime, runner, runtime};
 use crate::model::Callable;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{AppDecl, DeclRef, Program, RuleId, Trigger};
@@ -164,9 +164,6 @@ pub fn declared(p: &Program, app: &AppDecl, lang: &str) -> Vec<Diag> {
     if !errors.is_empty() {
         return errors;
     }
-    let runtimes: Vec<&Runtime> = runtimes.iter().collect();
-    // As `Runtimes::of` chooses who runs it: the library of its shape, else whoever builds on the others.
-    let runs = |r: &&&Runtime| app.shape.as_ref().is_none_or(|shape| r.library == *shape);
-    let stays = runtimes.iter().filter(runs).any(|r| r.get("waits") == Some("."));
-    refused(&runtimes, stays, &doors)
+    let stays = runner(&runtimes, &manifest).is_some_and(|n| runtimes[n].stays());
+    refused(&runtimes.iter().collect::<Vec<_>>(), stays, &doors)
 }

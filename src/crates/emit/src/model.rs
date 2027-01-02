@@ -436,7 +436,7 @@ impl AppModel {
         }
         let waits = plays(lir, facts, app).then(|| b.waits(app, &mut errors));
         let called: Vec<&Callable> = rules.iter().chain(&fns).filter(|c| named.contains(&c.decl)).collect();
-        let raised = crate::errors::raised(lir, facts, app);
+        let raised = crate::errors::raised(facts, &called);
         let sentences = crate::errors::sentences(lir, &raised, &called, &mut errors);
         let answers = answers.then(|| crate::errors::answers(&mut b, &raised, called, &mut errors));
         errors.dedup();

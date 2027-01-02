@@ -31,6 +31,8 @@ pub struct Code {
     pub last: bool,
     /// Of a question, the text that asks the opposite, where Rust has an operator for it.
     pub not: Option<String>,
+    /// The locals that it writes to, by their Rust names: `{ let given = clear(&xs)?; xs = given.1; given.0 }` does.
+    pub writes: Vec<String>,
 }
 
 impl Code {
@@ -177,6 +179,8 @@ pub struct Fx<'c, 'a> {
     /// The same of what the statements at hand give back.
     pub gives_told: bool,
     pub caller: Caller,
+    /// The locals that the statements printed so far write to, as often as they do, by their Rust names.
+    pub written: Vec<String>,
     /// The local that stands for a part of a pretend's state and is not copied: what is written to it is written there.
     pub kept: Option<(String, Root)>,
     tmp: usize,
@@ -200,6 +204,7 @@ impl<'c, 'a> Fx<'c, 'a> {
             is_told: true,
             gives_told: true,
             caller: Caller::default(),
+            written: Vec::new(),
             kept: None,
             tmp: 0,
             label: 0,
@@ -236,8 +241,12 @@ impl<'c, 'a> Fx<'c, 'a> {
     pub fn args(&mut self, items: Vec<Code>, callee_m: bool) -> (Vec<String>, Vec<Code>) {
         // A part of the world that is only looked at is in nobody's way, unless the callee may write to it.
         let looks = |c: &Code| c.place && c.pre.is_empty() && !c.fail && !c.text.contains('(') && !callee_m;
+        let gone: Vec<bool> = (0..items.len())
+            .map(|i| given_away(&items[i], &items[i + 1..]) || written_to(&items[i], &items[i + 1..]))
+            .collect();
         let last = items.iter().rposition(|c| !c.pre.is_empty() || c.m && !looks(c));
-        let gone: Vec<bool> = (0..items.len()).map(|i| given_away(&items[i], &items[i + 1..])).collect();
+        // What is bound is read ahead of the call, so what stands before it has to be too.
+        let last = last.max(gone.iter().rposition(|gone| *gone));
         let mut pre = Vec::new();
         let mut out = Vec::with_capacity(items.len());
         for (i, mut c) in items.into_iter().enumerate() {
@@ -328,6 +337,11 @@ fn given_away(c: &Code, later: &[Code]) -> bool {
     };
     let is_name = local.starts_with(|c: char| c.is_alphabetic() || c == '_');
     c.simple && is_name && later.iter().flat_map(|c| &c.pre).any(|s| uses(s, local))
+}
+
+/// Whether `c` is a local, or a part of one, that a later argument writes to: it is what was there before.
+fn written_to(c: &Code, later: &[Code]) -> bool {
+    (c.place || c.simple) && later.iter().flat_map(|c| &c.writes).any(|local| uses(&c.text, local))
 }
 
 /// A condition without the parentheses around all of it: behind `if` nothing is on either side.

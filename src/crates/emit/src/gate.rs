@@ -3,9 +3,9 @@
 
 use crate::Runtimes;
 
-/// Asks every check by `bin/test` and shows those that did not pass. Red, too, for one that `provenance.json` names and
-/// nobody asks, a single row of many too: a check that was taken out leaves everything else as it was. And red without
-/// that list, for then nobody knows what is missing.
+/// Asks every check by `bin/test` and shows those that did not pass. One that failed makes it red, whatever `bin/test` ends
+/// with. Red, too, for one that `provenance.json` names and nobody asks, a single row of many too: a check that was taken
+/// out leaves everything else as it was. And red without that list, for then nobody knows what is missing.
 pub const CHECKS: &str = r#"# Every check of the program, as `spec-lang test` names and judges it. What did not pass is shown.
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
@@ -19,7 +19,7 @@ printed=$(sed -nE 's/^"([^"]*)",?$/\1/p' provenance.json | LC_ALL=C sort -u)
 asked=$(sed -nE 's/^\{"check": ?"([^"]*)".*/\1/p' "$log" | LC_ALL=C sort -u)
 gone=$(LC_ALL=C comm -23 <(printf '%s\n' "$printed") <(printf '%s\n' "$asked"))
 if [ -n "$gone" ]; then sed 's/^/printed, and not asked any more: /' <<<"$gone" >&2; fi
-if [ -n "$gone" ] || grep -q '^bin/test ends with' "$log"; then
+if [ -n "$gone" ] || grep -qE '^bin/test ends with|^\{.*"status": ?"fail"' "$log"; then
   echo "the program's checks did not all pass" >&2
   exit 1
 fi

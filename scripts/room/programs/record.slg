@@ -1,0 +1,23 @@
+// A chain of 1,500 deliveries that ends. Each writes a record anew, with a list in it that is made anew and equal to the one
+// before: the worlds after all of them have that list once. The law holds.
+type Page(no: Int, lines: List[Int]);
+
+event tick(n: Int);
+state page: Page = Page(0, lines: []);
+
+@on(tick)
+rule more(n: Int) = {
+  // One that comes a second time begins no chain of its own.
+  if n == page.no + 1 {
+    page = Page(n, lines: (0..<10000).list);
+    if n < 1500 { tick.emit(n + 1); }
+  }
+}
+
+@on(every(1h))
+rule serve() = {
+  if page.no == 0 { tick.emit(1); }
+}
+
+law ends(t: Trace[serve]) =
+  t.states.all(w => w.page.no <= 1500);

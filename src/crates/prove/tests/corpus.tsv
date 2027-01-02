@@ -61,7 +61,7 @@ draws-of-tokens	3	0	0	0
 draws-of-urls	0	0	0	0
 else-and-none	0	0	0	0
 errors-with-data	12	0	12	1
-evaluation-order	0	2	7	0
+evaluation-order	2	2	8	1
 f01-records	0	0	7	0
 f02-sums	9	0	2	0
 f03-ranges-claims	11	0	0	0
@@ -129,7 +129,7 @@ lists-looked-at	32	0	9	3
 literals-and-blocks	4	0	0	5
 machine-arrays	9	0	6	11
 machine-layouts	27	0	9	105
-machine-lent	9	0	14	2
+machine-lent	10	0	16	2
 machine-measured	24	0	40	105
 machine-members	17	0	8	7
 machine-own	3	0	0	7

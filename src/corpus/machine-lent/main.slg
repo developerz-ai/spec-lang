@@ -68,6 +68,28 @@ rule copy(from: ref Counter, to: mut Counter) = machine {
   to.n = from.n;
 }
 
+rule up(n: mut Int) -> Int = {
+  n = n + 1;
+  return n;
+}
+
+rule clear(xs: mut List[Int]) -> Int = {
+  xs = [];
+  return 2;
+}
+
+rule blank(t: mut Text) -> Text = {
+  t = "";
+  return "b";
+}
+
+rule forget(named: mut Map[Int, Text]) -> Int = {
+  named = Map();
+  return 2;
+}
+
+fn sized(xs: List[Int], by: Int) -> Int = xs.size * 10 + by;
+
 fn seen(c: ref Counter) -> Int = machine {
   return c.n + c.log.size;
 }
@@ -96,6 +118,27 @@ test arguments_run_as_they_are_written = {
   assert pair(b: next(mut c), a: next(mut c)) == 605;
   assert c.n + next(mut c) == 13 and next(mut c) + c.n == 16;
   assert c.log == [1, 2, 3, 4, 5, 6, 7, 8];
+}
+
+// Whoever looks at a place and does not copy it, and whoever reads a number that two calls behind it change.
+test what_stands_before_a_call_is_what_was_there = {
+  var xs = [1];
+  assert xs + [clear(mut xs)] == [1, 2] and xs == [];
+  xs = [1];
+  assert [xs, [clear(mut xs)], xs] == [[1], [2], []];
+  xs = [1];
+  assert sized(xs, by: clear(mut xs)) == 12;
+  xs = [7];
+  assert xs == [clear(mut xs) + 5];
+  var t = "a";
+  assert "{t}{blank(mut t)}{t}" == "ab";
+  var named = Map(2 -> "a");
+  assert named.get(forget(mut named)) == Some("a") and named.size == 0;
+  var c = Counter(log: [5]);
+  assert c.log + [next(mut c)] == [5, 1] and c.log == [5, 1];
+  var n = 1;
+  assert pair(n, b: pair(up(mut n), b: up(mut n))) == 303;
+  assert (n, pair(up(mut n), b: up(mut n)), n) == (3, 405, 5);
 }
 
 test a_key_is_worked_out_once = {
